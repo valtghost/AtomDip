@@ -3,9 +3,12 @@ import { Trash2 } from 'lucide-react'
 import Modal, { Field, ModalFooter, fieldCls, selectCls } from './Modal.jsx'
 import { BLOCKS, DATE_RE, centsToInput, parseAmount } from '../../lib/finance.js'
 
-// Crear / editar un gasto (kind="expense") o un ingreso extra (kind="extra").
+// Crear / editar un gasto (kind="expense"), un ingreso extra (kind="extra") o editar un pago de
+// ingreso fijo ya registrado (kind="income"). Editar un movimiento automático no lo duplica:
+// conserva su ruleId y su fecha de ocurrencia.
 export default function MovementModal({ kind, item, defaultDate, categories, currency, onSave, onDelete, onClose }) {
   const isExpense = kind === 'expense'
+  const isIncome = kind === 'income'
   const [amount, setAmount] = useState(centsToInput(item?.amount))
   const [date, setDate] = useState(item?.date || defaultDate)
   const [description, setDescription] = useState(item?.description || '')
@@ -19,7 +22,7 @@ export default function MovementModal({ kind, item, defaultDate, categories, cur
     if (cents == null || cents <= 0) errs.amount = 'Escribe un monto mayor a 0 (ej. 250 o 250.50).'
     if (!DATE_RE.test(date)) errs.date = 'Elige una fecha válida.'
     if (isExpense && !categories.some((c) => c.id === categoryId)) errs.category = 'Elige una categoría.'
-    if (!isExpense && !description.trim()) errs.description = 'Describe de dónde viene este ingreso.'
+    if (kind === 'extra' && !description.trim()) errs.description = 'Describe de dónde viene este ingreso.'
     setErrors(errs)
     if (Object.keys(errs).length) return
     onSave({
@@ -32,7 +35,7 @@ export default function MovementModal({ kind, item, defaultDate, categories, cur
     onClose()
   }
 
-  const title = isExpense ? (item ? 'Editar gasto' : 'Nuevo gasto') : (item ? 'Editar ingreso extra' : 'Nuevo ingreso extra')
+  const title = isIncome ? 'Pago de ingreso fijo' : isExpense ? (item ? 'Editar gasto' : 'Nuevo gasto') : (item ? 'Editar ingreso extra' : 'Nuevo ingreso extra')
 
   return (
     <Modal
@@ -51,6 +54,12 @@ export default function MovementModal({ kind, item, defaultDate, categories, cur
         />
       }
     >
+      {item?.ruleId && (
+        <p className="rounded-lg bg-stone-100 px-3 py-2.5 text-xs leading-relaxed muted dark:bg-ink-800">
+          Registrado automáticamente{isIncome ? ' por tus días de pago' : ' por un gasto fijo'}. Puedes ajustarlo o eliminarlo; no se volverá a generar.
+        </p>
+      )}
+
       <Field label={`Monto (${currency})`} error={errors.amount}>
         <input autoFocus inputMode="decimal" className={`${fieldCls} text-base tabular-nums`} value={amount} placeholder="0.00"
           aria-invalid={!!errors.amount} onChange={(e) => { setAmount(e.target.value); setErrors((x) => ({ ...x, amount: '' })) }} />
@@ -76,9 +85,9 @@ export default function MovementModal({ kind, item, defaultDate, categories, cur
         )}
       </div>
 
-      <Field label={isExpense ? 'Descripción (opcional)' : 'Descripción'} error={errors.description}>
+      <Field label={kind === 'extra' ? 'Descripción' : 'Descripción (opcional)'} error={errors.description}>
         <input className={fieldCls} value={description} maxLength={120} aria-invalid={!!errors.description}
-          placeholder={isExpense ? 'Ej. Tacos con amigos' : 'Ej. Proyecto freelance'}
+          placeholder={isExpense ? 'Ej. Tacos con amigos' : isIncome ? 'Ingreso fijo' : 'Ej. Proyecto freelance'}
           onChange={(e) => { setDescription(e.target.value); setErrors((x) => ({ ...x, description: '' })) }} />
       </Field>
     </Modal>

@@ -40,18 +40,21 @@ export default function FinanceHistory({ finance, period, today, onEdit, onDelet
   const [query, setQuery] = useState('')
 
   const { from, to } = rangeFor(preset, today, period, custom)
-  const { expenses, extras } = useMemo(
+  const { expenses, extras, incomes } = useMemo(
     () => filterMovements(finance, { from, to, kind, categoryId, block, query }),
     [finance, from, to, kind, categoryId, block, query]
   )
   const groups = useMemo(() => groupByCategory(expenses, categories), [expenses, categories])
   const rows = useMemo(
-    () => [...expenses.map((item) => ({ kind: 'expense', item })), ...extras.map((item) => ({ kind: 'extra', item }))]
-      .sort((a, b) => byDateDesc(a.item, b.item)),
-    [expenses, extras]
+    () => [
+      ...expenses.map((item) => ({ kind: 'expense', item })),
+      ...extras.map((item) => ({ kind: 'extra', item })),
+      ...incomes.map((item) => ({ kind: 'income', item })),
+    ].sort((a, b) => byDateDesc(a.item, b.item)),
+    [expenses, extras, incomes]
   )
   const spent = sumCents(expenses)
-  const earned = sumCents(extras)
+  const earned = sumCents(extras) + sumCents(incomes)
   const money = (c) => formatMoney(c, currency)
   const hasFilters = kind !== 'expenses' || categoryId || block || query || preset !== 'period'
 
@@ -73,7 +76,8 @@ export default function FinanceHistory({ finance, period, today, onEdit, onDelet
             <select className={selectCls} value={kind} onChange={(e) => setKind(e.target.value)}>
               <option value="expenses">Gastos</option>
               <option value="extras">Ingresos extra</option>
-              <option value="all">Gastos e ingresos extra</option>
+              <option value="incomes">Pagos de ingreso fijo</option>
+              <option value="all">Todos los movimientos</option>
             </select>
           </label>
         </div>
@@ -91,7 +95,7 @@ export default function FinanceHistory({ finance, period, today, onEdit, onDelet
           </div>
         )}
 
-        {kind !== 'extras' && (
+        {(kind === 'expenses' || kind === 'all') && (
           <div className="grid grid-cols-2 gap-3">
             <label className="block space-y-1.5">
               <span className="text-xs muted">Bloque</span>
@@ -125,7 +129,7 @@ export default function FinanceHistory({ finance, period, today, onEdit, onDelet
           <p className="mt-0.5 text-lg font-semibold tabular-nums">{money(spent)}</p>
         </div>
         <div className="card px-4 py-3">
-          <p className="text-xs muted">Ingresos extra</p>
+          <p className="text-xs muted">Ingresos</p>
           <p className="mt-0.5 text-lg font-semibold tabular-nums text-emerald-600 dark:text-emerald-400">{money(earned)}</p>
         </div>
       </div>

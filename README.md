@@ -5,7 +5,7 @@ Guía personal de hábitos con calendario. Muestra exactamente qué te toca hace
 - **Hoy**: hábitos programados para el día, marcar/desmarcar con un clic y barra de progreso.
 - **Calendario**: vista mensual y semanal, con indicadores por día; al tocar un día ves y marcas sus hábitos.
 - **Hábitos**: crear, editar y eliminar (nombre, meta opcional, color y frecuencia diaria o por días de la semana).
-- **Finanzas**: ingreso fijo, ingresos extra, gastos por categoría, método 50/30/20 y periodo quincenal o mensual (ver abajo).
+- **Finanzas**: ingreso fijo con días de pago automáticos, gastos fijos recurrentes, ingresos extra, gastos por categoría, método 50/30/20 y periodo quincenal o mensual (ver abajo).
 - Modo oscuro por defecto con opción a modo claro, diseño responsivo.
 - **PWA**: se puede instalar en el celular o el escritorio y funciona sin conexión.
 - **Respaldo**: exporta e importa tus datos (hábitos y finanzas) como JSON desde la pestaña *Hábitos*.
@@ -17,13 +17,23 @@ Hecho con React + Vite + Tailwind CSS + lucide-react. Sin backend.
 Pestaña *Finanzas*, junto a *Hoy* y *Calendario*.
 
 - **Periodo**: el selector inferior cambia entre **Quincenal** y **Mensual**. Mensual = mes calendario; quincenal = del 1 al 15 o del 16 al último día del mes. Con las flechas ves periodos anteriores o siguientes; *Actual* vuelve al de hoy.
-- **Ingreso fijo**: se guarda como monto **mensual** (puedes escribirlo por quincena y se multiplica por 2). Cada quincena recibe la mitad del mensual. El mismo ingreso aplica a todos los periodos.
+- **Ingreso fijo**: se guarda como monto **mensual** (puedes escribirlo por quincena y se multiplica por 2).
+  - *Sin días de pago* (modo clásico, como antes): cada quincena recibe la mitad del mensual y el mismo ingreso aplica a todos los periodos.
+  - *Con días de pago* (programación automática): eliges 1 pago al mes (p. ej. día 30) o 2 pagos (p. ej. días 5 y 20). El monto mensual se reparte entre los días sin perder centavos (el último pago del mes se queda el resto): `S/ 1,500.00` en días 5 y 20 → `S/ 750.00` el 5 y `S/ 750.00` el 20. Cada pago se registra solo ese día como movimiento **Automático** y se suma al disponible. Tiene interruptor para pausar/activar, y se puede editar o eliminar (los pagos ya registrados se quedan en el historial).
 - **Ingresos extra**: monto, fecha y descripción. Se suman al periodo según su fecha.
-- **Disponible** = ingreso fijo del periodo + ingresos extra del periodo − gastos del periodo.
-- **50 / 30 / 20**: el ingreso total del periodo (fijo + extras) se reparte en Necesidades (50 %), Gustos (30 %) y Ahorro / Inversión (20 %). Cada bloque muestra asignado, gastado y restante, y se marca en rojo suave si se excede. Lo que registras en categorías de ahorro cuenta como “gastado” de ese bloque (dinero apartado).
-- **Gastos y categorías**: cada gasto tiene monto, fecha, descripción opcional y categoría. Las categorías se crean, renombran, colorean y asignan a un bloque; al cambiar el bloque, sus gastos lo siguen. Para eliminar una categoría con gastos hay que moverlos antes a otra.
-- **Historial**: filtros por rango (periodo, mes, 3 meses, año, todo o personalizado), tipo, bloque, categoría y búsqueda; resumen por categoría con total y porcentaje, y lista cronológica.
-- **Moneda**: MXN por defecto, configurable con cualquier código ISO de 3 letras (botón de ajustes en la tarjeta de disponible). Solo cambia el formato: no hay conversión.
+- **Gastos fijos**: alquiler, servicios, suscripciones… con nombre, monto, categoría (define su bloque del 50/30/20), día del mes, interruptor activar/pausar, editar y eliminar. El día indicado se registra solo un gasto **Automático** que descuenta del disponible y entra al historial y al 50/30/20.
+- **Reglas de la programación automática** (ingreso fijo y gastos fijos):
+  - *Fin de mes*: si el día no existe en el mes (29, 30 o 31 en meses cortos), se ejecuta el último día de ese mes (28 o 29 de febrero según el año).
+  - *Fecha de inicio*: por defecto hoy. Si el día de este mes ya pasó, no se registra hacia atrás, salvo que elijas una fecha de inicio anterior.
+  - *Puesta al día*: al abrir la app, al volver a la pestaña o al pasar la medianoche se registran los vencimientos pendientes desde la última fecha revisada hasta hoy (inclusive), cada uno con su fecha real, aunque la app lleve meses sin abrirse.
+  - *Sin duplicados*: cada regla guarda la última fecha procesada y cada movimiento generado lleva su regla + fecha de ocurrencia como clave única, así que recargar, abrir dos pestañas o importar un respaldo no duplica nada.
+  - *Editar* una regla solo afecta a los próximos movimientos; *pausar* hace que lo que caiga durante la pausa no se registre (al reactivar se sigue desde hoy); *eliminar* conserva lo ya registrado. Los movimientos automáticos se pueden editar o borrar uno a uno y no se vuelven a generar.
+- **Disponible** = ingreso fijo acreditado en el periodo + ingresos extra del periodo − gastos del periodo. En modo clásico, el ingreso fijo del periodo cuenta completo; con días de pago, solo los pagos que ya llegaron (los periodos anteriores al inicio de la programación siguen en modo clásico). Cada periodo es independiente: lo que sobra de una quincena no pasa a la siguiente.
+- **Quincenal / Mensual con días de pago**: cada periodo muestra los pagos cuya fecha cae dentro de él. Con pagos los días 5 y 20, la 1.ª quincena (1–15) recibe el del 5 y la 2.ª (16–fin) el del 20; si ambos días caen en la misma quincena, esa quincena recibe los dos. Los periodos pasados muestran exactamente lo registrado.
+- **50 / 30 / 20**: se calcula sobre el **ingreso esperado** del periodo = ingreso fijo (acreditado + pagos programados que aún faltan en el periodo) + ingresos extra. Así el presupuesto del mes no cambia según el día en que lo mires. Se reparte en Necesidades (50 %), Gustos (30 %) y Ahorro / Inversión (20 %); cada bloque muestra asignado, gastado y restante, y se marca en rojo suave si se excede. Lo que registras en categorías de ahorro cuenta como “gastado” de ese bloque (dinero apartado).
+- **Gastos y categorías**: cada gasto tiene monto, fecha, descripción opcional y categoría. Las categorías se crean, renombran, colorean y asignan a un bloque; al cambiar el bloque, sus gastos lo siguen. Para eliminar una categoría con gastos o gastos fijos hay que moverlos antes a otra.
+- **Historial**: filtros por rango (periodo, mes, 3 meses, año, todo o personalizado), tipo (gastos, ingresos extra, pagos de ingreso fijo o todo), bloque, categoría y búsqueda; resumen por categoría con total y porcentaje, y lista cronológica.
+- **Moneda**: MXN por defecto, configurable con cualquier código ISO de 3 letras (botón de ajustes en la tarjeta de disponible, el mismo que el ingreso fijo y los días de pago). Solo cambia el formato: no hay conversión.
 - Los montos se guardan en centavos (enteros) para evitar errores de redondeo.
 
 ## Tus datos viven en tu navegador
@@ -32,7 +42,7 @@ Todo se guarda en `localStorage` del navegador y del dispositivo que uses. No ha
 
 - Si borras los datos del sitio o usas otro navegador/dispositivo, no verás tus hábitos.
 - Hábitos y finanzas se guardan en claves separadas (`atomdip:v1` y `atomdip:finance:v1`).
-- Usa **Exportar respaldo** (pestaña *Hábitos*) para guardar un archivo `.json` y **Importar respaldo** para restaurarlo o pasarlo a otro dispositivo. El archivo se valida antes de aplicarse. Los respaldos antiguos (solo hábitos) siguen importando y no tocan tus finanzas.
+- Usa **Exportar respaldo** (pestaña *Hábitos*) para guardar un archivo `.json` y **Importar respaldo** para restaurarlo o pasarlo a otro dispositivo. El archivo se valida antes de aplicarse. Los respaldos antiguos (solo hábitos) siguen importando y no tocan tus finanzas; los respaldos de finanzas sin programación automática también siguen importando (se cargan sin días de pago ni gastos fijos).
 
 ## Correr en local
 
@@ -80,7 +90,7 @@ AtomDip/
 │   ├── components/
 │   │   ├── TodayView.jsx          # Vista "Hoy"
 │   │   ├── FinanceView.jsx        # Vista "Finanzas" (resumen, periodo, historial)
-│   │   ├── finance/               # Modales y bloques de Finanzas (50/30/20, gastos, categorías, historial)
+│   │   ├── finance/               # Modales y bloques de Finanzas (50/30/20, gastos, gastos fijos, categorías, historial)
 │   │   ├── CalendarView.jsx       # Calendario mensual/semanal y detalle del día
 │   │   ├── HabitList.jsx          # Lista de hábitos (marcar o gestionar)
 │   │   └── HabitModal.jsx         # Crear/editar hábito
@@ -88,6 +98,7 @@ AtomDip/
 │       ├── useStore.js            # Estado, persistencia en localStorage, validación y respaldo
 │       ├── useFinance.js          # Estado y persistencia de Finanzas
 │       ├── finance.js             # Cálculos puros: dinero, periodos, 50/30/20, filtros, validación
+│       ├── recurrence.js          # Programación automática: días de pago, gastos fijos, fin de mes, sin duplicados
 │       ├── useToday.js            # Fecha de hoy que se actualiza al pasar la medianoche
 │       ├── habits.js              # Colores, frecuencia, hábitos de ejemplo
 │       └── dates.js               # Utilidades de fechas

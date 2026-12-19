@@ -1,14 +1,17 @@
 import { useMemo, useState } from 'react'
-import { ChevronLeft, ChevronRight, Minus, Plus, Settings2, Tags } from 'lucide-react'
+import { CalendarClock, ChevronLeft, ChevronRight, Minus, Plus, Settings2, Tags } from 'lucide-react'
 import BudgetSummary from './finance/BudgetSummary.jsx'
 import MovementList from './finance/MovementList.jsx'
 import MovementModal from './finance/MovementModal.jsx'
 import IncomeModal from './finance/IncomeModal.jsx'
 import CategoryManager from './finance/CategoryManager.jsx'
 import FinanceHistory from './finance/FinanceHistory.jsx'
-import { Segmented } from './finance/Modal.jsx'
+import FixedExpenses from './finance/FixedExpenses.jsx'
+import FixedExpenseModal from './finance/FixedExpenseModal.jsx'
+import { Segmented, Switch } from './finance/Modal.jsx'
 import { byDateDesc, formatMoney, inPeriod, periodLabel, periodOf, periodSummary, shiftPeriod } from '../lib/finance.js'
-import { fromKey, toKey } from '../lib/dates.js'
+import { daysLabel, incomeRule, nextOccurrence } from '../lib/recurrence.js'
+import { fmtShort, fromKey, toKey } from '../lib/dates.js'
 import { useToday } from '../lib/useToday.js'
 
 export default function FinanceView({ fin }) {
@@ -16,34 +19,51 @@ export default function FinanceView({ fin }) {
   const today = useToday()
   const [anchor, setAnchor] = useState(null) // null = periodo actual
   const [view, setView] = useState('summary') // 'summary' | 'history'
-  const [modal, setModal] = useState(null) // { type: 'expense'|'extra'|'income'|'categories', item? }
+  const [modal, setModal] = useState(null) // { type: 'expense'|'extra'|'income'|'incomeSettings'|'fixed'|'categories', item? }
+  const todayKey = toKey(today)
 
   const period = useMemo(() => periodOf(finance.period, anchor || today), [finance.period, anchor, today])
-  const summary = useMemo(() => periodSummary(finance, period), [finance, period])
-  const isCurrent = inPeriod(toKey(today), period)
+  const summary = useMemo(() => periodSummary(finance, period, todayKey), [finance, period, todayKey])
+  const isCurrent = inPeriod(todayKey, period)
+  const schedule = finance.incomeSchedule
+  const nextPay = useMemo(() => nextOccurrence(incomeRule(finance), todayKey), [finance, todayKey])
   const money = (c) => formatMoney(c, finance.currency)
 
   const move = (dir) => setAnchor(fromKey(shiftPeriod(period, dir).start))
   const defaultDate = isCurrent ? toKey(today) : period.start
 
   const openEdit = (kind, item) => setModal({ type: kind, item })
+  const deleteFns = { extra: fin.deleteExtra, income: fin.deleteIncomeMovement, expense: fin.deleteExpense }
   const askDelete = (kind, item) => {
-    const label = item.description || (kind === 'extra' ? 'este ingreso extra' : 'este gasto')
-    if (!window.confirm(`¿Eliminar "${label}" (${money(item.amount)})?`)) return
-    kind === 'extra' ? fin.deleteExtra(item.id) : fin.deleteExpense(item.id)
+    const label = item.description || (kind === 'extra' ? 'este ingreso extra' : kind === 'income' ? 'este pago de ingreso fijo' : 'este gasto')
+    const auto = item.ruleId ? '\nEs un movimiento automático: no se volverá a generar.' : ''
+    if (!window.confirm(`¿Eliminar "${label}" (${money(item.amount)})?${auto}`)) return
+    deleteFns[kind](item.id)
+  }
+  const askDeleteFixed = (rule) => {
+    if (window.confirm(`¿Eliminar el gasto fijo "${rule.name}"? Dejará de descontarse; los cargos ya registrados se quedan en el historial.`)) fin.deleteFixedExpense(rule.id)
   }
 
   const expenseRows = useMemo(() => [...summary.expenses].sort(byDateDesc).map((item) => ({ kind: 'expense', item })), [summary.expenses])
-  const extraRows = useMemo(() => [...summary.extras].sort(byDateDesc).map((item) => ({ kind: 'extra', item })), [summary.extras])
+  const incomeRows = useMemo(
+    () => [...summary.extras.map((item) => ({ kind: 'extra', item })), ...summary.incomes.map((item) => ({ kind: 'income', item }))].sort((a, b) => byDateDesc(a.item, b.item)),
+    [summary.extras, summary.incomes]
+  )
 
-  const fixedNote = finance.incomeMonthly === 0
-    ? 'Sin registrar'
-    : finance.period === 'biweekly'
-      ? `Mitad de ${money(finance.incomeMonthly)}/mes`
-      : 'Mensual'
+  // Nota bajo el ingreso fijo: explica de dónde sale la cifra.
+  const fixedNote = summary.mode === 'scheduled'
+    ? summary.projected > 0 ? `de ${money(summary.expectedFixed)} esperado` : `${summary.incomes.length} abono(s)`
+    : summary.incomes.length ? `${summary.incomes.length} abono(s)`
+    : finance.incomeMonthly === 0
+      ? 'Sin registrar'
+      : finance.period === 'biweekly'
+        ? `Mitad de ${money(finance.incomeMonthly)}/mes`
+        : 'Mensual'
 
   return (
-    <section className="space-y-6 pb-20 sm:pb-16">
+    // Padding inferior: deja ver todo el contenido por encima del selector flotante de periodo
+    // (y en móvil, también por encima de la barra de navegación y del área segura).
+    <section className="space-y-6 pb-[calc(6rem+env(safe-area-inset-bottom))] sm:pb-24">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <p className="text-sm muted">Finanzas · {finance.period === 'biweekly' ? 'Quincena' : 'Mes'}{isCurrent ? ' actual' : ''}</p>
@@ -66,7 +86,7 @@ export default function FinanceView({ fin }) {
                 <p className="text-sm muted">{isCurrent ? 'Disponible actual' : 'Disponible en este periodo'}</p>
                 <p className={`mt-1 text-3xl font-semibold tracking-tight tabular-nums sm:text-4xl ${summary.available < 0 ? 'text-rose-500 dark:text-rose-400' : ''}`}>{money(summary.available)}</p>
               </div>
-              <button className="icon-btn" onClick={() => setModal({ type: 'income' })} aria-label="Editar ingreso fijo y moneda" title="Ingreso fijo y moneda"><Settings2 size={18} /></button>
+              <button className="icon-btn" onClick={() => setModal({ type: 'incomeSettings' })} aria-label="Editar ingreso fijo, días de pago y moneda" title="Ingreso fijo, días de pago y moneda"><Settings2 size={18} /></button>
             </div>
             <dl className="mt-5 grid grid-cols-3 gap-3 border-t border-stone-200 pt-4 text-sm dark:border-ink-700">
               <div className="min-w-0">
@@ -85,8 +105,21 @@ export default function FinanceView({ fin }) {
                 <dd className="text-[11px] muted">{summary.expenses.length} mov.</dd>
               </div>
             </dl>
-            {finance.incomeMonthly === 0 && (
-              <button onClick={() => setModal({ type: 'income' })} className="mt-4 text-sm text-emerald-600 hover:underline dark:text-emerald-400">Registrar ingreso fijo</button>
+            {schedule ? (
+              <div className="mt-4 flex items-center gap-3 rounded-xl bg-stone-100 px-3 py-2.5 text-sm dark:bg-ink-800">
+                <CalendarClock size={16} className="shrink-0 muted" aria-hidden="true" />
+                <button type="button" onClick={() => setModal({ type: 'incomeSettings' })} className="min-w-0 flex-1 text-left">
+                  <span className="block truncate">Abonos automáticos · {daysLabel(schedule.days)}</span>
+                  <span className="block truncate text-xs muted">
+                    {!schedule.active ? 'Pausado: no se registrarán abonos' : nextPay ? `Próximo: ${money(nextPay.amount)} el ${fmtShort(fromKey(nextPay.date))}` : 'Sin próximos abonos'}
+                  </span>
+                </button>
+                <Switch checked={schedule.active} onChange={fin.setScheduleActive} label={schedule.active ? 'Pausar abonos automáticos' : 'Activar abonos automáticos'} />
+              </div>
+            ) : finance.incomeMonthly === 0 ? (
+              <button onClick={() => setModal({ type: 'incomeSettings' })} className="mt-4 text-sm text-emerald-600 hover:underline dark:text-emerald-400">Registrar ingreso fijo</button>
+            ) : (
+              <button onClick={() => setModal({ type: 'incomeSettings' })} className="mt-4 text-xs muted hover:text-stone-900 dark:hover:text-stone-100">Programar días de pago para abonarlo automáticamente</button>
             )}
           </div>
 
@@ -104,14 +137,26 @@ export default function FinanceView({ fin }) {
 
           <BudgetSummary summary={summary} currency={finance.currency} />
 
+          <FixedExpenses
+            rules={finance.fixedExpenses}
+            categories={finance.categories}
+            currency={finance.currency}
+            today={todayKey}
+            pending={summary.pendingExpenses}
+            onNew={() => setModal({ type: 'fixed' })}
+            onEdit={(rule) => setModal({ type: 'fixed', item: rule })}
+            onDelete={askDeleteFixed}
+            onToggle={fin.setFixedExpenseActive}
+          />
+
           <div className="space-y-3">
             <h2 className="text-base font-medium">Gastos del periodo</h2>
             <MovementList rows={expenseRows} categories={finance.categories} currency={finance.currency} onEdit={openEdit} onDelete={askDelete} empty="Sin gastos en este periodo." />
           </div>
 
           <div className="space-y-3">
-            <h2 className="text-base font-medium">Ingresos extra del periodo</h2>
-            <MovementList rows={extraRows} categories={finance.categories} currency={finance.currency} onEdit={openEdit} onDelete={askDelete} empty="Sin ingresos extra en este periodo. Se suman solos a tu disponible según su fecha." />
+            <h2 className="text-base font-medium">Ingresos del periodo</h2>
+            <MovementList rows={incomeRows} categories={finance.categories} currency={finance.currency} onEdit={openEdit} onDelete={askDelete} empty="Sin ingresos extra en este periodo. Se suman solos a tu disponible según su fecha." />
           </div>
         </>
       ) : (
@@ -128,29 +173,43 @@ export default function FinanceView({ fin }) {
         </div>
       </div>
 
-      {(modal?.type === 'expense' || modal?.type === 'extra') && (
+      {['expense', 'extra', 'income'].includes(modal?.type) && (
         <MovementModal
           kind={modal.type}
           item={modal.item}
           defaultDate={defaultDate}
           categories={finance.categories}
           currency={finance.currency}
-          onSave={modal.type === 'expense' ? fin.saveExpense : fin.saveExtra}
-          onDelete={modal.type === 'expense' ? fin.deleteExpense : fin.deleteExtra}
+          onSave={{ expense: fin.saveExpense, extra: fin.saveExtra, income: fin.saveIncomeMovement }[modal.type]}
+          onDelete={deleteFns[modal.type]}
           onClose={() => setModal(null)}
         />
       )}
-      {modal?.type === 'income' && (
+      {modal?.type === 'incomeSettings' && (
         <IncomeModal
           incomeMonthly={finance.incomeMonthly}
           currency={finance.currency}
           defaultUnit={finance.period}
-          onSave={({ incomeMonthly, currency }) => { fin.setIncome(incomeMonthly); fin.setCurrency(currency) }}
+          schedule={schedule}
+          today={todayKey}
+          onSave={fin.saveIncome}
+          onDelete={fin.deleteFixedIncome}
+          onClose={() => setModal(null)}
+        />
+      )}
+      {modal?.type === 'fixed' && (
+        <FixedExpenseModal
+          rule={modal.item}
+          categories={finance.categories}
+          currency={finance.currency}
+          today={todayKey}
+          onSave={fin.saveFixedExpense}
+          onDelete={fin.deleteFixedExpense}
           onClose={() => setModal(null)}
         />
       )}
       {modal?.type === 'categories' && (
-        <CategoryManager categories={finance.categories} expenses={finance.expenses} onSave={fin.saveCategory} onDelete={fin.deleteCategory} onClose={() => setModal(null)} />
+        <CategoryManager categories={finance.categories} expenses={[...finance.expenses, ...finance.fixedExpenses]} onSave={fin.saveCategory} onDelete={fin.deleteCategory} onClose={() => setModal(null)} />
       )}
     </section>
   )

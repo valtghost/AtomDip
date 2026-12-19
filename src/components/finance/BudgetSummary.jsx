@@ -13,14 +13,22 @@ export function Bar({ value, max, color, label }) {
 }
 
 // Método 50/30/20: asignado vs gastado vs restante por bloque.
+// La base es el ingreso ESPERADO del periodo (summary.total): con días de pago incluye también los
+// pagos programados que aún no llegan; el Disponible, en cambio, solo cuenta lo ya acreditado.
 export default function BudgetSummary({ summary, currency }) {
   const money = (c) => formatMoney(c, currency)
+  const left = summary.total - summary.spent
   return (
     <div className="card space-y-5 px-5 py-4">
       <div className="flex items-baseline justify-between gap-3">
         <h2 className="text-base font-medium">Método 50 / 30 / 20</h2>
         <span className="text-xs muted">sobre {money(summary.total)}</span>
       </div>
+      {summary.mode === 'scheduled' && summary.total > 0 && (
+        <p className="-mt-3 text-xs muted">
+          Base: ingreso esperado del periodo (pagos de ingreso fijo{summary.projected > 0 ? ', incluidos los que aún no llegan,' : ''} + extras).
+        </p>
+      )}
 
       {summary.total === 0 && (
         <p className="text-sm muted">Registra tu ingreso fijo o un ingreso extra para calcular el reparto.</p>
@@ -56,8 +64,10 @@ export default function BudgetSummary({ summary, currency }) {
           <span className="tabular-nums">{money(summary.spent)} <span className="muted">/ {money(summary.total)}</span></span>
         </div>
         <Bar value={summary.spent} max={summary.total} color="#10b981" label="Total gastado sobre ingreso" />
-        <p className={`text-xs tabular-nums ${summary.available < 0 ? 'text-rose-500 dark:text-rose-400' : 'muted'}`}>
-          {summary.available < 0 ? `Gastaste ${money(-summary.available)} más de lo que ingresó` : `Restan ${money(summary.available)}`}
+        <p className={`text-xs tabular-nums ${left < 0 ? 'text-rose-500 dark:text-rose-400' : 'muted'}`}>
+          {left < 0
+            ? `Gastaste ${money(-left)} más de lo ${summary.projected > 0 ? 'esperado' : 'que ingresó'}`
+            : `Restan ${money(left)}${summary.projected > 0 ? ' del ingreso esperado' : ''}`}
         </p>
       </div>
     </div>

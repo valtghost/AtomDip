@@ -3,6 +3,7 @@
 // (enteros) para evitar errores de coma flotante.
 import { addDays, fromKey, toKey } from './dates.js'
 import { COLORS, uid } from './habits.js'
+import { incomeRule, isDay, projectedBetween, expenseRule } from './recurrence.js'
 
 export const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 export const MAX_CENTS = 100_000_000_000 // 1.000 millones de unidades
@@ -138,24 +139,50 @@ export function incomeFor(monthly, p) {
 }
 
 // ---------- Resumen de un periodo ----------
+//
+// Ingreso fijo de un periodo:
+//  - Modo clásico (sin programación, o periodos que terminan antes de la fecha de inicio de la
+//    programación): se usa el monto mensual completo (o la mitad por quincena), como siempre.
+//  - Modo programado: solo cuenta lo que realmente se acreditó (movimientos en `incomes` con fecha
+//    dentro del periodo). Los pagos futuros del periodo se muestran como "esperados".
+// `today` ('YYYY-MM-DD') separa lo acreditado de lo esperado.
+//
+//  fixed     = ingreso fijo ya acreditado (o el clásico)      -> entra al Disponible
+//  expected  = fixed + pagos programados aún por llegar        -> base del 50/30/20
+//  available = fixed + extras − gastos
+//  total     = expected + extras                              -> base del 50/30/20
 
-export function periodSummary(state, p) {
-  const fixed = incomeFor(state.incomeMonthly, p)
+export function periodSummary(state, p, today) {
+  const sched = state.incomeSchedule
+  const incomes = state.incomes.filter((x) => inPeriod(x.date, p))
+  const received = sumCents(incomes)
+  const classic = !sched || p.end < sched.startDate
+  const flat = classic && !incomes.length ? incomeFor(state.incomeMonthly, p) : 0
+  const projected = classic ? 0 : sumCents(projectedBetween(incomeRule(state), p.start, p.end, today))
+  const fixed = flat + received
+  const expectedFixed = fixed + projected
+
   const extras = state.extras.filter((x) => inPeriod(x.date, p))
   const expenses = state.expenses.filter((x) => inPeriod(x.date, p))
   const extraTotal = sumCents(extras)
-  const total = fixed + extraTotal
+  const total = expectedFixed + extraTotal
   const alloc = allocate(total)
   const blockByCat = new Map(state.categories.map((c) => [c.id, c.block]))
   const spentBy = { needs: 0, wants: 0, savings: 0 }
   for (const e of expenses) spentBy[blockByCat.get(e.categoryId) || 'needs'] += e.amount
   const spent = sumCents(expenses)
+  const pendingExpenses = (state.fixedExpenses || []).reduce((acc, r) => acc + sumCents(projectedBetween(expenseRule(r), p.start, p.end, today)), 0)
   return {
+    mode: classic ? 'classic' : 'scheduled',
     fixed,
+    projected,
+    expectedFixed,
     extraTotal,
     total,
     spent,
-    available: total - spent,
+    pendingExpenses,
+    available: fixed + extraTotal - spent,
+    incomes,
     extras,
     expenses,
     blocks: BLOCKS.map((b) => ({ ...b, assigned: alloc[b.id], spent: spentBy[b.id], remaining: alloc[b.id] - spentBy[b.id] })),
@@ -166,22 +193,24 @@ export function periodSummary(state, p) {
 
 const norm = (s) => s.toLocaleLowerCase('es').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
 
-// filters: { from, to, kind: 'expenses'|'extras'|'all', categoryId, block, query }
+// filters: { from, to, kind: 'expenses'|'extras'|'incomes'|'all', categoryId, block, query }
 export function filterMovements(state, { from = '', to = '', kind = 'expenses', categoryId = '', block = '', query = '' } = {}) {
   const q = norm(query.trim())
   const catById = new Map(state.categories.map((c) => [c.id, c]))
   const matchText = (x, extra = '') => !q || norm(`${x.description} ${extra}`).includes(q)
 
-  const expenses = kind === 'extras' ? [] : state.expenses.filter((x) => {
+  const expenses = kind === 'extras' || kind === 'incomes' ? [] : state.expenses.filter((x) => {
     const cat = catById.get(x.categoryId)
     return inRange(x.date, from, to) &&
       (!categoryId || x.categoryId === categoryId) &&
       (!block || cat?.block === block) &&
       matchText(x, cat?.name || '')
   })
-  // Los ingresos extra no tienen categoría ni bloque: se ocultan si se filtra por ellos.
-  const extras = kind === 'expenses' || categoryId || block ? [] : state.extras.filter((x) => inRange(x.date, from, to) && matchText(x, 'ingreso extra'))
-  return { expenses, extras }
+  // Los ingresos (extra y fijos) no tienen categoría ni bloque: se ocultan si se filtra por ellos.
+  const noIncome = categoryId || block
+  const extras = noIncome || (kind !== 'extras' && kind !== 'all') ? [] : state.extras.filter((x) => inRange(x.date, from, to) && matchText(x, 'ingreso extra'))
+  const incomes = noIncome || (kind !== 'incomes' && kind !== 'all') ? [] : state.incomes.filter((x) => inRange(x.date, from, to) && matchText(x, 'ingreso fijo'))
+  return { expenses, extras, incomes }
 }
 
 // Agrupa gastos por categoría: [{ category, total, count, pct }] de mayor a menor.
@@ -219,25 +248,60 @@ export const defaultFinance = () => ({
   currency: 'MXN',
   period: 'monthly',
   incomeMonthly: 0,
+  incomeSchedule: null, // { id, days: [1..31] (1 o 2), active, startDate, lastProcessed, createdAt }
   categories: seedCategories(),
   expenses: [],
   extras: [],
+  incomes: [], // pagos de ingreso fijo generados por la programación
+  fixedExpenses: [], // { id, name, amount, categoryId, day, active, startDate, lastProcessed, createdAt }
 })
 
 const isCents = (n) => Number.isSafeInteger(n) && n > 0 && n <= MAX_CENTS
 const isId = (x) => typeof x === 'string' && x.trim() !== ''
 const cleanText = (s, max) => (typeof s === 'string' ? s.trim().slice(0, max) : '')
 
+const isDate = (d) => typeof d === 'string' && DATE_RE.test(d)
+
 function normalizeMovement(x) {
-  if (!x || typeof x !== 'object' || !isId(x.id) || !isCents(x.amount) || typeof x.date !== 'string' || !DATE_RE.test(x.date)) return null
-  return { id: x.id, amount: x.amount, date: x.date, description: cleanText(x.description, 120), createdAt: Number.isFinite(x.createdAt) ? x.createdAt : 0 }
+  if (!x || typeof x !== 'object' || !isId(x.id) || !isCents(x.amount) || !isDate(x.date)) return null
+  const m = { id: x.id, amount: x.amount, date: x.date, description: cleanText(x.description, 120), createdAt: Number.isFinite(x.createdAt) ? x.createdAt : 0 }
+  // Movimiento generado por una regla recurrente: ruleId + occurrence forman su clave única.
+  if (isId(x.ruleId) && isDate(x.occurrence)) { m.ruleId = x.ruleId; m.occurrence = x.occurrence }
+  return m
+}
+
+const ruleDates = (x, today) => {
+  const startDate = isDate(x.startDate) ? x.startDate : isDate(x.lastProcessed) ? x.lastProcessed : today
+  return { startDate, lastProcessed: isDate(x.lastProcessed) ? x.lastProcessed : '' }
+}
+
+function normalizeSchedule(x, today) {
+  if (!x || typeof x !== 'object' || Array.isArray(x)) return null
+  const days = [...new Set(Array.isArray(x.days) ? x.days.filter(isDay) : [])].sort((a, b) => a - b).slice(0, 2)
+  if (!days.length) return null
+  return { id: isId(x.id) ? x.id : uid(), days, active: x.active !== false, ...ruleDates(x, today), createdAt: Number.isFinite(x.createdAt) ? x.createdAt : 0 }
+}
+
+function normalizeFixedExpense(x, today) {
+  if (!x || typeof x !== 'object' || !isId(x.id) || !isCents(x.amount) || !isDay(x.day) || !cleanText(x.name, 60)) return null
+  return {
+    id: x.id,
+    name: cleanText(x.name, 60),
+    amount: x.amount,
+    categoryId: isId(x.categoryId) ? x.categoryId : '',
+    day: x.day,
+    active: x.active !== false,
+    ...ruleDates(x, today),
+    createdAt: Number.isFinite(x.createdAt) ? x.createdAt : 0,
+  }
 }
 
 // Valida y normaliza los datos de Finanzas. Lanza Error si la estructura no sirve;
 // descarta movimientos inválidos y reasigna gastos huérfanos a una categoría "Otros".
-export function validateFinance(data) {
+// Retrocompatible: los datos de versiones anteriores (sin programación) reciben valores por defecto.
+export function validateFinance(data, today = toKey(new Date())) {
   if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('Los datos de finanzas tienen un formato inválido.')
-  for (const k of ['categories', 'expenses', 'extras']) {
+  for (const k of ['categories', 'expenses', 'extras', 'incomes', 'fixedExpenses']) {
     if (data[k] != null && !Array.isArray(data[k])) throw new Error(`Finanzas: "${k}" debe ser una lista.`)
   }
 
@@ -248,21 +312,41 @@ export function validateFinance(data) {
   if (!categories.length) categories = seedCategories() // siempre debe existir al menos una
 
   const seen = new Set()
-  const unique = (x) => x && !seen.has(x.id) && seen.add(x.id)
+  const occurrences = new Set()
+  // Ids únicos y, para movimientos automáticos, una sola vez por regla + fecha de ocurrencia.
+  const unique = (x) => {
+    if (!x || seen.has(x.id)) return false
+    if (x.ruleId) {
+      const k = `${x.ruleId}@${x.occurrence}`
+      if (occurrences.has(k)) return false
+      occurrences.add(k)
+    }
+    seen.add(x.id)
+    return true
+  }
   let expenses = (data.expenses || []).map((x) => {
     const m = normalizeMovement(x)
     return m && { ...m, categoryId: isId(x.categoryId) ? x.categoryId : '' }
   }).filter(unique)
-  const extras = (data.extras || []).map(normalizeMovement).filter(unique)
+  const extras = (data.extras || []).map((x) => {
+    const m = normalizeMovement(x)
+    if (m) { delete m.ruleId; delete m.occurrence }
+    return m
+  }).filter(unique)
+  const incomes = (data.incomes || []).map(normalizeMovement).filter(unique)
+
+  const ruleIds = new Set()
+  let fixedExpenses = (data.fixedExpenses || []).map((x) => normalizeFixedExpense(x, today)).filter((r) => r && !ruleIds.has(r.id) && ruleIds.add(r.id))
 
   const catIds = new Set(categories.map((c) => c.id))
-  if (expenses.some((e) => !catIds.has(e.categoryId))) {
+  if (expenses.some((e) => !catIds.has(e.categoryId)) || fixedExpenses.some((r) => !catIds.has(r.categoryId))) {
     let other = categories.find((c) => c.name.toLowerCase() === 'otros')
     if (!other) {
       other = { id: uid(), name: 'Otros', color: 'slate', block: 'needs' }
       categories = [...categories, other]
     }
     expenses = expenses.map((e) => (catIds.has(e.categoryId) ? e : { ...e, categoryId: other.id }))
+    fixedExpenses = fixedExpenses.map((r) => (catIds.has(r.categoryId) ? r : { ...r, categoryId: other.id }))
   }
 
   const income = data.incomeMonthly
@@ -270,8 +354,11 @@ export function validateFinance(data) {
     currency: isValidCurrency(data.currency) ? data.currency : 'MXN',
     period: data.period === 'biweekly' ? 'biweekly' : 'monthly',
     incomeMonthly: Number.isSafeInteger(income) && income >= 0 && income <= MAX_CENTS ? income : 0,
+    incomeSchedule: normalizeSchedule(data.incomeSchedule, today),
     categories,
     expenses,
     extras,
+    incomes,
+    fixedExpenses,
   }
 }
