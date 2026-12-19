@@ -1,19 +1,24 @@
 import { useEffect, useRef, useState } from 'react'
-import { CalendarDays, Download, ListChecks, Moon, Plus, Sun, SunMedium, Upload, X } from 'lucide-react'
+import { CalendarDays, Download, ListChecks, Moon, Plus, Sun, SunMedium, Upload, Wallet, X } from 'lucide-react'
 import { useStore } from './lib/useStore.js'
+import { useFinance } from './lib/useFinance.js'
+import { validateFinance } from './lib/finance.js'
 import TodayView from './components/TodayView.jsx'
 import CalendarView from './components/CalendarView.jsx'
 import HabitList from './components/HabitList.jsx'
 import HabitModal from './components/HabitModal.jsx'
+import FinanceView from './components/FinanceView.jsx'
 
 const TABS = [
   { id: 'today', label: 'Hoy', icon: SunMedium },
   { id: 'calendar', label: 'Calendario', icon: CalendarDays },
+  { id: 'finance', label: 'Finanzas', icon: Wallet },
   { id: 'habits', label: 'Hábitos', icon: ListChecks },
 ]
 
 export default function App() {
   const { habits, isDone, toggle, saveHabit, deleteHabit, exportData, parseBackup, replaceData, storageError, dismissStorageError } = useStore()
+  const fin = useFinance()
   const fileRef = useRef(null)
   const [tab, setTab] = useState('today')
   const [modal, setModal] = useState(null) // null | { habit? }
@@ -33,9 +38,18 @@ export default function App() {
     e.target.value = ''
     if (!file) return
     try {
-      const data = parseBackup(await file.text())
-      const msg = `Se importarán ${data.habits.length} hábito(s) y su historial.\nEsto reemplazará todos tus datos actuales. ¿Continuar?`
-      if (window.confirm(msg)) replaceData(data)
+      const text = await file.text()
+      const data = parseBackup(text)
+      // Respaldos antiguos (solo hábitos) no traen "finance": en ese caso las finanzas no se tocan.
+      const rawFinance = JSON.parse(text).finance
+      const finance = rawFinance != null ? validateFinance(rawFinance) : null
+      const msg = finance
+        ? `Se importarán ${data.habits.length} hábito(s) con su historial y tus finanzas (${finance.expenses.length} gasto(s), ${finance.extras.length} ingreso(s) extra).\nEsto reemplazará todos tus datos actuales. ¿Continuar?`
+        : `Se importarán ${data.habits.length} hábito(s) y su historial.\nEl respaldo no incluye finanzas: esas se conservan.\nEsto reemplazará tus hábitos actuales. ¿Continuar?`
+      if (window.confirm(msg)) {
+        replaceData(data)
+        if (finance) fin.replaceFinance(finance)
+      }
     } catch (err) {
       window.alert(`No se pudo importar: ${err.message}`)
     }
@@ -59,29 +73,30 @@ export default function App() {
 
         <div className="flex items-center gap-1">
           <button className="icon-btn" onClick={() => setDark((d) => !d)} aria-label="Cambiar tema">{dark ? <Sun size={18} /> : <Moon size={18} />}</button>
-          <button onClick={() => setModal({})} className="flex items-center gap-1.5 rounded-lg bg-emerald-500 px-3 py-2 text-sm font-medium text-ink-950 hover:bg-emerald-400">
+          {tab !== 'finance' && <button onClick={() => setModal({})} className="flex items-center gap-1.5 rounded-lg bg-emerald-500 px-3 py-2 text-sm font-medium text-ink-950 hover:bg-emerald-400">
             <Plus size={16} strokeWidth={2.5} /><span className="hidden sm:inline">Nuevo hábito</span>
-          </button>
+          </button>}
         </div>
       </header>
 
-      {storageError && (
-        <div role="alert" className="mb-6 flex items-start justify-between gap-3 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-700 dark:text-amber-300">
-          <span>{storageError}</span>
-          <button className="shrink-0 opacity-70 hover:opacity-100" onClick={dismissStorageError} aria-label="Cerrar aviso"><X size={16} /></button>
+      {[[storageError, dismissStorageError], [fin.storageError, fin.dismissStorageError]].map(([msg, dismiss], i) => msg && (
+        <div key={i} role="alert" className="mb-6 flex items-start justify-between gap-3 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-700 dark:text-amber-300">
+          <span>{msg}</span>
+          <button className="shrink-0 opacity-70 hover:opacity-100" onClick={dismiss} aria-label="Cerrar aviso"><X size={16} /></button>
         </div>
-      )}
+      ))}
 
       <main className="flex-1">
         {tab === 'today' && <TodayView habits={habits} isDone={isDone} onToggle={toggle} />}
         {tab === 'calendar' && <CalendarView habits={habits} isDone={isDone} onToggle={toggle} />}
+        {tab === 'finance' && <FinanceView fin={fin} />}
         {tab === 'habits' && (
           <section className="space-y-5">
             <h1 className="text-2xl font-semibold tracking-tight">Tus hábitos</h1>
             <HabitList habits={habits} mode="manage" onEdit={(h) => setModal({ habit: h })} onDelete={askDelete} empty="Aún no tienes hábitos. Crea el primero con «Nuevo hábito»." />
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2 pt-4 text-xs muted">
-              <span>Tus datos viven en este navegador.</span>
-              <button onClick={exportData} className="inline-flex items-center gap-1.5 hover:text-stone-900 dark:hover:text-stone-100"><Download size={14} />Exportar respaldo</button>
+              <span>Tus datos (hábitos y finanzas) viven en este navegador.</span>
+              <button onClick={() => exportData({ finance: fin.finance })} className="inline-flex items-center gap-1.5 hover:text-stone-900 dark:hover:text-stone-100"><Download size={14} />Exportar respaldo</button>
               <button onClick={() => fileRef.current?.click()} className="inline-flex items-center gap-1.5 hover:text-stone-900 dark:hover:text-stone-100"><Upload size={14} />Importar respaldo</button>
               <input ref={fileRef} type="file" accept="application/json,.json" className="hidden" onChange={onImportFile} />
             </div>

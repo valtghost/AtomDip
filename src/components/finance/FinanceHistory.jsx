@@ -1,0 +1,163 @@
+import { useMemo, useState } from 'react'
+import { Search } from 'lucide-react'
+import MovementList from './MovementList.jsx'
+import { Bar } from './BudgetSummary.jsx'
+import { fieldCls, selectCls } from './Modal.jsx'
+import { colorOf } from '../../lib/habits.js'
+import { BLOCKS, blockOf, byDateDesc, filterMovements, formatMoney, groupByCategory, periodLabel, sumCents } from '../../lib/finance.js'
+import { toKey } from '../../lib/dates.js'
+
+const PRESETS = [
+  ['period', 'Periodo seleccionado'],
+  ['month', 'Este mes'],
+  ['3m', 'Últimos 3 meses'],
+  ['year', 'Este año'],
+  ['all', 'Todo'],
+  ['custom', 'Personalizado'],
+]
+
+function rangeFor(preset, today, period, custom) {
+  const y = today.getFullYear()
+  const m = today.getMonth()
+  switch (preset) {
+    case 'period': return { from: period.start, to: period.end }
+    case 'month': return { from: toKey(new Date(y, m, 1)), to: toKey(new Date(y, m + 1, 0)) }
+    case '3m': return { from: toKey(new Date(y, m - 2, 1)), to: toKey(new Date(y, m + 1, 0)) }
+    case 'year': return { from: `${y}-01-01`, to: `${y}-12-31` }
+    case 'custom': return custom
+    default: return { from: '', to: '' }
+  }
+}
+
+// Historial con filtros, agrupación por categoría y lista cronológica.
+export default function FinanceHistory({ finance, period, today, onEdit, onDelete }) {
+  const { categories, currency } = finance
+  const [preset, setPreset] = useState('period')
+  const [custom, setCustom] = useState(() => ({ from: period.start, to: period.end }))
+  const [kind, setKind] = useState('expenses')
+  const [categoryId, setCategoryId] = useState('')
+  const [block, setBlock] = useState('')
+  const [query, setQuery] = useState('')
+
+  const { from, to } = rangeFor(preset, today, period, custom)
+  const { expenses, extras } = useMemo(
+    () => filterMovements(finance, { from, to, kind, categoryId, block, query }),
+    [finance, from, to, kind, categoryId, block, query]
+  )
+  const groups = useMemo(() => groupByCategory(expenses, categories), [expenses, categories])
+  const rows = useMemo(
+    () => [...expenses.map((item) => ({ kind: 'expense', item })), ...extras.map((item) => ({ kind: 'extra', item }))]
+      .sort((a, b) => byDateDesc(a.item, b.item)),
+    [expenses, extras]
+  )
+  const spent = sumCents(expenses)
+  const earned = sumCents(extras)
+  const money = (c) => formatMoney(c, currency)
+  const hasFilters = kind !== 'expenses' || categoryId || block || query || preset !== 'period'
+
+  const reset = () => { setPreset('period'); setKind('expenses'); setCategoryId(''); setBlock(''); setQuery('') }
+  const visibleCats = block ? categories.filter((c) => c.block === block) : categories
+
+  return (
+    <div className="space-y-5">
+      <div className="card space-y-3 p-4">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <label className="block space-y-1.5">
+            <span className="text-xs muted">Rango</span>
+            <select className={selectCls} value={preset} onChange={(e) => setPreset(e.target.value)}>
+              {PRESETS.map(([k, l]) => <option key={k} value={k}>{k === 'period' ? `${l} (${periodLabel(period)})` : l}</option>)}
+            </select>
+          </label>
+          <label className="block space-y-1.5">
+            <span className="text-xs muted">Tipo</span>
+            <select className={selectCls} value={kind} onChange={(e) => setKind(e.target.value)}>
+              <option value="expenses">Gastos</option>
+              <option value="extras">Ingresos extra</option>
+              <option value="all">Gastos e ingresos extra</option>
+            </select>
+          </label>
+        </div>
+
+        {preset === 'custom' && (
+          <div className="grid grid-cols-2 gap-3">
+            <label className="block space-y-1.5">
+              <span className="text-xs muted">Desde</span>
+              <input type="date" className={fieldCls} value={custom.from} max={custom.to || undefined} onChange={(e) => setCustom((c) => ({ ...c, from: e.target.value }))} />
+            </label>
+            <label className="block space-y-1.5">
+              <span className="text-xs muted">Hasta</span>
+              <input type="date" className={fieldCls} value={custom.to} min={custom.from || undefined} onChange={(e) => setCustom((c) => ({ ...c, to: e.target.value }))} />
+            </label>
+          </div>
+        )}
+
+        {kind !== 'extras' && (
+          <div className="grid grid-cols-2 gap-3">
+            <label className="block space-y-1.5">
+              <span className="text-xs muted">Bloque</span>
+              <select className={selectCls} value={block} onChange={(e) => { setBlock(e.target.value); setCategoryId('') }}>
+                <option value="">Todos</option>
+                {BLOCKS.map((b) => <option key={b.id} value={b.id}>{b.label}</option>)}
+              </select>
+            </label>
+            <label className="block space-y-1.5">
+              <span className="text-xs muted">Categoría</span>
+              <select className={selectCls} value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
+                <option value="">Todas</option>
+                {visibleCats.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+              </select>
+            </label>
+          </div>
+        )}
+
+        <label className="relative block">
+          <span className="sr-only">Buscar por descripción</span>
+          <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-stone-400" aria-hidden="true" />
+          <input type="search" className={`${fieldCls} pl-9`} value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Buscar por descripción o categoría" />
+        </label>
+
+        {hasFilters && <button type="button" onClick={reset} className="text-xs muted hover:text-stone-900 dark:hover:text-stone-100">Limpiar filtros</button>}
+      </div>
+
+      <div className="grid grid-cols-2 gap-3">
+        <div className="card px-4 py-3">
+          <p className="text-xs muted">Gastado</p>
+          <p className="mt-0.5 text-lg font-semibold tabular-nums">{money(spent)}</p>
+        </div>
+        <div className="card px-4 py-3">
+          <p className="text-xs muted">Ingresos extra</p>
+          <p className="mt-0.5 text-lg font-semibold tabular-nums text-emerald-600 dark:text-emerald-400">{money(earned)}</p>
+        </div>
+      </div>
+
+      {groups.length > 0 && (
+        <div className="card space-y-4 px-5 py-4">
+          <h2 className="text-base font-medium">Por categoría</h2>
+          <ul className="space-y-3.5">
+            {groups.map((g) => {
+              const c = colorOf(g.category.color)
+              return (
+                <li key={g.category.id} className="space-y-1.5">
+                  <div className="flex items-baseline justify-between gap-3 text-sm">
+                    <span className="flex min-w-0 items-center gap-2">
+                      <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: c }} />
+                      <span className="truncate font-medium">{g.category.name}</span>
+                      <span className="hidden shrink-0 text-xs muted sm:inline">{blockOf(g.category.block).label} · {g.count} mov.</span>
+                    </span>
+                    <span className="shrink-0 tabular-nums">{money(g.total)} <span className="text-xs muted">{g.pct.toFixed(1).replace('.', ',')}%</span></span>
+                  </div>
+                  <Bar value={g.total} max={spent} color={c} label={`${g.category.name}: ${g.pct.toFixed(1)}% del gasto`} />
+                </li>
+              )
+            })}
+          </ul>
+        </div>
+      )}
+
+      <div className="space-y-3">
+        <h2 className="text-base font-medium">Movimientos <span className="text-sm font-normal muted">({rows.length})</span></h2>
+        <MovementList rows={rows} categories={categories} currency={currency} onEdit={onEdit} onDelete={onDelete} empty="No hay movimientos con estos filtros." />
+      </div>
+    </div>
+  )
+}

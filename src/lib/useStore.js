@@ -142,9 +142,10 @@ export function useStore() {
     })
   }, [])
 
-  // Descarga un respaldo JSON de todos los datos.
-  const exportData = useCallback(() => {
-    const payload = { app: EXPORT_APP, version: EXPORT_VERSION, exportedAt: new Date().toISOString(), ...state }
+  // Descarga un respaldo JSON de todos los datos. `extra` añade secciones adicionales
+  // (p. ej. { finance }); los respaldos sin ellas siguen siendo válidos al importar.
+  const exportData = useCallback((extra = {}) => {
+    const payload = { app: EXPORT_APP, version: EXPORT_VERSION, exportedAt: new Date().toISOString(), ...extra, ...state }
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' })
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
