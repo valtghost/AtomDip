@@ -1,0 +1,103 @@
+import { useEffect, useRef, useState } from 'react'
+import { CalendarDays, Download, ListChecks, Moon, Plus, Sun, SunMedium, Upload, X } from 'lucide-react'
+import { useStore } from './lib/useStore.js'
+import TodayView from './components/TodayView.jsx'
+import CalendarView from './components/CalendarView.jsx'
+import HabitList from './components/HabitList.jsx'
+import HabitModal from './components/HabitModal.jsx'
+
+const TABS = [
+  { id: 'today', label: 'Hoy', icon: SunMedium },
+  { id: 'calendar', label: 'Calendario', icon: CalendarDays },
+  { id: 'habits', label: 'Hábitos', icon: ListChecks },
+]
+
+export default function App() {
+  const { habits, isDone, toggle, saveHabit, deleteHabit, exportData, parseBackup, replaceData, storageError, dismissStorageError } = useStore()
+  const fileRef = useRef(null)
+  const [tab, setTab] = useState('today')
+  const [modal, setModal] = useState(null) // null | { habit? }
+  const [dark, setDark] = useState(() => document.documentElement.classList.contains('dark'))
+
+  useEffect(() => {
+    document.documentElement.classList.toggle('dark', dark)
+    try { localStorage.setItem('atomdip:theme', dark ? 'dark' : 'light') } catch {}
+  }, [dark])
+
+  const askDelete = (h) => {
+    if (window.confirm(`¿Eliminar "${h.name}"? Se borrará también su historial.`)) deleteHabit(h.id)
+  }
+
+  const onImportFile = async (e) => {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file) return
+    try {
+      const data = parseBackup(await file.text())
+      const msg = `Se importarán ${data.habits.length} hábito(s) y su historial.\nEsto reemplazará todos tus datos actuales. ¿Continuar?`
+      if (window.confirm(msg)) replaceData(data)
+    } catch (err) {
+      window.alert(`No se pudo importar: ${err.message}`)
+    }
+  }
+
+  return (
+    <div className="mx-auto flex min-h-screen max-w-3xl flex-col px-4 pb-24 pt-5 sm:pb-10 sm:pt-8">
+      <header className="mb-8 flex items-center justify-between">
+        <div className="flex items-center gap-2.5">
+          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-500/15 text-emerald-500">
+            <svg viewBox="0 0 32 32" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="16" cy="16" r="3.5" fill="currentColor" /><ellipse cx="16" cy="16" rx="13" ry="5.5" /><ellipse cx="16" cy="16" rx="13" ry="5.5" transform="rotate(60 16 16)" /><ellipse cx="16" cy="16" rx="13" ry="5.5" transform="rotate(120 16 16)" /></svg>
+          </span>
+          <span className="text-lg font-semibold tracking-tight">AtomDip</span>
+        </div>
+
+        <nav className="hidden rounded-xl border border-stone-200 p-1 dark:border-ink-700 sm:flex">
+          {TABS.map(({ id, label }) => (
+            <button key={id} onClick={() => setTab(id)} className={`rounded-lg px-4 py-1.5 text-sm ${tab === id ? 'bg-stone-200 font-medium dark:bg-ink-700' : 'muted hover:text-stone-900 dark:hover:text-stone-100'}`}>{label}</button>
+          ))}
+        </nav>
+
+        <div className="flex items-center gap-1">
+          <button className="icon-btn" onClick={() => setDark((d) => !d)} aria-label="Cambiar tema">{dark ? <Sun size={18} /> : <Moon size={18} />}</button>
+          <button onClick={() => setModal({})} className="flex items-center gap-1.5 rounded-lg bg-emerald-500 px-3 py-2 text-sm font-medium text-ink-950 hover:bg-emerald-400">
+            <Plus size={16} strokeWidth={2.5} /><span className="hidden sm:inline">Nuevo hábito</span>
+          </button>
+        </div>
+      </header>
+
+      {storageError && (
+        <div role="alert" className="mb-6 flex items-start justify-between gap-3 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-700 dark:text-amber-300">
+          <span>{storageError}</span>
+          <button className="shrink-0 opacity-70 hover:opacity-100" onClick={dismissStorageError} aria-label="Cerrar aviso"><X size={16} /></button>
+        </div>
+      )}
+
+      <main className="flex-1">
+        {tab === 'today' && <TodayView habits={habits} isDone={isDone} onToggle={toggle} />}
+        {tab === 'calendar' && <CalendarView habits={habits} isDone={isDone} onToggle={toggle} />}
+        {tab === 'habits' && (
+          <section className="space-y-5">
+            <h1 className="text-2xl font-semibold tracking-tight">Tus hábitos</h1>
+            <HabitList habits={habits} mode="manage" onEdit={(h) => setModal({ habit: h })} onDelete={askDelete} empty="Aún no tienes hábitos. Crea el primero con «Nuevo hábito»." />
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2 pt-4 text-xs muted">
+              <span>Tus datos viven en este navegador.</span>
+              <button onClick={exportData} className="inline-flex items-center gap-1.5 hover:text-stone-900 dark:hover:text-stone-100"><Download size={14} />Exportar respaldo</button>
+              <button onClick={() => fileRef.current?.click()} className="inline-flex items-center gap-1.5 hover:text-stone-900 dark:hover:text-stone-100"><Upload size={14} />Importar respaldo</button>
+              <input ref={fileRef} type="file" accept="application/json,.json" className="hidden" onChange={onImportFile} />
+            </div>
+          </section>
+        )}
+      </main>
+
+      <nav className="fixed inset-x-0 bottom-0 z-40 flex border-t border-stone-200 bg-stone-50/90 pb-[env(safe-area-inset-bottom)] backdrop-blur dark:border-ink-700 dark:bg-ink-950/90 sm:hidden">
+        {TABS.map(({ id, label, icon: Icon }) => (
+          <button key={id} onClick={() => setTab(id)} className={`flex flex-1 flex-col items-center gap-1 py-2.5 text-xs ${tab === id ? 'text-emerald-500' : 'muted'}`}>
+            <Icon size={20} />{label}
+          </button>
+        ))}
+      </nav>
+
+      {modal && <HabitModal habit={modal.habit} onSave={saveHabit} onClose={() => setModal(null)} />}
+    </div>
+  )
+}

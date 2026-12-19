@@ -1,0 +1,35 @@
+export const DAY_LABELS = ['L', 'M', 'X', 'J', 'V', 'S', 'D'] // índice 0 = lunes
+export const DAY_NAMES = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo']
+
+export const toKey = (d) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+
+export const fromKey = (k) => {
+  const [y, m, d] = k.split('-').map(Number)
+  return new Date(y, m - 1, d)
+}
+
+// 0 = lunes ... 6 = domingo
+export const weekdayIndex = (d) => (d.getDay() + 6) % 7
+
+export const addDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n)
+export const startOfWeek = (d) => addDays(d, -weekdayIndex(d))
+export const isSameDay = (a, b) => toKey(a) === toKey(b)
+
+export const monthGrid = (year, month) => {
+  const first = new Date(year, month, 1)
+  const start = startOfWeek(first)
+  const last = new Date(year, month + 1, 0)
+  const total = Math.ceil((weekdayIndex(first) + last.getDate()) / 7) * 7
+  return Array.from({ length: total }, (_, i) => addDays(start, i))
+}
+
+export const weekDays = (d) => {
+  const s = startOfWeek(d)
+  return Array.from({ length: 7 }, (_, i) => addDays(s, i))
+}
+
+const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1)
+export const fmtLong = (d) => cap(d.toLocaleDateString('es', { weekday: 'long', day: 'numeric', month: 'long' }))
+export const fmtMonth = (d) => cap(d.toLocaleDateString('es', { month: 'long', year: 'numeric' }))
+export const fmtShort = (d) => d.toLocaleDateString('es', { day: 'numeric', month: 'short' })

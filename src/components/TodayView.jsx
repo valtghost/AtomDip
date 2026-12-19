@@ -1,0 +1,34 @@
+import { useMemo } from 'react'
+import HabitList from './HabitList.jsx'
+import { fmtLong } from '../lib/dates.js'
+import { isScheduled } from '../lib/habits.js'
+import { useToday } from '../lib/useToday.js'
+
+export default function TodayView({ habits, isDone, onToggle }) {
+  const today = useToday()
+  const list = useMemo(() => habits.filter((h) => isScheduled(h, today)), [habits, today])
+  const done = list.filter((h) => isDone(h.id, today)).length
+  const pct = list.length ? Math.round((done / list.length) * 100) : 0
+
+  return (
+    <section className="space-y-6">
+      <header>
+        <p className="text-sm muted">Hoy</p>
+        <h1 className="mt-1 text-2xl font-semibold tracking-tight sm:text-3xl">{fmtLong(today)}</h1>
+      </header>
+
+      <div className="card px-5 py-4">
+        <div className="mb-2 flex items-baseline justify-between text-sm">
+          <span className="muted">{list.length ? `${done} de ${list.length} completados` : 'Sin hábitos hoy'}</span>
+          <span className="font-medium tabular-nums">{pct}%</span>
+        </div>
+        <div className="h-1.5 overflow-hidden rounded-full bg-stone-200 dark:bg-ink-700">
+          <div className="h-full rounded-full bg-emerald-500 transition-all duration-500" style={{ width: `${pct}%` }} />
+        </div>
+        {list.length > 0 && done === list.length && <p className="mt-3 text-sm text-emerald-600 dark:text-emerald-400">Día completo. Buen trabajo.</p>}
+      </div>
+
+      <HabitList habits={list} date={today} isDone={isDone} onToggle={onToggle} empty="No tienes nada programado para hoy. Disfruta el día." />
+    </section>
+  )
+}
