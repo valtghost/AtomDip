@@ -3,7 +3,7 @@
 // (enteros) para evitar errores de coma flotante.
 import { addDays, fromKey, toKey } from './dates.js'
 import { COLORS, uid } from './habits.js'
-import { incomeRule, isDay, projectedBetween, expenseRule } from './recurrence.js'
+import { incomeRule, isDay, projectedBetween, expenseRule, splitAmount } from './recurrence.js'
 
 export const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 export const MAX_CENTS = 100_000_000_000 // 1.000 millones de unidades
@@ -179,6 +179,14 @@ export function periodSummary(state, p, today) {
     pendingBy[blockByCat.get(r.categoryId) || 'needs'] += sumCents(projectedBetween(expenseRule(r), p.start, p.end, today))
   }
   const pendingExpenses = pendingBy.needs + pendingBy.wants + pendingBy.savings
+  // Proyecciones (no cambian el Disponible, que sigue siendo solo lo ya cargado):
+  //  projectedAvailable = available − gastos fijos por cargar
+  //  closingAvailable   = available + pagos de ingreso por llegar − gastos fijos por cargar
+  //                     = total − spent − pendingExpenses   (lo que quedaría al cierre del periodo)
+  //  fixedCommitted     = gastos fijos del periodo: los ya cargados (movimientos automáticos) + por cargar
+  //  fixedOver          = cuánto superan los gastos fijos del periodo a los ingresos del periodo (> 0 = exceso)
+  const available = fixed + extraTotal - spent
+  const fixedCommitted = sumCents(expenses.filter((e) => e.ruleId)) + pendingExpenses
   return {
     mode: classic ? 'classic' : 'scheduled',
     fixed,
@@ -188,7 +196,11 @@ export function periodSummary(state, p, today) {
     total,
     spent,
     pendingExpenses,
-    available: fixed + extraTotal - spent,
+    available,
+    projectedAvailable: available - pendingExpenses,
+    closingAvailable: available + projected - pendingExpenses,
+    fixedCommitted,
+    fixedOver: fixedCommitted - total,
     incomes,
     extras,
     expenses,
@@ -200,6 +212,63 @@ export function periodSummary(state, p, today) {
   }
 }
 
+// ---------- Plan de gastos fijos (¿caben en mi ingreso?) ----------
+//
+// Vista "de régimen": no depende de hoy ni de si el cargo ya ocurrió, así que responde desde el
+// momento en que se crea un gasto fijo si cabe en el ingreso y en cada bloque del 50/30/20.
+//  - Mes: suma de los gastos fijos ACTIVOS (cada uno cae una vez al mes; los pausados no cuentan)
+//    frente al ingreso fijo mensual (state.incomeMonthly) repartido 50/30/20. Los ingresos extra no
+//    entran: son irregulares y no deberían sostener gastos fijos.
+//  - Quincena: cada gasto fijo cuenta ENTERO en la quincena donde cae su día (1–15 → 1.ª,
+//    16–31 → 2.ª; los días 29–31 se mueven al último día del mes, que siempre es ≥ 28, así que siguen
+//    en la 2.ª). No se parte a la mitad. El ingreso de cada quincena es el mismo que usa el resumen:
+//    sin días de pago, la mitad del mensual (incomeFor); con días de pago, los pagos cuyo día cae en
+//    esa quincena (p. ej. un solo pago el día 30 → la 1.ª quincena tiene ingreso 0).
+// `draft` (opcional) simula un gasto fijo nuevo o editado ({ id?, amount, categoryId, day, active }):
+// sustituye a la regla con el mismo id o se añade.
+
+export const halfOfDay = (day) => (day <= 15 ? 1 : 2)
+
+function planScope(income, fixedBy) {
+  const alloc = allocate(income)
+  const fixed = fixedBy.needs + fixedBy.wants + fixedBy.savings
+  return {
+    income,
+    fixed,
+    pct: income > 0 ? (fixed / income) * 100 : null,
+    over: fixed - income, // > 0 = los fijos superan el ingreso
+    blocks: BLOCKS.map((b) => ({ ...b, assigned: alloc[b.id], fixed: fixedBy[b.id], over: fixedBy[b.id] - alloc[b.id] })),
+  }
+}
+
+export function fixedPlan(state, draft = null) {
+  const blockByCat = new Map(state.categories.map((c) => [c.id, c.block]))
+  let rules = state.fixedExpenses || []
+  if (draft) rules = draft.id && rules.some((r) => r.id === draft.id) ? rules.map((r) => (r.id === draft.id ? { ...r, ...draft } : r)) : [...rules, draft]
+  const zero = () => ({ needs: 0, wants: 0, savings: 0 })
+  const month = zero()
+  const halves = [zero(), zero()]
+  for (const r of rules) {
+    if (!r.active || !(r.amount > 0)) continue
+    const block = blockByCat.get(r.categoryId) || 'needs'
+    month[block] += r.amount
+    if (isDay(r.day)) halves[halfOfDay(r.day) - 1][block] += r.amount
+  }
+  const income = state.incomeMonthly || 0
+  let halfIncome
+  const sched = state.incomeSchedule
+  if (sched && sched.days.length) {
+    halfIncome = [0, 0]
+    splitAmount(income, sched.days.length).forEach((a, i) => { halfIncome[halfOfDay(sched.days[i]) - 1] += a })
+  } else {
+    halfIncome = [incomeFor(income, { type: 'biweekly', half: 1 }), incomeFor(income, { type: 'biweekly', half: 2 })]
+  }
+  return { month: planScope(income, month), halves: [planScope(halfIncome[0], halves[0]), planScope(halfIncome[1], halves[1])] }
+}
+
+export const halfLabel = (half) => (half === 1 ? '1.ª quincena (1–15)' : '2.ª quincena (16–fin)')
+// Porcentaje legible: "475 %", "8.3 %" (una cifra decimal por debajo de 10).
+export const pctText = (pct) => (pct == null ? '' : `${pct > 0 && pct < 10 ? pct.toFixed(1) : Math.round(pct)} %`)
 // ---------- Historial ----------
 
 const norm = (s) => s.toLocaleLowerCase('es').normalize('NFD').replace(/[\u0300-\u036f]/g, '')

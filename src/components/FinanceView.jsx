@@ -9,10 +9,42 @@ import FinanceHistory from './finance/FinanceHistory.jsx'
 import FixedExpenses from './finance/FixedExpenses.jsx'
 import FixedExpenseModal from './finance/FixedExpenseModal.jsx'
 import { Segmented, Switch } from './finance/Modal.jsx'
-import { byDateDesc, formatMoney, inPeriod, periodLabel, periodOf, periodSummary, shiftPeriod } from '../lib/finance.js'
+import { byDateDesc, fixedPlan, formatMoney, inPeriod, periodLabel, periodOf, periodSummary, shiftPeriod } from '../lib/finance.js'
 import { daysLabel, incomeRule, nextOccurrence } from '../lib/recurrence.js'
 import { fmtShort, fromKey, toKey } from '../lib/dates.js'
 import { useToday } from '../lib/useToday.js'
+
+const NEG = 'text-rose-500 dark:text-rose-400'
+
+// Bajo el Disponible actual: lo que quedaría al descontar los gastos fijos que aún se cargarán en el
+// periodo (y, con días de pago, al sumar los pagos que aún llegan). No cambia el Disponible actual.
+function Projection({ summary, money }) {
+  const { pendingExpenses: pending, projected: incoming, projectedAvailable, closingAvailable: closing, fixedOver } = summary
+  const fixedExceeds = closing < 0 && fixedOver > 0
+  if (!pending && !incoming && !fixedExceeds) return null
+  const row = (label, value, note) => (
+    <div className="flex flex-wrap items-baseline gap-x-2">
+      <span className="muted">{label}</span>
+      <span className={`font-medium tabular-nums ${value < 0 ? NEG : ''}`}>{money(value)}</span>
+      <span className="text-xs muted">{note}</span>
+    </div>
+  )
+  return (
+    <div className="mt-2 space-y-0.5 text-sm">
+      {pending > 0 && row('Disponible proyectado', projectedAvailable, `tras ${money(pending)} de gastos fijos por cargar`)}
+      {incoming > 0 && row('Al cierre del periodo', closing, `+${money(incoming)} de ingreso por llegar${pending > 0 ? ` − ${money(pending)} fijos` : ''}`)}
+      {closing < 0 ? (
+        <p className={`text-xs ${NEG}`}>
+          {fixedExceeds
+            ? `Tus gastos fijos superan tus ingresos del periodo en ${money(fixedOver)}.`
+            : `Con los gastos fijos por cargar, al cierre te faltarían ${money(-closing)}.`}
+        </p>
+      ) : projectedAvailable < 0 && incoming > 0 ? (
+        <p className="text-xs muted">Se cubre con el ingreso que aún llega en el periodo.</p>
+      ) : null}
+    </div>
+  )
+}
 
 export default function FinanceView({ fin }) {
   const { finance } = fin
@@ -26,6 +58,7 @@ export default function FinanceView({ fin }) {
   const summary = useMemo(() => periodSummary(finance, period, todayKey), [finance, period, todayKey])
   const isCurrent = inPeriod(todayKey, period)
   const schedule = finance.incomeSchedule
+  const plan = useMemo(() => fixedPlan(finance), [finance])
   const nextPay = useMemo(() => nextOccurrence(incomeRule(finance), todayKey), [finance, todayKey])
   const money = (c) => formatMoney(c, finance.currency)
 
@@ -88,6 +121,8 @@ export default function FinanceView({ fin }) {
               </div>
               <button className="icon-btn" onClick={() => setModal({ type: 'incomeSettings' })} aria-label="Editar ingreso fijo, días de pago y moneda" title="Ingreso fijo, días de pago y moneda"><Settings2 size={18} /></button>
             </div>
+            <Projection summary={summary} money={money} />
+
             <dl className="mt-5 grid grid-cols-3 gap-3 border-t border-stone-200 pt-4 text-sm dark:border-ink-700">
               <div className="min-w-0">
                 <dt className="text-xs muted">Ingreso fijo</dt>
@@ -143,6 +178,8 @@ export default function FinanceView({ fin }) {
             currency={finance.currency}
             today={todayKey}
             pending={summary.pendingExpenses}
+            plan={plan}
+            period={period}
             onNew={() => setModal({ type: 'fixed' })}
             onEdit={(rule) => setModal({ type: 'fixed', item: rule })}
             onDelete={askDeleteFixed}
@@ -200,6 +237,8 @@ export default function FinanceView({ fin }) {
       {modal?.type === 'fixed' && (
         <FixedExpenseModal
           rule={modal.item}
+          finance={finance}
+          periodType={finance.period}
           categories={finance.categories}
           currency={finance.currency}
           today={todayKey}
