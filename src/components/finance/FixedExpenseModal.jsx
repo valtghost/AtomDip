@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Trash2 } from 'lucide-react'
+import HoldToDeleteButton from '../HoldToDeleteButton.jsx'
 import Modal, { Field, ModalFooter, Switch, fieldCls, selectCls } from './Modal.jsx'
 import { BLOCKS, DATE_RE, blockOf, centsToInput, fixedPlan, formatMoney, halfLabel, halfOfDay, parseAmount, pctText } from '../../lib/finance.js'
 import { isDay } from '../../lib/recurrence.js'
@@ -74,10 +75,12 @@ export default function FixedExpenseModal({ rule, finance, periodType, categorie
         <ModalFooter
           onClose={onClose}
           left={rule && (
-            <button type="button" onClick={() => { if (window.confirm(`¿Eliminar el gasto fijo "${rule.name}"? Dejará de descontarse; los cargos ya registrados se quedan en el historial.`)) { onDelete(rule.id); onClose() } }}
+            <HoldToDeleteButton variant="label" exitTarget={null} onConfirm={() => { onDelete(rule.id); onClose() }} label={`Eliminar ${rule.name}`}
+              hint="Mantén pulsado para eliminar (los cargos ya registrados se quedan)"
+              confirmText={`¿Eliminar el gasto fijo "${rule.name}"? Dejará de descontarse; los cargos ya registrados se quedan en el historial.`}
               className="inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm text-rose-500 hover:bg-rose-500/10">
               <Trash2 size={15} />Eliminar
-            </button>
+            </HoldToDeleteButton>
           )}
         />
       }

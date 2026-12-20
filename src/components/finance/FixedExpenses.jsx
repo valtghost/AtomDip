@@ -1,5 +1,6 @@
-import { Pencil, Plus, Repeat, Trash2 } from 'lucide-react'
+import { Pencil, Plus, Repeat } from 'lucide-react'
 import { Switch } from './Modal.jsx'
+import HoldToDeleteButton from '../HoldToDeleteButton.jsx'
 import { colorOf } from '../../lib/habits.js'
 import { formatMoney, halfLabel, pctText } from '../../lib/finance.js'
 import { expenseRule, nextOccurrence } from '../../lib/recurrence.js'
@@ -85,7 +86,9 @@ export default function FixedExpenses({ rules, categories, currency, today, pend
                   <span className="shrink-0 text-sm font-medium tabular-nums">−{money(r.amount)}</span>
                   <Switch checked={r.active} onChange={(v) => onToggle(r.id, v)} label={`${r.active ? 'Pausar' : 'Activar'} ${r.name}`} className="mx-1" />
                   <button type="button" className="icon-btn hidden h-8 w-8 sm:inline-flex" onClick={() => onEdit(r)} aria-label={`Editar ${r.name}`}><Pencil size={15} /></button>
-                  <button type="button" className="icon-btn h-8 w-8 hover:!text-rose-500" onClick={() => onDelete(r)} aria-label={`Eliminar ${r.name}`}><Trash2 size={15} /></button>
+                  <HoldToDeleteButton className="icon-btn h-8 w-8 hover:!text-rose-500" onConfirm={() => onDelete(r)} label={`Eliminar ${r.name}`}
+                    hint="Mantén pulsado para eliminar (los cargos ya registrados se quedan)"
+                    confirmText={`¿Eliminar el gasto fijo "${r.name}"? Dejará de descontarse; los cargos ya registrados se quedan en el historial.`} />
                 </div>
               </li>
             )

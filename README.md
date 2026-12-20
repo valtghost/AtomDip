@@ -4,7 +4,7 @@ Guía personal de hábitos con calendario. Muestra exactamente qué te toca hace
 
 - **Hoy**: hábitos programados para el día, marcar/desmarcar con un clic y barra de progreso.
 - **Calendario**: vista mensual y semanal, con indicadores por día; al tocar un día ves y marcas sus hábitos.
-- **Hábitos**: crear, editar y eliminar (nombre, meta opcional, color y frecuencia diaria o por días de la semana).
+- **Hábitos**: crear, editar y eliminar (nombre, meta opcional, color y frecuencia diaria o por días de la semana). Para eliminar, en toda la app, mantén pulsada la papelera 1,5 s.
 - **Finanzas**: varios ingresos fijos (sueldo, alquileres…) que se abonan solos, gastos fijos recurrentes, ingresos extra, gastos por categoría, método 50/30/20 y periodo quincenal o mensual (ver abajo).
 - Modo oscuro por defecto con opción a modo claro, diseño responsivo.
 - **PWA**: se puede instalar en el celular o el escritorio y funciona sin conexión.
@@ -45,7 +45,7 @@ Pestaña *Finanzas*, junto a *Hoy* y *Calendario*.
 
 ## Animaciones
 
-Cuatro animaciones de movimiento (solo `opacity`, `transform` y `filter`; no cambian colores, tamaños ni el diseño en reposo). Todo se ajusta en las variables de `:root` de la sección *Animaciones* de `src/index.css`:
+Animaciones de movimiento (solo `opacity`, `transform`/`translate`, `filter` y, en rellenos y recortes, `clip-path`; la pastilla de pestañas anima `left`/`right`). No cambian colores, tamaños ni el diseño en reposo. Todo se ajusta en las variables de `:root` de la sección *Animaciones* de `src/index.css`:
 
 | Animación | Qué hace | Variables |
 | --- | --- | --- |
@@ -53,8 +53,13 @@ Cuatro animaciones de movimiento (solo `opacity`, `transform` y `filter`; no cam
 | **Shared element** | Al editar un hábito, su título viaja de la fila al campo *Nombre* del modal (y vuelve al cerrar); el botón *Nuevo hábito* viaja a la cabecera del modal. Usa la View Transitions API; sin soporte se abre sin animar. | `--dur`, `--ease` |
 | **Magnification** | Efecto lupa tipo dock en la barra de pestañas de escritorio: la pestaña más cercana al cursor crece más y sus vecinas menos. Solo con ratón. | `--mag-max` (crecimiento máximo, `0.2` = +20 %), `--mag-sigma` (ancho de la campana en px), `--mag-dur` (suavizado) |
 | **Blur** | Al pasar el cursor o enfocar con teclado un hábito de la lista, los demás se desenfocan ligeramente. Solo con 2+ hábitos y en dispositivos con hover; con 2–3 hábitos usa el 60 % del desenfoque. | `--blur-amount`, `--blur-opacity`, `--blur-dur` |
+| **Mantener para eliminar** | Todas las papeleras (hábitos, ingresos y gastos fijos, movimientos, categorías y el botón *Eliminar* de los modales) se confirman manteniéndolas pulsadas: un relleno rojo claro avanza de izquierda a derecha; si sueltas antes, se vacía hacia atrás; al completarse se pone roja, dice «Eliminado» y la fila sale. En las listas, la papelera conserva su tamaño y una píldora superpuesta se despliega hacia la izquierda (no mueve nada). Ratón, táctil (sin menú de long-press; arrastrar el dedo fuera cancela) y teclado (mantener Espacio/Enter). Un toque corto muestra «Mantén pulsado para eliminar». Con lector de pantalla (clic sin pulsación) se pide confirmación. Sustituye a los avisos `confirm`; las salvaguardas siguen: una categoría con gastos abre su diálogo para moverlos y la última categoría no se elimina. | `--hold-dur` (1,5 s), `--hold-ease` (llenado), `--hold-release` (vaciado), `--hold-done-pause` (cuánto se ve «Eliminado»), `--hold-exit-dur` (salida de la fila) |
+| **Imán** | Las celdas del calendario (mes y semana), *Nuevo hábito*, *Gasto*, *Ingreso extra* y los controles *Resumen/Historial* y *Quincenal/Mensual* se acercan un poco al cursor cuando está a menos de 150 px, y su texto/icono algo más. Al alejarse vuelven con suavidad. Solo con ratón; un único listener global con `requestAnimationFrame`, sin re-render. Se marca con `data-magnet` (`data-magnet="group"` + `data-magnet-inner` en controles segmentados). | `--magnet-radius` (px), `--magnet-pull`, `--magnet-pull-inner`, `--magnet-strength` (factor por zona; el calendario usa `.6`), `--magnet-dur`, `--magnet-return` |
+| **Pastilla deslizante** | En todas las pestañas y controles segmentados (barra de escritorio, *Mes/Semana*, *Resumen/Historial*, *Quincenal/Mensual*, *Diario/Días específicos*, *Bloque* de categorías) el fondo activo es una pastilla compartida que se desliza: el borde delantero va primero y el trasero le alcanza después, así se estira y vuelve a su tamaño. Se recoloca sola al redimensionar (ResizeObserver). La barra inferior del móvil no tiene pastilla (marca la pestaña con color), así que no cambia. | `--pill-lead`, `--pill-trail`, `--pill-lag`, `--pill-ease-lead`, `--pill-ease-trail` |
+| **Búsqueda expandible** | En *Finanzas › Historial*, junto a *Movimientos*: una lupa que al pulsarla (o con `Ctrl K` / `⌘K` en Mac, solo con el historial abierto) se desenrolla hacia la izquierda hasta un campo ancho con «Buscar movimientos» y el atajo a la derecha. Escape lo vacía y lo pliega; al perder el foco vacío, se pliega. | `--search-dur` |
+| **Skeleton / reveal** | Componente listo (`src/components/Reveal.jsx`): bloques grises con brillo y, al llegar los datos, el brillo descubre el contenido de izquierda a derecha. **No se usa todavía**: los datos son locales y síncronos, y simular una carga solo retrasaría ver el disponible. | `--skeleton-shimmer`, `--reveal-dur` |
 
-Con `prefers-reduced-motion: reduce` las transiciones son casi instantáneas, la lupa se desactiva y el shared element se omite. Los paneles de pestaña que salen llevan `inert` y `aria-hidden`.
+Con `prefers-reduced-motion: reduce` las transiciones son casi instantáneas, la lupa y el imán se desactivan, la pastilla cambia sin estirarse y el shared element se omite. Mantener para eliminar sigue pidiendo 1,5 s (es la confirmación), pero el relleno aparece por opacidad en lugar de deslizarse. Los paneles de pestaña que salen llevan `inert` y `aria-hidden`.
 
 ## Tus datos viven en tu navegador
 
@@ -109,6 +114,10 @@ AtomDip/
 │   ├── index.css                  # Tailwind, estilos base y animaciones (variables en :root)
 │   ├── components/
 │   │   ├── CrossfadePanels.jsx    # Crossfade entre pestañas
+│   │   ├── SlidingPill.jsx        # Pastilla deslizante de pestañas y controles segmentados
+│   │   ├── HoldToDeleteButton.jsx # Botón "mantener para eliminar"
+│   │   ├── ExpandingSearch.jsx    # Búsqueda expandible (Historial de Finanzas)
+│   │   ├── Reveal.jsx             # Skeleton con brillo que descubre el contenido (listo, sin usar)
 │   │   ├── TodayView.jsx          # Vista "Hoy"
 │   │   ├── FinanceView.jsx        # Vista "Finanzas" (resumen, periodo, historial)
 │   │   ├── finance/               # Modales y bloques de Finanzas (50/30/20, gastos, ingresos y gastos fijos, moneda, categorías, historial)
@@ -120,7 +129,7 @@ AtomDip/
 │       ├── useFinance.js          # Estado y persistencia de Finanzas
 │       ├── finance.js             # Cálculos puros: dinero, periodos, 50/30/20, filtros, validación
 │       ├── recurrence.js          # Programación automática: ingresos y gastos fijos, fin de mes, sin duplicados
-│       ├── motion.js              # Shared element (View Transitions) y lupa de la barra de pestañas
+│       ├── motion.js              # Shared element (View Transitions), lupa de la barra de pestañas e imán
 │       ├── useToday.js            # Fecha de hoy que se actualiza al pasar la medianoche
 │       ├── habits.js              # Colores, frecuencia, hábitos de ejemplo
 │       └── dates.js               # Utilidades de fechas

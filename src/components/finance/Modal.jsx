@@ -1,5 +1,6 @@
 import { useEffect, useId } from 'react'
 import { X } from 'lucide-react'
+import PillGroup from '../SlidingPill.jsx'
 
 // Contenedor de modal con el mismo estilo que HabitModal (hoja inferior en móvil).
 // Si se pasa onSubmit, el contenido es un <form>.
@@ -14,7 +15,7 @@ export default function Modal({ title, onClose, onSubmit, children, footer }) {
 
   const Tag = onSubmit ? 'form' : 'div'
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-0 backdrop-blur-sm sm:items-center sm:p-4" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div data-overlay className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-0 backdrop-blur-sm sm:items-center sm:p-4" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <Tag
         role="dialog"
         aria-modal="true"
@@ -73,13 +74,17 @@ export function AutoBadge() {
   return <span className="ml-1.5 inline-block rounded border border-stone-300 px-1 py-px align-middle text-[10px] font-normal leading-none muted dark:border-ink-600">Automático</span>
 }
 
-export function Segmented({ options, value, onChange, label, className = '' }) {
+// Control segmentado con pastilla deslizante (SlidingPill). `magnet`: el grupo entero lleva imán y
+// las etiquetas se desplazan algo más (data-magnet="group" + data-magnet-inner).
+export function Segmented({ options, value, onChange, label, className = '', magnet = false }) {
   return (
-    <div role="radiogroup" aria-label={label} className={`flex rounded-lg border border-stone-200 p-0.5 text-sm dark:border-ink-700 ${className}`}>
+    <PillGroup index={options.findIndex(([k]) => k === value)} pillClassName="rounded-md bg-stone-200 dark:bg-ink-700"
+      role="radiogroup" aria-label={label} data-magnet={magnet ? 'group' : undefined}
+      className={`flex rounded-lg border border-stone-200 p-0.5 text-sm dark:border-ink-700 ${className}`}>
       {options.map(([k, l]) => (
         <button type="button" role="radio" aria-checked={value === k} key={k} onClick={() => onChange(k)}
-          className={`flex-1 rounded-md px-3 py-1.5 ${value === k ? 'bg-stone-200 font-medium dark:bg-ink-700' : 'muted'}`}>{l}</button>
+          className={`relative flex-1 rounded-md px-3 py-1.5 ${value === k ? 'font-medium' : 'muted'}`}>{magnet ? <span data-magnet-inner>{l}</span> : l}</button>
       ))}
-    </div>
+    </PillGroup>
   )
 }

@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Trash2 } from 'lucide-react'
+import HoldToDeleteButton from '../HoldToDeleteButton.jsx'
 import Modal, { Field, ModalFooter, fieldCls, selectCls } from './Modal.jsx'
 import { BLOCKS, DATE_RE, centsToInput, parseAmount } from '../../lib/finance.js'
 
@@ -46,10 +47,12 @@ export default function MovementModal({ kind, item, defaultDate, categories, cur
         <ModalFooter
           onClose={onClose}
           left={item && onDelete && (
-            <button type="button" onClick={() => { if (window.confirm('¿Eliminar este movimiento?')) { onDelete(item.id); onClose() } }}
+            <HoldToDeleteButton variant="label" exitTarget={null} onConfirm={() => { onDelete(item.id); onClose() }} label="Eliminar este movimiento"
+              hint={item.ruleId ? 'Mantén pulsado para eliminar (automático: no se volverá a generar)' : undefined}
+              confirmText="¿Eliminar este movimiento?"
               className="inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm text-rose-500 hover:bg-rose-500/10">
               <Trash2 size={15} />Eliminar
-            </button>
+            </HoldToDeleteButton>
           )}
         />
       }

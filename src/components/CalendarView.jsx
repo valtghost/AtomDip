@@ -4,6 +4,7 @@ import HabitList from './HabitList.jsx'
 import { DAY_LABELS, addDays, fmtLong, fmtMonth, fmtShort, isSameDay, monthGrid, weekDays } from '../lib/dates.js'
 import { colorOf, isScheduled } from '../lib/habits.js'
 import { useToday } from '../lib/useToday.js'
+import PillGroup from './SlidingPill.jsx'
 
 export default function CalendarView({ habits, isDone, onToggle }) {
   const [mode, setMode] = useState('month')
@@ -29,11 +30,12 @@ export default function CalendarView({ habits, isDone, onToggle }) {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">{title}</h1>
         <div className="flex items-center gap-2">
-          <div className="flex rounded-lg border border-stone-200 p-0.5 text-sm dark:border-ink-700">
+          {/* pastilla deslizante (SlidingPill) */}
+          <PillGroup index={mode === 'month' ? 0 : 1} pillClassName="rounded-md bg-stone-200 dark:bg-ink-700" className="flex rounded-lg border border-stone-200 p-0.5 text-sm dark:border-ink-700">
             {[['month', 'Mes'], ['week', 'Semana']].map(([k, l]) => (
-              <button key={k} onClick={() => setMode(k)} className={`rounded-md px-3 py-1 ${mode === k ? 'bg-stone-200 font-medium dark:bg-ink-700' : 'muted'}`}>{l}</button>
+              <button key={k} onClick={() => setMode(k)} className={`relative rounded-md px-3 py-1 ${mode === k ? 'font-medium' : 'muted'}`}>{l}</button>
             ))}
-          </div>
+          </PillGroup>
           <button className="icon-btn" onClick={() => move(-1)} aria-label="Anterior"><ChevronLeft size={18} /></button>
           <button className="rounded-lg px-2.5 py-1.5 text-sm muted hover:bg-stone-100 dark:hover:bg-ink-700" onClick={goToday}>Hoy</button>
           <button className="icon-btn" onClick={() => move(1)} aria-label="Siguiente"><ChevronRight size={18} /></button>
@@ -44,15 +46,18 @@ export default function CalendarView({ habits, isDone, onToggle }) {
         <div className="mb-1 grid grid-cols-7 text-center text-xs muted">
           {DAY_LABELS.map((l) => <div key={l} className="py-1.5">{l}</div>)}
         </div>
-        <div className="grid grid-cols-7 gap-1">
+        {/* imán: en la rejilla (42 celdas juntas) se atenúa para que las celdas vecinas no se pisen */}
+        <div className="grid grid-cols-7 gap-1" style={{ '--magnet-strength': 0.6 }}>
           {days.map((d) => {
             const list = habits.filter((h) => isScheduled(h, d))
             const outside = mode === 'month' && d.getMonth() !== cursor.getMonth()
             const isSel = isSameDay(d, selected)
             const isToday = isSameDay(d, today)
             return (
+              // imán: la celda se acerca al cursor y su contenido (número, puntos, etiquetas) algo más
               <button
                 key={d.toISOString()}
+                data-magnet
                 onClick={() => setSelected(d)}
                 className={`flex flex-col items-center gap-1.5 rounded-xl border px-1 pb-2 pt-1.5 text-sm ${mode === 'week' ? 'min-h-[7.5rem] sm:min-h-[9rem]' : 'min-h-[3.75rem] sm:min-h-[5.5rem]'} ${
                   isSel ? 'border-emerald-500/70 bg-emerald-500/5' : 'border-transparent hover:bg-stone-100 dark:hover:bg-ink-800'

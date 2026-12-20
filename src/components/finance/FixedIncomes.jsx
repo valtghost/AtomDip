@@ -1,5 +1,6 @@
-import { Copy, Pencil, Plus, Trash2, Wallet } from 'lucide-react'
+import { Copy, Pencil, Plus, Wallet } from 'lucide-react'
 import { Switch } from './Modal.jsx'
+import HoldToDeleteButton from '../HoldToDeleteButton.jsx'
 import { formatMoney } from '../../lib/finance.js'
 import { incomeRule, nextOccurrence } from '../../lib/recurrence.js'
 import { fmtShort, fromKey } from '../../lib/dates.js'
@@ -43,7 +44,9 @@ export default function FixedIncomes({ rules, currency, today, monthly, incoming
                   <Switch checked={r.active} onChange={(v) => onToggle(r.id, v)} label={`${r.active ? 'Pausar' : 'Activar'} ${r.name}`} className="mx-1" />
                   <button type="button" className="icon-btn hidden h-8 w-8 sm:inline-flex" onClick={() => onDuplicate(r)} aria-label={`Duplicar ${r.name}`} title="Duplicar"><Copy size={15} /></button>
                   <button type="button" className="icon-btn hidden h-8 w-8 sm:inline-flex" onClick={() => onEdit(r)} aria-label={`Editar ${r.name}`}><Pencil size={15} /></button>
-                  <button type="button" className="icon-btn h-8 w-8 hover:!text-rose-500" onClick={() => onDelete(r)} aria-label={`Eliminar ${r.name}`}><Trash2 size={15} /></button>
+                  <HoldToDeleteButton className="icon-btn h-8 w-8 hover:!text-rose-500" onConfirm={() => onDelete(r)} label={`Eliminar ${r.name}`}
+                    hint="Mantén pulsado para eliminar (los abonos ya registrados se quedan)"
+                    confirmText={`¿Eliminar el ingreso fijo "${r.name}"? Dejará de abonarse; los abonos ya registrados se quedan en el historial.`} />
                 </div>
               </li>
             )

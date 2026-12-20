@@ -9,7 +9,8 @@ import HabitList from './components/HabitList.jsx'
 import HabitModal from './components/HabitModal.jsx'
 import FinanceView from './components/FinanceView.jsx'
 import CrossfadePanels from './components/CrossfadePanels.jsx'
-import { closeShared, openShared, useMagnification } from './lib/motion.js'
+import { Pill, useSlidingPill } from './components/SlidingPill.jsx'
+import { closeShared, openShared, useMagnet, useMagnification } from './lib/motion.js'
 
 const TABS = [
   { id: 'today', label: 'Hoy', icon: SunMedium },
@@ -29,6 +30,10 @@ export default function App() {
 
   // magnification: efecto lupa en la barra de pestañas de escritorio.
   useMagnification(navRef)
+  // pastilla deslizante de la barra de pestañas de escritorio (la lupa escala solo el texto).
+  useSlidingPill(navRef, TABS.findIndex((t) => t.id === tab))
+  // imán: un único listener global para todos los [data-magnet] de la app.
+  useMagnet()
 
   // shared element: el título de la fila (o el botón "Nuevo hábito") viaja al modal y vuelve al cerrar.
   const openModal = (next, sourceEl) => {
@@ -47,9 +52,8 @@ export default function App() {
     try { localStorage.setItem('atomdip:theme', dark ? 'dark' : 'light') } catch {}
   }, [dark])
 
-  const askDelete = (h) => {
-    if (window.confirm(`¿Eliminar "${h.name}"? Se borrará también su historial.`)) deleteHabit(h.id)
-  }
+  // hold-to-delete: la confirmación es mantener pulsada la papelera (HoldToDeleteButton).
+  const askDelete = (h) => deleteHabit(h.id)
 
   const onImportFile = async (e) => {
     const file = e.target.files?.[0]
@@ -83,16 +87,19 @@ export default function App() {
           <span className="text-lg font-semibold tracking-tight">AtomDip</span>
         </div>
 
-        <nav ref={navRef} className="hidden rounded-xl border border-stone-200 p-1 dark:border-ink-700 sm:flex">
+        {/* pastilla deslizante: el fondo de la pestaña activa se desliza y se estira (SlidingPill) */}
+        <nav ref={navRef} className="relative hidden rounded-xl border border-stone-200 p-1 dark:border-ink-700 sm:flex">
+          <Pill className="rounded-lg bg-stone-200 dark:bg-ink-700" />
           {TABS.map(({ id, label }) => (
-            <button key={id} onClick={() => setTab(id)} className={`rounded-lg px-4 py-1.5 text-sm ${tab === id ? 'bg-stone-200 font-medium dark:bg-ink-700' : 'muted hover:text-stone-900 dark:hover:text-stone-100'}`}><span data-mag className="mag-label">{label}</span></button>
+            <button key={id} onClick={() => setTab(id)} className={`relative rounded-lg px-4 py-1.5 text-sm ${tab === id ? 'font-medium' : 'muted hover:text-stone-900 dark:hover:text-stone-100'}`}><span data-mag className="mag-label">{label}</span></button>
           ))}
         </nav>
 
         <div className="flex items-center gap-1">
           <button className="icon-btn" onClick={() => setDark((d) => !d)} aria-label="Cambiar tema">{dark ? <Sun size={18} /> : <Moon size={18} />}</button>
-          {tab !== 'finance' && <button onClick={(e) => openModal({}, e.currentTarget)} className="flex items-center gap-1.5 rounded-lg bg-emerald-500 px-3 py-2 text-sm font-medium text-ink-950 hover:bg-emerald-400">
-            <Plus size={16} strokeWidth={2.5} /><span className="hidden sm:inline">Nuevo hábito</span>
+          {/* imán: data-magnet; el <span> interior es el contenido que se desplaza más */}
+          {tab !== 'finance' && <button data-magnet onClick={(e) => openModal({}, e.currentTarget)} className="flex items-center gap-1.5 rounded-lg bg-emerald-500 px-3 py-2 text-sm font-medium text-ink-950 hover:bg-emerald-400">
+            <span className="flex items-center gap-1.5"><Plus size={16} strokeWidth={2.5} /><span className="hidden sm:inline">Nuevo hábito</span></span>
           </button>}
         </div>
       </header>

@@ -30,6 +30,36 @@
   --blur-dur: .3s;                      /* blur: velocidad del desenfoque */
   --blur-amount: 5.5px;                 /* blur: desenfoque con 4+ hábitos (con 2-3 se usa el 60 %) */
   --blur-opacity: .6;                   /* blur: opacidad de las filas no activas */
+
+  /* hold-to-delete (mantener pulsado para eliminar) */
+  --hold-dur: 1.5s;                     /* tiempo que hay que mantener pulsado (también con reduced-motion) */
+  --hold-ease: cubic-bezier(.45, .05, .55, .95); /* llenado: arranque suave (un toque no "pinta"), avance
+                                           constante que se lee como progreso y llegada suave al final */
+  --hold-release: .35s;                 /* vaciado al soltar antes de tiempo (con --ease, nunca lineal) */
+  --hold-done-pause: 350ms;             /* cuánto se ve «Eliminado» antes de quitar la fila */
+  --hold-exit-dur: .25s;                /* salida de la fila eliminada */
+
+  /* imán (magnetic): días del calendario y botones principales */
+  --magnet-radius: 150;                 /* distancia (px, sin unidad) a la que empieza a atraer */
+  --magnet-pull: 8px;                   /* desplazamiento máximo del elemento */
+  --magnet-pull-inner: 14px;            /* desplazamiento máximo del texto/icono interior (total) */
+  --magnet-strength: 1;                 /* factor por zona (heredable); el calendario usa .6 */
+  --magnet-dur: .2s;                    /* suavizado al seguir el cursor */
+  --magnet-return: var(--dur);          /* vuelta a su sitio al alejarse */
+
+  /* pastilla deslizante de pestañas y controles segmentados */
+  --pill-lead: calc(var(--dur) * .6);   /* borde delantero: se mueve primero */
+  --pill-trail: var(--dur);             /* borde trasero: alcanza después (estiramiento) */
+  --pill-lag: calc(var(--dur) * .12);   /* retraso del borde trasero */
+  --pill-ease-lead: cubic-bezier(.25, 1, .5, 1);   /* salida rápida, frenado largo */
+  --pill-ease-trail: cubic-bezier(.65, 0, .35, 1); /* se queda atrás y luego alcanza */
+
+  /* skeleton / reveal (componente listo, ver src/components/Reveal.jsx) */
+  --skeleton-shimmer: 1.4s;             /* vuelta del brillo sobre los bloques grises */
+  --reveal-dur: .6s;                    /* barrido que descubre el contenido real */
+
+  /* búsqueda expandible (Finanzas > Historial) */
+  --search-dur: var(--dur);             /* desenrollar / plegar el campo */
 }
 
 /* --- crossfade: paneles de pestaña apilados en la misma celda ------------- */
@@ -83,12 +113,200 @@
   }
 }
 
-/* --- movimiento reducido: casi instantáneo, sin lupa -------------------------- */
+/* --- hold-to-delete: botón de papelera (HoldToDeleteButton.jsx) ---------- */
+/* Variante "icon": la papelera conserva su tamaño; al pulsar, una píldora superpuesta
+   (absoluta, sin mover nada) se despliega hacia la izquierda con clip-path y un relleno
+   rojo claro avanza de izquierda a derecha (scaleX). Al completar: rojo + «Eliminado». */
+.hold-btn {
+  position: relative;
+  -webkit-touch-callout: none;   /* sin menú contextual / lupa en long-press táctil */
+  -webkit-user-select: none;
+  user-select: none;
+  touch-action: manipulation;
+}
+.hold-btn[data-hold="holding"], .hold-btn[data-hold="done"] { z-index: 2; }
+.hold-pill {
+  position: absolute;
+  top: 0; bottom: 0; right: 0;
+  display: grid;
+  min-width: 100%;
+  border-radius: .5rem;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  clip-path: inset(0 0 0 calc(100% - var(--hold-w, 2rem)) round .5rem);
+  transition: clip-path calc(var(--dur) * .6) var(--ease), opacity calc(var(--dur) * .3) var(--ease);
+}
+.hold-btn[data-hold="holding"] .hold-pill,
+.hold-btn[data-hold="done"] .hold-pill { opacity: 1; clip-path: inset(0 round .5rem); }
+.hold-pill > * { grid-area: 1 / 1; }
+.hold-face {
+  position: relative; /* encima de las capas de color */
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: .25rem;
+  padding-left: .75rem;
+  font-size: .75rem;
+  font-weight: 500;
+  transition: opacity calc(var(--dur) * .5) var(--ease);
+}
+.hold-face-icon { display: grid; place-items: center; width: var(--hold-w, 2rem); flex-shrink: 0; }
+.hold-face-done { opacity: 0; }
+.hold-btn[data-hold="done"] .hold-face-hold { opacity: 0; }
+.hold-btn[data-hold="done"] .hold-face-done { opacity: 1; }
+/* Capas de color (solo opacity/transform): fondo, relleno rojo claro y fondo rojo final. */
+.hold-layers { position: relative; overflow: hidden; border-radius: inherit; }
+.hold-layers > span { position: absolute; inset: 0; border-radius: inherit; }
+.hold-fill {
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform var(--hold-release) var(--ease); /* vaciado hacia atrás */
+}
+.hold-btn[data-hold="holding"] .hold-fill,
+.hold-btn[data-hold="done"] .hold-fill {
+  transform: scaleX(1);
+  transition: transform var(--hold-dur) var(--hold-ease); /* llenado de izquierda a derecha */
+}
+.hold-done-bg { opacity: 0; transition: opacity calc(var(--dur) * .5) var(--ease); }
+.hold-btn[data-hold="done"] .hold-done-bg { opacity: 1; }
+/* Variante "label" (botón «Eliminar» de los modales): el relleno va dentro del propio botón
+   y «Eliminado» se superpone centrado, así el ancho del botón no cambia. */
+.hold-btn-label .hold-layers { position: absolute; inset: 0; }
+.hold-btn-label .hold-face-std, .hold-btn-label .hold-face-done { transition: opacity calc(var(--dur) * .5) var(--ease); }
+.hold-btn-label .hold-face-done { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: .375rem; }
+.hold-btn-label[data-hold="done"] .hold-face-std { opacity: 0; }
+.hold-btn-label .hold-face-std { position: relative; display: inline-flex; align-items: center; gap: .375rem; }
+/* Pista «Mantén pulsado» tras un toque corto (útil en táctil, donde no hay tooltip). */
+.hold-tip {
+  position: absolute;
+  bottom: calc(100% + .375rem);
+  right: 0;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(4px) scale(.96);
+  transform-origin: bottom right;
+  transition: opacity calc(var(--dur) * .5) var(--ease), transform calc(var(--dur) * .5) var(--ease);
+}
+.hold-btn-label .hold-tip { right: auto; left: 0; transform-origin: bottom left; }
+.hold-btn[data-tip="on"] .hold-tip { opacity: 1; transform: none; }
+/* Salida de la fila eliminada (se añade al <li> justo antes de borrar). */
+@keyframes holdLeave { to { opacity: 0; transform: translateX(-8px) scale(.98); } }
+.hold-leaving { animation: holdLeave var(--hold-exit-dur) var(--ease) forwards; pointer-events: none; }
+
+/* --- imán: [data-magnet] (lib/motion.js → useMagnet) -------------------- */
+/* Se usa la propiedad `translate` (no `transform`) para no pisar otros transforms. En
+   reposo vale `none` (sin capa ni contexto de apilamiento nuevos: nada cambia). */
+[data-magnet] {
+  translate: var(--magnet-xy, none);
+  transition: translate var(--magnet-t, var(--magnet-dur)) var(--ease);
+}
+button[data-magnet] {
+  /* conserva el transition-all de los botones (colores al pasar el cursor) */
+  transition: all .2s cubic-bezier(.4, 0, .2, 1), translate var(--magnet-t, var(--magnet-dur)) var(--ease);
+}
+/* contenido interior: se desplaza todavía más (hijos directos, o [data-magnet-inner] en grupos) */
+[data-magnet]:not([data-magnet="group"]) > *,
+[data-magnet="group"] [data-magnet-inner] {
+  translate: var(--magnet-inner-xy, none);
+  transition: translate var(--magnet-t, var(--magnet-dur)) var(--ease);
+}
+[data-magnet="group"] [data-magnet-inner] { display: inline-block; }
+
+/* --- pastilla deslizante: SlidingPill.jsx -------------------------------- */
+/* Un solo elemento absoluto detrás de los botones. Se anima left/right por separado:
+   el borde delantero (según la dirección) va primero y el trasero le alcanza después. */
+.sliding-pill { position: absolute; pointer-events: none; }
+.sliding-pill[data-dir="fwd"] {
+  transition: right var(--pill-lead) var(--pill-ease-lead), left var(--pill-trail) var(--pill-ease-trail) var(--pill-lag);
+}
+.sliding-pill[data-dir="back"] {
+  transition: left var(--pill-lead) var(--pill-ease-lead), right var(--pill-trail) var(--pill-ease-trail) var(--pill-lag);
+}
+
+/* --- skeleton / reveal: Reveal.jsx --------------------------------------- */
+.skeleton { position: relative; overflow: hidden; border-radius: .375rem; @apply bg-stone-200 dark:bg-ink-700; }
+.skeleton::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent, rgb(255 255 255 / .55), transparent);
+  animation: skeletonShine var(--skeleton-shimmer) cubic-bezier(.45, .05, .55, .95) infinite;
+}
+.dark .skeleton::after { background: linear-gradient(90deg, transparent, rgb(255 255 255 / .07), transparent); }
+@keyframes skeletonShine { to { transform: translateX(100%); } }
+.reveal { position: relative; display: grid; }
+.reveal > * { grid-area: 1 / 1; min-width: 0; }
+.reveal[data-phase="loading"] > .reveal-content { visibility: hidden; }
+.reveal[data-phase="revealing"] > .reveal-content { animation: revealIn var(--reveal-dur) var(--ease) both; }
+.reveal[data-phase="revealing"] > .reveal-skeleton { animation: revealOut var(--reveal-dur) var(--ease) both; }
+/* el mismo brillo, ahora como borde del barrido: su centro sigue exactamente al borde del recorte */
+.reveal-shine { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.reveal-shine::after {
+  content: '';
+  position: absolute;
+  top: 0; bottom: 0; left: 0;
+  width: 40%;
+  background: linear-gradient(90deg, transparent, rgb(255 255 255 / .5), transparent);
+  animation: revealShine var(--reveal-dur) var(--ease) both;
+}
+.dark .reveal-shine::after { background: linear-gradient(90deg, transparent, rgb(255 255 255 / .1), transparent); }
+@keyframes revealIn { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+@keyframes revealOut { from { clip-path: inset(0 0 0 0); } to { clip-path: inset(0 0 0 100%); } }
+@keyframes revealShine { from { transform: translateX(-50%); } to { transform: translateX(200%); } }
+
+/* --- búsqueda expandible: ExpandingSearch.jsx (Historial de Finanzas) ---- */
+/* Cerrado: solo se ve un cuadrado con la lupa (clip-path). Abierto: el campo se desenrolla
+   hacia la izquierda, la lupa viaja al borde izquierdo y aparecen texto y atajo. */
+.xsearch { position: relative; container-type: inline-size; }
+.xsearch-box {
+  position: absolute;
+  inset: 0;
+  clip-path: inset(0 0 0 calc(100% - 2.25rem) round .5rem);
+  transition: clip-path var(--search-dur) var(--ease);
+}
+.xsearch[data-open="true"] .xsearch-box { clip-path: inset(0 round .5rem); }
+.xsearch-frame { opacity: 0; transition: opacity calc(var(--search-dur) * .5) var(--ease); }
+.xsearch[data-open="true"] .xsearch-frame { opacity: 1; }
+.xsearch-input, .xsearch-kbd { opacity: 0; transition: opacity calc(var(--search-dur) * .4) var(--ease); }
+.xsearch[data-open="true"] .xsearch-input { opacity: 1; transition-delay: calc(var(--search-dur) * .25); }
+.xsearch[data-open="true"] .xsearch-kbd { opacity: 1; transition-delay: calc(var(--search-dur) * .55); }
+.xsearch-input::-webkit-search-cancel-button { -webkit-appearance: none; appearance: none; }
+.xsearch-lens {
+  position: absolute;
+  top: 0; bottom: 0; left: 0;
+  width: 2.25rem;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  transform: translateX(calc(100cqw - 2.25rem));
+  transition: transform var(--search-dur) var(--ease);
+}
+.xsearch[data-open="true"] .xsearch-lens { transform: none; }
+.xsearch-toggle { position: absolute; top: 0; right: 0; bottom: 0; width: 2.25rem; }
+.xsearch[data-open="true"] .xsearch-toggle { visibility: hidden; }
+
+/* --- movimiento reducido: casi instantáneo, sin lupa, sin imán ni estiramiento --- */
 @media (prefers-reduced-motion: reduce) {
   :root {
     --dur: .01ms;
     --mag-dur: .01ms;
     --mag-max: 0;
     --blur-dur: .01ms;
+    /* hold-to-delete: el tiempo de 1,5 s se mantiene (es la confirmación), pero el relleno
+       no se desliza: aparece por opacidad, y el vaciado y la salida son inmediatos */
+    --hold-release: .01ms;
+    --hold-exit-dur: .01ms;
+    --magnet-pull: 0px;
+    --magnet-pull-inner: 0px;
+    --reveal-dur: .01ms;
   }
+  .hold-fill { transform: none; opacity: 0; transition: opacity var(--hold-release) var(--ease); }
+  .hold-btn[data-hold="holding"] .hold-fill,
+  .hold-btn[data-hold="done"] .hold-fill { transform: none; opacity: 1; transition: opacity var(--hold-dur) var(--hold-ease); }
+  .hold-leaving { animation: none; opacity: 0; }
+  .skeleton::after { animation: none; opacity: 0; }
+  .reveal-shine { display: none; }
 }

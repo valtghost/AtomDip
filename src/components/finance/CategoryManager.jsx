@@ -3,6 +3,7 @@ import { Pencil, Plus, Trash2 } from 'lucide-react'
 import Modal, { Field, Segmented, fieldCls, selectCls } from './Modal.jsx'
 import { COLORS, colorOf } from '../../lib/habits.js'
 import { BLOCKS } from '../../lib/finance.js'
+import HoldToDeleteButton from '../HoldToDeleteButton.jsx'
 
 // Crear, renombrar, colorear, asignar bloque y eliminar categorías de gasto.
 export default function CategoryManager({ categories, expenses, onSave, onDelete, onClose }) {
@@ -28,6 +29,10 @@ export default function CategoryManager({ categories, expenses, onSave, onDelete
     setEditing(null)
   }
 
+  // Salvaguardas: la última categoría no se puede eliminar y una con gastos exige moverlos antes
+  // (esas dos abren su aviso/diálogo con un clic). Sin gastos: se elimina manteniendo pulsada la
+  // papelera (HoldToDeleteButton), que sustituye al window.confirm.
+  const needsDialog = (c) => categories.length <= 1 || !!counts.get(c.id)
   const askDelete = (c) => {
     setEditing(null)
     if (categories.length <= 1) return window.alert('Debe existir al menos una categoría.')
@@ -35,7 +40,7 @@ export default function CategoryManager({ categories, expenses, onSave, onDelete
       // Sugiere por defecto otra categoría del mismo bloque, para no alterar el 50/30/20.
       const others = categories.filter((x) => x.id !== c.id)
       setDeleting({ category: c, target: (others.find((x) => x.block === c.block) || others[0]).id })
-    } else if (window.confirm(`¿Eliminar la categoría "${c.name}"?`)) {
+    } else {
       onDelete(c.id)
     }
   }
@@ -60,7 +65,13 @@ export default function CategoryManager({ categories, expenses, onSave, onDelete
                     <span className="min-w-0 flex-1 truncate text-sm">{c.name}</span>
                     <span className="text-xs tabular-nums muted">{counts.get(c.id) || 0} gasto(s)</span>
                     <button type="button" className="icon-btn h-8 w-8" onClick={() => startEdit(c)} aria-label={`Editar ${c.name}`}><Pencil size={15} /></button>
-                    <button type="button" className="icon-btn h-8 w-8 hover:!text-rose-500" onClick={() => askDelete(c)} aria-label={`Eliminar ${c.name}`}><Trash2 size={15} /></button>
+                    {needsDialog(c) ? (
+                      <button type="button" className="icon-btn h-8 w-8 hover:!text-rose-500" onClick={() => askDelete(c)} aria-label={`Eliminar ${c.name}`}
+                        title={categories.length <= 1 ? 'Debe existir al menos una categoría' : 'Eliminar (primero mueve sus gastos)'}><Trash2 size={15} /></button>
+                    ) : (
+                      <HoldToDeleteButton className="icon-btn h-8 w-8 hover:!text-rose-500" onConfirm={() => askDelete(c)} label={`Eliminar ${c.name}`}
+                        confirmText={`¿Eliminar la categoría "${c.name}"?`} />
+                    )}
                   </li>
                 ))}
               </ul>

@@ -1,5 +1,6 @@
-import { Pencil, Trash2, TrendingUp, Wallet } from 'lucide-react'
+import { Pencil, TrendingUp, Wallet } from 'lucide-react'
 import { AutoBadge } from './Modal.jsx'
+import HoldToDeleteButton from '../HoldToDeleteButton.jsx'
 import { colorOf } from '../../lib/habits.js'
 import { formatMoney } from '../../lib/finance.js'
 import { fmtShort, fromKey } from '../../lib/dates.js'
@@ -35,7 +36,9 @@ export default function MovementList({ rows, categories, currency, onEdit, onDel
                 {isExtra ? '+' : '−'}{formatMoney(item.amount, currency)}
               </span>
               <button type="button" className="icon-btn hidden h-8 w-8 sm:inline-flex" onClick={() => onEdit(kind, item)} aria-label={`Editar ${title}`}><Pencil size={15} /></button>
-              <button type="button" className="icon-btn h-8 w-8 hover:!text-rose-500" onClick={() => onDelete(kind, item)} aria-label={`Eliminar ${title}`}><Trash2 size={15} /></button>
+              <HoldToDeleteButton className="icon-btn h-8 w-8 hover:!text-rose-500" onConfirm={() => onDelete(kind, item)} label={`Eliminar ${title}`}
+                hint={item.ruleId ? 'Mantén pulsado para eliminar (automático: no se volverá a generar)' : undefined}
+                confirmText={`¿Eliminar "${title}" (${formatMoney(item.amount, currency)})?${item.ruleId ? '\nEs un movimiento automático: no se volverá a generar.' : ''}`} />
             </div>
           </li>
         )

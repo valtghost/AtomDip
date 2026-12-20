@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { ChevronDown, Copy, Trash2 } from 'lucide-react'
+import HoldToDeleteButton from '../HoldToDeleteButton.jsx'
 import Modal, { Field, ModalFooter, Switch, fieldCls } from './Modal.jsx'
 import { DATE_RE, centsToInput, formatMoney, parseAmount } from '../../lib/finance.js'
 import { effectiveDay, isDay, occurrencesBetween } from '../../lib/recurrence.js'
@@ -56,10 +57,12 @@ export default function FixedIncomeModal({ rule, draft, currency, today, onSave,
           onClose={onClose}
           left={rule && (
             <div className="flex items-center gap-1">
-              <button type="button" onClick={() => { if (window.confirm(`¿Eliminar el ingreso fijo "${rule.name}"? Dejará de abonarse; los abonos ya registrados se quedan en el historial.`)) { onDelete(rule.id); onClose() } }}
+              <HoldToDeleteButton variant="label" exitTarget={null} onConfirm={() => { onDelete(rule.id); onClose() }} label={`Eliminar ${rule.name}`}
+                hint="Mantén pulsado para eliminar (los abonos ya registrados se quedan)"
+                confirmText={`¿Eliminar el ingreso fijo "${rule.name}"? Dejará de abonarse; los abonos ya registrados se quedan en el historial.`}
                 className="inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm text-rose-500 hover:bg-rose-500/10">
                 <Trash2 size={15} />Eliminar
-              </button>
+              </HoldToDeleteButton>
               <button type="button" onClick={() => onDuplicate(rule)} className="inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm muted hover:bg-stone-100 dark:hover:bg-ink-700" title="Crear otro ingreso con los mismos datos">
                 <Copy size={15} />Duplicar
               </button>

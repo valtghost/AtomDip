@@ -3,6 +3,7 @@ import { X } from 'lucide-react'
 import { COLORS } from '../lib/habits.js'
 import { DAY_LABELS, DAY_NAMES } from '../lib/dates.js'
 import { SHARED_NAME } from '../lib/motion.js'
+import PillGroup from './SlidingPill.jsx'
 
 export default function HabitModal({ habit, onSave, onClose }) {
   const [name, setName] = useState(habit?.name || '')
@@ -41,7 +42,7 @@ export default function HabitModal({ habit, onSave, onClose }) {
   const field = 'w-full rounded-lg border border-stone-300 bg-transparent px-3 py-2 text-sm placeholder:text-stone-400 dark:border-ink-600'
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-0 backdrop-blur-sm sm:items-center sm:p-4" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div data-overlay className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-0 backdrop-blur-sm sm:items-center sm:p-4" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <form onSubmit={submit} className="fade-up max-h-[92vh] w-full max-w-md space-y-5 overflow-y-auto rounded-t-2xl border border-stone-200 bg-white p-5 shadow-2xl dark:border-ink-700 dark:bg-ink-900 sm:rounded-2xl">
         <div className="flex items-center justify-between">
           <h2 className="text-lg font-semibold" style={habit ? undefined : shared}>{habit ? 'Editar hábito' : 'Nuevo hábito'}</h2>
@@ -71,11 +72,12 @@ export default function HabitModal({ habit, onSave, onClose }) {
 
         <div className="space-y-2">
           <span className="text-xs muted">Frecuencia</span>
-          <div className="flex rounded-lg border border-stone-200 p-0.5 text-sm dark:border-ink-700">
+          {/* pastilla deslizante (SlidingPill) */}
+          <PillGroup index={type === 'daily' ? 0 : 1} pillClassName="rounded-md bg-stone-200 dark:bg-ink-700" className="flex rounded-lg border border-stone-200 p-0.5 text-sm dark:border-ink-700">
             {[['daily', 'Diario'], ['weekly', 'Días específicos']].map(([k, l]) => (
-              <button type="button" key={k} onClick={() => { setType(k); setError('') }} className={`flex-1 rounded-md px-3 py-1.5 ${type === k ? 'bg-stone-200 font-medium dark:bg-ink-700' : 'muted'}`}>{l}</button>
+              <button type="button" key={k} onClick={() => { setType(k); setError('') }} className={`relative flex-1 rounded-md px-3 py-1.5 ${type === k ? 'font-medium' : 'muted'}`}>{l}</button>
             ))}
-          </div>
+          </PillGroup>
           {type === 'weekly' && (
             <div className="flex justify-between gap-1.5 pt-1">
               {DAY_LABELS.map((l, i) => (

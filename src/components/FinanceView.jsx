@@ -11,6 +11,7 @@ import FinanceHistory from './finance/FinanceHistory.jsx'
 import FixedExpenses from './finance/FixedExpenses.jsx'
 import FixedExpenseModal from './finance/FixedExpenseModal.jsx'
 import { Segmented } from './finance/Modal.jsx'
+import PillGroup from './SlidingPill.jsx'
 import { byDateDesc, fixedPlan, formatMoney, inPeriod, periodLabel, periodOf, periodSummary, shiftPeriod } from '../lib/finance.js'
 import { fromKey, toKey } from '../lib/dates.js'
 import { useToday } from '../lib/useToday.js'
@@ -67,20 +68,13 @@ export default function FinanceView({ fin }) {
 
   const openEdit = (kind, item) => setModal({ type: kind, item })
   const deleteFns = { extra: fin.deleteExtra, income: fin.deleteIncomeMovement, expense: fin.deleteExpense }
-  const askDelete = (kind, item) => {
-    const label = item.description || (kind === 'extra' ? 'este ingreso extra' : kind === 'income' ? 'este abono de ingreso fijo' : 'este gasto')
-    const auto = item.ruleId ? '\nEs un movimiento automático: no se volverá a generar.' : ''
-    if (!window.confirm(`¿Eliminar "${label}" (${money(item.amount)})?${auto}`)) return
-    deleteFns[kind](item.id)
-  }
-  const askDeleteIncome = (rule) => {
-    if (window.confirm(`¿Eliminar el ingreso fijo "${rule.name}"? Dejará de abonarse; los abonos ya registrados se quedan en el historial.`)) fin.deleteFixedIncome(rule.id)
-  }
+  // hold-to-delete: la confirmación es mantener pulsada la papelera (HoldToDeleteButton); los avisos
+  // que antes iban en el window.confirm están en la pista del botón (MovementList, FixedIncomes...).
+  const askDelete = (kind, item) => deleteFns[kind](item.id)
+  const askDeleteIncome = (rule) => fin.deleteFixedIncome(rule.id)
   // Duplicar: abre "Nuevo ingreso fijo" con los mismos datos para cambiar solo lo necesario (p. ej. el día).
   const duplicateIncome = (rule) => setModal({ type: 'fixedIncome', draft: { name: `${rule.name} (copia)`.slice(0, 60), amount: rule.amount, day: rule.day } })
-  const askDeleteFixed = (rule) => {
-    if (window.confirm(`¿Eliminar el gasto fijo "${rule.name}"? Dejará de descontarse; los cargos ya registrados se quedan en el historial.`)) fin.deleteFixedExpense(rule.id)
-  }
+  const askDeleteFixed = (rule) => fin.deleteFixedExpense(rule.id)
 
   const expenseRows = useMemo(() => [...summary.expenses].sort(byDateDesc).map((item) => ({ kind: 'expense', item })), [summary.expenses])
   const incomeRows = useMemo(
@@ -110,7 +104,7 @@ export default function FinanceView({ fin }) {
         </div>
       </div>
 
-      <Segmented label="Sección de finanzas" className="sm:max-w-xs" options={[['summary', 'Resumen'], ['history', 'Historial']]} value={view} onChange={setView} />
+      <Segmented magnet label="Sección de finanzas" className="sm:max-w-xs" options={[['summary', 'Resumen'], ['history', 'Historial']]} value={view} onChange={setView} />
 
       {view === 'summary' ? (
         <>
@@ -148,11 +142,12 @@ export default function FinanceView({ fin }) {
           </div>
 
           <div className="flex flex-wrap gap-2">
-            <button onClick={() => setModal({ type: 'expense' })} className="flex items-center gap-1.5 rounded-lg bg-emerald-500 px-3 py-2 text-sm font-medium text-ink-950 hover:bg-emerald-400">
-              <Minus size={16} strokeWidth={2.5} />Gasto
+            {/* imán: data-magnet; el <span> interior se desplaza más */}
+            <button data-magnet onClick={() => setModal({ type: 'expense' })} className="flex items-center gap-1.5 rounded-lg bg-emerald-500 px-3 py-2 text-sm font-medium text-ink-950 hover:bg-emerald-400">
+              <span className="flex items-center gap-1.5"><Minus size={16} strokeWidth={2.5} />Gasto</span>
             </button>
-            <button onClick={() => setModal({ type: 'extra' })} className="flex items-center gap-1.5 rounded-lg border border-stone-300 px-3 py-2 text-sm font-medium hover:bg-stone-100 dark:border-ink-600 dark:hover:bg-ink-800">
-              <Plus size={16} strokeWidth={2.5} />Ingreso extra
+            <button data-magnet onClick={() => setModal({ type: 'extra' })} className="flex items-center gap-1.5 rounded-lg border border-stone-300 px-3 py-2 text-sm font-medium hover:bg-stone-100 dark:border-ink-600 dark:hover:bg-ink-800">
+              <span className="flex items-center gap-1.5"><Plus size={16} strokeWidth={2.5} />Ingreso extra</span>
             </button>
             <button onClick={() => setModal({ type: 'categories' })} className="ml-auto flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm muted hover:bg-stone-100 hover:text-stone-900 dark:hover:bg-ink-700 dark:hover:text-stone-100">
               <Tags size={16} />Categorías
@@ -204,12 +199,14 @@ export default function FinanceView({ fin }) {
 
       {/* Selector de periodo: fijo abajo, por encima de la barra de navegación móvil. */}
       <div className="pointer-events-none fixed inset-x-0 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-30 flex justify-center px-4 sm:bottom-6">
-        <div role="radiogroup" aria-label="Periodo de cálculo" className="pointer-events-auto flex rounded-xl border border-stone-200 bg-white/90 p-1 text-sm shadow-lg backdrop-blur dark:border-ink-700 dark:bg-ink-900/90">
+        {/* pastilla deslizante (SlidingPill) + imán de grupo: la barra se acerca al cursor y las etiquetas algo más */}
+        <PillGroup index={finance.period === 'biweekly' ? 0 : 1} pillClassName="rounded-lg bg-emerald-500" data-magnet="group"
+          role="radiogroup" aria-label="Periodo de cálculo" className="pointer-events-auto flex rounded-xl border border-stone-200 bg-white/90 p-1 text-sm shadow-lg backdrop-blur dark:border-ink-700 dark:bg-ink-900/90">
           {[['biweekly', 'Quincenal'], ['monthly', 'Mensual']].map(([k, l]) => (
             <button key={k} role="radio" aria-checked={finance.period === k} onClick={() => fin.setPeriodType(k)}
-              className={`rounded-lg px-5 py-1.5 ${finance.period === k ? 'bg-emerald-500 font-medium text-ink-950' : 'muted hover:text-stone-900 dark:hover:text-stone-100'}`}>{l}</button>
+              className={`relative rounded-lg px-5 py-1.5 ${finance.period === k ? 'font-medium text-ink-950' : 'muted hover:text-stone-900 dark:hover:text-stone-100'}`}><span data-magnet-inner>{l}</span></button>
           ))}
-        </div>
+        </PillGroup>
       </div>
 
       {['expense', 'extra', 'income'].includes(modal?.type) && (

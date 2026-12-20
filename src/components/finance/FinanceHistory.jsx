@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
-import { Search } from 'lucide-react'
 import MovementList from './MovementList.jsx'
+import ExpandingSearch from '../ExpandingSearch.jsx'
 import { Bar } from './BudgetSummary.jsx'
 import { fieldCls, selectCls } from './Modal.jsx'
 import { colorOf } from '../../lib/habits.js'
@@ -114,12 +114,6 @@ export default function FinanceHistory({ finance, period, today, onEdit, onDelet
           </div>
         )}
 
-        <label className="relative block">
-          <span className="sr-only">Buscar por descripción</span>
-          <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-stone-400" aria-hidden="true" />
-          <input type="search" className={`${fieldCls} pl-9`} value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Buscar por descripción o categoría" />
-        </label>
-
         {hasFilters && <button type="button" onClick={reset} className="text-xs muted hover:text-stone-900 dark:hover:text-stone-100">Limpiar filtros</button>}
       </div>
 
@@ -159,7 +153,11 @@ export default function FinanceHistory({ finance, period, today, onEdit, onDelet
       )}
 
       <div className="space-y-3">
-        <h2 className="text-base font-medium">Movimientos <span className="text-sm font-normal muted">({rows.length})</span></h2>
+        {/* búsqueda expandible: ocupa el espacio libre junto al título y se desenrolla hacia la izquierda */}
+        <div className="flex items-center gap-3">
+          <h2 className="shrink-0 text-base font-medium">Movimientos <span className="text-sm font-normal muted">({rows.length})</span></h2>
+          <ExpandingSearch value={query} onChange={setQuery} className="min-w-0 flex-1" />
+        </div>
         <MovementList rows={rows} categories={categories} currency={currency} onEdit={onEdit} onDelete={onDelete} empty="No hay movimientos con estos filtros." />
       </div>
     </div>

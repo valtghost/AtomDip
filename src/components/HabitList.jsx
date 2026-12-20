@@ -1,9 +1,11 @@
-import { Check, Pencil, Trash2 } from 'lucide-react'
+import { Check, Pencil } from 'lucide-react'
+import HoldToDeleteButton from './HoldToDeleteButton.jsx'
 import { colorOf, freqLabel } from '../lib/habits.js'
 
 // mode="day": checkboxes para una fecha. mode="manage": editar / eliminar.
 // blur: la clase .habit-list desenfoca las demás filas al pasar el cursor o enfocar con teclado (src/index.css).
 // shared element: [data-habit-title] es el título que viaja al modal de editar (App.jsx / lib/motion.js).
+// hold-to-delete: la papelera se mantiene pulsada para eliminar (HoldToDeleteButton).
 export default function HabitList({ habits, mode = 'day', date, isDone, onToggle, onEdit, onDelete, empty }) {
   if (!habits.length) {
     return <div className="card px-5 py-10 text-center text-sm muted">{empty || 'Nada por aquí.'}</div>
@@ -43,7 +45,8 @@ export default function HabitList({ habits, mode = 'day', date, isDone, onToggle
                   <p className="text-xs muted">{freqLabel(h.freq)}</p>
                 </div>
                 <button className="icon-btn" onClick={(e) => onEdit(h, e)} aria-label={`Editar ${h.name}`}><Pencil size={16} /></button>
-                <button className="icon-btn hover:!text-rose-500" onClick={() => onDelete(h)} aria-label={`Eliminar ${h.name}`}><Trash2 size={16} /></button>
+                <HoldToDeleteButton className="icon-btn hover:!text-rose-500" iconSize={16} onConfirm={() => onDelete(h)} label={`Eliminar ${h.name}`}
+                  hint="Mantén pulsado para eliminar (borra también su historial)" confirmText={`¿Eliminar "${h.name}"? Se borrará también su historial.`} />
               </div>
             )}
           </li>
