@@ -1,4 +1,4 @@
-import { AlertCircle, Info } from 'lucide-react'
+import { AlertCircle, Info, RotateCcw } from 'lucide-react'
 
 // Markdown mínimo y seguro, propio: solo párrafos, **negritas** y listas ("- ", "* ", "1. ").
 // Todo se renderiza como elementos de React (texto escapado); nunca dangerouslySetInnerHTML.
@@ -40,7 +40,7 @@ export function RichText({ text }) {
   )
 }
 
-export default function Message({ msg }) {
+export default function Message({ msg, onRetryLocal }) {
   if (msg.role === 'user') {
     return (
       <div className="flex justify-end">
@@ -57,7 +57,15 @@ export default function Message({ msg }) {
     return (
       <div role={err ? 'alert' : undefined} className={`flex items-start gap-2 rounded-xl px-3 py-2 text-sm ${err ? 'border border-rose-500/30 bg-rose-500/10 text-rose-700 dark:text-rose-300' : 'muted'}`}>
         <Icon size={16} className="mt-0.5 shrink-0" />
-        <span>{msg.text}</span>
+        <span className="min-w-0 flex-1">
+          {msg.text}
+          {msg.retryOf && !msg.retryUsed && onRetryLocal && (
+            <button type="button" onClick={() => onRetryLocal(msg.id)}
+              className="mt-2 flex items-center gap-1.5 rounded-lg border border-rose-500/40 px-2.5 py-1 text-xs font-medium hover:bg-rose-500/10">
+              <RotateCcw size={13} />Reintentar en modo local
+            </button>
+          )}
+        </span>
       </div>
     )
   }

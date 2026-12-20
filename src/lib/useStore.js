@@ -62,6 +62,16 @@ export function validateData(data) {
   return { habits, completions }
 }
 
+// ---------- Respaldo ----------
+
+// Contenido del respaldo exportado: hábitos, completados y las secciones extra (p. ej. finance).
+// Dipas (claves de proveedores y conversación) NUNCA entra: vive en otra clave de localStorage y,
+// por si acaso, se descarta cualquier sección `dipas` o con claves que llegue en `extra`.
+export function buildBackup(state, extra = {}, now = new Date()) {
+  const { dipas: _d, settings: _s, keys: _k, apiKey: _a, ...safeExtra } = extra || {}
+  return { app: EXPORT_APP, version: EXPORT_VERSION, exportedAt: now.toISOString(), ...safeExtra, habits: state.habits, completions: state.completions }
+}
+
 // ---------- Persistencia ----------
 
 function readStorage() {
@@ -167,7 +177,7 @@ export function useStore() {
   // Descarga un respaldo JSON de todos los datos. `extra` añade secciones adicionales
   // (p. ej. { finance }); los respaldos sin ellas siguen siendo válidos al importar.
   const exportData = useCallback((extra = {}) => {
-    const payload = { app: EXPORT_APP, version: EXPORT_VERSION, exportedAt: new Date().toISOString(), ...extra, ...state }
+    const payload = buildBackup(state, extra)
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' })
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')

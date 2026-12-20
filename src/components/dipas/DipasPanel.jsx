@@ -7,9 +7,15 @@ import HoldToDeleteButton from '../HoldToDeleteButton.jsx'
 
 const EXAMPLES = [
   'El lunes tengo dentista a las 10:30',
-  'Te paso mi horario de estudio: Matemáticas lunes y miércoles 18:00–20:00, Historia martes…',
-  'Me quedan 200 en Gustos, ¿me alcanza para algo de 400?',
+  'Matemáticas: lunes y miércoles 18:00-20:00',
+  '¿Me alcanza para algo de 400 en gustos?',
+  '¿Qué tengo esta semana?',
 ]
+
+// Aviso bajo el campo de texto: qué sale del navegador con el proveedor elegido.
+const footerText = (p) => (p.id === 'local'
+  ? 'Modo Local: nada sale de tu navegador.'
+  : `Se envían a ${p.id === 'gemini' ? 'Google' : p.id === 'groq' ? 'Groq' : 'Anthropic'} tus mensajes y los datos que Dipas consulte.`)
 
 const useIsMobile = () => {
   const query = '(max-width: 639px)'
@@ -29,12 +35,12 @@ const useIsMobile = () => {
 export default function DipasPanel({ dipas, onClose }) {
   const mobile = useIsMobile()
   const titleId = useId()
-  const [view, setView] = useState(dipas.hasKey ? 'chat' : 'settings')
+  const [view, setView] = useState(dipas.ready ? 'chat' : 'settings')
   const [text, setText] = useState('')
   const [error, setError] = useState('')
   const listRef = useRef(null)
   const inputRef = useRef(null)
-  const showSettings = view === 'settings' || !dipas.hasKey
+  const showSettings = view === 'settings' || !dipas.ready
 
   // Escape cierra, salvo que haya un modal de la app abierto encima (ese se cierra primero).
   useEffect(() => {
@@ -90,12 +96,15 @@ export default function DipasPanel({ dipas, onClose }) {
         className="fade-up fixed inset-x-0 bottom-0 z-[45] flex h-[92dvh] flex-col overflow-hidden rounded-t-2xl border border-stone-200 bg-white shadow-2xl dark:border-ink-700 dark:bg-ink-900 sm:inset-x-auto sm:bottom-6 sm:right-6 sm:h-[min(42rem,calc(100dvh-3rem))] sm:w-[26rem] sm:rounded-2xl"
       >
         <header className="flex items-center gap-1 border-b border-stone-200 px-3 py-2.5 dark:border-ink-700">
-          {showSettings && dipas.hasKey ? (
+          {showSettings && dipas.ready ? (
             <button type="button" className="icon-btn" onClick={() => setView('chat')} aria-label="Volver al chat"><ChevronLeft size={18} /></button>
           ) : (
             <span className="flex h-9 w-9 items-center justify-center text-emerald-500"><Sparkles size={18} /></span>
           )}
-          <h2 id={titleId} className="flex-1 font-semibold">{showSettings ? 'Ajustes de Dipas' : 'Dipas'}</h2>
+          <h2 id={titleId} className="flex flex-1 items-baseline gap-2 font-semibold">
+            {showSettings ? 'Ajustes de Dipas' : 'Dipas'}
+            {!showSettings && <span className="text-xs font-normal muted">{dipas.providerInfo.short}</span>}
+          </h2>
           {!showSettings && dipas.messages.length > 0 && (
             <HoldToDeleteButton className="icon-btn hover:!text-rose-500" iconSize={16} exitTarget={null} onConfirm={dipas.clear}
               label="Borrar conversación" hint="Mantén pulsado para borrar la conversación" confirmText="¿Borrar toda la conversación con Dipas?" />
@@ -120,7 +129,7 @@ export default function DipasPanel({ dipas, onClose }) {
             <div ref={listRef} role="log" aria-live="polite" aria-label="Conversación con Dipas" className="flex-1 space-y-3 overflow-y-auto px-4 py-4">
               {dipas.messages.length === 0 && (
                 <div className="space-y-3 pt-2 text-sm">
-                  <p className="muted">Pídeme que agende algo, pégame un horario para crear hábitos o pregúntame si te alcanza para una compra.</p>
+                  <p className="muted">Pídeme que agende algo, pégame un horario para crear hábitos o pregúntame si te alcanza para una compra.{dipas.provider === 'local' ? ' Estás en modo Local (sin IA): entiendo frases concretas como estas.' : ''}</p>
                   <div className="flex flex-col items-start gap-2">
                     {EXAMPLES.map((ex) => (
                       <button key={ex} type="button" onClick={() => { setText(ex); inputRef.current?.focus() }}
@@ -131,7 +140,7 @@ export default function DipasPanel({ dipas, onClose }) {
               )}
               {dipas.messages.map((m) => (m.role === 'proposal'
                 ? <ProposalCard key={m.id} msg={m} onResolve={dipas.resolveProposal} />
-                : <Message key={m.id} msg={m} />))}
+                : <Message key={m.id} msg={m} onRetryLocal={dipas.busy || dipas.hasPending ? null : dipas.retryLocal} />))}
               {dipas.busy && (
                 <p className="flex items-center gap-2 text-sm muted" role="status">
                   <span className="flex gap-1" aria-hidden="true">
@@ -168,7 +177,7 @@ export default function DipasPanel({ dipas, onClose }) {
                   </button>
                 )}
               </div>
-              <p className="mt-1.5 px-1 text-[11px] muted lg:text-[.6875rem]">Se envían a Anthropic tus mensajes y los datos que Dipas consulte. Shift+Enter: nueva línea.</p>
+              <p className="mt-1.5 px-1 text-[11px] muted lg:text-[.6875rem]">{footerText(dipas.providerInfo)} Shift+Enter: nueva línea.</p>
             </div>
           </>
         )}

@@ -1,77 +1,186 @@
-import { useId, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 import { Eye, EyeOff, KeyRound } from 'lucide-react'
-import { MODELS } from '../../lib/dipas/client.js'
+import { PROVIDER_IDS, PROVIDERS } from '../../lib/dipas/providers/config.js'
 import { fieldCls, selectCls } from '../finance/Modal.jsx'
 
-// Ajustes de Dipas: clave API (solo en este navegador), modelo y aviso de privacidad/costos.
-// La clave guardada nunca se vuelve a mostrar completa (solo "sk-ant-…a1b2").
-export default function DipasSettings({ dipas, onDone }) {
+const CUSTOM = '__custom__'
+const link = 'text-emerald-600 underline-offset-2 hover:underline dark:text-emerald-400'
+const strong = 'font-medium text-stone-700 dark:text-stone-300'
+
+// Cómo conseguir la clave (corto). Nunca se pide pegarla en el chat.
+function KeySteps({ p }) {
+  const a = <a className={link} href={p.keyUrl} target="_blank" rel="noopener noreferrer">{p.keyUrlText}</a>
+  if (p.id === 'gemini') return (
+    <ol className="list-decimal space-y-1 pl-5 muted">
+      <li>Entra en {a} con tu cuenta de Google.</li>
+      <li>Pulsa <em>Create API key</em> y cópiala (empieza por «AIza»).</li>
+      <li>Pégala abajo y pulsa <em>Guardar</em>.</li>
+    </ol>
+  )
+  if (p.id === 'groq') return (
+    <ol className="list-decimal space-y-1 pl-5 muted">
+      <li>Crea una cuenta gratis en {a}.</li>
+      <li>Pulsa <em>Create API Key</em> y cópiala (empieza por «gsk_»).</li>
+      <li>Pégala abajo y pulsa <em>Guardar</em>.</li>
+    </ol>
+  )
+  return (
+    <ol className="list-decimal space-y-1 pl-5 muted">
+      <li>Crea una cuenta en {a} y añade saldo en <em>Billing</em> (es de pago: cada mensaje cuesta unos centavos).</li>
+      <li>En <em>API Keys</em> crea una clave y cópiala.</li>
+      <li>Pégala abajo y pulsa <em>Guardar</em>.</li>
+    </ol>
+  )
+}
+
+function Privacy({ id }) {
+  if (id === 'local') return <p><strong className={strong}>Privacidad.</strong> El modo Local no envía nada a ninguna parte: todo se interpreta en este navegador, también sin conexión.</p>
+  if (id === 'gemini') return (
+    <>
+      <p><strong className={strong}>Privacidad.</strong> Se envían a Google tus mensajes (los últimos ~20 como contexto) y los datos de hábitos y finanzas que Dipas consulte para responder.</p>
+      <p>En la <strong className={strong}>capa gratuita</strong>, según los términos de la API de Gemini, Google puede usar lo que envías y las respuestas para mejorar sus productos, y revisores humanos pueden leerlo; Google pide no enviar información sensible, confidencial o personal. Con facturación activada (de pago), Google no lo usa para mejorar sus productos.</p>
+    </>
+  )
+  if (id === 'groq') return <p><strong className={strong}>Privacidad.</strong> Se envían a Groq tus mensajes (los últimos ~20 como contexto) y los datos de hábitos y finanzas que Dipas consulte. Según su documentación, por defecto Groq no conserva los datos de las peticiones, salvo registros temporales (hasta 30 días) para resolver problemas o investigar abusos.</p>
+  return <p><strong className={strong}>Privacidad.</strong> Se envían a Anthropic tus mensajes (los últimos ~20 como contexto) y los datos de hábitos y finanzas que Dipas consulte. Cada mensaje consume saldo de tu cuenta de Anthropic.</p>
+}
+
+function KeyForm({ dipas, p, onSaved }) {
   const [value, setValue] = useState('')
   const [show, setShow] = useState(false)
-  const [msg, setMsg] = useState(null) // { tone, text }
+  const [msg, setMsg] = useState(null)
   const keyId = useId()
-  const modelId = useId()
+  const has = dipas.hasKeyFor(p.id)
+  useEffect(() => { setValue(''); setShow(false); setMsg(null) }, [p.id])
 
   const save = (e) => {
     e.preventDefault()
-    const r = dipas.saveKey(value)
+    const r = dipas.saveKey(p.id, value)
     if (!r.ok) return setMsg({ tone: 'error', text: r.error })
     setValue('')
     setShow(false)
     setMsg({ tone: r.warning ? 'warn' : 'ok', text: r.warning || 'Clave guardada en este navegador.' })
-    if (!r.warning) onDone?.()
+    if (!r.warning) onSaved?.()
   }
-
-  const remove = () => {
-    dipas.clearKey()
-    setMsg({ tone: 'ok', text: 'Clave borrada de este navegador.' })
-  }
-
   const tone = { error: 'text-rose-500', warn: 'text-amber-600 dark:text-amber-400', ok: 'text-emerald-600 dark:text-emerald-400' }
 
   return (
-    <div className="space-y-5 text-sm">
-      {!dipas.hasKey && (
-        <div className="space-y-2 rounded-xl border border-stone-200 p-3.5 dark:border-ink-700">
-          <p className="flex items-center gap-2 font-medium"><KeyRound size={16} className="text-emerald-500" />Dipas necesita tu clave de API de Anthropic</p>
-          <ol className="list-decimal space-y-1 pl-5 muted">
-            <li>Entra en <a className="text-emerald-600 underline-offset-2 hover:underline dark:text-emerald-400" href="https://console.anthropic.com/" target="_blank" rel="noopener noreferrer">console.anthropic.com</a> y crea una cuenta.</li>
-            <li>En <em>Billing</em> añade saldo: cada mensaje a Dipas cuesta unos centavos que se cobran en esa cuenta.</li>
-            <li>En <em>API Keys</em> crea una clave nueva y cópiala en el campo de abajo.</li>
-          </ol>
+    <form onSubmit={save} className="space-y-2">
+      <label htmlFor={keyId} className="block text-xs muted">Clave de {p.label}</label>
+      {has && <p className="text-xs">Guardada: <span className="font-mono">{dipas.keyHints[p.id]}</span></p>}
+      <div className="flex gap-2">
+        <div className="relative min-w-0 flex-1">
+          <input id={keyId} type={show ? 'text' : 'password'} autoComplete="off" spellCheck={false} autoCapitalize="off" autoCorrect="off"
+            className={`${fieldCls} pr-10 font-mono`} placeholder={has ? 'Pega una clave nueva para reemplazarla' : p.keyPlaceholder} value={value}
+            onChange={(e) => { setValue(e.target.value); setMsg(null) }} />
+          <button type="button" className="absolute inset-y-0 right-0 flex w-10 items-center justify-center muted hover:text-stone-900 dark:hover:text-stone-100"
+            onClick={() => setShow((s) => !s)} aria-label={show ? 'Ocultar clave' : 'Mostrar clave'} aria-pressed={show}>
+            {show ? <EyeOff size={16} /> : <Eye size={16} />}
+          </button>
         </div>
+        <button type="submit" disabled={!value.trim()} className="shrink-0 rounded-lg bg-emerald-500 px-3 py-2 text-sm font-medium text-ink-950 hover:bg-emerald-400 disabled:opacity-40">Guardar</button>
+      </div>
+      {msg && <p className={`text-xs ${tone[msg.tone]}`} role={msg.tone === 'error' ? 'alert' : 'status'}>{msg.text}</p>}
+      {has && <button type="button" onClick={() => { dipas.clearKey(p.id); setMsg({ tone: 'ok', text: 'Clave borrada de este navegador.' }) }} className="text-xs text-rose-600 hover:underline dark:text-rose-400">Borrar clave de este navegador</button>}
+    </form>
+  )
+}
+
+function ModelPicker({ dipas, p }) {
+  const id = useId()
+  const current = dipas.models[p.id]
+  const inList = p.models.some((m) => m.id === current)
+  const [custom, setCustom] = useState(!inList)
+  const [draft, setDraft] = useState(inList ? '' : current)
+  const [err, setErr] = useState('')
+  useEffect(() => { const listed = p.models.some((m) => m.id === dipas.models[p.id]); setCustom(!listed); setDraft(listed ? '' : dipas.models[p.id]); setErr('') }, [p.id]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const onSelect = (v) => {
+    setErr('')
+    if (v === CUSTOM) { setCustom(true); setDraft(inList ? '' : current); return }
+    setCustom(false)
+    dipas.setModel(p.id, v)
+  }
+  const saveCustom = (e) => {
+    e.preventDefault()
+    const r = dipas.setModel(p.id, draft)
+    setErr(r.ok ? '' : r.error)
+  }
+  return (
+    <div className="space-y-1.5">
+      <label htmlFor={id} className="block text-xs muted">Modelo</label>
+      <select id={id} className={selectCls} value={custom ? CUSTOM : current} onChange={(e) => onSelect(e.target.value)}>
+        {p.models.map((m) => <option key={m.id} value={m.id}>{m.label} · {m.note}</option>)}
+        <option value={CUSTOM}>Otro (escribir el nombre)…</option>
+      </select>
+      {custom && (
+        <form onSubmit={saveCustom} className="flex gap-2">
+          <input aria-label="Nombre del modelo personalizado" className={`${fieldCls} font-mono`} spellCheck={false} autoCapitalize="off" placeholder={p.models[0].id}
+            value={draft} onChange={(e) => { setDraft(e.target.value); setErr('') }} />
+          <button type="submit" disabled={!draft.trim()} className="shrink-0 rounded-lg border border-stone-300 px-3 py-2 text-sm hover:bg-stone-100 disabled:opacity-40 dark:border-ink-600 dark:hover:bg-ink-700">Usar</button>
+        </form>
+      )}
+      {custom && !err && !inList && current && <p className="text-xs muted">En uso: <span className="font-mono">{current}</span></p>}
+      {err && <p className="text-xs text-rose-500" role="alert">{err}</p>}
+    </div>
+  )
+}
+
+// Ajustes de Dipas: motor (Local / Gemini / Groq / Anthropic), modelo, clave por proveedor y avisos.
+export default function DipasSettings({ dipas, onDone }) {
+  const p = PROVIDERS[dipas.provider]
+  const groupId = useId()
+  return (
+    <div className="space-y-5 text-sm">
+      <fieldset className="space-y-2">
+        <legend id={groupId} className="mb-1 text-xs muted">Motor de Dipas</legend>
+        <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-labelledby={groupId}>
+          {PROVIDER_IDS.map((id) => {
+            const info = PROVIDERS[id]
+            const on = dipas.provider === id
+            return (
+              <button key={id} type="button" role="radio" aria-checked={on} disabled={dipas.busy} onClick={() => dipas.setProvider(id)}
+                className={`rounded-xl border px-3 py-2 text-left transition-colors disabled:opacity-50 ${on ? 'border-emerald-500 bg-emerald-500/10' : 'border-stone-200 hover:border-emerald-500/50 dark:border-ink-700'}`}>
+                <span className="block font-medium">{info.label}</span>
+                <span className="block text-xs muted">{info.tag}{info.needsKey && dipas.hasKeyFor(id) ? ' · clave guardada' : ''}</span>
+              </button>
+            )
+          })}
+        </div>
+      </fieldset>
+
+      {p.id === 'local' ? (
+        <div className="space-y-2 rounded-xl border border-stone-200 p-3.5 dark:border-ink-700">
+          <p className="font-medium">Modo Local: funciona al instante, sin clave y sin conexión</p>
+          <p className="muted">Entiende frases concretas, no texto libre:</p>
+          <ul className="list-disc space-y-1 pl-5 muted">
+            <li>Agendar: «lunes 21 de enero dentista a las 10:30», «mañana pagar la luz».</li>
+            <li>Horarios: pega líneas como «Lunes: Matemáticas 18:00-20:00» o «Inglés: lun/mié/vie» (también tablas).</li>
+            <li>Compras: «¿me alcanza para 400 en gustos?», «cuánto me queda en gustos».</li>
+            <li>Consultas: «¿qué tengo el viernes?», «resumen de finanzas».</li>
+          </ul>
+          <p className="muted">Para conversar con texto libre, elige Gemini o Groq (capa gratuita).</p>
+          {onDone && <button type="button" onClick={onDone} className="mt-1 rounded-lg bg-emerald-500 px-3 py-1.5 text-sm font-medium text-ink-950 hover:bg-emerald-400">Ir al chat</button>}
+        </div>
+      ) : (
+        <>
+          {!dipas.hasKeyFor(p.id) && (
+            <div className="space-y-2 rounded-xl border border-stone-200 p-3.5 dark:border-ink-700">
+              <p className="flex items-center gap-2 font-medium"><KeyRound size={16} className="text-emerald-500" />Consigue tu clave de {p.label}{p.id === 'anthropic' ? '' : ' (gratis)'}</p>
+              <KeySteps p={p} />
+              <p className="text-xs muted">Pega la clave solo aquí, nunca en el chat.</p>
+            </div>
+          )}
+          <KeyForm dipas={dipas} p={p} onSaved={onDone} />
+          <ModelPicker dipas={dipas} p={p} />
+          {p.id === 'gemini' && <p className="text-xs muted">Límites gratuitos: Google los fija por proyecto y modelo (peticiones por minuto y por día); los ves en AI Studio. Si se agotan, Dipas te avisa y puedes reintentar en modo Local.</p>}
+          {p.id === 'groq' && <p className="text-xs muted">Límites del plan gratuito (GPT-OSS 120B, aprox.): unas 10 peticiones por minuto y 100 al día; otros modelos tienen otros límites. Una pregunta puede usar 2–3 peticiones. Si se agotan, Dipas te avisa y puedes reintentar en modo Local.</p>}
+        </>
       )}
 
-      <form onSubmit={save} className="space-y-2">
-        <label htmlFor={keyId} className="block text-xs muted">Clave API</label>
-        {dipas.hasKey && <p className="text-xs">Guardada: <span className="font-mono">{dipas.keyHint}</span></p>}
-        <div className="flex gap-2">
-          <div className="relative min-w-0 flex-1">
-            <input id={keyId} type={show ? 'text' : 'password'} autoComplete="off" spellCheck={false} autoCapitalize="off" autoCorrect="off"
-              className={`${fieldCls} pr-10 font-mono`} placeholder={dipas.hasKey ? 'Pega una clave nueva para reemplazarla' : 'sk-ant-…'} value={value}
-              onChange={(e) => { setValue(e.target.value); setMsg(null) }} />
-            <button type="button" className="absolute inset-y-0 right-0 flex w-10 items-center justify-center muted hover:text-stone-900 dark:hover:text-stone-100"
-              onClick={() => setShow((s) => !s)} aria-label={show ? 'Ocultar clave' : 'Mostrar clave'} aria-pressed={show}>
-              {show ? <EyeOff size={16} /> : <Eye size={16} />}
-            </button>
-          </div>
-          <button type="submit" disabled={!value.trim()} className="shrink-0 rounded-lg bg-emerald-500 px-3 py-2 text-sm font-medium text-ink-950 hover:bg-emerald-400 disabled:opacity-40">Guardar</button>
-        </div>
-        {msg && <p className={`text-xs ${tone[msg.tone]}`} role={msg.tone === 'error' ? 'alert' : 'status'}>{msg.text}</p>}
-        {dipas.hasKey && <button type="button" onClick={remove} className="text-xs text-rose-600 hover:underline dark:text-rose-400">Borrar clave de este navegador</button>}
-      </form>
-
-      <div className="space-y-1.5">
-        <label htmlFor={modelId} className="block text-xs muted">Modelo</label>
-        <select id={modelId} className={selectCls} value={dipas.model} onChange={(e) => dipas.setModel(e.target.value)}>
-          {MODELS.map((m) => <option key={m.id} value={m.id}>{m.label} · {m.note}</option>)}
-        </select>
-      </div>
-
       <div className="space-y-1.5 border-t border-stone-200 pt-4 text-xs muted dark:border-ink-700">
-        <p><strong className="font-medium text-stone-700 dark:text-stone-300">Privacidad.</strong> Tu clave se guarda solo en este navegador y se envía únicamente a la API de Anthropic. Al usar Dipas se envían a Anthropic tus mensajes y los datos de hábitos y finanzas que Dipas necesite consultar.</p>
-        <p>La clave no se incluye en <em>Exportar respaldo</em>. Cualquiera con acceso a este navegador podría usarla: no la guardes en equipos compartidos.</p>
-        <p><strong className="font-medium text-stone-700 dark:text-stone-300">Costos.</strong> Cada mensaje consume créditos de tu cuenta de Anthropic (Haiku es más barato que Sonnet).</p>
+        <Privacy id={p.id} />
+        <p>Las claves se guardan solo en este navegador (una por proveedor), se envían únicamente a su proveedor y no se incluyen en <em>Exportar respaldo</em> ni en la conversación. Cualquiera con acceso a este navegador podría usarlas: no las guardes en equipos compartidos.</p>
       </div>
     </div>
   )

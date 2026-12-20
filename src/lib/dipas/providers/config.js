@@ -1,0 +1,96 @@
+// Proveedores y modelos de Dipas: el ÚNICO sitio que hay que tocar cuando cambien los modelos
+// disponibles. Cada lista empieza por el modelo por defecto. En Ajustes también se puede escribir
+// un modelo personalizado (se valida con `modelPattern`).
+//
+// Fuentes (diciembre de 2026):
+//  - Gemini: https://aistudio.google.com/docs/models y /docs/pricing (capa gratuita: "Free of charge").
+//    Los límites gratuitos (RPM/RPD) no se publican por modelo: se ven en AI Studio y van por proyecto.
+//  - Groq: https://console.groq.com/docs/models, /docs/tool-use y /docs/rate-limits.
+//  - Anthropic: https://platform.claude.com/docs/en/models/overview (de pago).
+
+export const PROVIDER_IDS = ['local', 'gemini', 'groq', 'anthropic']
+export const DEFAULT_PROVIDER = 'local' // primer uso: funciona al instante, sin clave ni red
+
+export const PROVIDERS = {
+  local: {
+    id: 'local',
+    label: 'Local (sin IA)',
+    short: 'Local',
+    tag: 'Gratis · sin conexión',
+    needsKey: false,
+    models: [],
+  },
+  gemini: {
+    id: 'gemini',
+    label: 'Google Gemini',
+    short: 'Gemini',
+    tag: 'Capa gratuita',
+    needsKey: true,
+    keyUrl: 'https://aistudio.google.com/apikey',
+    keyUrlText: 'aistudio.google.com/apikey',
+    keyPrefix: 'AIza',
+    keyPlaceholder: 'AIza…',
+    // Solo letras, números, punto y guion (va en la ruta de la URL: …/models/<modelo>:generateContent).
+    modelPattern: /^[a-z0-9][a-z0-9.-]{1,79}$/i,
+    models: [
+      // Flash-Lite 3.5: el que la documentación recomienda para proyectos nuevos en la familia Lite,
+      // estable, con function calling y capa gratuita. Rápido y con más margen de uso gratuito que Flash.
+      { id: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash-Lite', note: 'Recomendado · gratis' },
+      { id: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash', note: 'Más capaz · gratis' },
+      { id: 'gemini-3.6-flash', label: 'Gemini 3.6 Flash', note: 'Gratis' },
+      { id: 'gemini-3.1-flash-lite', label: 'Gemini 3.1 Flash-Lite', note: 'Gratis' },
+    ],
+  },
+  groq: {
+    id: 'groq',
+    label: 'Groq',
+    short: 'Groq',
+    tag: 'Plan gratuito',
+    needsKey: true,
+    keyUrl: 'https://console.groq.com/keys',
+    keyUrlText: 'console.groq.com/keys',
+    keyPrefix: 'gsk_',
+    keyPlaceholder: 'gsk_…',
+    modelPattern: /^[a-z0-9][a-z0-9._/-]{1,79}$/i,
+    models: [
+      // Modelo de producción con tool use; límites gratuitos publicados: 10 RPM, 100 RPD, 8K TPM.
+      { id: 'openai/gpt-oss-120b', label: 'GPT-OSS 120B', note: 'Recomendado · gratis' },
+      { id: 'llama-3.3-70b-versatile', label: 'Llama 3.3 70B', note: 'Gratis' },
+      { id: 'openai/gpt-oss-20b', label: 'GPT-OSS 20B', note: 'Más rápido · gratis' },
+      { id: 'qwen/qwen3.8-27b', label: 'Qwen 3.8 27B', note: 'Preview · gratis' },
+    ],
+  },
+  anthropic: {
+    id: 'anthropic',
+    label: 'Anthropic Claude',
+    short: 'Claude',
+    tag: 'De pago (opcional)',
+    needsKey: true,
+    keyUrl: 'https://console.anthropic.com/',
+    keyUrlText: 'console.anthropic.com',
+    keyPrefix: 'sk-ant-',
+    keyPlaceholder: 'sk-ant-…',
+    modelPattern: /^[a-z0-9][a-z0-9.-]{1,79}$/i,
+    models: [
+      { id: 'claude-sonnet-5-5', label: 'Claude Sonnet 5.5', note: 'Recomendado' },
+      { id: 'claude-haiku-5-5', label: 'Claude Haiku 5.5', note: 'Más barato' },
+    ],
+  },
+}
+
+export const AI_PROVIDERS = PROVIDER_IDS.filter((p) => PROVIDERS[p].needsKey)
+export const isProvider = (p) => PROVIDER_IDS.includes(p)
+export const defaultModel = (p) => PROVIDERS[p]?.models[0]?.id || ''
+
+// Modelo válido para el proveedor: de la lista o personalizado con el formato permitido.
+export function validateModel(provider, raw) {
+  const info = PROVIDERS[provider]
+  if (!info || !info.needsKey) return { ok: false, error: 'Proveedor sin modelos.' }
+  const id = typeof raw === 'string' ? raw.trim().replace(/^models\//, '') : ''
+  if (!id) return { ok: false, error: 'Escribe el nombre del modelo.' }
+  if (!info.modelPattern.test(id)) {
+    const extra = provider === 'groq' ? ', guion, _ y /' : ' y guion'
+    return { ok: false, error: `Nombre de modelo no válido (solo letras, números, punto${extra}; copia el nombre exacto de la documentación).` }
+  }
+  return { ok: true, value: id }
+}

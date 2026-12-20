@@ -7,7 +7,7 @@ Guía personal de hábitos con calendario. Muestra exactamente qué te toca hace
 - **Hábitos**: crear, editar y eliminar (nombre, meta opcional, color y frecuencia diaria, por días de la semana o **un solo día** con su fecha, para citas y tareas puntuales: aparecen solo ese día en *Hoy* y *Calendario*). Para eliminar, en toda la app, mantén pulsada la papelera 1,5 s.
 - **Finanzas**: varios ingresos fijos (sueldo, alquileres…) que se abonan solos, gastos fijos recurrentes, ingresos extra, gastos por categoría, método 50/30/20 y periodo quincenal o mensual (ver abajo).
 - Modo oscuro por defecto con opción a modo claro, diseño responsivo.
-- **Dipas**: asistente de IA básico (con tu propia clave de Anthropic) que agenda actividades, convierte un horario en hábitos y responde si te alcanza para una compra (ver abajo).
+- **Dipas**: asistente básico (modo Local gratis sin IA, o IA con tu clave gratuita de Gemini o Groq; Anthropic opcional) que agenda actividades, convierte un horario en hábitos y responde si te alcanza para una compra (ver abajo).
 - **PWA**: se puede instalar en el celular o el escritorio y funciona sin conexión.
 - **Respaldo**: exporta e importa tus datos (hábitos y finanzas) como JSON desde la pestaña *Hábitos*.
 
@@ -44,37 +44,53 @@ Pestaña *Finanzas*, junto a *Hoy* y *Calendario*.
   - *Sin días de pago* (antiguo modo clásico): se crea `Ingreso fijo` con el monto mensual el día 1 (en vista quincenal, dos ingresos, día 1 y día 16, con la mitad cada uno) que empieza el 1.º del mes actual; se registra a lo sumo el abono de este mes, así que el periodo actual muestra lo mismo que antes. Los periodos anteriores, que antes calculaban el ingreso sin guardarlo, ahora muestran solo lo realmente registrado (sin ingreso fijo). Si ya había abonos este mes, no se genera el del día 1.
 - Los montos se guardan en centavos (enteros) para evitar errores de redondeo.
 
-## Dipas (asistente de IA)
+## Dipas (asistente)
 
 Botón flotante **Dipas** (abajo a la derecha). En el móvil abre una hoja casi a pantalla completa; desde tablet/PC, un panel anclado abajo a la derecha que deja seguir usando la app. Se cierra con Escape o con la X.
 
 **Qué hace** (tono neutro y breve por ahora; la personalidad se afinará después en `src/lib/dipas/prompt.js`):
 
-- **Agendar** tareas o actividades de un día: «el lunes 28 tengo dentista a las 10:30». Las fechas relativas («mañana», «el viernes», «el 21 de enero») las resuelve el modelo con la fecha de hoy de tu navegador; si falta el año usa la próxima vez que ocurra; si hay ambigüedad pregunta. Si dices el día de la semana junto a la fecha, la app comprueba que coincidan (p. ej. el 21 de enero de 2027 es jueves: si dices «lunes 21 de enero», Dipas pregunta).
+- **Agendar** tareas o actividades de un día: «el lunes 28 tengo dentista a las 10:30». Si falta el año usa la próxima vez que ocurra. Si dices el día de la semana junto a la fecha, la app comprueba que coincidan (p. ej. el 21 de enero de 2027 es jueves: si dices «lunes 21 de enero», Dipas pregunta qué fecha quieres).
 - **Horario de estudio → Hábitos**: pega tu horario y Dipas propone un hábito semanal por tema con sus días (y la hora en la nota). Si ya existe un hábito con el mismo nombre, propone actualizar sus días u omitirlo (no duplica).
-- **¿Me alcanza?**: «me quedan 200 en Gustos y quiero algo de 400». El cálculo lo hace la app, no el modelo (ver abajo), y Dipas explica el resultado: cuánto falta y desde qué fecha podrías comprarlo.
+- **¿Me alcanza?**: «me quedan 200 en Gustos y quiero algo de 400». El cálculo lo hace la app (ver abajo) y Dipas explica el resultado: cuánto falta y desde qué fecha podrías comprarlo.
 - Consultar tu agenda («¿qué tengo el viernes?») y un resumen de Finanzas.
 
-**Nunca cambia nada por su cuenta**: agendar y crear hábitos se muestran en una tarjeta con **Confirmar / Cancelar** (en lotes puedes desmarcar elementos). Solo al confirmar se guarda. No puede borrar nada ni modificar Finanzas (solo las lee).
+**Nunca cambia nada por su cuenta**: agendar y crear hábitos se muestran en una tarjeta con **Confirmar / Cancelar** (en lotes puedes desmarcar elementos). Solo al confirmar se guarda. No puede borrar nada ni modificar Finanzas (solo las lee). Esto es igual con cualquier motor.
 
-**Configurar la clave**
+### Motores (Dipas › Ajustes, engranaje)
 
-1. Crea una cuenta en [console.anthropic.com](https://console.anthropic.com/) y añade saldo en *Billing*.
-2. En *API Keys* crea una clave.
-3. En Dipas › Ajustes (engranaje) pégala en el campo *Clave API* y pulsa *Guardar*. Ahí también eliges el modelo: **Claude Sonnet 5.5** (por defecto) o **Claude Haiku 5.5** (más barato).
+| Motor | Costo | Clave | Qué entiende |
+| --- | --- | --- | --- |
+| **Local (sin IA)** — por defecto | Gratis | No necesita | Frases concretas (ver abajo). Funciona sin conexión. |
+| **Google Gemini** | Capa gratuita | [aistudio.google.com/apikey](https://aistudio.google.com/apikey) | Texto libre. Modelo por defecto: Gemini 3.5 Flash-Lite. |
+| **Groq** | Plan gratuito | [console.groq.com/keys](https://console.groq.com/keys) | Texto libre. Modelo por defecto: GPT-OSS 120B. |
+| **Anthropic Claude** (opcional) | De pago | [console.anthropic.com](https://console.anthropic.com/) (añade saldo en *Billing*) | Texto libre. Claude Sonnet 5.5 o Haiku 5.5. |
 
-**Privacidad y seguridad**
+- **Conseguir la clave**: entra en el enlace de la tabla, crea la clave (*Create API key*) y pégala **en Ajustes**, en el campo de ese proveedor, y pulsa *Guardar*. Nunca en el chat: si pegas algo con forma de clave (`AIza…`, `gsk_…`, `sk-ant-…`) en el chat, no se envía.
+- Cada proveedor guarda su propia clave; puedes tener varias y cambiar de motor cuando quieras. Cada uno tiene una lista de modelos y la opción *Otro* para escribir el nombre exacto de otro modelo.
+- **Límites gratuitos**: Gemini los fija por proyecto y modelo (los ves en AI Studio); Groq publica para GPT-OSS 120B unas 10 peticiones por minuto y 100 al día en el plan gratuito (otros modelos tienen otros límites; se cuentan por organización; una petición de Dipas puede usar 2–3 llamadas). Si se agotan o no hay conexión, Dipas lo dice y muestra **Reintentar en modo local**: solo se reintenta si lo pulsas, y no cambia el motor elegido. Dipas nunca reenvía solo ni cambia de proveedor en silencio.
+- Errores con mensaje claro por proveedor: clave inválida, sin permiso, modelo no disponible, límite agotado, sin saldo (Anthropic), capa gratuita no disponible en tu país (Gemini), respuesta bloqueada, servidor saturado, sin conexión. *Detener* cancela la petición en curso.
 
-- La clave se guarda **solo en este navegador** (`localStorage`, clave `atomdip:dipas:v1`) y se envía únicamente a `api.anthropic.com`, directo desde el navegador (no hay servidor intermedio). No se incluye en *Exportar respaldo*, ni en la conversación, ni en registros. Tras guardarla solo se muestra abreviada (`sk-ant-…a1b2`). Si pegas una clave en el chat, no se envía. Cualquiera con acceso a tu navegador podría usarla: no la guardes en equipos compartidos y bórrala desde Ajustes si hace falta.
-- Al usar Dipas se envían a Anthropic tus mensajes (los últimos ~20 como contexto) y los datos de hábitos y finanzas que Dipas necesite consultar en ese momento.
-- El texto pegado y las respuestas del modelo se tratan como datos no confiables: cada propuesta se valida (fechas reales, días 0–6, longitudes, máximo 60 elementos) antes de mostrarse y otra vez antes de guardarse; el texto se muestra escapado (markdown mínimo propio: negritas y listas).
+### Modo Local (sin IA)
 
-**Costos y límites**
+Reglas en código (`src/lib/dipas/local/`), sin llamar a ninguna API. Usa las mismas herramientas, validaciones y tarjetas que los modelos.
 
-- Cada mensaje consume créditos de **tu** cuenta de Anthropic (pocos centavos; Haiku cuesta menos). Una petición puede hacer hasta 6 llamadas (consultas + respuesta); confirmar una tarjeta hace una llamada más para cerrar el turno.
-- Mensajes de más de 8.000 caracteres se recortan (se avisa). La conversación guarda los últimos 50 mensajes; *Borrar conversación* (mantener pulsada la papelera) la vacía.
-- Sin reintentos automáticos: los errores (clave inválida, sin saldo, límite de uso, modelo no disponible, sin conexión) se muestran con un mensaje claro. *Detener* cancela la petición en curso.
-- Necesita conexión: sin internet la app funciona, pero Dipas no.
+- **Fechas**: hoy, mañana, pasado mañana, «el viernes», «este viernes» (incluye hoy), «el próximo martes», «el lunes de la próxima semana», «el 21», «21 de enero», «lunes 21 de enero de 2027», «21/01», «21/01/2027», «en 3 días», «en dos semanas», «dentro de un mes». Hora en la nota («a las 4pm», «10:30», «7 de la tarde», «por la tarde»). Varios eventos con «;», saltos de línea o «y» cuando cada parte tiene su fecha.
+- **Horarios**: «Lunes: Matemáticas 18:00-20:00», «Física: martes y jueves 16-18», «Lun/Mié/Vie - Inglés», «L-V: Lectura», bloques (día y luego temas con viñetas), tablas copiadas de una hoja de cálculo (tabuladores, «|», comas o espacios) con o sin columna de horas. Las líneas que no entiende se listan y no se agregan.
+- **Compras**: «¿me alcanza para 400 en gustos?», «puedo gastar 350 en salidas», «quiero comprar algo de S/ 1,200.50», «2 mil». Bloques (gustos/deseos, necesidades, ahorro/inversión) o tus categorías. Siempre usa los datos reales de Finanzas, no la cifra que menciones.
+- **Consultas**: «¿qué tengo mañana?», «qué hay esta semana», «la próxima semana», «el fin de semana», «cuánto me queda en gustos», «resumen de finanzas».
+- **Límites**: no conversa ni entiende texto libre o frases ambiguas. Si no reconoce la frase, muestra ejemplos y no hace nada. No inventa fechas ni montos: si algo no cuadra, pregunta. Para texto libre, usa Gemini o Groq.
+
+### Privacidad y seguridad
+
+- **Local**: nada sale de tu navegador.
+- **Gemini**: se envían a Google tus mensajes (los últimos ~20 como contexto) y los datos de hábitos y finanzas que Dipas consulte. En la **capa gratuita**, según los términos de la API de Gemini, Google puede usar ese contenido para mejorar sus productos y revisores humanos pueden leerlo: no envíes información sensible. Con facturación activada no se usa para eso.
+- **Groq**: se envía lo mismo a Groq. Según su documentación, por defecto no conserva los datos de las peticiones, salvo registros temporales (hasta 30 días) para fallos o abusos.
+- **Anthropic**: se envía lo mismo a Anthropic; cada mensaje consume saldo de tu cuenta.
+- Las claves se guardan **solo en este navegador** (`localStorage`, clave `atomdip:dipas:v1`, una por proveedor) y se envían únicamente a su proveedor, directo desde el navegador y en una cabecera (nunca en la URL). No hay servidor intermedio. No se incluyen en *Exportar respaldo*, en la conversación ni en registros. Tras guardarla solo se ven los últimos 4 caracteres. Cualquiera con acceso a tu navegador podría usarlas: no las guardes en equipos compartidos y bórralas desde Ajustes si hace falta. Si ya tenías una clave de Anthropic guardada, sigue funcionando.
+- El texto pegado y las respuestas del modelo se tratan como datos no confiables: cada propuesta se valida (fechas reales, días 0–6, longitudes, máximo 60 elementos) antes de mostrarse y otra vez antes de guardarse. El texto se muestra escapado (markdown mínimo propio: negritas y listas).
+- Mensajes de más de 8.000 caracteres se recortan (se avisa). Una petición puede hacer hasta 6 llamadas (consultas + respuesta); confirmar una tarjeta hace una llamada más para cerrar el turno. La conversación guarda los últimos 50 mensajes; *Borrar conversación* (mantener pulsada la papelera) la vacía.
+- Con Gemini, Groq o Anthropic hace falta conexión; el modo Local funciona sin internet.
 
 **Cálculo de «¿me alcanza?»** (`checkPurchase` en `src/lib/dipas/tools.js`, determinista, en centavos):
 
@@ -120,7 +136,7 @@ Los modales mantienen su ancho (en rem, así que crecen en proporción con la es
 Todo se guarda en `localStorage` del navegador y del dispositivo que uses. No hay servidor ni cuentas:
 
 - Si borras los datos del sitio o usas otro navegador/dispositivo, no verás tus hábitos.
-- Hábitos, finanzas y Dipas se guardan en claves separadas (`atomdip:v1`, `atomdip:finance:v1` y `atomdip:dipas:v1`). Dipas (clave API y conversación) no entra en los respaldos.
+- Hábitos, finanzas y Dipas se guardan en claves separadas (`atomdip:v1`, `atomdip:finance:v1` y `atomdip:dipas:v1`). Dipas (claves API, ajustes y conversación) no entra en los respaldos.
 - Los eventos de un solo día se guardan como hábitos con frecuencia `{ type: 'once', date }`. Los respaldos antiguos importan sin cambios; una versión antigua de la app no entendería un respaldo con eventos de un día.
 - Usa **Exportar respaldo** (pestaña *Hábitos*) para guardar un archivo `.json` y **Importar respaldo** para restaurarlo o pasarlo a otro dispositivo. El archivo se valida antes de aplicarse. Los respaldos antiguos (solo hábitos) siguen importando y no tocan tus finanzas; los respaldos de finanzas de versiones anteriores (con el ingreso fijo único, con o sin días de pago) también importan y se migran a ingresos fijos como se explica arriba.
 
@@ -181,8 +197,10 @@ AtomDip/
 │   │   ├── HabitModal.jsx         # Crear/editar hábito (diario, días específicos o un solo día)
 │   │   └── dipas/                 # Dipas: botón flotante, panel de chat, ajustes, tarjetas de propuesta, mensajes
 │   └── lib/
-│       ├── dipas/                 # Dipas: client.js (fetch a la API + bucle de herramientas), tools.js (herramientas y check_purchase),
-│       │                          # schemas.js (validación), prompt.js (prompt del sistema), history.js (historial y clave), useDipas.js
+│       ├── dipas/                 # Dipas: client.js (bucle de herramientas común), tools.js (herramientas y check_purchase),
+│       │   │                      # schemas.js (validación), prompt.js (prompt del sistema), history.js (historial, claves, migración), useDipas.js
+│       │   ├── providers/         # config.js (proveedores y modelos), gemini.js, groq.js, anthropic.js, local.js, errors.js
+│       │   └── local/             # Modo Local: text.js, dates.js, events.js, schedule.js, purchase.js, format.js, router.js
 │       ├── useStore.js            # Estado, persistencia en localStorage, validación y respaldo
 │       ├── useFinance.js          # Estado y persistencia de Finanzas
 │       ├── finance.js             # Cálculos puros: dinero, periodos, 50/30/20, filtros, validación

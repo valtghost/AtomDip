@@ -1,0 +1,60 @@
+// Errores comunes de los proveedores de Dipas y utilidades de fetch compartidas.
+// La clave nunca se incluye en mensajes de error ni se registra en consola.
+
+export class DipasError extends Error {
+  // kind: 'no_key' | 'auth' | 'billing' | 'permission' | 'region' | 'model' | 'rate' | 'overloaded'
+  //     | 'network' | 'too_large' | 'invalid' | 'blocked' | 'aborted' | 'bad_response'
+  constructor(kind, message, status = 0) {
+    super(message)
+    this.name = 'DipasError'
+    this.kind = kind
+    this.status = status
+  }
+}
+
+// Errores tras los que se ofrece «Reintentar en modo local» (cuota/límite, red, servicio caído,
+// sin saldo o región no disponible). Nunca se reintenta solo: el usuario pulsa el botón.
+export const RETRY_LOCAL_KINDS = new Set(['rate', 'network', 'overloaded', 'billing', 'region'])
+
+export const clip = (s, n) => (typeof s === 'string' ? s.slice(0, n) : '')
+
+// fetch + JSON con manejo uniforme de red/abort. Devuelve { res, json }.
+export async function postJson({ url, headers, body, signal, fetchImpl, providerName }) {
+  const doFetch = fetchImpl || globalThis.fetch.bind(globalThis)
+  let res
+  try {
+    res = await doFetch(url, { method: 'POST', headers, body: JSON.stringify(body), signal })
+  } catch (e) {
+    if (e?.name === 'AbortError' || signal?.aborted) throw new DipasError('aborted', 'Detenido.')
+    throw new DipasError('network', `No se pudo conectar con ${providerName}. Revisa tu conexión a internet e inténtalo de nuevo.`)
+  }
+  let json = null
+  try {
+    json = await res.json()
+  } catch (e) {
+    if (e?.name === 'AbortError' || signal?.aborted) throw new DipasError('aborted', 'Detenido.')
+  }
+  // Si se pulsó Detener mientras llegaba la respuesta, se descarta (no se ejecutan herramientas).
+  if (signal?.aborted) throw new DipasError('aborted', 'Detenido.')
+  return { res, json }
+}
+
+// Copia del esquema JSON de una herramienta solo con las palabras clave que aceptan todos los
+// proveedores (Gemini usa un subconjunto de OpenAPI: no tiene exclusiveMinimum, por ejemplo).
+const KEEP = new Set(['type', 'description', 'properties', 'required', 'items', 'enum', 'minimum', 'maximum', 'minItems', 'maxItems', 'maxLength', 'minLength'])
+export function portableSchema(schema) {
+  if (Array.isArray(schema)) return schema.map(portableSchema)
+  if (!schema || typeof schema !== 'object') return schema
+  const out = {}
+  for (const [k, v] of Object.entries(schema)) {
+    if (k === 'exclusiveMinimum' && typeof v === 'number' && out.minimum == null) { out.minimum = v; continue }
+    if (!KEEP.has(k)) continue
+    if (k === 'properties') out.properties = Object.fromEntries(Object.entries(v).map(([pk, pv]) => [pk, portableSchema(pv)]))
+    else if (k === 'items') out.items = portableSchema(v)
+    else out[k] = v
+  }
+  return out
+}
+
+// Resultado de herramienta como texto para los proveedores que lo piden en texto.
+export const resultText = (content) => (typeof content === 'string' ? content : JSON.stringify(content))
