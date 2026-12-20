@@ -1,9 +1,8 @@
 // Programación automática de Finanzas (lógica pura, sin React ni localStorage).
 //
-// Dos tipos de regla recurrente por día del mes:
-//  - Ingreso fijo programado (state.incomeSchedule): el monto MENSUAL (state.incomeMonthly) se
-//    reparte entre 1 o 2 días de pago; genera movimientos en state.incomes.
-//  - Gastos fijos (state.fixedExpenses): un monto en un día del mes; genera gastos en state.expenses.
+// Dos tipos de regla recurrente, ambas "un monto en un día del mes":
+//  - Ingresos fijos (state.fixedIncomes): sueldo, alquileres cobrados...; generan abonos en state.incomes.
+//  - Gastos fijos (state.fixedExpenses): alquiler, servicios...; generan gastos en state.expenses.
 //
 // Reglas comunes:
 //  - Si el día no existe en el mes (29/30/31 en meses cortos), se usa el último día de ese mes.
@@ -61,10 +60,8 @@ export function occurrencesBetween(days, amounts, from, to) {
 // ---------- Reglas normalizadas ----------
 // Convierte el estado a una lista de reglas genéricas { id, kind, days, amounts, active, startDate, lastProcessed, src }.
 
-export function incomeRule(state) {
-  const s = state.incomeSchedule
-  if (!s) return null
-  return { id: s.id, kind: 'income', days: s.days, amounts: splitAmount(state.incomeMonthly || 0, s.days.length), active: s.active, startDate: s.startDate, lastProcessed: s.lastProcessed, src: s }
+export function incomeRule(r) {
+  return { id: r.id, kind: 'income', days: [r.day], amounts: [r.amount], active: r.active, startDate: r.startDate, lastProcessed: r.lastProcessed, src: r }
 }
 
 export function expenseRule(r) {
@@ -72,8 +69,7 @@ export function expenseRule(r) {
 }
 
 export function allRules(state) {
-  const income = incomeRule(state)
-  return [...(income ? [income] : []), ...(state.fixedExpenses || []).map(expenseRule)]
+  return [...(state.fixedIncomes || []).map(incomeRule), ...(state.fixedExpenses || []).map(expenseRule)]
 }
 
 // Rango pendiente de procesar de una regla, o null si no hay nada que hacer.
@@ -109,8 +105,6 @@ export function processRecurring(state, today, { now = Date.now(), makeId = uid 
 
   const newIncomes = []
   const newExpenses = []
-  let schedule = state.incomeSchedule
-  let fixedChanged = false
 
   const run = (rule) => {
     const range = dueRange(rule, today)
@@ -120,26 +114,30 @@ export function processRecurring(state, today, { now = Date.now(), makeId = uid 
       if (o.amount <= 0 || existing.has(key)) continue
       existing.add(key)
       const base = { id: makeId(), amount: o.amount, date: o.date, ruleId: rule.id, occurrence: o.date, createdAt: now }
-      if (rule.kind === 'income') newIncomes.push({ ...base, description: 'Ingreso fijo' })
+      if (rule.kind === 'income') newIncomes.push({ ...base, description: rule.src.name || 'Ingreso fijo' })
       else newExpenses.push({ ...base, description: rule.src.name, categoryId: rule.src.categoryId })
     }
     return rule.lastProcessed !== today
   }
 
-  const inc = incomeRule(state)
-  if (inc && run(inc)) schedule = { ...schedule, lastProcessed: today }
+  // Procesa una lista de reglas; devuelve la MISMA lista si ninguna cambió.
+  const runAll = (list, toRule) => {
+    let changed = false
+    const out = (list || []).map((r) => {
+      if (!run(toRule(r))) return r
+      changed = true
+      return { ...r, lastProcessed: today }
+    })
+    return changed ? out : list
+  }
+  const fixedIncomes = runAll(state.fixedIncomes, incomeRule)
+  const fixedExpenses = runAll(state.fixedExpenses, expenseRule)
 
-  const fixedExpenses = (state.fixedExpenses || []).map((r) => {
-    if (!run(expenseRule(r))) return r
-    fixedChanged = true
-    return { ...r, lastProcessed: today }
-  })
-
-  if (!newIncomes.length && !newExpenses.length && schedule === state.incomeSchedule && !fixedChanged) return state
+  if (!newIncomes.length && !newExpenses.length && fixedIncomes === state.fixedIncomes && fixedExpenses === state.fixedExpenses) return state
   return {
     ...state,
-    incomeSchedule: schedule,
-    fixedExpenses: fixedChanged ? fixedExpenses : state.fixedExpenses,
+    fixedIncomes,
+    fixedExpenses,
     incomes: newIncomes.length ? [...state.incomes, ...newIncomes] : state.incomes,
     expenses: newExpenses.length ? [...state.expenses, ...newExpenses] : state.expenses,
   }
@@ -154,9 +152,4 @@ export function editRule(prev, patch, today) {
   if (patch.startDate && patch.startDate < prev.startDate) next.lastProcessed = '' // revisar desde la nueva fecha
   else if (next.active && !prev.active) next.lastProcessed = maxKey(prev.lastProcessed, prevKey(today))
   return next
-}
-
-// Texto "día 5" / "días 5 y 20".
-export function daysLabel(days) {
-  return days.length > 1 ? `días ${days.slice(0, -1).join(', ')} y ${days[days.length - 1]}` : `día ${days[0]}`
 }

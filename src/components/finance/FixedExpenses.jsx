@@ -16,7 +16,7 @@ function PlanScope({ title, scope, money }) {
         <span className="font-medium">{title}:</span>{' '}
         {scope.income > 0
           ? <>fijos {money(scope.fixed)} de {money(scope.income)} de ingreso ({pctText(scope.pct)}){scope.over > 0 && ` · superan tu ingreso en ${money(scope.over)}`}</>
-          : <>fijos {money(scope.fixed)} · sin ingreso fijo en esta quincena</>}
+          : <>fijos {money(scope.fixed)} · sin ingresos fijos en esta quincena</>}
       </p>
       {scope.blocks.filter((b) => b.fixed > 0).map((b) => (
         <p key={b.id} className={`flex items-start gap-2 ${b.over > 0 ? NEG : 'muted'}`}>
@@ -50,7 +50,7 @@ export default function FixedExpenses({ rules, categories, currency, today, pend
       {monthly > 0 && (
         <div className="card space-y-2 px-4 py-3 text-xs tabular-nums">
           {plan.month.income === 0 ? (
-            <p className="muted">Fijos: {money(monthly)}/mes. Registra tu ingreso fijo para ver si caben en tu ingreso y en el 50/30/20.</p>
+            <p className="muted">Fijos: {money(monthly)}/mes. Agrega tus ingresos fijos para ver si caben en tu ingreso y en el 50/30/20.</p>
           ) : (
             <PlanScope title="Al mes" scope={plan.month} money={money} />
           )}
@@ -59,7 +59,7 @@ export default function FixedExpenses({ rules, categories, currency, today, pend
               <PlanScope title={halfLabel(period.half)} scope={half} money={money} />
             </div>
           )}
-          <p className="muted">Se calcula con tus gastos fijos activos y tu ingreso fijo, aunque el día de cargo aún no llegue.{half ? ' Cada gasto fijo cuenta entero en la quincena donde cae su día.' : ''}</p>
+          <p className="muted">Se calcula con tus gastos fijos e ingresos fijos activos, aunque el día de cargo aún no llegue.{half ? ' Cada gasto e ingreso fijo cuenta entero en la quincena donde cae su día.' : ''}</p>
         </div>
       )}
 

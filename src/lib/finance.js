@@ -3,7 +3,7 @@
 // (enteros) para evitar errores de coma flotante.
 import { addDays, fromKey, toKey } from './dates.js'
 import { COLORS, uid } from './habits.js'
-import { incomeRule, isDay, projectedBetween, expenseRule, splitAmount } from './recurrence.js'
+import { effectiveDay, incomeRule, isDay, projectedBetween, expenseRule, splitAmount } from './recurrence.js'
 
 export const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 export const MAX_CENTS = 100_000_000_000 // 1.000 millones de unidades
@@ -130,37 +130,25 @@ export function periodLabel(p) {
   return `${s.getDate()}–${e.getDate()} ${cap.slice(0, 3)} ${s.getFullYear()}`
 }
 
-// El ingreso fijo se guarda como MENSUAL. Una quincena recibe la mitad
-// (la 1.ª quincena redondea hacia abajo y la 2.ª se queda el centavo sobrante).
-export function incomeFor(monthly, p) {
-  if (p.type !== 'biweekly') return monthly
-  const first = Math.floor(monthly / 2)
-  return p.half === 1 ? first : monthly - first
-}
-
 // ---------- Resumen de un periodo ----------
 //
-// Ingreso fijo de un periodo:
-//  - Modo clásico (sin programación, o periodos que terminan antes de la fecha de inicio de la
-//    programación): se usa el monto mensual completo (o la mitad por quincena), como siempre.
-//  - Modo programado: solo cuenta lo que realmente se acreditó (movimientos en `incomes` con fecha
-//    dentro del periodo). Los pagos futuros del periodo se muestran como "esperados".
-// `today` ('YYYY-MM-DD') separa lo acreditado de lo esperado.
+// Ingresos fijos de un periodo: solo cuenta lo que realmente se acreditó (abonos en `incomes` con
+// fecha dentro del periodo). Los abonos futuros de los ingresos fijos activos que caen dentro del
+// periodo se muestran como "por llegar". `today` ('YYYY-MM-DD') separa lo acreditado de lo esperado.
+// En quincenal, cada ingreso fijo cuenta en la quincena donde cae su día (no se parte a la mitad).
 //
-//  fixed     = ingreso fijo ya acreditado (o el clásico)      -> entra al Disponible
-//  expected  = fixed + pagos programados aún por llegar        -> base del 50/30/20
+//  fixed     = abonos de ingresos fijos ya acreditados         -> entra al Disponible
+//  projected = abonos de ingresos fijos activos aún por llegar
+//  expected  = fixed + projected
 //  available = fixed + extras − gastos
 //  total     = expected + extras                              -> base del 50/30/20
 //  pendingExpenses = gastos fijos activos aún por cargar en el periodo (comprometidos, no gastados)
 
 export function periodSummary(state, p, today) {
-  const sched = state.incomeSchedule
   const incomes = state.incomes.filter((x) => inPeriod(x.date, p))
-  const received = sumCents(incomes)
-  const classic = !sched || p.end < sched.startDate
-  const flat = classic && !incomes.length ? incomeFor(state.incomeMonthly, p) : 0
-  const projected = classic ? 0 : sumCents(projectedBetween(incomeRule(state), p.start, p.end, today))
-  const fixed = flat + received
+  const fixed = sumCents(incomes)
+  let projected = 0
+  for (const r of state.fixedIncomes || []) projected += sumCents(projectedBetween(incomeRule(r), p.start, p.end, today))
   const expectedFixed = fixed + projected
 
   const extras = state.extras.filter((x) => inPeriod(x.date, p))
@@ -188,7 +176,6 @@ export function periodSummary(state, p, today) {
   const available = fixed + extraTotal - spent
   const fixedCommitted = sumCents(expenses.filter((e) => e.ruleId)) + pendingExpenses
   return {
-    mode: classic ? 'classic' : 'scheduled',
     fixed,
     projected,
     expectedFixed,
@@ -217,17 +204,20 @@ export function periodSummary(state, p, today) {
 // Vista "de régimen": no depende de hoy ni de si el cargo ya ocurrió, así que responde desde el
 // momento en que se crea un gasto fijo si cabe en el ingreso y en cada bloque del 50/30/20.
 //  - Mes: suma de los gastos fijos ACTIVOS (cada uno cae una vez al mes; los pausados no cuentan)
-//    frente al ingreso fijo mensual (state.incomeMonthly) repartido 50/30/20. Los ingresos extra no
-//    entran: son irregulares y no deberían sostener gastos fijos.
+//    frente a la suma de los ingresos fijos ACTIVOS (fixedIncomeMonthly) repartida 50/30/20. Los
+//    ingresos extra no entran: son irregulares y no deberían sostener gastos fijos.
 //  - Quincena: cada gasto fijo cuenta ENTERO en la quincena donde cae su día (1–15 → 1.ª,
 //    16–31 → 2.ª; los días 29–31 se mueven al último día del mes, que siempre es ≥ 28, así que siguen
-//    en la 2.ª). No se parte a la mitad. El ingreso de cada quincena es el mismo que usa el resumen:
-//    sin días de pago, la mitad del mensual (incomeFor); con días de pago, los pagos cuyo día cae en
-//    esa quincena (p. ej. un solo pago el día 30 → la 1.ª quincena tiene ingreso 0).
+//    en la 2.ª). No se parte a la mitad. Los ingresos fijos siguen la misma regla: cada uno cuenta en
+//    la quincena de su día (p. ej. un solo sueldo el día 30 → la 1.ª quincena tiene ingreso 0).
 // `draft` (opcional) simula un gasto fijo nuevo o editado ({ id?, amount, categoryId, day, active }):
 // sustituye a la regla con el mismo id o se añade.
 
 export const halfOfDay = (day) => (day <= 15 ? 1 : 2)
+
+// Ingresos fijos activos (con monto) y su suma mensual: el "ingreso mensual" de la app.
+export const activeIncomes = (state) => (state.fixedIncomes || []).filter((r) => r.active && r.amount > 0)
+export const fixedIncomeMonthly = (state) => sumCents(activeIncomes(state))
 
 function planScope(income, fixedBy) {
   const alloc = allocate(income)
@@ -254,14 +244,11 @@ export function fixedPlan(state, draft = null) {
     month[block] += r.amount
     if (isDay(r.day)) halves[halfOfDay(r.day) - 1][block] += r.amount
   }
-  const income = state.incomeMonthly || 0
-  let halfIncome
-  const sched = state.incomeSchedule
-  if (sched && sched.days.length) {
-    halfIncome = [0, 0]
-    splitAmount(income, sched.days.length).forEach((a, i) => { halfIncome[halfOfDay(sched.days[i]) - 1] += a })
-  } else {
-    halfIncome = [incomeFor(income, { type: 'biweekly', half: 1 }), incomeFor(income, { type: 'biweekly', half: 2 })]
+  const halfIncome = [0, 0]
+  let income = 0
+  for (const r of activeIncomes(state)) {
+    income += r.amount
+    halfIncome[halfOfDay(r.day) - 1] += r.amount
   }
   return { month: planScope(income, month), halves: [planScope(halfIncome[0], halves[0]), planScope(halfIncome[1], halves[1])] }
 }
@@ -327,12 +314,11 @@ export const seedCategories = () => [
 export const defaultFinance = () => ({
   currency: 'MXN',
   period: 'monthly',
-  incomeMonthly: 0,
-  incomeSchedule: null, // { id, days: [1..31] (1 o 2), active, startDate, lastProcessed, createdAt }
+  fixedIncomes: [], // { id, name, amount, day, active, startDate, lastProcessed, createdAt }
   categories: seedCategories(),
   expenses: [],
   extras: [],
-  incomes: [], // pagos de ingreso fijo generados por la programación
+  incomes: [], // abonos generados por los ingresos fijos (ruleId + occurrence)
   fixedExpenses: [], // { id, name, amount, categoryId, day, active, startDate, lastProcessed, createdAt }
 })
 
@@ -355,11 +341,61 @@ const ruleDates = (x, today) => {
   return { startDate, lastProcessed: isDate(x.lastProcessed) ? x.lastProcessed : '' }
 }
 
-function normalizeSchedule(x, today) {
-  if (!x || typeof x !== 'object' || Array.isArray(x)) return null
-  const days = [...new Set(Array.isArray(x.days) ? x.days.filter(isDay) : [])].sort((a, b) => a - b).slice(0, 2)
-  if (!days.length) return null
-  return { id: isId(x.id) ? x.id : uid(), days, active: x.active !== false, ...ruleDates(x, today), createdAt: Number.isFinite(x.createdAt) ? x.createdAt : 0 }
+function normalizeFixedIncome(x, today) {
+  if (!x || typeof x !== 'object' || !isId(x.id) || !isCents(x.amount) || !isDay(x.day) || !cleanText(x.name, 60)) return null
+  return { id: x.id, name: cleanText(x.name, 60), amount: x.amount, day: x.day, active: x.active !== false, ...ruleDates(x, today), createdAt: Number.isFinite(x.createdAt) ? x.createdAt : 0 }
+}
+
+// ---------- Migración del ingreso fijo único (versiones anteriores) ----------
+//
+// Antes había UN ingreso fijo: `incomeMonthly` (centavos/mes) y, opcionalmente, `incomeSchedule`
+// ({ id, days: [1 o 2 días], active, startDate, lastProcessed }) que lo repartía entre los días de pago.
+// Se convierte a la lista `fixedIncomes` (un ingreso = un monto = un día):
+//  A) Con programación: un ingreso fijo por cada día de pago, con el monto repartido como antes
+//     (splitAmount), el mismo estado activo/pausado, fecha de inicio y última fecha procesada, así que
+//     no se generan abonos repetidos ni retroactivos. El primero conserva el id de la programación; el
+//     segundo usa `${id}-2`. Los abonos ya generados se reasignan al ingreso cuyo día coincide con su
+//     fecha (si no coincide ninguno, se quedan como están: siguen siendo ingresos del historial).
+//  B) Solo monto mensual ("modo clásico", sin días de pago): un ingreso fijo "Ingreso fijo" el día 1
+//     (en vista quincenal, dos: día 1 y día 16 con la mitad cada uno, igual que antes) que empieza el
+//     1.º del mes actual. Así el periodo actual muestra lo mismo que antes; los periodos anteriores, que
+//     calculaban el ingreso sin guardarlo, pasan a mostrar solo lo registrado. (Si este mes ya había
+//     abonos registrados, no se genera el del día 1 para no duplicar.)
+// Devuelve { fixedIncomes, incomes } (incomes con los ruleId reasignados).
+function migrateLegacyIncome(data, incomes, today) {
+  const monthly = Number.isSafeInteger(data.incomeMonthly) && data.incomeMonthly > 0 && data.incomeMonthly <= MAX_CENTS ? data.incomeMonthly : 0
+  const sched = data.incomeSchedule && typeof data.incomeSchedule === 'object' && !Array.isArray(data.incomeSchedule) ? data.incomeSchedule : null
+  const days = sched ? [...new Set(Array.isArray(sched.days) ? sched.days.filter(isDay) : [])].sort((a, b) => a - b).slice(0, 2) : []
+  if (!monthly) return { fixedIncomes: [], incomes }
+  const createdAt = sched && Number.isFinite(sched.createdAt) ? sched.createdAt : 0
+  const name = (n, i) => (n > 1 ? `Ingreso fijo ${i + 1}` : 'Ingreso fijo')
+
+  if (days.length) {
+    const baseId = isId(sched.id) ? sched.id : uid()
+    const dates = ruleDates(sched, today)
+    const parts = splitAmount(monthly, days.length)
+    const rules = days
+      .map((day, i) => ({ id: i === 0 ? baseId : `${baseId}-${i + 1}`, name: name(days.length, i), amount: parts[i], day, active: sched.active !== false, ...dates, createdAt }))
+      .filter((r) => r.amount > 0)
+    const remapped = incomes.map((m) => {
+      if (m.ruleId !== baseId) return m
+      const d = fromKey(m.occurrence)
+      const rule = rules.find((r) => effectiveDay(r.day, d.getFullYear(), d.getMonth()) === d.getDate())
+      return rule && rule.id !== m.ruleId ? { ...m, ruleId: rule.id } : m
+    })
+    return { fixedIncomes: rules, incomes: remapped }
+  }
+
+  const t = fromKey(today)
+  const startDate = toKey(new Date(t.getFullYear(), t.getMonth(), 1))
+  // Si ya hay abonos registrados este mes (p. ej. de una programación eliminada), antes el modo
+  // clásico no sumaba el monto plano: tampoco se genera ahora nada hasta hoy.
+  const lastProcessed = incomes.some((m) => m.date >= startDate && m.date <= today) ? today : ''
+  const split = data.period === 'biweekly' ? [[1, Math.floor(monthly / 2)], [16, monthly - Math.floor(monthly / 2)]] : [[1, monthly]]
+  const rules = split
+    .filter(([, amount]) => amount > 0)
+    .map(([day, amount], i, list) => ({ id: uid(), name: name(list.length, i), amount, day, active: true, startDate, lastProcessed, createdAt }))
+  return { fixedIncomes: rules, incomes }
 }
 
 function normalizeFixedExpense(x, today) {
@@ -378,10 +414,11 @@ function normalizeFixedExpense(x, today) {
 
 // Valida y normaliza los datos de Finanzas. Lanza Error si la estructura no sirve;
 // descarta movimientos inválidos y reasigna gastos huérfanos a una categoría "Otros".
-// Retrocompatible: los datos de versiones anteriores (sin programación) reciben valores por defecto.
+// Retrocompatible: los datos de versiones anteriores reciben valores por defecto y el ingreso fijo
+// único (incomeMonthly / incomeSchedule) se migra a la lista de ingresos fijos (ver arriba).
 export function validateFinance(data, today = toKey(new Date())) {
   if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('Los datos de finanzas tienen un formato inválido.')
-  for (const k of ['categories', 'expenses', 'extras', 'incomes', 'fixedExpenses']) {
+  for (const k of ['categories', 'expenses', 'extras', 'incomes', 'fixedExpenses', 'fixedIncomes']) {
     if (data[k] != null && !Array.isArray(data[k])) throw new Error(`Finanzas: "${k}" debe ser una lista.`)
   }
 
@@ -413,9 +450,16 @@ export function validateFinance(data, today = toKey(new Date())) {
     if (m) { delete m.ruleId; delete m.occurrence }
     return m
   }).filter(unique)
-  const incomes = (data.incomes || []).map(normalizeMovement).filter(unique)
+  let incomes = (data.incomes || []).map(normalizeMovement).filter(unique)
 
   const ruleIds = new Set()
+  let fixedIncomes
+  if (Array.isArray(data.fixedIncomes)) {
+    fixedIncomes = data.fixedIncomes.map((x) => normalizeFixedIncome(x, today)).filter((r) => r && !ruleIds.has(r.id) && ruleIds.add(r.id))
+  } else {
+    ;({ fixedIncomes, incomes } = migrateLegacyIncome(data, incomes, today))
+    fixedIncomes.forEach((r) => ruleIds.add(r.id))
+  }
   let fixedExpenses = (data.fixedExpenses || []).map((x) => normalizeFixedExpense(x, today)).filter((r) => r && !ruleIds.has(r.id) && ruleIds.add(r.id))
 
   const catIds = new Set(categories.map((c) => c.id))
@@ -429,12 +473,10 @@ export function validateFinance(data, today = toKey(new Date())) {
     fixedExpenses = fixedExpenses.map((r) => (catIds.has(r.categoryId) ? r : { ...r, categoryId: other.id }))
   }
 
-  const income = data.incomeMonthly
   return {
     currency: isValidCurrency(data.currency) ? data.currency : 'MXN',
     period: data.period === 'biweekly' ? 'biweekly' : 'monthly',
-    incomeMonthly: Number.isSafeInteger(income) && income >= 0 && income <= MAX_CENTS ? income : 0,
-    incomeSchedule: normalizeSchedule(data.incomeSchedule, today),
+    fixedIncomes,
     categories,
     expenses,
     extras,

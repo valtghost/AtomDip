@@ -15,23 +15,23 @@ function Preview({ finance, periodType, rule, amount, cat, dayNum, active, curre
   const money = (c) => formatMoney(c, currency)
   const box = (children) => <div aria-live="polite" className="space-y-0.5 rounded-xl bg-stone-100 px-3 py-2.5 text-xs tabular-nums dark:bg-ink-800">{children}</div>
   if (!active) return box(<p className="muted">Pausado: no cuenta en tus gastos fijos hasta que lo actives.</p>)
-  if (!finance.incomeMonthly) return box(<p className="muted">Registra tu ingreso fijo para ver si este gasto cabe en tu presupuesto.</p>)
   const plan = fixedPlan(finance, { id: rule?.id, amount: cents, categoryId: cat.id, day: isDay(dayNum) ? dayNum : rule?.day, active: true })
   const line = (b, where) => b.over > 0
     ? <p className={NEG}>Con este gasto, {b.label} quedaría en {money(b.fixed)} de {money(b.assigned)}{where}: te excedes por {money(b.over)}.</p>
     : <p>Con este gasto, {b.label} quedaría en {money(b.fixed)} de {money(b.assigned)}{where}.</p>
   const m = plan.month
+  if (!m.income) return box(<p className="muted">Agrega tus ingresos fijos para ver si este gasto cabe en tu presupuesto.</p>)
   const half = periodType === 'biweekly' && isDay(dayNum) ? halfOfDay(dayNum) : 0
   const h = half ? plan.halves[half - 1] : null
   return box(
     <>
       {line(m.blocks.find((b) => b.id === cat.block), ' al mes')}
       <p className={m.over > 0 ? NEG : 'muted'}>
-        Tus gastos fijos sumarían {money(m.fixed)}/mes, el {pctText(m.pct)} de tu ingreso ({money(m.income)}){m.over > 0 ? `: lo superan en ${money(m.over)}` : ''}.
+        Tus gastos fijos sumarían {money(m.fixed)}/mes, el {pctText(m.pct)} de tus ingresos fijos ({money(m.income)}/mes){m.over > 0 ? `: los superan en ${money(m.over)}` : ''}.
       </p>
       {h && (h.income > 0
         ? line(h.blocks.find((b) => b.id === cat.block), ` en la ${halfLabel(half)}`)
-        : <p className={NEG}>Cae en la {halfLabel(half)}, donde no tienes ingreso fijo programado.</p>)}
+        : <p className={NEG}>Cae en la {halfLabel(half)}, donde no tienes ingresos fijos.</p>)}
     </>
   )
 }

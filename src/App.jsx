@@ -62,7 +62,7 @@ export default function App() {
       const rawFinance = JSON.parse(text).finance
       const finance = rawFinance != null ? validateFinance(rawFinance) : null
       const msg = finance
-        ? `Se importarán ${data.habits.length} hábito(s) con su historial y tus finanzas (${finance.expenses.length} gasto(s), ${finance.extras.length} ingreso(s) extra).\nEsto reemplazará todos tus datos actuales. ¿Continuar?`
+        ? `Se importarán ${data.habits.length} hábito(s) con su historial y tus finanzas (${finance.fixedIncomes.length} ingreso(s) fijo(s), ${finance.expenses.length} gasto(s), ${finance.extras.length} ingreso(s) extra).\nEsto reemplazará todos tus datos actuales. ¿Continuar?`
         : `Se importarán ${data.habits.length} hábito(s) y su historial.\nEl respaldo no incluye finanzas: esas se conservan.\nEsto reemplazará tus hábitos actuales. ¿Continuar?`
       if (window.confirm(msg)) {
         replaceData(data)

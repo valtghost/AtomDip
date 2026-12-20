@@ -76,7 +76,7 @@ export default function FinanceHistory({ finance, period, today, onEdit, onDelet
             <select className={selectCls} value={kind} onChange={(e) => setKind(e.target.value)}>
               <option value="expenses">Gastos</option>
               <option value="extras">Ingresos extra</option>
-              <option value="incomes">Pagos de ingreso fijo</option>
+              <option value="incomes">Abonos de ingresos fijos</option>
               <option value="all">Todos los movimientos</option>
             </select>
           </label>

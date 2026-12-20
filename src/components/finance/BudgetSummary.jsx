@@ -50,8 +50,8 @@ function Status({ remaining, pending, color, money, suffix = '', overText }) {
 }
 
 // Método 50/30/20: asignado vs gastado vs restante por bloque.
-// La base es el ingreso ESPERADO del periodo (summary.total): con días de pago incluye también los
-// pagos programados que aún no llegan; el Disponible, en cambio, solo cuenta lo ya acreditado.
+// La base es el ingreso ESPERADO del periodo (summary.total): abonos de ingresos fijos ya acreditados
+// + los que aún llegan en el periodo + extras; el Disponible, en cambio, solo cuenta lo ya acreditado.
 // "Gastado" es solo lo ya cargado; los gastos fijos activos que aún faltan en el periodo se muestran
 // aparte como "Por cargar" (tramo rayado) y se descuentan de lo que queda libre en cada bloque.
 export default function BudgetSummary({ summary, currency }) {
@@ -64,10 +64,10 @@ export default function BudgetSummary({ summary, currency }) {
         <h2 className="text-base font-medium">Método 50 / 30 / 20</h2>
         <span className="text-xs muted">sobre {money(summary.total)}</span>
       </div>
-      {((summary.mode === 'scheduled' && summary.total > 0) || pending > 0) && (
+      {(summary.expectedFixed > 0 || pending > 0) && (
         <div className="-mt-3 space-y-0.5 text-xs muted">
-          {summary.mode === 'scheduled' && summary.total > 0 && (
-            <p>Base: ingreso esperado del periodo (pagos de ingreso fijo{summary.projected > 0 ? ', incluidos los que aún no llegan,' : ''} + extras).</p>
+          {summary.expectedFixed > 0 && (
+            <p>Base: ingreso esperado del periodo (ingresos fijos{summary.projected > 0 ? ', incluidos los que aún no llegan,' : ''} + extras).</p>
           )}
           {pending > 0 && (
             <p>Rayado: gastos fijos que aún se cargarán en el periodo. Ya cuentan para lo que te queda, pero no se descuentan del disponible hasta su día.</p>
@@ -76,7 +76,7 @@ export default function BudgetSummary({ summary, currency }) {
       )}
 
       {summary.total === 0 && (
-        <p className="text-sm muted">Registra tu ingreso fijo o un ingreso extra para calcular el reparto.</p>
+        <p className="text-sm muted">Agrega tus ingresos fijos o un ingreso extra para calcular el reparto.</p>
       )}
 
       <ul className="space-y-4">

@@ -67,46 +67,33 @@ export function useFinance() {
   // objeto si no hay nada pendiente, así que no provoca renders ni escrituras de más.
   useEffect(() => {
     setState((s) => processRecurring(s, todayKey))
-  }, [todayKey, state.incomeSchedule, state.fixedExpenses, state.incomeMonthly])
+  }, [todayKey, state.fixedIncomes, state.fixedExpenses])
 
   const update = useCallback((patch) => setState((s) => ({ ...s, ...patch })), [])
 
   const setPeriodType = useCallback((period) => update({ period }), [update])
 
-  // Ingreso fijo + moneda + programación opcional ({ days, startDate } o null = sin programación).
-  const saveIncome = useCallback(({ incomeMonthly, currency, schedule }) => {
+  const setCurrency = useCallback((currency) => update({ currency }), [update])
+
+  // Reglas recurrentes ('fixedIncomes' | 'fixedExpenses'): crear/editar y activar/pausar.
+  // Editar solo afecta a los próximos movimientos (editRule).
+  const saveRule = useCallback((list, rule) => {
     const today = toKey(new Date())
     setState((s) => {
-      let incomeSchedule = null
-      if (schedule) {
-        incomeSchedule = s.incomeSchedule
-          ? editRule(s.incomeSchedule, { days: schedule.days, startDate: schedule.startDate }, today)
-          : { id: uid(), days: schedule.days, active: true, startDate: schedule.startDate, lastProcessed: '', createdAt: Date.now() }
-      }
-      return { ...s, incomeMonthly, currency, incomeSchedule }
+      const prev = rule.id && s[list].find((r) => r.id === rule.id)
+      if (prev) return { ...s, [list]: s[list].map((r) => (r.id === rule.id ? editRule(r, rule, today) : r)) }
+      return { ...s, [list]: [...s[list], { active: true, ...rule, id: uid(), lastProcessed: '', createdAt: Date.now() }] }
     })
   }, [])
-
-  const setScheduleActive = useCallback((active) => {
+  const setRuleActive = useCallback((list, id, active) => {
     const today = toKey(new Date())
-    setState((s) => (s.incomeSchedule ? { ...s, incomeSchedule: editRule(s.incomeSchedule, { active }, today) } : s))
+    setState((s) => ({ ...s, [list]: s[list].map((r) => (r.id === id ? editRule(r, { active }, today) : r)) }))
   }, [])
 
-  // Elimina el ingreso fijo (monto y programación). Los pagos ya registrados se conservan.
-  const deleteFixedIncome = useCallback(() => update({ incomeMonthly: 0, incomeSchedule: null }), [update])
-
-  const saveFixedExpense = useCallback((rule) => {
-    const today = toKey(new Date())
-    setState((s) => {
-      const prev = rule.id && s.fixedExpenses.find((r) => r.id === rule.id)
-      if (prev) return { ...s, fixedExpenses: s.fixedExpenses.map((r) => (r.id === rule.id ? editRule(r, rule, today) : r)) }
-      return { ...s, fixedExpenses: [...s.fixedExpenses, { active: true, ...rule, id: uid(), lastProcessed: '', createdAt: Date.now() }] }
-    })
-  }, [])
-  const setFixedExpenseActive = useCallback((id, active) => {
-    const today = toKey(new Date())
-    setState((s) => ({ ...s, fixedExpenses: s.fixedExpenses.map((r) => (r.id === id ? editRule(r, { active }, today) : r)) }))
-  }, [])
+  const saveFixedIncome = useCallback((rule) => saveRule('fixedIncomes', rule), [saveRule])
+  const setFixedIncomeActive = useCallback((id, active) => setRuleActive('fixedIncomes', id, active), [setRuleActive])
+  const saveFixedExpense = useCallback((rule) => saveRule('fixedExpenses', rule), [saveRule])
+  const setFixedExpenseActive = useCallback((id, active) => setRuleActive('fixedExpenses', id, active), [setRuleActive])
 
   // Guarda (crea o edita) un elemento de una lista: 'expenses' | 'extras' | 'categories'.
   const saveIn = useCallback((list, item) => {
@@ -125,7 +112,9 @@ export function useFinance() {
   const deleteExtra = useCallback((id) => removeIn('extras', id), [removeIn])
   const saveIncomeMovement = useCallback((x) => saveIn('incomes', x), [saveIn])
   const deleteIncomeMovement = useCallback((id) => removeIn('incomes', id), [removeIn])
+  // Eliminar una regla conserva los movimientos que ya generó.
   const deleteFixedExpense = useCallback((id) => removeIn('fixedExpenses', id), [removeIn])
+  const deleteFixedIncome = useCallback((id) => removeIn('fixedIncomes', id), [removeIn])
   const saveCategory = useCallback((c) => saveIn('categories', c), [saveIn])
 
   // Elimina una categoría. Si tiene gastos o gastos fijos, se mueven a `reassignTo` (obligatorio
@@ -156,8 +145,9 @@ export function useFinance() {
   return {
     finance: state,
     today: todayKey,
-    saveIncome,
-    setScheduleActive,
+    setCurrency,
+    saveFixedIncome,
+    setFixedIncomeActive,
     deleteFixedIncome,
     setPeriodType,
     saveFixedExpense,

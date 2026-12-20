@@ -3,7 +3,7 @@ import { Trash2 } from 'lucide-react'
 import Modal, { Field, ModalFooter, fieldCls, selectCls } from './Modal.jsx'
 import { BLOCKS, DATE_RE, centsToInput, parseAmount } from '../../lib/finance.js'
 
-// Crear / editar un gasto (kind="expense"), un ingreso extra (kind="extra") o editar un pago de
+// Crear / editar un gasto (kind="expense"), un ingreso extra (kind="extra") o editar un abono de
 // ingreso fijo ya registrado (kind="income"). Editar un movimiento automático no lo duplica:
 // conserva su ruleId y su fecha de ocurrencia.
 export default function MovementModal({ kind, item, defaultDate, categories, currency, onSave, onDelete, onClose }) {
@@ -35,7 +35,7 @@ export default function MovementModal({ kind, item, defaultDate, categories, cur
     onClose()
   }
 
-  const title = isIncome ? 'Pago de ingreso fijo' : isExpense ? (item ? 'Editar gasto' : 'Nuevo gasto') : (item ? 'Editar ingreso extra' : 'Nuevo ingreso extra')
+  const title = isIncome ? 'Abono de ingreso fijo' : isExpense ? (item ? 'Editar gasto' : 'Nuevo gasto') : (item ? 'Editar ingreso extra' : 'Nuevo ingreso extra')
 
   return (
     <Modal
@@ -56,7 +56,7 @@ export default function MovementModal({ kind, item, defaultDate, categories, cur
     >
       {item?.ruleId && (
         <p className="rounded-lg bg-stone-100 px-3 py-2.5 text-xs leading-relaxed muted dark:bg-ink-800">
-          Registrado automáticamente{isIncome ? ' por tus días de pago' : ' por un gasto fijo'}. Puedes ajustarlo o eliminarlo; no se volverá a generar.
+          Registrado automáticamente{isIncome ? ' por un ingreso fijo' : ' por un gasto fijo'}. Puedes ajustarlo o eliminarlo; no se volverá a generar.
         </p>
       )}
 
