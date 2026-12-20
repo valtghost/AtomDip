@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react'
 import { X } from 'lucide-react'
 import { COLORS } from '../lib/habits.js'
-import { DAY_LABELS, DAY_NAMES } from '../lib/dates.js'
+import { DAY_LABELS, DAY_NAMES, isValidKey, toKey } from '../lib/dates.js'
 import { SHARED_NAME } from '../lib/motion.js'
 import PillGroup from './SlidingPill.jsx'
+
+const FREQS = [['daily', 'Diario'], ['weekly', 'Días específicos'], ['once', 'Un solo día']]
 
 export default function HabitModal({ habit, onSave, onClose }) {
   const [name, setName] = useState(habit?.name || '')
@@ -11,6 +13,7 @@ export default function HabitModal({ habit, onSave, onClose }) {
   const [color, setColor] = useState(habit?.color || 'emerald')
   const [type, setType] = useState(habit?.freq.type || 'daily')
   const [days, setDays] = useState(habit?.freq.days || [])
+  const [date, setDate] = useState(habit?.freq.date || toKey(new Date()))
   const [error, setError] = useState('')
 
   useEffect(() => {
@@ -25,12 +28,13 @@ export default function HabitModal({ habit, onSave, onClose }) {
     e.preventDefault()
     if (!name.trim()) return setError('Ponle un nombre al hábito.')
     if (type === 'weekly' && !days.length) return setError('Elige al menos un día.')
+    if (type === 'once' && !isValidKey(date)) return setError('Elige una fecha válida.')
     onSave({
       ...(habit?.id ? { id: habit.id } : {}),
       name: name.trim(),
       goal: goal.trim(),
       color,
-      freq: type === 'daily' ? { type: 'daily' } : { type: 'weekly', days: [...days].sort((a, b) => a - b) },
+      freq: type === 'daily' ? { type: 'daily' } : type === 'once' ? { type: 'once', date } : { type: 'weekly', days: [...days].sort((a, b) => a - b) },
     })
     onClose()
   }
@@ -73,11 +77,17 @@ export default function HabitModal({ habit, onSave, onClose }) {
         <div className="space-y-2">
           <span className="text-xs muted">Frecuencia</span>
           {/* pastilla deslizante (SlidingPill) */}
-          <PillGroup index={type === 'daily' ? 0 : 1} pillClassName="rounded-md bg-stone-200 dark:bg-ink-700" className="flex rounded-lg border border-stone-200 p-0.5 text-sm dark:border-ink-700">
-            {[['daily', 'Diario'], ['weekly', 'Días específicos']].map(([k, l]) => (
-              <button type="button" key={k} onClick={() => { setType(k); setError('') }} className={`relative flex-1 rounded-md px-3 py-1.5 ${type === k ? 'font-medium' : 'muted'}`}>{l}</button>
+          <PillGroup index={FREQS.findIndex(([k]) => k === type)} pillClassName="rounded-md bg-stone-200 dark:bg-ink-700" className="flex rounded-lg border border-stone-200 p-0.5 text-sm dark:border-ink-700">
+            {FREQS.map(([k, l]) => (
+              <button type="button" key={k} onClick={() => { setType(k); setError('') }} className={`relative flex-1 whitespace-nowrap rounded-md px-1.5 py-1.5 sm:px-3 ${type === k ? 'font-medium' : 'muted'}`}>{l}</button>
             ))}
           </PillGroup>
+          {type === 'once' && (
+            <label className="block space-y-1.5 pt-1">
+              <span className="text-xs muted">Fecha</span>
+              <input type="date" className={`${field} dark:[color-scheme:dark]`} value={date} onChange={(e) => { setDate(e.target.value); setError('') }} required />
+            </label>
+          )}
           {type === 'weekly' && (
             <div className="flex justify-between gap-1.5 pt-1">
               {DAY_LABELS.map((l, i) => (

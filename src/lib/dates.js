@@ -9,6 +9,13 @@ export const fromKey = (k) => {
   return new Date(y, m - 1, d)
 }
 
+// true si `k` es una fecha real 'YYYY-MM-DD' (rechaza 2027-02-30, 2027-13-01...).
+export const isValidKey = (k) => {
+  if (typeof k !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(k)) return false
+  const d = fromKey(k)
+  return !Number.isNaN(d.getTime()) && toKey(d) === k
+}
+
 // 0 = lunes ... 6 = domingo
 export const weekdayIndex = (d) => (d.getDay() + 6) % 7
 

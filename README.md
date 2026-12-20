@@ -4,9 +4,10 @@ Guía personal de hábitos con calendario. Muestra exactamente qué te toca hace
 
 - **Hoy**: hábitos programados para el día, marcar/desmarcar con un clic y barra de progreso.
 - **Calendario**: vista mensual y semanal, con indicadores por día; al tocar un día ves y marcas sus hábitos.
-- **Hábitos**: crear, editar y eliminar (nombre, meta opcional, color y frecuencia diaria o por días de la semana). Para eliminar, en toda la app, mantén pulsada la papelera 1,5 s.
+- **Hábitos**: crear, editar y eliminar (nombre, meta opcional, color y frecuencia diaria, por días de la semana o **un solo día** con su fecha, para citas y tareas puntuales: aparecen solo ese día en *Hoy* y *Calendario*). Para eliminar, en toda la app, mantén pulsada la papelera 1,5 s.
 - **Finanzas**: varios ingresos fijos (sueldo, alquileres…) que se abonan solos, gastos fijos recurrentes, ingresos extra, gastos por categoría, método 50/30/20 y periodo quincenal o mensual (ver abajo).
 - Modo oscuro por defecto con opción a modo claro, diseño responsivo.
+- **Dipas**: asistente de IA básico (con tu propia clave de Anthropic) que agenda actividades, convierte un horario en hábitos y responde si te alcanza para una compra (ver abajo).
 - **PWA**: se puede instalar en el celular o el escritorio y funciona sin conexión.
 - **Respaldo**: exporta e importa tus datos (hábitos y finanzas) como JSON desde la pestaña *Hábitos*.
 
@@ -42,6 +43,45 @@ Pestaña *Finanzas*, junto a *Hoy* y *Calendario*.
   - *Con días de pago*: se crea un ingreso fijo por cada día (`Ingreso fijo`, o `Ingreso fijo 1` / `Ingreso fijo 2`) con el monto repartido como antes, el mismo estado activo/pausado, fecha de inicio y última fecha revisada. Los abonos ya registrados se asignan al ingreso de su día, así que no se duplican ni se pierden.
   - *Sin días de pago* (antiguo modo clásico): se crea `Ingreso fijo` con el monto mensual el día 1 (en vista quincenal, dos ingresos, día 1 y día 16, con la mitad cada uno) que empieza el 1.º del mes actual; se registra a lo sumo el abono de este mes, así que el periodo actual muestra lo mismo que antes. Los periodos anteriores, que antes calculaban el ingreso sin guardarlo, ahora muestran solo lo realmente registrado (sin ingreso fijo). Si ya había abonos este mes, no se genera el del día 1.
 - Los montos se guardan en centavos (enteros) para evitar errores de redondeo.
+
+## Dipas (asistente de IA)
+
+Botón flotante **Dipas** (abajo a la derecha). En el móvil abre una hoja casi a pantalla completa; desde tablet/PC, un panel anclado abajo a la derecha que deja seguir usando la app. Se cierra con Escape o con la X.
+
+**Qué hace** (tono neutro y breve por ahora; la personalidad se afinará después en `src/lib/dipas/prompt.js`):
+
+- **Agendar** tareas o actividades de un día: «el lunes 28 tengo dentista a las 10:30». Las fechas relativas («mañana», «el viernes», «el 21 de enero») las resuelve el modelo con la fecha de hoy de tu navegador; si falta el año usa la próxima vez que ocurra; si hay ambigüedad pregunta. Si dices el día de la semana junto a la fecha, la app comprueba que coincidan (p. ej. el 21 de enero de 2027 es jueves: si dices «lunes 21 de enero», Dipas pregunta).
+- **Horario de estudio → Hábitos**: pega tu horario y Dipas propone un hábito semanal por tema con sus días (y la hora en la nota). Si ya existe un hábito con el mismo nombre, propone actualizar sus días u omitirlo (no duplica).
+- **¿Me alcanza?**: «me quedan 200 en Gustos y quiero algo de 400». El cálculo lo hace la app, no el modelo (ver abajo), y Dipas explica el resultado: cuánto falta y desde qué fecha podrías comprarlo.
+- Consultar tu agenda («¿qué tengo el viernes?») y un resumen de Finanzas.
+
+**Nunca cambia nada por su cuenta**: agendar y crear hábitos se muestran en una tarjeta con **Confirmar / Cancelar** (en lotes puedes desmarcar elementos). Solo al confirmar se guarda. No puede borrar nada ni modificar Finanzas (solo las lee).
+
+**Configurar la clave**
+
+1. Crea una cuenta en [console.anthropic.com](https://console.anthropic.com/) y añade saldo en *Billing*.
+2. En *API Keys* crea una clave.
+3. En Dipas › Ajustes (engranaje) pégala en el campo *Clave API* y pulsa *Guardar*. Ahí también eliges el modelo: **Claude Sonnet 5.5** (por defecto) o **Claude Haiku 5.5** (más barato).
+
+**Privacidad y seguridad**
+
+- La clave se guarda **solo en este navegador** (`localStorage`, clave `atomdip:dipas:v1`) y se envía únicamente a `api.anthropic.com`, directo desde el navegador (no hay servidor intermedio). No se incluye en *Exportar respaldo*, ni en la conversación, ni en registros. Tras guardarla solo se muestra abreviada (`sk-ant-…a1b2`). Si pegas una clave en el chat, no se envía. Cualquiera con acceso a tu navegador podría usarla: no la guardes en equipos compartidos y bórrala desde Ajustes si hace falta.
+- Al usar Dipas se envían a Anthropic tus mensajes (los últimos ~20 como contexto) y los datos de hábitos y finanzas que Dipas necesite consultar en ese momento.
+- El texto pegado y las respuestas del modelo se tratan como datos no confiables: cada propuesta se valida (fechas reales, días 0–6, longitudes, máximo 60 elementos) antes de mostrarse y otra vez antes de guardarse; el texto se muestra escapado (markdown mínimo propio: negritas y listas).
+
+**Costos y límites**
+
+- Cada mensaje consume créditos de **tu** cuenta de Anthropic (pocos centavos; Haiku cuesta menos). Una petición puede hacer hasta 6 llamadas (consultas + respuesta); confirmar una tarjeta hace una llamada más para cerrar el turno.
+- Mensajes de más de 8.000 caracteres se recortan (se avisa). La conversación guarda los últimos 50 mensajes; *Borrar conversación* (mantener pulsada la papelera) la vacía.
+- Sin reintentos automáticos: los errores (clave inválida, sin saldo, límite de uso, modelo no disponible, sin conexión) se muestran con un mensaje claro. *Detener* cancela la petición en curso.
+- Necesita conexión: sin internet la app funciona, pero Dipas no.
+
+**Cálculo de «¿me alcanza?»** (`checkPurchase` en `src/lib/dipas/tools.js`, determinista, en centavos):
+
+- *Presupuesto del bloque* (si indicas Necesidades, Gustos, Ahorro / Inversión o una categoría): lo libre = asignado por el 50/30/20 − gastado − **gastos fijos del bloque aún por cargar** en el periodo (se descuentan antes).
+- *Dinero en mano*: además, el día de la compra el dinero debe existir. Se simula el saldo del periodo: disponible actual + abonos de ingresos fijos por llegar − gastos fijos por cargar. La compra es posible el día D si después nunca te quedas en negativo (así no comprometes un fijo posterior). Sin bloque solo se mira esto.
+- Si no alcanza hoy: primero se busca un día de abono **en este periodo** (el presupuesto no cambia dentro del periodo); si no, el **siguiente periodo** (empieza en 0 porque cada periodo es independiente, recibe sus ingresos fijos en sus fechas y su 50/30/20 se recalcula con ellos). Se informa la primera fecha que cumple, o «no alcanzaría ni con el próximo periodo» con cuánto faltaría.
+- No se cuentan ingresos extra ni gastos variables futuros; lo pausado no cuenta. Estas suposiciones se devuelven con el resultado para que Dipas las explique.
 
 ## Animaciones
 
@@ -80,7 +120,8 @@ Los modales mantienen su ancho (en rem, así que crecen en proporción con la es
 Todo se guarda en `localStorage` del navegador y del dispositivo que uses. No hay servidor ni cuentas:
 
 - Si borras los datos del sitio o usas otro navegador/dispositivo, no verás tus hábitos.
-- Hábitos y finanzas se guardan en claves separadas (`atomdip:v1` y `atomdip:finance:v1`).
+- Hábitos, finanzas y Dipas se guardan en claves separadas (`atomdip:v1`, `atomdip:finance:v1` y `atomdip:dipas:v1`). Dipas (clave API y conversación) no entra en los respaldos.
+- Los eventos de un solo día se guardan como hábitos con frecuencia `{ type: 'once', date }`. Los respaldos antiguos importan sin cambios; una versión antigua de la app no entendería un respaldo con eventos de un día.
 - Usa **Exportar respaldo** (pestaña *Hábitos*) para guardar un archivo `.json` y **Importar respaldo** para restaurarlo o pasarlo a otro dispositivo. El archivo se valida antes de aplicarse. Los respaldos antiguos (solo hábitos) siguen importando y no tocan tus finanzas; los respaldos de finanzas de versiones anteriores (con el ingreso fijo único, con o sin días de pago) también importan y se migran a ingresos fijos como se explica arriba.
 
 ## Correr en local
@@ -137,8 +178,11 @@ AtomDip/
 │   │   ├── finance/               # Modales y bloques de Finanzas (50/30/20, gastos, ingresos y gastos fijos, moneda, categorías, historial)
 │   │   ├── CalendarView.jsx       # Calendario mensual/semanal y detalle del día
 │   │   ├── HabitList.jsx          # Lista de hábitos (marcar o gestionar)
-│   │   └── HabitModal.jsx         # Crear/editar hábito
+│   │   ├── HabitModal.jsx         # Crear/editar hábito (diario, días específicos o un solo día)
+│   │   └── dipas/                 # Dipas: botón flotante, panel de chat, ajustes, tarjetas de propuesta, mensajes
 │   └── lib/
+│       ├── dipas/                 # Dipas: client.js (fetch a la API + bucle de herramientas), tools.js (herramientas y check_purchase),
+│       │                          # schemas.js (validación), prompt.js (prompt del sistema), history.js (historial y clave), useDipas.js
 │       ├── useStore.js            # Estado, persistencia en localStorage, validación y respaldo
 │       ├── useFinance.js          # Estado y persistencia de Finanzas
 │       ├── finance.js             # Cálculos puros: dinero, periodos, 50/30/20, filtros, validación

@@ -1,0 +1,108 @@
+// Historial y ajustes de Dipas (lógica pura): validación de lo guardado, contexto para la API y
+// utilidades de la clave. Todo se guarda bajo 'atomdip:dipas:v1', separado de hábitos y finanzas
+// (y por tanto fuera de Exportar/Importar respaldo).
+import { DEFAULT_MODEL, MODELS } from './client.js'
+
+export const DIPAS_KEY = 'atomdip:dipas:v1'
+export const MAX_MESSAGES = 50 // tope del historial guardado
+export const MAX_INPUT = 8000 // caracteres por mensaje del usuario (se recorta y se avisa)
+export const MAX_STORED_TEXT = 12000
+export const CONTEXT_ENTRIES = 20 // entradas del historial que se envían como contexto
+export const CONTEXT_TEXT = 4000 // caracteres por entrada de contexto
+
+const ROLES = new Set(['user', 'assistant', 'proposal', 'notice'])
+const STATUSES = new Set(['pending', 'confirmed', 'cancelled'])
+const str = (x, max) => (typeof x === 'string' ? x.slice(0, max) : '')
+
+export const defaultDipas = () => ({ settings: { apiKey: '', model: DEFAULT_MODEL }, messages: [] })
+
+// ---------- Clave API ----------
+
+// Formato aceptado: ASCII imprimible sin espacios (va en una cabecera HTTP), 20–300 caracteres.
+export function validateApiKey(raw) {
+  const key = typeof raw === 'string' ? raw.trim() : ''
+  if (!key) return { ok: false, error: 'Pega tu clave API.' }
+  if (!/^[\x21-\x7e]+$/.test(key)) return { ok: false, error: 'La clave tiene espacios o caracteres no válidos.' }
+  if (key.length < 20 || key.length > 300) return { ok: false, error: 'La clave no tiene un tamaño válido.' }
+  return { ok: true, value: key, warning: key.startsWith('sk-ant-') ? '' : 'Las claves de Anthropic suelen empezar por «sk-ant-». Revisa que sea la correcta.' }
+}
+
+// Para mostrar sin revelar: "sk-ant-…a1b2".
+export const keyHint = (key) => (key ? `${key.slice(0, 7)}…${key.slice(-4)}` : '')
+
+// Detecta una clave pegada por error en el chat (no se envía ni se guarda).
+export const looksLikeKey = (text) => /sk-ant-[A-Za-z0-9_-]{8,}/.test(text)
+
+// ---------- Validación de lo guardado ----------
+
+function sanitizeItem(kind, i) {
+  if (!i || typeof i !== 'object' || typeof i.key !== 'string') return null
+  const base = { key: i.key.slice(0, 40), include: i.include !== false, color: str(i.color, 20) || (kind === 'events' ? 'amber' : 'emerald') }
+  if (typeof i.warning === 'string') base.warning = str(i.warning, 200)
+  if (kind === 'events') {
+    if (typeof i.title !== 'string' || typeof i.date !== 'string') return null
+    return { ...base, title: str(i.title, 60), date: str(i.date, 10), note: str(i.note, 60) }
+  }
+  if (typeof i.name !== 'string' || !i.freq || typeof i.freq !== 'object') return null
+  const freq = i.freq.type === 'daily' ? { type: 'daily' } : Array.isArray(i.freq.days) ? { type: 'weekly', days: i.freq.days.filter((d) => Number.isInteger(d) && d >= 0 && d <= 6) } : null
+  if (!freq) return null
+  const out = { ...base, name: str(i.name, 60), goal: str(i.goal, 60), freq, action: ['create', 'update', 'skip'].includes(i.action) ? i.action : 'create' }
+  if (i.existing && typeof i.existing.id === 'string') out.existing = { id: i.existing.id, name: str(i.existing.name, 120), freq: str(i.existing.freq, 80) }
+  return out
+}
+
+function sanitizeMessage(m) {
+  if (!m || typeof m !== 'object' || !ROLES.has(m.role) || typeof m.id !== 'string') return null
+  const base = { id: m.id.slice(0, 40), role: m.role, ts: Number.isFinite(m.ts) ? m.ts : 0 }
+  if (m.role === 'proposal') {
+    const kind = m.kind === 'events' || m.kind === 'habits' ? m.kind : null
+    if (!kind || !Array.isArray(m.items)) return null
+    const items = m.items.slice(0, 60).map((i) => sanitizeItem(kind, i)).filter(Boolean)
+    if (!items.length) return null
+    return { ...base, kind, items, toolUseId: str(m.toolUseId, 80), status: STATUSES.has(m.status) ? m.status : 'cancelled', resultText: str(m.resultText, 400) }
+  }
+  const text = str(m.text, MAX_STORED_TEXT)
+  if (!text) return null
+  return { ...base, text, ...(m.role === 'notice' ? { tone: m.tone === 'error' ? 'error' : 'info' } : {}), ...(m.truncated ? { truncated: true } : {}) }
+}
+
+// Lanza Error si la estructura no sirve; descarta mensajes inválidos.
+export function sanitizeDipas(data) {
+  if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('Datos de Dipas inválidos.')
+  const s = data.settings && typeof data.settings === 'object' ? data.settings : {}
+  const key = validateApiKey(s.apiKey)
+  const settings = { apiKey: key.ok ? key.value : '', model: MODELS.some((m) => m.id === s.model) ? s.model : DEFAULT_MODEL }
+  const messages = (Array.isArray(data.messages) ? data.messages : []).map(sanitizeMessage).filter(Boolean).slice(-MAX_MESSAGES)
+  return { settings, messages }
+}
+
+// ---------- Contexto para la API ----------
+
+const STATUS_TEXT = { pending: 'pendiente de confirmar', confirmed: 'confirmada por el usuario', cancelled: 'cancelada por el usuario' }
+
+export function summarizeProposal(p) {
+  const what = p.kind === 'events'
+    ? p.items.map((i) => `${i.title} (${i.date})`).join('; ')
+    : p.items.map((i) => `${i.name} (${i.freq.type === 'daily' ? 'diario' : `días ${i.freq.days.join(',')}`})`).join('; ')
+  return `[Dipas propuso ${p.kind === 'events' ? 'agendar' : 'crear hábitos'}: ${what.slice(0, 1500)} → ${STATUS_TEXT[p.status] || p.status}${p.resultText ? `. ${p.resultText}` : ''}]`
+}
+
+// Convierte el historial visible en mensajes de texto para la API (sin bloques de herramientas ni
+// de pensamiento de turnos anteriores: solo se reenvía texto, así no se editan bloques previos).
+// Empieza siempre por 'user' y une mensajes consecutivos del mismo rol.
+export function buildContext(entries, newUserText) {
+  const recent = entries.filter((m) => m.role === 'user' || m.role === 'assistant' || m.role === 'proposal').slice(-CONTEXT_ENTRIES)
+  const out = []
+  for (const m of recent) {
+    const role = m.role === 'user' ? 'user' : 'assistant'
+    const text = (m.role === 'proposal' ? summarizeProposal(m) : m.text).slice(0, CONTEXT_TEXT)
+    if (!out.length && role !== 'user') continue
+    const last = out[out.length - 1]
+    if (last && last.role === role) last.content += `\n\n${text}`
+    else out.push({ role, content: text })
+  }
+  const last = out[out.length - 1]
+  if (last && last.role === 'user') last.content += `\n\n${newUserText}`
+  else out.push({ role: 'user', content: newUserText })
+  return out
+}

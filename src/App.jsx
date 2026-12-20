@@ -9,6 +9,9 @@ import HabitList from './components/HabitList.jsx'
 import HabitModal from './components/HabitModal.jsx'
 import FinanceView from './components/FinanceView.jsx'
 import CrossfadePanels from './components/CrossfadePanels.jsx'
+import DipasLauncher from './components/dipas/DipasLauncher.jsx'
+import DipasPanel from './components/dipas/DipasPanel.jsx'
+import { useDipas } from './lib/dipas/useDipas.js'
 import { Pill, useSlidingPill } from './components/SlidingPill.jsx'
 import { closeShared, openShared, useMagnet, useMagnification } from './lib/motion.js'
 
@@ -20,8 +23,17 @@ const TABS = [
 ]
 
 export default function App() {
-  const { habits, isDone, toggle, saveHabit, deleteHabit, exportData, parseBackup, replaceData, storageError, dismissStorageError } = useStore()
+  const { habits, isDone, toggle, saveHabit, saveHabits, deleteHabit, exportData, parseBackup, replaceData, storageError, dismissStorageError } = useStore()
   const fin = useFinance()
+  // Dipas: asistente de IA (con la clave del propio usuario). Solo PROPONE cambios en hábitos;
+  // las finanzas solo las lee.
+  const dipas = useDipas({ habits, isDone, saveHabits, finance: fin.finance })
+  const [dipasOpen, setDipasOpen] = useState(false)
+  const launcherRef = useRef(null)
+  const closeDipas = useCallback(() => {
+    setDipasOpen(false)
+    requestAnimationFrame(() => launcherRef.current?.focus())
+  }, [])
   const fileRef = useRef(null)
   const navRef = useRef(null)
   const sharedFrom = useRef(null) // shared element: elemento de origen del modal abierto
@@ -81,7 +93,7 @@ export default function App() {
     // Responsivo: < lg (1024px) es la columna de siempre (max-w-3xl); desde lg, contenedor ancho
     // y cada pestaña reparte su contenido en columnas (solo clases lg:, el móvil no cambia).
     // En PC todo escala con la ventana (font-size fluido de <html>, ver --ui-scale-* en index.css).
-    <div className="mx-auto flex min-h-screen max-w-3xl flex-col px-4 pb-24 pt-5 sm:pb-10 sm:pt-8 lg:max-w-6xl lg:px-8">
+    <div className="mx-auto flex min-h-screen max-w-3xl flex-col px-4 pb-36 pt-5 sm:pb-24 sm:pt-8 lg:max-w-6xl lg:px-8">
       <header className="mb-8 flex items-center justify-between">
         <div className="flex items-center gap-2.5">
           <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-500/15 text-emerald-500">
@@ -144,6 +156,10 @@ export default function App() {
           </button>
         ))}
       </nav>
+
+      {/* Dipas: botón flotante (abajo a la derecha) y panel de chat */}
+      <DipasLauncher ref={launcherRef} onOpen={() => setDipasOpen(true)} hidden={dipasOpen} raised={tab === 'finance'} attention={!dipasOpen && (dipas.busy || dipas.hasPending)} />
+      {dipasOpen && <DipasPanel dipas={dipas} onClose={closeDipas} />}
 
       {modal && <HabitModal habit={modal.habit} onSave={saveHabit} onClose={closeModal} />}
     </div>

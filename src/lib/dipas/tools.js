@@ -1,0 +1,432 @@
+// Herramientas de Dipas (lógica pura, sin React ni red).
+//
+// - Lectura (se ejecutan al momento): get_schedule, get_finance_snapshot, check_purchase.
+// - Escritura (SOLO PROPONEN): propose_events, propose_habits. Devuelven una "propuesta" que la UI
+//   muestra en una tarjeta con Confirmar / Cancelar; nada se escribe hasta que el usuario confirma
+//   (applyProposal). Ninguna herramienta puede borrar datos ni tocar Finanzas (solo lectura).
+import { addDays, DAY_NAMES, fromKey, toKey, weekdayIndex } from '../dates.js'
+import { fmtOnceLong, freqLabel, isScheduled } from '../habits.js'
+import { allocate, BLOCKS, blockOf, formatMoney, periodLabel, periodOf, periodSummary, shiftPeriod } from '../finance.js'
+import { expenseRule, incomeRule, nextKey, projectedBetween } from '../recurrence.js'
+import { COLOR_NAMES, MAX_ITEMS, MAX_NOTE, MAX_TITLE, normName, validateEvents, validateHabits, validatePurchase, validateRange } from './schemas.js'
+
+// ---------- Definiciones para la API (tools) ----------
+
+const dateProp = { type: 'string', description: 'Fecha YYYY-MM-DD (ya resuelta por ti a partir de la fecha de hoy).' }
+
+export const TOOL_DEFS = [
+  {
+    name: 'propose_events',
+    description:
+      'Propone agendar tareas o actividades de UN SOLO DÍA (citas, entregas, cumpleaños...). NO guarda nada: el usuario verá una tarjeta y decidirá si confirma. ' +
+      'Resuelve tú las fechas relativas usando la fecha de hoy del prompt. Si el usuario dijo un día de la semana junto a la fecha ("el lunes 21 de enero"), pon ese día en stated_weekday: el sistema comprobará que coincide. ' +
+      `Máximo ${MAX_ITEMS} eventos.`,
+    input_schema: {
+      type: 'object',
+      properties: {
+        events: {
+          type: 'array',
+          minItems: 1,
+          maxItems: MAX_ITEMS,
+          items: {
+            type: 'object',
+            properties: {
+              title: { type: 'string', maxLength: MAX_TITLE, description: 'Título breve, p. ej. "Dentista".' },
+              date: dateProp,
+              note: { type: 'string', maxLength: MAX_NOTE, description: 'Nota corta opcional, p. ej. la hora "10:30".' },
+              color: { type: 'string', enum: COLOR_NAMES },
+              stated_weekday: { type: 'integer', minimum: 0, maximum: 6, description: 'Día de la semana que mencionó el usuario: 0 = lunes … 6 = domingo. Omítelo si no lo mencionó.' },
+            },
+            required: ['title', 'date'],
+          },
+        },
+      },
+      required: ['events'],
+    },
+  },
+  {
+    name: 'propose_habits',
+    description:
+      'Propone crear hábitos RECURRENTES por días de la semana (p. ej. a partir de un horario de estudio: un hábito por tema con los días que le tocan). NO guarda nada: el usuario confirma en una tarjeta. ' +
+      'Si ya existe un hábito con el mismo nombre, el sistema lo detecta y propone actualizar sus días u omitirlo. La meta/nota corta puede llevar la hora, p. ej. "18:00–20:00". ' +
+      `Máximo ${MAX_ITEMS} hábitos.`,
+    input_schema: {
+      type: 'object',
+      properties: {
+        habits: {
+          type: 'array',
+          minItems: 1,
+          maxItems: MAX_ITEMS,
+          items: {
+            type: 'object',
+            properties: {
+              name: { type: 'string', maxLength: MAX_TITLE },
+              goal: { type: 'string', maxLength: MAX_NOTE, description: 'Meta o nota corta opcional (hora, duración).' },
+              color: { type: 'string', enum: COLOR_NAMES },
+              days: { type: 'array', items: { type: 'integer', minimum: 0, maximum: 6 }, description: 'Días: 0 = lunes, 1 = martes, … 6 = domingo.' },
+              daily: { type: 'boolean', description: 'true si es todos los días (en lugar de days).' },
+            },
+            required: ['name'],
+          },
+        },
+      },
+      required: ['habits'],
+    },
+  },
+  {
+    name: 'get_schedule',
+    description: 'Lee qué hábitos y eventos tiene el usuario en un rango de fechas (máximo 62 días), con si ya están completados. Úsalo para responder "¿qué tengo el viernes?" o para evitar choques antes de proponer.',
+    input_schema: {
+      type: 'object',
+      properties: { from: dateProp, to: { ...dateProp, description: 'Fecha final YYYY-MM-DD (inclusive). Si se omite, solo "from".' } },
+      required: ['from'],
+    },
+  },
+  {
+    name: 'get_finance_snapshot',
+    description:
+      'Lee Finanzas del periodo actual (solo lectura): moneda, disponible actual y proyectado, cada bloque 50/30/20 (asignado, gastado, por cargar, libre), próximos abonos de ingresos fijos y gastos fijos aún por cargar, con fechas.',
+    input_schema: { type: 'object', properties: {} },
+  },
+  {
+    name: 'check_purchase',
+    description:
+      'Calcula de forma determinista si al usuario le alcanza para una compra y, si no, desde qué fecha podría hacerla (considera próximos abonos y el siguiente periodo). ' +
+      'Úsalo SIEMPRE para preguntas de "¿me alcanza?" en lugar de calcular tú. Indica block (needs = Necesidades, wants = Gustos, savings = Ahorro / Inversión) o una category existente; sin ninguno se mira el disponible general. ' +
+      'Monto en unidades normales de la moneda (400, no centavos).',
+    input_schema: {
+      type: 'object',
+      properties: {
+        amount: { type: 'number', exclusiveMinimum: 0 },
+        block: { type: 'string', enum: BLOCKS.map((b) => b.id) },
+        category: { type: 'string', description: 'Nombre de una categoría existente de Finanzas.' },
+        description: { type: 'string', maxLength: 120 },
+      },
+      required: ['amount'],
+    },
+  },
+]
+
+// ---------- Utilidades ----------
+
+const units = (cents) => Math.round(cents) / 100
+const longDate = (k) => fmtOnceLong(k)
+const weekdayOf = (k) => DAY_NAMES[weekdayIndex(fromKey(k))].toLowerCase()
+
+// ---------- get_schedule ----------
+
+// isDone(habitId, date: Date) -> boolean (el de useStore).
+export function getSchedule(habits, isDone, { from, to }) {
+  const days = []
+  for (let d = fromKey(from), k = from; k <= to; d = addDays(d, 1), k = toKey(d)) {
+    const items = habits
+      .filter((h) => isScheduled(h, d))
+      .map((h) => ({ name: h.name, ...(h.goal ? { note: h.goal } : {}), kind: h.freq.type === 'once' ? 'evento' : 'hábito', done: !!isDone(h.id, d) }))
+    if (items.length) days.push({ date: k, weekday: weekdayOf(k), items })
+  }
+  return { from, to, days, empty_days_omitted: true }
+}
+
+// ---------- get_finance_snapshot ----------
+
+const catBlock = (finance) => {
+  const map = new Map(finance.categories.map((c) => [c.id, c.block]))
+  return (categoryId) => map.get(categoryId) || 'needs'
+}
+
+export function financeSnapshot(finance, todayKey) {
+  const money = (c) => formatMoney(c, finance.currency)
+  const period = periodOf(finance.period, fromKey(todayKey))
+  const s = periodSummary(finance, period, todayKey)
+  const blockOfCat = catBlock(finance)
+  const horizon = toKey(addDays(fromKey(todayKey), 62))
+  const upcomingIncomes = finance.fixedIncomes
+    .flatMap((r) => projectedBetween(incomeRule(r), nextKey(todayKey), horizon, todayKey).map((o) => ({ name: r.name, date: o.date, amount: units(o.amount), amount_text: money(o.amount) })))
+    .sort((a, b) => (a.date < b.date ? -1 : 1))
+  const pendingFixedExpenses = finance.fixedExpenses
+    .flatMap((r) => projectedBetween(expenseRule(r), period.start, period.end, todayKey).map((o) => ({ name: r.name, date: o.date, amount: units(o.amount), amount_text: money(o.amount), block: blockOf(blockOfCat(r.categoryId)).label })))
+    .sort((a, b) => (a.date < b.date ? -1 : 1))
+  return {
+    currency: finance.currency,
+    today: todayKey,
+    period: { type: finance.period === 'biweekly' ? 'quincenal' : 'mensual', label: periodLabel(period), start: period.start, end: period.end },
+    available_now: units(s.available),
+    available_now_text: money(s.available),
+    projected_available_after_pending_fixed: units(s.projectedAvailable),
+    closing_available_end_of_period: units(s.closingAvailable),
+    expected_income_period: units(s.total),
+    blocks: s.blocks.map((b) => ({ id: b.id, label: b.label, pct: b.pct, assigned: units(b.assigned), spent: units(b.spent), pending_fixed: units(b.pending), free: units(b.free), free_text: money(b.free) })),
+    upcoming_fixed_incomes_next_62_days: upcomingIncomes.slice(0, 20),
+    pending_fixed_expenses_this_period: pendingFixedExpenses.slice(0, 30),
+    has_fixed_incomes: finance.fixedIncomes.some((r) => r.active),
+    notes: 'free = asignado − gastado − gastos fijos por cargar. Cada periodo es independiente (lo que sobra no pasa al siguiente). Montos en unidades de la moneda.',
+  }
+}
+
+// ---------- check_purchase (cálculo determinista) ----------
+//
+// SUPOSICIONES (se devuelven también en el resultado para que Dipas las explique):
+//  1. Presupuesto del bloque: el 50/30/20 de la app sobre el ingreso esperado del periodo. Lo libre
+//     de un bloque = asignado − gastado − gastos fijos de ese bloque aún por cargar en el periodo
+//     (los fijos pendientes se descuentan ANTES de la compra).
+//  2. Dinero en mano: además del presupuesto, el día de la compra el dinero debe existir. Se simula
+//     el saldo del periodo día a día: disponible actual + abonos de ingresos fijos por llegar − gastos
+//     fijos por cargar. La compra en el día D es posible si, tras restarla, el saldo nunca queda por
+//     debajo de 0 desde D hasta el fin del periodo (así no te quedas sin dinero para un fijo posterior).
+//  3. Cada periodo es independiente, como en la app: lo que sobra no pasa al siguiente. El siguiente
+//     periodo empieza con saldo 0 y recibe sus abonos de ingresos fijos activos en sus fechas; su
+//     presupuesto es el 50/30/20 de esos ingresos menos sus gastos fijos del bloque.
+//  4. No se suponen ingresos extra ni otros gastos variables futuros; los ingresos o gastos fijos
+//     pausados no cuentan; los días 29–31 siguen la regla de fin de mes de la app.
+//  5. Sin bloque ni categoría solo se mira el dinero (disponible), sin límite de presupuesto.
+// Candidatos a fecha: hoy, y cada día con un abono de ingreso fijo (solo ahí sube el saldo); en el
+// siguiente periodo, su primer día y sus días de abono. Se informa la primera fecha que cumple.
+
+export const PURCHASE_ASSUMPTIONS = [
+  'Lo libre de un bloque es el 50/30/20 del ingreso esperado del periodo menos lo gastado y menos los gastos fijos que aún se cargarán: los fijos pendientes se descuentan antes de la compra.',
+  'Además del presupuesto, se exige tener el dinero ese día y que, tras la compra, alcance para los gastos fijos que vienen después en el periodo.',
+  'Cada periodo es independiente (como en la app): lo que sobra no pasa al siguiente; el siguiente empieza en 0 y recibe sus ingresos fijos en sus fechas.',
+  'No se cuentan ingresos extra ni otros gastos futuros que no sean fijos; lo pausado no cuenta.',
+]
+
+// Eventos de caja (centavos) de las reglas activas, posteriores a hoy, dentro de [from, to]:
+// abonos (+) y gastos fijos (−) de todos los bloques (la caja es común), agrupados por fecha.
+function cashEvents(finance, from, to, todayKey) {
+  const map = new Map()
+  const add = (date, delta, isIncome) => {
+    const e = map.get(date) || { date, delta: 0, income: false }
+    e.delta += delta
+    e.income = e.income || isIncome
+    map.set(date, e)
+  }
+  for (const r of finance.fixedIncomes) for (const o of projectedBetween(incomeRule(r), from, to, todayKey)) add(o.date, o.amount, true)
+  for (const r of finance.fixedExpenses) for (const o of projectedBetween(expenseRule(r), from, to, todayKey)) add(o.date, -o.amount, false)
+  return [...map.values()].sort((a, b) => (a.date < b.date ? -1 : 1))
+}
+
+// Primera fecha candidata en [start, end] en la que se puede gastar `amount` sin que el saldo quede
+// negativo después. startCash = saldo al empezar (antes de los eventos de `start` en adelante).
+// Devuelve { date, cash } (cash = saldo mínimo garantizado desde esa fecha) o null; y bestCash.
+function firstCashDate(startCash, events, start, amount) {
+  const candidates = [start, ...events.filter((e) => e.income && e.date > start).map((e) => e.date)]
+  let best = -Infinity
+  for (const d of candidates) {
+    // saldo al final del día d, y mínimo de ahí en adelante
+    let bal = startCash
+    for (const e of events) if (e.date <= d) bal += e.delta
+    let min = bal
+    for (const e of events) if (e.date > d) { bal += e.delta; min = Math.min(min, bal) }
+    best = Math.max(best, min)
+    if (min >= amount) return { date: d, minCash: min, bestCash: best }
+  }
+  return { date: null, bestCash: best }
+}
+
+export function checkPurchase(finance, todayKey, { amount, block, category, description }) {
+  const money = (c) => formatMoney(c, finance.currency)
+  const blockOfCat = catBlock(finance)
+  const target = block ? blockOf(block) : null
+  const targetLabel = target ? target.label : 'Disponible'
+  const period = periodOf(finance.period, fromKey(todayKey))
+  const s = periodSummary(finance, period, todayKey)
+  const hasIncome = finance.fixedIncomes.some((r) => r.active && r.amount > 0)
+
+  // --- Periodo actual ---
+  const budgetFree = target ? s.blocks.find((b) => b.id === target.id).free : null
+  const budgetOk = !target || budgetFree >= amount
+  const events = cashEvents(finance, period.start, period.end, todayKey)
+  const cashNow = firstCashDate(s.available, events, todayKey, amount)
+  const cashToday = cashNow.date === todayKey
+  // Dinero libre hoy sin poner en riesgo los fijos que vienen (mínimo del saldo desde hoy).
+  let bal = s.available
+  let minFromToday = bal
+  for (const e of events) { bal += e.delta; minFromToday = Math.min(minFromToday, bal) }
+
+  const base = {
+    amount: units(amount),
+    amount_text: money(amount),
+    currency: finance.currency,
+    target: targetLabel,
+    ...(category ? { category: category.name } : {}),
+    ...(description ? { description } : {}),
+    today: todayKey,
+    current_period: { label: periodLabel(period), start: period.start, end: period.end },
+    now: {
+      ...(target ? { block_free: units(budgetFree), block_free_text: money(budgetFree), block_assigned: units(s.blocks.find((b) => b.id === target.id).assigned) } : {}),
+      available_now: units(s.available),
+      cash_free_after_pending_fixed: units(minFromToday),
+      cash_free_after_pending_fixed_text: money(minFromToday),
+    },
+    assumptions: target ? PURCHASE_ASSUMPTIONS : [PURCHASE_ASSUMPTIONS[1], PURCHASE_ASSUMPTIONS[2], PURCHASE_ASSUMPTIONS[3], 'Sin bloque indicado: solo se mira el dinero disponible, sin límite de presupuesto 50/30/20.'],
+  }
+  const budgetShort = target ? Math.max(0, amount - budgetFree) : 0
+  const cashShort = Math.max(0, amount - Math.max(minFromToday, 0))
+
+  if (budgetOk && cashToday) {
+    const leftBlock = target ? budgetFree - amount : null
+    return { ...base, verdict: 'alcanza_hoy', can_buy_now: true, shortfall: 0, ...(target ? { block_free_after: units(leftBlock), block_free_after_text: money(leftBlock) } : {}), suggestion: null }
+  }
+
+  const shortNow = Math.max(budgetShort, cashShort)
+  const shortInfo = { shortfall: units(shortNow), shortfall_text: money(shortNow), shortfall_reason: budgetShort >= cashShort && target ? `presupuesto de ${targetLabel}` : 'dinero disponible' }
+
+  // Más adelante en este mismo periodo (el presupuesto no cambia dentro del periodo; solo llega dinero).
+  if (budgetOk && cashNow.date) {
+    const payer = events.find((e) => e.date === cashNow.date && e.income)
+    return {
+      ...base, ...shortInfo, verdict: 'alcanza_mas_adelante_este_periodo', can_buy_now: false,
+      suggestion: { date: cashNow.date, date_text: longDate(cashNow.date), reason: payer ? 'ese día llega un abono de ingreso fijo' : 'saldo suficiente ese día' },
+    }
+  }
+
+  // --- Siguiente periodo ---
+  const next = shiftPeriod(period, 1)
+  const nextEvents = cashEvents(finance, next.start, next.end, todayKey)
+  const nextIncome = finance.fixedIncomes.reduce((acc, r) => acc + projectedBetween(incomeRule(r), next.start, next.end, todayKey).reduce((a, o) => a + o.amount, 0), 0)
+  const nextAlloc = allocate(nextIncome)
+  let nextBudgetFree = null
+  if (target) {
+    let pendingBlock = 0
+    for (const r of finance.fixedExpenses) {
+      if (blockOfCat(r.categoryId) !== target.id) continue
+      pendingBlock += projectedBetween(expenseRule(r), next.start, next.end, todayKey).reduce((a, o) => a + o.amount, 0)
+    }
+    nextBudgetFree = nextAlloc[target.id] - pendingBlock
+  }
+  const nextBudgetOk = !target || nextBudgetFree >= amount
+  const nextCash = firstCashDate(0, nextEvents, next.start, amount)
+  const nextInfo = {
+    label: periodLabel(next), start: next.start, end: next.end,
+    expected_fixed_income: units(nextIncome),
+    ...(target ? { block_free: units(nextBudgetFree), block_free_text: money(nextBudgetFree) } : {}),
+  }
+
+  if (nextBudgetOk && nextCash.date) {
+    const payer = nextEvents.find((e) => e.date === nextCash.date && e.income)
+    return {
+      ...base, ...shortInfo, verdict: 'alcanza_proximo_periodo', can_buy_now: false, next_period: nextInfo,
+      suggestion: { date: nextCash.date, date_text: longDate(nextCash.date), reason: payer ? 'ese día llega un abono de ingreso fijo del siguiente periodo' : 'inicio del siguiente periodo' },
+    }
+  }
+
+  const nextShort = Math.max(target ? amount - nextBudgetFree : 0, amount - Math.max(nextCash.bestCash, 0))
+  return {
+    ...base, ...shortInfo, verdict: 'no_alcanza', can_buy_now: false, next_period: { ...nextInfo, shortfall: units(nextShort), shortfall_text: money(nextShort) },
+    suggestion: null,
+    note: hasIncome ? 'No alcanzaría ni con el próximo periodo.' : 'No hay ingresos fijos activos: no se puede estimar cuándo alcanzaría.',
+  }
+}
+
+// ---------- Propuestas (escritura con confirmación) ----------
+
+let seq = 0
+const itemKey = () => `i${Date.now().toString(36)}${(seq++).toString(36)}`
+
+// Eventos: marca los que ya existen idénticos (mismo nombre y fecha) para que no se dupliquen.
+export function buildEventsProposal(items, habits) {
+  return {
+    kind: 'events',
+    items: items.map((e) => {
+      const dup = habits.some((h) => h.freq.type === 'once' && h.freq.date === e.date && normName(h.name) === normName(e.title))
+      return { key: itemKey(), ...e, include: !dup, ...(dup ? { warning: 'Ya está agendado ese día.' } : {}) }
+    }),
+  }
+}
+
+const sameFreq = (a, b) => a.type === b.type && (a.type !== 'weekly' || a.days.join() === b.days.join())
+
+// Hábitos: une repetidos dentro del mismo lote (días combinados) y detecta los que ya existen con el
+// mismo nombre (sin contar eventos de un día): si los días cambian se propone actualizarlos; si son
+// iguales se omite (desmarcado).
+export function buildHabitsProposal(items, habits) {
+  const merged = []
+  for (const h of items) {
+    const prev = merged.find((m) => normName(m.name) === normName(h.name))
+    if (!prev) { merged.push({ ...h }); continue }
+    if (prev.freq.type === 'daily' || h.freq.type === 'daily') prev.freq = { type: 'daily' }
+    else {
+      const days = [...new Set([...prev.freq.days, ...h.freq.days])].sort((a, b) => a - b)
+      prev.freq = days.length === 7 ? { type: 'daily' } : { type: 'weekly', days }
+    }
+    if (!prev.goal && h.goal) prev.goal = h.goal
+  }
+  return {
+    kind: 'habits',
+    items: merged.map((h) => {
+      const ex = habits.find((x) => x.freq.type !== 'once' && normName(x.name) === normName(h.name))
+      if (!ex) return { key: itemKey(), ...h, include: true, action: 'create' }
+      const same = sameFreq(ex.freq, h.freq)
+      return {
+        key: itemKey(), ...h, include: !same, action: same ? 'skip' : 'update',
+        existing: { id: ex.id, name: ex.name, freq: freqLabel(ex.freq) },
+        warning: same ? `Ya existe «${ex.name}» con los mismos días: se omitirá.` : `Ya existe «${ex.name}» (${freqLabel(ex.freq)}): se actualizarán sus días.`,
+      }
+    }),
+  }
+}
+
+// Convierte una propuesta confirmada (con los elementos que el usuario dejó marcados) en las
+// operaciones para el store, validándolas otra vez. Devuelve { ops, summary } o lanza Error.
+export function proposalOps(proposal, habits, todayKey) {
+  const chosen = proposal.items.filter((i) => i.include)
+  if (proposal.kind === 'events') {
+    const v = validateEvents({ events: chosen.map((i) => ({ title: i.title, date: i.date, note: i.note, color: i.color })) }, todayKey)
+    if (!v.ok) throw new Error(v.error)
+    const ops = v.value.map((e) => ({ name: e.title, goal: e.note, color: e.color, freq: { type: 'once', date: e.date } }))
+    return { ops, summary: { scheduled: v.value.map((e) => ({ title: e.title, date: e.date })), skipped: proposal.items.filter((i) => !i.include).map((i) => i.title) } }
+  }
+  const v = validateHabits({ habits: chosen.map((i) => ({ name: i.name, goal: i.goal, color: i.color, ...(i.freq.type === 'daily' ? { daily: true } : { days: i.freq.days }) })) })
+  if (!v.ok) throw new Error(v.error)
+  const ops = []
+  const created = []
+  const updated = []
+  v.value.forEach((h, idx) => {
+    const item = chosen[idx]
+    const ex = item.existing && habits.find((x) => x.id === item.existing.id)
+    if (ex) {
+      ops.push({ id: ex.id, freq: h.freq, ...(h.goal ? { goal: h.goal } : {}) })
+      updated.push({ name: ex.name, days: freqLabel(h.freq) })
+    } else {
+      ops.push({ name: h.name, goal: h.goal, color: h.color, freq: h.freq })
+      created.push({ name: h.name, days: freqLabel(h.freq) })
+    }
+  })
+  return { ops, summary: { created, updated, skipped: proposal.items.filter((i) => !i.include).map((i) => i.name) } }
+}
+
+// ---------- Ejecutor ----------
+// ctx: { getHabits(), isDone(id, date), getFinance(), getToday() } — se leen en cada llamada (datos actuales).
+// Devuelve { type: 'result', content, isError } o { type: 'proposal', proposal }.
+export function createToolRunner(ctx) {
+  const err = (message) => ({ type: 'result', content: { error: message }, isError: true })
+  return function execute(name, input) {
+    const today = ctx.getToday()
+    try {
+      switch (name) {
+        case 'get_schedule': {
+          const v = validateRange(input, today)
+          return v.ok ? { type: 'result', content: getSchedule(ctx.getHabits(), ctx.isDone, v.value) } : err(v.error)
+        }
+        case 'get_finance_snapshot':
+          return { type: 'result', content: financeSnapshot(ctx.getFinance(), today) }
+        case 'check_purchase': {
+          const finance = ctx.getFinance()
+          const v = validatePurchase(input, finance.categories)
+          return v.ok ? { type: 'result', content: checkPurchase(finance, today, v.value) } : err(v.error)
+        }
+        case 'propose_events': {
+          const v = validateEvents(input, today)
+          return v.ok ? { type: 'proposal', proposal: buildEventsProposal(v.value, ctx.getHabits()) } : err(v.error)
+        }
+        case 'propose_habits': {
+          const v = validateHabits(input)
+          return v.ok ? { type: 'proposal', proposal: buildHabitsProposal(v.value, ctx.getHabits()) } : err(v.error)
+        }
+        default:
+          return err(`Herramienta desconocida: ${String(name).slice(0, 40)}.`)
+      }
+    } catch (e) {
+      return err(`Error interno al ejecutar ${name}: ${String(e?.message || e).slice(0, 200)}`)
+    }
+  }
+}

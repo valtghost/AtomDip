@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { seedHabits, uid } from './habits.js'
-import { toKey } from './dates.js'
+import { isValidKey, toKey } from './dates.js'
 
 const KEY = 'atomdip:v1'
 const EXPORT_APP = 'atomdip'
@@ -18,7 +18,11 @@ function normalizeHabit(h) {
 
   let freq
   if (h.freq?.type === 'daily') freq = { type: 'daily' }
-  else if (h.freq?.type === 'weekly' && Array.isArray(h.freq.days)) {
+  else if (h.freq?.type === 'once') {
+    // Evento de un solo día (versiones nuevas). Los respaldos antiguos no lo traen: nada que migrar.
+    if (!isValidKey(h.freq.date)) throw new Error(`"${name}" no tiene una fecha válida.`)
+    freq = { type: 'once', date: h.freq.date }
+  } else if (h.freq?.type === 'weekly' && Array.isArray(h.freq.days)) {
     const days = [...new Set(h.freq.days.filter((d) => Number.isInteger(d) && d >= 0 && d <= 6))].sort((a, b) => a - b)
     if (!days.length) throw new Error(`"${name}" no tiene días válidos.`)
     freq = { type: 'weekly', days }
@@ -131,6 +135,24 @@ export function useStore() {
     })
   }, [])
 
+  // Varios a la vez (Dipas): crea los que no traen id y actualiza los que sí, en una sola escritura.
+  // Cada resultado se valida como cualquier hábito; si alguno es inválido no se aplica nada.
+  const saveHabits = useCallback((list) => {
+    const today = toKey(new Date())
+    setState((s) => {
+      let habits = s.habits
+      try {
+        for (const habit of list) {
+          if (habit.id) habits = habits.map((h) => (h.id === habit.id ? normalizeHabit({ ...h, ...habit }) : h))
+          else habits = [...habits, normalizeHabit({ ...habit, id: uid(), createdAt: today })]
+        }
+      } catch {
+        return s // quien llama ya validó; esto es solo una red de seguridad
+      }
+      return { ...s, habits }
+    })
+  }, [])
+
   const deleteHabit = useCallback((id) => {
     setState((s) => {
       const completions = {}
@@ -177,6 +199,7 @@ export function useStore() {
     isDone,
     toggle,
     saveHabit,
+    saveHabits,
     deleteHabit,
     exportData,
     parseBackup,

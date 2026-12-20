@@ -1,4 +1,4 @@
-import { toKey, weekdayIndex } from './dates.js'
+import { fromKey, toKey, weekdayIndex } from './dates.js'
 
 export const COLORS = {
   emerald: '#10b981',
@@ -16,13 +16,24 @@ export const colorOf = (name) => COLORS[name] || COLORS.emerald
 export const uid = () => (crypto.randomUUID ? crypto.randomUUID() : String(Date.now() + Math.random()))
 
 // freq: { type: 'daily' } | { type: 'weekly', days: [0..6] }  (0 = lunes)
+//     | { type: 'once', date: 'YYYY-MM-DD' }  (evento de un solo día)
+// Un evento 'once' aparece SOLO en su fecha, nunca antes ni repetido. No depende de createdAt:
+// se puede agendar algo para el futuro (o anotar algo pasado) y se ve en su día.
 export const isScheduled = (habit, date) => {
-  if (toKey(date) < habit.createdAt) return false
+  const k = toKey(date)
+  if (habit.freq.type === 'once') return k === habit.freq.date
+  if (k < habit.createdAt) return false
   if (habit.freq.type === 'daily') return true
   return habit.freq.days.includes(weekdayIndex(date))
 }
 
+// "jue, 21 ene 2027"
+export const fmtOnce = (key) => fromKey(key).toLocaleDateString('es', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })
+// "jueves, 21 de enero de 2027"
+export const fmtOnceLong = (key) => fromKey(key).toLocaleDateString('es', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
+
 export const freqLabel = (freq) => {
+  if (freq.type === 'once') return `Un solo día · ${fmtOnce(freq.date)}`
   if (freq.type === 'daily') return 'Todos los días'
   const names = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom']
   const d = [...freq.days].sort((a, b) => a - b)
