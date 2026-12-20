@@ -21,7 +21,7 @@ function PlanScope({ title, scope, money }) {
       </p>
       {scope.blocks.filter((b) => b.fixed > 0).map((b) => (
         <p key={b.id} className={`flex items-start gap-2 ${b.over > 0 ? NEG : 'muted'}`}>
-          <span className="mt-[5px] h-1.5 w-1.5 shrink-0 rounded-full" style={{ backgroundColor: b.color }} aria-hidden="true" />
+          <span className="mt-[5px] lg:mt-[.3125rem] h-1.5 w-1.5 shrink-0 rounded-full" style={{ backgroundColor: b.color }} aria-hidden="true" />
           <span>{b.label}: fijos {money(b.fixed)} de {money(b.assigned)} asignados{b.over > 0 && ` · te excedes por ${money(b.over)}`}</span>
         </p>
       ))}

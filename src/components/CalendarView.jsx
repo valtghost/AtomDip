@@ -76,7 +76,7 @@ export default function CalendarView({ habits, isDone, onToggle }) {
                     <span className="hidden w-full flex-col gap-0.5 sm:flex">
                       {list.slice(0, 5).map((h, i) => <Chip key={h.id} h={h} done={isDone(h.id, d)} className={i >= 3 ? 'hidden lg:block' : ''} />)}
                       {list.length > 3 && <span className="text-[10px] muted lg:hidden">+{list.length - 3}</span>}
-                      {list.length > 5 && <span className="hidden text-[10px] muted lg:block">+{list.length - 5}</span>}
+                      {list.length > 5 && <span className="hidden text-[10px] muted lg:block lg:text-[.625rem]">+{list.length - 5}</span>}
                     </span>
                   </>
                 ) : (
@@ -107,7 +107,7 @@ function Chip({ h, done, className = '' }) {
   const c = colorOf(h.color)
   return (
     <span
-      className={`block w-full truncate rounded px-1 py-0.5 text-left text-[10px] leading-tight sm:text-[11px] ${done ? 'line-through opacity-60' : ''}${className ? ` ${className}` : ''}`}
+      className={`block w-full truncate rounded px-1 py-0.5 text-left text-[10px] leading-tight sm:text-[11px] lg:text-[.6875rem] ${done ? 'line-through opacity-60' : ''}${className ? ` ${className}` : ''}`}
       style={{ backgroundColor: done ? `${c}33` : `${c}1f`, color: c, borderLeft: `2px solid ${c}` }}
     >
       {h.name}

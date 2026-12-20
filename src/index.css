@@ -2,6 +2,35 @@
 @tailwind components;
 @tailwind utilities;
 
+/* ==========================================================================
+   Escala de la interfaz en PC (solo desde lg = 1024 px). Ajusta todo aquí.
+   Tailwind mide en rem, así que basta con cambiar el font-size de <html>: todo (textos,
+   espacios, columnas, ancho máximo del contenedor, modales) crece con el ancho de la ventana.
+   tamaño = clamp(min, base + vw, max)   → 1024 px: 16 · 1280: 16,8 · 1440: 17,4 · 1920: 19,2
+                                          · 2560: 21,6 · desde ~2670 px: 22 (tope)
+   Por debajo de 1024 px no se aplica: el móvil y la tablet usan el tamaño del navegador (16 px).
+   Zoom del navegador (Ctrl +/-): sigue funcionando; la parte "base" escala con el zoom y la
+   parte vw no, y el tope evita que alejar el zoom en una ventana ancha deje de reducir.
+   ========================================================================== */
+:root {
+  --ui-scale-min: 1rem;     /* nunca menor que el tamaño normal (16 px) */
+  --ui-scale-base: .75rem;  /* parte fija (12 px) */
+  --ui-scale-vw: .375vw;    /* parte que crece con la ventana (+3,75 px por cada 1000 px) */
+  --ui-scale-max: 1.375rem; /* tope (22 px) */
+}
+@media (min-width: 1024px) {
+  html { font-size: clamp(var(--ui-scale-min), calc(var(--ui-scale-base) + var(--ui-scale-vw)), var(--ui-scale-max)); }
+  /* Los iconos (lucide) llevan su tamaño en px como atributo: se pasa a rem para que escalen
+     con el resto. :where() deja la especificidad en 0 (cualquier clase h-/w- manda). */
+  :where(svg[width="12"]) { width: .75rem; height: .75rem; }
+  :where(svg[width="14"]) { width: .875rem; height: .875rem; }
+  :where(svg[width="15"]) { width: .9375rem; height: .9375rem; }
+  :where(svg[width="16"]) { width: 1rem; height: 1rem; }
+  :where(svg[width="18"]) { width: 1.125rem; height: 1.125rem; }
+  :where(svg[width="20"]) { width: 1.25rem; height: 1.25rem; }
+  :where(svg[width="24"]) { width: 1.5rem; height: 1.5rem; }
+}
+
 @layer base {
   html { -webkit-tap-highlight-color: transparent; }
   body { @apply bg-stone-50 text-stone-800 antialiased dark:bg-ink-950 dark:text-stone-200 transition-colors duration-300; font-family: Inter, ui-sans-serif, system-ui, sans-serif; }

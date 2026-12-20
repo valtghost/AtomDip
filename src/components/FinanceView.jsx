@@ -142,17 +142,17 @@ export default function FinanceView({ fin }) {
                 <div className="min-w-0">
                   <dt className="text-xs muted">Ingresos fijos</dt>
                   <dd className="mt-0.5 truncate font-medium tabular-nums">{money(summary.fixed)}</dd>
-                  <dd className="truncate text-[11px] muted">{fixedNote}</dd>
+                  <dd className="truncate text-[11px] muted lg:text-[.6875rem]">{fixedNote}</dd>
                 </div>
                 <div className="min-w-0">
                   <dt className="text-xs muted">Extras</dt>
                   <dd className="mt-0.5 truncate font-medium tabular-nums text-emerald-600 dark:text-emerald-400">+{money(summary.extraTotal)}</dd>
-                  <dd className="text-[11px] muted">{summary.extras.length} mov.</dd>
+                  <dd className="text-[11px] muted lg:text-[.6875rem]">{summary.extras.length} mov.</dd>
                 </div>
                 <div className="min-w-0">
                   <dt className="text-xs muted">Gastos</dt>
                   <dd className="mt-0.5 truncate font-medium tabular-nums">−{money(summary.spent)}</dd>
-                  <dd className="text-[11px] muted">{summary.expenses.length} mov.</dd>
+                  <dd className="text-[11px] muted lg:text-[.6875rem]">{summary.expenses.length} mov.</dd>
                 </div>
               </dl>
               {!hasIncomes && (

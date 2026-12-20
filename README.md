@@ -71,7 +71,9 @@ Solo con breakpoints de Tailwind (no se detecta el dispositivo). Por debajo de *
 - **Finanzas › Historial**: filtros en una barra horizontal; lista de movimientos ancha y, a su lado, totales y resumen por categoría.
 - **Hábitos**: cuadrícula de 2 columnas.
 
-Los modales mantienen su ancho y van centrados.
+Los modales mantienen su ancho (en rem, así que crecen en proporción con la escala de PC) y van centrados.
+
+**Escala en PC**: desde `lg` el tamaño de toda la interfaz crece con el ancho de la ventana (el `font-size` de `<html>` es fluido y Tailwind mide en rem): 16 px a 1024 px, ~17 px a 1440 px, ~19 px a 1920 px y como máximo 22 px. Así a zoom normal se ve cómoda en pantallas anchas y el contenedor sigue centrado. Ctrl +/- sigue agrandando y reduciendo; si al acercar la ventana queda por debajo de 1024 px de CSS, pasa al diseño de móvil. Se ajusta en un solo sitio: las variables `--ui-scale-*` al principio de `src/index.css`. Por debajo de 1024 px no cambia nada.
 
 ## Tus datos viven en tu navegador
 

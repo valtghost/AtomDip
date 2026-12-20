@@ -63,7 +63,7 @@ export default function ExpandingSearch({ value, onChange, placeholder = 'Buscar
           aria-hidden={open ? undefined : true}
           className="xsearch-input relative h-full w-full rounded-lg bg-transparent pl-9 pr-16 text-sm placeholder:text-stone-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-500/60 dark:[color-scheme:dark]"
         />
-        <kbd className="xsearch-kbd pointer-events-none absolute right-2 top-1/2 hidden -translate-y-1/2 rounded border border-stone-300 px-1.5 py-0.5 font-sans text-[10px] leading-none muted dark:border-ink-600 [@media(hover:hover)]:inline-block" aria-hidden="true">
+        <kbd className="xsearch-kbd pointer-events-none absolute right-2 top-1/2 hidden -translate-y-1/2 rounded border border-stone-300 px-1.5 py-0.5 font-sans text-[10px] leading-none lg:text-[.625rem] muted dark:border-ink-600 [@media(hover:hover)]:inline-block" aria-hidden="true">
           {mac ? '⌘K' : 'Ctrl K'}
         </kbd>
       </div>

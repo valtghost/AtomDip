@@ -64,14 +64,14 @@ export function Switch({ checked, onChange, label, className = '' }) {
   return (
     <button type="button" role="switch" aria-checked={checked} aria-label={label} title={label} onClick={() => onChange(!checked)}
       className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full ${checked ? 'bg-emerald-500' : 'bg-stone-300 dark:bg-ink-600'} ${className}`}>
-      <span className={`inline-block h-4 w-4 rounded-full bg-white shadow transition-transform duration-200 ${checked ? 'translate-x-[18px]' : 'translate-x-0.5'}`} />
+      <span className={`inline-block h-4 w-4 rounded-full bg-white shadow transition-transform duration-200 ${checked ? 'translate-x-[18px] lg:translate-x-[1.125rem]' : 'translate-x-0.5'}`} />
     </button>
   )
 }
 
 // Etiqueta discreta para movimientos generados por una regla recurrente.
 export function AutoBadge() {
-  return <span className="ml-1.5 inline-block rounded border border-stone-300 px-1 py-px align-middle text-[10px] font-normal leading-none muted dark:border-ink-600">Automático</span>
+  return <span className="ml-1.5 inline-block rounded border border-stone-300 px-1 py-px align-middle text-[10px] font-normal lg:text-[.625rem] leading-none muted dark:border-ink-600">Automático</span>
 }
 
 // Control segmentado con pastilla deslizante (SlidingPill). `magnet`: el grupo entero lleva imán y

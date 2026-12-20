@@ -44,10 +44,10 @@ export default function HoldToDeleteButton({
     t.current.after.forEach(clearTimeout)
   }, [])
 
-  // ancho real del botón: la píldora deja el icono exactamente sobre el original
-  useLayoutEffect(() => {
-    if (ref.current) ref.current.style.setProperty('--hold-w', `${ref.current.offsetWidth}px`)
-  }, [])
+  // ancho real del botón: la píldora deja el icono exactamente sobre el original. Se vuelve a
+  // medir al empezar a mantener pulsado (en PC el tamaño de la interfaz cambia con la ventana).
+  const measure = () => { if (ref.current) ref.current.style.setProperty('--hold-w', `${ref.current.offsetWidth}px`) }
+  useLayoutEffect(measure, [])
 
   const finish = () => {
     const el = ref.current
@@ -71,6 +71,7 @@ export default function HoldToDeleteButton({
 
   const start = (by) => {
     if (phase === 'done' || t.current.by) return
+    measure()
     clearTimeout(t.current.tip)
     setTip(false)
     t.current.by = by
