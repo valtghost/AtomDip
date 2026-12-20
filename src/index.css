@@ -14,4 +14,81 @@
   .icon-btn { @apply inline-flex h-9 w-9 items-center justify-center rounded-lg text-stone-500 hover:bg-stone-100 hover:text-stone-900 dark:text-stone-400 dark:hover:bg-ink-700 dark:hover:text-stone-100; }
 }
 @keyframes fadeUp { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
-.fade-up { animation: fadeUp .25s ease-out both; }
+/* fill "backwards" (antes "both"): se ve igual, pero al terminar suelta opacity/transform
+   para que el blur de la lista pueda atenuar las filas. */
+.fade-up { animation: fadeUp .25s ease-out backwards; }
+
+/* ==========================================================================
+   Animaciones (solo opacity, transform y filter). Ajusta todo aquí.
+   ========================================================================== */
+:root {
+  --dur: .4s;                           /* crossfade de pestañas y shared element */
+  --ease: cubic-bezier(.2, .8, .2, 1);  /* easing común de todas las animaciones */
+  --mag-dur: .15s;                      /* magnification: suavizado al seguir/soltar el cursor */
+  --mag-max: .2;                        /* magnification: crecimiento máximo (0.2 = +20 %) */
+  --mag-sigma: 60;                      /* magnification: ancho de la campana en px */
+  --blur-dur: .3s;                      /* blur: velocidad del desenfoque */
+  --blur-amount: 5.5px;                 /* blur: desenfoque con 4+ hábitos (con 2-3 se usa el 60 %) */
+  --blur-opacity: .6;                   /* blur: opacidad de las filas no activas */
+}
+
+/* --- crossfade: paneles de pestaña apilados en la misma celda ------------- */
+.panels { display: grid; }
+.panel {
+  grid-area: 1 / 1;
+  min-width: 0;
+  opacity: 0;
+  pointer-events: none; /* el panel que sale no recibe clics (además lleva inert) */
+  transition: opacity var(--dur) var(--ease);
+}
+.panel.activo { opacity: 1; pointer-events: auto; }
+
+/* --- shared element: título del hábito ↔ modal (View Transitions API) ----- */
+/* La raíz no se funde (cambia al instante: el modal ya tiene su propia entrada),
+   así solo se mueve el título y el resto de la página no parpadea. */
+::view-transition-old(root),
+::view-transition-new(root) { animation: none; }
+::view-transition-group(habito) {
+  animation-duration: var(--dur);
+  animation-timing-function: var(--ease);
+}
+::view-transition-old(habito),
+::view-transition-new(habito) {
+  /* sin estirar el texto: tamaño natural, anclado a la izquierda */
+  width: 100%;
+  height: 100%;
+  object-fit: none;
+  object-position: left center;
+  animation-duration: var(--dur);
+  animation-timing-function: var(--ease);
+}
+
+/* --- magnification: etiquetas de la barra de pestañas (escritorio) -------- */
+.mag-label {
+  display: inline-block;
+  transition: transform var(--mag-dur) var(--ease);
+}
+
+/* --- blur: foco en una fila de la lista de hábitos ------------------------ */
+.habit-list { --blur-now: calc(var(--blur-amount) * .6); }
+.habit-list:has(> li:nth-child(4)) { --blur-now: var(--blur-amount); }
+@media (hover: hover) {
+  .habit-list > li {
+    transition: filter var(--blur-dur) var(--ease), opacity var(--blur-dur) var(--ease);
+  }
+  /* solo con 2+ hábitos; el activo (hover o foco de teclado) queda nítido */
+  .habit-list:has(> li:nth-child(2)):has(> li:hover, :focus-visible) > li:not(:hover):not(:has(:focus-visible)) {
+    filter: blur(var(--blur-now));
+    opacity: var(--blur-opacity);
+  }
+}
+
+/* --- movimiento reducido: casi instantáneo, sin lupa -------------------------- */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --dur: .01ms;
+    --mag-dur: .01ms;
+    --mag-max: 0;
+    --blur-dur: .01ms;
+  }
+}

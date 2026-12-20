@@ -36,6 +36,19 @@ Pestaña *Finanzas*, junto a *Hoy* y *Calendario*.
 - **Moneda**: MXN por defecto, configurable con cualquier código ISO de 3 letras (botón de ajustes en la tarjeta de disponible, el mismo que el ingreso fijo y los días de pago). Solo cambia el formato: no hay conversión.
 - Los montos se guardan en centavos (enteros) para evitar errores de redondeo.
 
+## Animaciones
+
+Cuatro animaciones de movimiento (solo `opacity`, `transform` y `filter`; no cambian colores, tamaños ni el diseño en reposo). Todo se ajusta en las variables de `:root` de la sección *Animaciones* de `src/index.css`:
+
+| Animación | Qué hace | Variables |
+| --- | --- | --- |
+| **Crossfade** | Al cambiar de pestaña, el contenido viejo se desvanece mientras aparece el nuevo, en el mismo sitio. | `--dur` (velocidad), `--ease` |
+| **Shared element** | Al editar un hábito, su título viaja de la fila al campo *Nombre* del modal (y vuelve al cerrar); el botón *Nuevo hábito* viaja a la cabecera del modal. Usa la View Transitions API; sin soporte se abre sin animar. | `--dur`, `--ease` |
+| **Magnification** | Efecto lupa tipo dock en la barra de pestañas de escritorio: la pestaña más cercana al cursor crece más y sus vecinas menos. Solo con ratón. | `--mag-max` (crecimiento máximo, `0.2` = +20 %), `--mag-sigma` (ancho de la campana en px), `--mag-dur` (suavizado) |
+| **Blur** | Al pasar el cursor o enfocar con teclado un hábito de la lista, los demás se desenfocan ligeramente. Solo con 2+ hábitos y en dispositivos con hover; con 2–3 hábitos usa el 60 % del desenfoque. | `--blur-amount`, `--blur-opacity`, `--blur-dur` |
+
+Con `prefers-reduced-motion: reduce` las transiciones son casi instantáneas, la lupa se desactiva y el shared element se omite. Los paneles de pestaña que salen llevan `inert` y `aria-hidden`.
+
 ## Tus datos viven en tu navegador
 
 Todo se guarda en `localStorage` del navegador y del dispositivo que uses. No hay servidor ni cuentas:
@@ -86,8 +99,9 @@ AtomDip/
 ├── src/
 │   ├── App.jsx                    # Layout, pestañas, tema, exportar/importar
 │   ├── main.jsx                   # Punto de entrada; registra el service worker en producción
-│   ├── index.css                  # Tailwind y estilos base
+│   ├── index.css                  # Tailwind, estilos base y animaciones (variables en :root)
 │   ├── components/
+│   │   ├── CrossfadePanels.jsx    # Crossfade entre pestañas
 │   │   ├── TodayView.jsx          # Vista "Hoy"
 │   │   ├── FinanceView.jsx        # Vista "Finanzas" (resumen, periodo, historial)
 │   │   ├── finance/               # Modales y bloques de Finanzas (50/30/20, gastos, gastos fijos, categorías, historial)
@@ -99,6 +113,7 @@ AtomDip/
 │       ├── useFinance.js          # Estado y persistencia de Finanzas
 │       ├── finance.js             # Cálculos puros: dinero, periodos, 50/30/20, filtros, validación
 │       ├── recurrence.js          # Programación automática: días de pago, gastos fijos, fin de mes, sin duplicados
+│       ├── motion.js              # Shared element (View Transitions) y lupa de la barra de pestañas
 │       ├── useToday.js            # Fecha de hoy que se actualiza al pasar la medianoche
 │       ├── habits.js              # Colores, frecuencia, hábitos de ejemplo
 │       └── dates.js               # Utilidades de fechas

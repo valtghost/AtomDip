@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { CalendarDays, Download, ListChecks, Moon, Plus, Sun, SunMedium, Upload, Wallet, X } from 'lucide-react'
 import { useStore } from './lib/useStore.js'
 import { useFinance } from './lib/useFinance.js'
@@ -8,6 +8,8 @@ import CalendarView from './components/CalendarView.jsx'
 import HabitList from './components/HabitList.jsx'
 import HabitModal from './components/HabitModal.jsx'
 import FinanceView from './components/FinanceView.jsx'
+import CrossfadePanels from './components/CrossfadePanels.jsx'
+import { closeShared, openShared, useMagnification } from './lib/motion.js'
 
 const TABS = [
   { id: 'today', label: 'Hoy', icon: SunMedium },
@@ -20,8 +22,24 @@ export default function App() {
   const { habits, isDone, toggle, saveHabit, deleteHabit, exportData, parseBackup, replaceData, storageError, dismissStorageError } = useStore()
   const fin = useFinance()
   const fileRef = useRef(null)
+  const navRef = useRef(null)
+  const sharedFrom = useRef(null) // shared element: elemento de origen del modal abierto
   const [tab, setTab] = useState('today')
   const [modal, setModal] = useState(null) // null | { habit? }
+
+  // magnification: efecto lupa en la barra de pestañas de escritorio.
+  useMagnification(navRef)
+
+  // shared element: el título de la fila (o el botón "Nuevo hábito") viaja al modal y vuelve al cerrar.
+  const openModal = (next, sourceEl) => {
+    sharedFrom.current = sourceEl || null
+    openShared(sourceEl, () => setModal(next))
+  }
+  const closeModal = useCallback(() => {
+    const from = sharedFrom.current
+    sharedFrom.current = null
+    closeShared(from, () => setModal(null))
+  }, [])
   const [dark, setDark] = useState(() => document.documentElement.classList.contains('dark'))
 
   useEffect(() => {
@@ -65,15 +83,15 @@ export default function App() {
           <span className="text-lg font-semibold tracking-tight">AtomDip</span>
         </div>
 
-        <nav className="hidden rounded-xl border border-stone-200 p-1 dark:border-ink-700 sm:flex">
+        <nav ref={navRef} className="hidden rounded-xl border border-stone-200 p-1 dark:border-ink-700 sm:flex">
           {TABS.map(({ id, label }) => (
-            <button key={id} onClick={() => setTab(id)} className={`rounded-lg px-4 py-1.5 text-sm ${tab === id ? 'bg-stone-200 font-medium dark:bg-ink-700' : 'muted hover:text-stone-900 dark:hover:text-stone-100'}`}>{label}</button>
+            <button key={id} onClick={() => setTab(id)} className={`rounded-lg px-4 py-1.5 text-sm ${tab === id ? 'bg-stone-200 font-medium dark:bg-ink-700' : 'muted hover:text-stone-900 dark:hover:text-stone-100'}`}><span data-mag className="mag-label">{label}</span></button>
           ))}
         </nav>
 
         <div className="flex items-center gap-1">
           <button className="icon-btn" onClick={() => setDark((d) => !d)} aria-label="Cambiar tema">{dark ? <Sun size={18} /> : <Moon size={18} />}</button>
-          {tab !== 'finance' && <button onClick={() => setModal({})} className="flex items-center gap-1.5 rounded-lg bg-emerald-500 px-3 py-2 text-sm font-medium text-ink-950 hover:bg-emerald-400">
+          {tab !== 'finance' && <button onClick={(e) => openModal({}, e.currentTarget)} className="flex items-center gap-1.5 rounded-lg bg-emerald-500 px-3 py-2 text-sm font-medium text-ink-950 hover:bg-emerald-400">
             <Plus size={16} strokeWidth={2.5} /><span className="hidden sm:inline">Nuevo hábito</span>
           </button>}
         </div>
@@ -87,21 +105,26 @@ export default function App() {
       ))}
 
       <main className="flex-1">
-        {tab === 'today' && <TodayView habits={habits} isDone={isDone} onToggle={toggle} />}
-        {tab === 'calendar' && <CalendarView habits={habits} isDone={isDone} onToggle={toggle} />}
-        {tab === 'finance' && <FinanceView fin={fin} />}
-        {tab === 'habits' && (
-          <section className="space-y-5">
-            <h1 className="text-2xl font-semibold tracking-tight">Tus hábitos</h1>
-            <HabitList habits={habits} mode="manage" onEdit={(h) => setModal({ habit: h })} onDelete={askDelete} empty="Aún no tienes hábitos. Crea el primero con «Nuevo hábito»." />
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-2 pt-4 text-xs muted">
-              <span>Tus datos (hábitos y finanzas) viven en este navegador.</span>
-              <button onClick={() => exportData({ finance: fin.finance })} className="inline-flex items-center gap-1.5 hover:text-stone-900 dark:hover:text-stone-100"><Download size={14} />Exportar respaldo</button>
-              <button onClick={() => fileRef.current?.click()} className="inline-flex items-center gap-1.5 hover:text-stone-900 dark:hover:text-stone-100"><Upload size={14} />Importar respaldo</button>
-              <input ref={fileRef} type="file" accept="application/json,.json" className="hidden" onChange={onImportFile} />
-            </div>
-          </section>
-        )}
+        {/* crossfade: los paneles de pestaña se funden entre sí (ver CrossfadePanels) */}
+        <CrossfadePanels active={tab} order={TABS.map((t) => t.id)} render={(id) => (
+          <>
+            {id === 'today' && <TodayView habits={habits} isDone={isDone} onToggle={toggle} />}
+            {id === 'calendar' && <CalendarView habits={habits} isDone={isDone} onToggle={toggle} />}
+            {id === 'finance' && <FinanceView fin={fin} />}
+            {id === 'habits' && (
+              <section className="space-y-5">
+                <h1 className="text-2xl font-semibold tracking-tight">Tus hábitos</h1>
+                <HabitList habits={habits} mode="manage" onEdit={(h, e) => openModal({ habit: h }, e?.currentTarget.closest('li')?.querySelector('[data-habit-title]'))} onDelete={askDelete} empty="Aún no tienes hábitos. Crea el primero con «Nuevo hábito»." />
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-2 pt-4 text-xs muted">
+                  <span>Tus datos (hábitos y finanzas) viven en este navegador.</span>
+                  <button onClick={() => exportData({ finance: fin.finance })} className="inline-flex items-center gap-1.5 hover:text-stone-900 dark:hover:text-stone-100"><Download size={14} />Exportar respaldo</button>
+                  <button onClick={() => fileRef.current?.click()} className="inline-flex items-center gap-1.5 hover:text-stone-900 dark:hover:text-stone-100"><Upload size={14} />Importar respaldo</button>
+                  <input ref={fileRef} type="file" accept="application/json,.json" className="hidden" onChange={onImportFile} />
+                </div>
+              </section>
+            )}
+          </>
+        )} />
       </main>
 
       <nav className="fixed inset-x-0 bottom-0 z-40 flex border-t border-stone-200 bg-stone-50/90 pb-[env(safe-area-inset-bottom)] backdrop-blur dark:border-ink-700 dark:bg-ink-950/90 sm:hidden">
@@ -112,7 +135,7 @@ export default function App() {
         ))}
       </nav>
 
-      {modal && <HabitModal habit={modal.habit} onSave={saveHabit} onClose={() => setModal(null)} />}
+      {modal && <HabitModal habit={modal.habit} onSave={saveHabit} onClose={closeModal} />}
     </div>
   )
 }

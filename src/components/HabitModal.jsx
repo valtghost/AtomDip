@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { X } from 'lucide-react'
 import { COLORS } from '../lib/habits.js'
 import { DAY_LABELS, DAY_NAMES } from '../lib/dates.js'
+import { SHARED_NAME } from '../lib/motion.js'
 
 export default function HabitModal({ habit, onSave, onClose }) {
   const [name, setName] = useState(habit?.name || '')
@@ -33,19 +34,23 @@ export default function HabitModal({ habit, onSave, onClose }) {
     onClose()
   }
 
+  // shared element: destino del título que viaja desde la lista (editar → campo Nombre;
+  // nuevo → cabecera "Nuevo hábito", desde el botón del mismo nombre).
+  const shared = { viewTransitionName: SHARED_NAME }
+
   const field = 'w-full rounded-lg border border-stone-300 bg-transparent px-3 py-2 text-sm placeholder:text-stone-400 dark:border-ink-600'
 
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-0 backdrop-blur-sm sm:items-center sm:p-4" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <form onSubmit={submit} className="fade-up max-h-[92vh] w-full max-w-md space-y-5 overflow-y-auto rounded-t-2xl border border-stone-200 bg-white p-5 shadow-2xl dark:border-ink-700 dark:bg-ink-900 sm:rounded-2xl">
         <div className="flex items-center justify-between">
-          <h2 className="text-lg font-semibold">{habit ? 'Editar hábito' : 'Nuevo hábito'}</h2>
+          <h2 className="text-lg font-semibold" style={habit ? undefined : shared}>{habit ? 'Editar hábito' : 'Nuevo hábito'}</h2>
           <button type="button" className="icon-btn" onClick={onClose} aria-label="Cerrar"><X size={18} /></button>
         </div>
 
         <label className="block space-y-1.5">
           <span className="text-xs muted">Nombre</span>
-          <input autoFocus className={field} value={name} onChange={(e) => { setName(e.target.value); setError('') }} placeholder="Ej. Dibujar" maxLength={60} />
+          <input autoFocus className={field} style={habit ? shared : undefined} value={name} onChange={(e) => { setName(e.target.value); setError('') }} placeholder="Ej. Dibujar" maxLength={60} />
         </label>
 
         <label className="block space-y-1.5">

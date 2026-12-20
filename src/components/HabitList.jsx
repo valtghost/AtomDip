@@ -2,12 +2,14 @@ import { Check, Pencil, Trash2 } from 'lucide-react'
 import { colorOf, freqLabel } from '../lib/habits.js'
 
 // mode="day": checkboxes para una fecha. mode="manage": editar / eliminar.
+// blur: la clase .habit-list desenfoca las demás filas al pasar el cursor o enfocar con teclado (src/index.css).
+// shared element: [data-habit-title] es el título que viaja al modal de editar (App.jsx / lib/motion.js).
 export default function HabitList({ habits, mode = 'day', date, isDone, onToggle, onEdit, onDelete, empty }) {
   if (!habits.length) {
     return <div className="card px-5 py-10 text-center text-sm muted">{empty || 'Nada por aquí.'}</div>
   }
   return (
-    <ul className="space-y-2">
+    <ul className="habit-list space-y-2">
       {habits.map((h, i) => {
         const c = colorOf(h.color)
         const done = mode === 'day' && isDone(h.id, date)
@@ -35,12 +37,12 @@ export default function HabitList({ habits, mode = 'day', date, isDone, onToggle
                 <span className="h-3 w-3 shrink-0 rounded-full" style={{ backgroundColor: c }} />
                 <div className="min-w-0 flex-1">
                   <p className="truncate font-medium">
-                    {h.name}
+                    <span data-habit-title>{h.name}</span>
                     {h.goal && <span className="ml-2 text-xs font-normal muted">{h.goal}</span>}
                   </p>
                   <p className="text-xs muted">{freqLabel(h.freq)}</p>
                 </div>
-                <button className="icon-btn" onClick={() => onEdit(h)} aria-label={`Editar ${h.name}`}><Pencil size={16} /></button>
+                <button className="icon-btn" onClick={(e) => onEdit(h, e)} aria-label={`Editar ${h.name}`}><Pencil size={16} /></button>
                 <button className="icon-btn hover:!text-rose-500" onClick={() => onDelete(h)} aria-label={`Eliminar ${h.name}`}><Trash2 size={16} /></button>
               </div>
             )}
