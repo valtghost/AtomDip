@@ -206,6 +206,7 @@ export function useStore() {
 
   return {
     habits: state.habits,
+    completions: state.completions, // solo lectura (Dipas cuenta el historial que se borraría)
     isDone,
     toggle,
     saveHabit,

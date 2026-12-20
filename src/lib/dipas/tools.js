@@ -1,14 +1,18 @@
 // Herramientas de Dipas (lógica pura, sin React ni red).
 //
-// - Lectura (se ejecutan al momento): get_schedule, get_finance_snapshot, check_purchase.
-// - Escritura (SOLO PROPONEN): propose_events, propose_habits. Devuelven una "propuesta" que la UI
-//   muestra en una tarjeta con Confirmar / Cancelar; nada se escribe hasta que el usuario confirma
-//   (applyProposal). Ninguna herramienta puede borrar datos ni tocar Finanzas (solo lectura).
+// - Lectura (se ejecutan al momento): get_schedule, get_finance_snapshot, check_purchase, find_items.
+// - Escritura (SOLO PROPONEN): propose_events, propose_habits, propose_delete y
+//   propose_extra_income. Devuelven una "propuesta" que la UI muestra en una tarjeta con
+//   Confirmar / Cancelar; nada se escribe ni se borra hasta que el usuario confirma.
+//   propose_delete solo puede borrar hábitos y eventos de un día (ids reales del store);
+//   propose_extra_income solo AÑADE un ingreso extra. Nada puede editar ni borrar movimientos,
+//   ingresos o gastos fijos ni categorías de Finanzas.
 import { addDays, DAY_NAMES, fromKey, toKey, weekdayIndex } from '../dates.js'
 import { fmtOnceLong, freqLabel, isScheduled } from '../habits.js'
 import { allocate, BLOCKS, blockOf, formatMoney, periodLabel, periodOf, periodSummary, shiftPeriod } from '../finance.js'
 import { expenseRule, incomeRule, nextKey, projectedBetween } from '../recurrence.js'
-import { COLOR_NAMES, MAX_ITEMS, MAX_NOTE, MAX_TITLE, normName, validateEvents, validateHabits, validatePurchase, validateRange } from './schemas.js'
+import { COLOR_NAMES, MAX_CONCEPT, MAX_DELETE, MAX_ITEMS, MAX_NOTE, MAX_QUERY, MAX_TITLE, normName, validateDelete, validateEvents, validateExtraIncome, validateFind, validateHabits, validatePurchase, validateRange } from './schemas.js'
+import { describeItem, findMatches } from './local/match.js'
 
 // ---------- Definiciones para la API (tools) ----------
 
@@ -101,6 +105,56 @@ export const TOOL_DEFS = [
         block: { type: 'string', enum: BLOCKS.map((b) => b.id) },
         category: { type: 'string', description: 'Nombre de una categoría existente de Finanzas.' },
         description: { type: 'string', maxLength: 120 },
+      },
+      required: ['amount'],
+    },
+  },
+  {
+    name: 'find_items',
+    description:
+      'Busca hábitos y eventos de un solo día por nombre (búsqueda aproximada: "correr" encuentra "Salir a correr") y, opcionalmente, por fecha (eventos de ese día y hábitos que caen ese día). ' +
+      'Devuelve TODOS los candidatos plausibles con su id, tipo, días o fecha, meta y días completados. Úsalo SIEMPRE antes de propose_delete: los ids solo salen de aquí. ' +
+      'Si devuelve más de un candidato plausible, pregunta al usuario cuál (o cuáles) antes de proponer nada; no elijas tú.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        query: { type: 'string', maxLength: MAX_QUERY, description: 'Nombre o parte del nombre, p. ej. "correr" o "dentista".' },
+        date: { ...dateProp, description: 'Fecha YYYY-MM-DD opcional si el usuario la mencionó ("el dentista del lunes 21").' },
+      },
+    },
+  },
+  {
+    name: 'propose_delete',
+    description:
+      'Propone ELIMINAR hábitos o eventos de un solo día ya existentes, por su id (de find_items). NO borra nada: el usuario verá una tarjeta y decidirá si confirma. ' +
+      'Borrar un hábito borra también su historial de días completados. Solo hábitos y eventos: no puede borrar nada de Finanzas ni la conversación. ' +
+      `Máximo ${MAX_DELETE} elementos; nunca propongas borrar todo sin que el usuario haya elegido cada elemento.`,
+    input_schema: {
+      type: 'object',
+      properties: {
+        items: {
+          type: 'array',
+          minItems: 1,
+          maxItems: MAX_DELETE,
+          items: { type: 'object', properties: { id: { type: 'string', description: 'id exacto devuelto por find_items.' } }, required: ['id'] },
+        },
+        date: { ...dateProp, description: 'Fecha que mencionó el usuario, si la dijo (para avisar si un hábito semanal se borra entero).' },
+      },
+      required: ['items'],
+    },
+  },
+  {
+    name: 'propose_extra_income',
+    description:
+      'Propone registrar un INGRESO ADICIONAL (extra) en Finanzas: una venta, un cachuelo, una propina, una comisión… NO guarda nada: el usuario confirma en una tarjeta que muestra el efecto en su disponible. ' +
+      'Solo si el usuario dio el monto: si no lo dijo, pregúntale de cuánto fue antes de llamar a esta herramienta. No lo uses para gastos ni para el sueldo u otros ingresos fijos (esos se registran solos). ' +
+      'Monto en unidades normales de la moneda (150, no centavos).',
+    input_schema: {
+      type: 'object',
+      properties: {
+        amount: { type: 'number', exclusiveMinimum: 0 },
+        description: { type: 'string', maxLength: MAX_CONCEPT, description: 'Concepto breve, p. ej. "Venta" o "Cachuelo de pintura". Si no hay, "Ingreso extra".' },
+        date: { ...dateProp, description: 'Fecha YYYY-MM-DD del ingreso; por defecto hoy. Nunca futura.' },
       },
       required: ['amount'],
     },
@@ -394,8 +448,110 @@ export function proposalOps(proposal, habits, todayKey) {
   return { ops, summary: { created, updated, skipped: proposal.items.filter((i) => !i.include).map((i) => i.name) } }
 }
 
+// ---------- Borrar hábitos / eventos ----------
+
+// Días completados de un hábito (su historial, que deleteHabit también borra).
+export function countDone(completions, id) {
+  let n = 0
+  for (const list of Object.values(completions || {})) if (Array.isArray(list) && list.includes(id)) n++
+  return n
+}
+
+export const historyWarning = (n) => (n > 0 ? `También se borrará su historial: ${n === 1 ? '1 día completado' : `${n} días completados`}.` : '')
+
+export function findItems(habits, completions, { query, date }) {
+  const r = findMatches(habits, query, { date })
+  const candidates = r.candidates.map((h) => describeItem(h, countDone(completions, h.id)))
+  return {
+    query, ...(date ? { date } : {}),
+    count: candidates.length,
+    candidates,
+    ...(r.dateMiss ? { note_date: 'Ese día no hay coincidencias; estos son de otros días.' } : {}),
+    ...(!candidates.length && r.closest ? { closest: describeItem(r.closest, countDone(completions, r.closest.id)) } : {}),
+    instructions: candidates.length > 1
+      ? 'Hay varios candidatos: pregunta al usuario cuál (o cuáles) antes de proponer el borrado.'
+      : candidates.length === 1 ? 'Un candidato: puedes proponer el borrado con propose_delete.' : 'Sin coincidencias: dilo en una línea (sugiere "closest" si existe).',
+  }
+}
+
+// list: hábitos (ya validados). date: fecha que mencionó el usuario (avisa si un hábito se borra entero).
+export function buildDeleteProposal(list, completions, date = '') {
+  return {
+    kind: 'delete',
+    items: list.map((h) => {
+      const doneCount = countDone(completions, h.id)
+      const notes = []
+      if (date && h.freq.type !== 'once') notes.push(`Es un hábito recurrente: se elimina entero (todos sus días), no solo el ${fromKey(date).toLocaleDateString('es', { weekday: 'long', day: 'numeric', month: 'long' })}.`)
+      const hist = historyWarning(doneCount)
+      if (hist) notes.push(hist)
+      return {
+        key: itemKey(), id: h.id, name: h.name, color: h.color, goal: h.goal || '', freq: h.freq, doneCount, include: true,
+        ...(notes.length ? { warning: notes.join(' ') } : {}),
+      }
+    }),
+  }
+}
+
+// Al confirmar: revalida que cada elemento marcado siga existiendo. Devuelve { ids, summary }.
+export function deleteOps(proposal, habits) {
+  const chosen = proposal.items.filter((i) => i.include)
+  const ids = []
+  const deleted = []
+  const missing = []
+  for (const i of chosen) {
+    const h = habits.find((x) => x.id === i.id)
+    if (h) { ids.push(h.id); deleted.push({ name: h.name, type: h.freq.type === 'once' ? 'evento' : 'hábito' }) } else missing.push(i.name)
+  }
+  return { ids, summary: { deleted, missing, skipped: proposal.items.filter((i) => !i.include).map((i) => i.name) } }
+}
+
+// ---------- Ingreso adicional ----------
+
+export const isDuplicateExtra = (finance, { amount, date, description }) =>
+  (finance?.extras || []).some((x) => x.date === date && x.amount === amount && normName(x.description) === normName(description))
+
+export const DUPLICATE_WARNING = 'Ya registraste uno igual ese día (mismo monto y concepto).'
+
+export function buildIncomeProposal(value, finance) {
+  const dup = isDuplicateExtra(finance, value)
+  return {
+    kind: 'income',
+    items: [{ key: itemKey(), amount: value.amount, description: value.description, date: value.date, currency: finance?.currency || 'MXN', include: true, ...(dup ? { warning: DUPLICATE_WARNING } : {}) }],
+  }
+}
+
+// Efecto previsto (centavos), con el MISMO periodSummary que usa Finanzas, sobre el periodo de la
+// fecha del ingreso: disponible y base del 50/30/20 antes y después, y aviso de duplicado.
+export function incomePreview(finance, todayKey, { amount, date, description }) {
+  const period = periodOf(finance.period, fromKey(date))
+  const before = periodSummary(finance, period, todayKey)
+  const sim = { ...finance, extras: [...finance.extras, { id: '__preview__', amount, date, description, createdAt: 0 }] }
+  const after = periodSummary(sim, period, todayKey)
+  return {
+    currency: finance.currency,
+    period_label: periodLabel(period),
+    current_period: todayKey >= period.start && todayKey <= period.end,
+    available_before: before.available,
+    available_after: after.available,
+    base_before: before.total,
+    base_after: after.total,
+    blocks: after.blocks.map((b, i) => ({ id: b.id, label: b.label, delta: b.assigned - before.blocks[i].assigned, free_after: b.free })),
+    duplicate: isDuplicateExtra(finance, { amount, date, description }),
+  }
+}
+
+// Al confirmar: revalida (monto, concepto, fecha). Devuelve { extra, summary } o lanza Error.
+export function incomeOps(proposal, finance, todayKey) {
+  const item = proposal.items.find((i) => i.include)
+  if (!item) return { extra: null, summary: null }
+  const v = validateExtraIncome({ amount: item.amount / 100, description: item.description, date: item.date }, todayKey)
+  if (!v.ok) throw new Error(v.error.replace(/ Si el usuario no lo dijo.*$/, ''))
+  const extra = { amount: v.value.amount, date: v.value.date, description: v.value.description }
+  return { extra, summary: { registrado: { amount: units(extra.amount), amount_text: formatMoney(extra.amount, finance.currency), description: extra.description, date: extra.date } } }
+}
+
 // ---------- Ejecutor ----------
-// ctx: { getHabits(), isDone(id, date), getFinance(), getToday() } — se leen en cada llamada (datos actuales).
+// ctx: { getHabits(), getCompletions(), isDone(id, date), getFinance(), getToday() } — se leen en cada llamada (datos actuales).
 // Devuelve { type: 'result', content, isError } o { type: 'proposal', proposal }.
 export function createToolRunner(ctx) {
   const err = (message) => ({ type: 'result', content: { error: message }, isError: true })
@@ -421,6 +577,18 @@ export function createToolRunner(ctx) {
         case 'propose_habits': {
           const v = validateHabits(input)
           return v.ok ? { type: 'proposal', proposal: buildHabitsProposal(v.value, ctx.getHabits()) } : err(v.error)
+        }
+        case 'find_items': {
+          const v = validateFind(input, today)
+          return v.ok ? { type: 'result', content: findItems(ctx.getHabits(), ctx.getCompletions?.() || {}, v.value) } : err(v.error)
+        }
+        case 'propose_delete': {
+          const v = validateDelete(input, ctx.getHabits(), today)
+          return v.ok ? { type: 'proposal', proposal: buildDeleteProposal(v.value.habits, ctx.getCompletions?.() || {}, v.value.date) } : err(v.error)
+        }
+        case 'propose_extra_income': {
+          const v = validateExtraIncome(input, today)
+          return v.ok ? { type: 'proposal', proposal: buildIncomeProposal(v.value, ctx.getFinance()) } : err(v.error)
         }
         default:
           return err(`Herramienta desconocida: ${String(name).slice(0, 40)}.`)

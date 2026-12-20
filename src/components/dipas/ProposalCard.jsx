@@ -1,17 +1,34 @@
-import { useState } from 'react'
-import { CalendarPlus, Check, ListPlus, X } from 'lucide-react'
+import { useEffect, useId, useRef, useState } from 'react'
+import { CalendarPlus, Check, ListPlus, Pencil, Trash2, Wallet, X } from 'lucide-react'
 import { colorOf, fmtOnceLong, freqLabel } from '../../lib/habits.js'
+import { centsToInput, formatMoney, parseAmount } from '../../lib/finance.js'
+import { toKey } from '../../lib/dates.js'
 
-// Tarjeta de confirmación de una propuesta de Dipas. Nada se guarda hasta pulsar Confirmar.
-// En lotes (2+ elementos) cada fila tiene una casilla para quitarla antes de confirmar.
-export default function ProposalCard({ msg, onResolve }) {
+const MAX_CONCEPT = 60
+
+// Tarjeta de confirmación de una propuesta de Dipas. Nada se guarda ni se borra hasta pulsar
+// Confirmar. En lotes (2+ elementos) cada fila tiene una casilla para quitarla antes de confirmar.
+//  - events / habits: agendar o crear hábitos.
+//  - delete: eliminar hábitos o eventos (estilo destructivo; avisa del historial que se pierde).
+//  - income: registrar un ingreso adicional (editable; muestra el efecto previsto en Finanzas).
+// preview(item): efecto previsto de un ingreso (calculado en código con los datos actuales).
+export default function ProposalCard({ msg, onResolve, preview }) {
   const [items, setItems] = useState(msg.items)
   const [error, setError] = useState('')
+  const [editing, setEditing] = useState(false)
+  const titleId = useId()
+  const noteId = useId()
+  const cancelRef = useRef(null)
   const pending = msg.status === 'pending'
-  const isEvents = msg.kind === 'events'
+  const kind = msg.kind
+  const destructive = kind === 'delete'
   const batch = items.length > 1
   const chosen = items.filter((i) => i.include).length
-  const Icon = isEvents ? CalendarPlus : ListPlus
+
+  // Borrado recién propuesto: el foco va a Cancelar (la opción segura), no a Confirmar.
+  useEffect(() => {
+    if (destructive && pending && Date.now() - (msg.ts || 0) < 10000) cancelRef.current?.focus({ preventScroll: true })
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   const toggle = (key) => { setError(''); setItems((list) => list.map((i) => (i.key === key ? { ...i, include: !i.include } : i))) }
   const resolve = (confirm) => {
@@ -20,60 +37,152 @@ export default function ProposalCard({ msg, onResolve }) {
   }
 
   const shown = pending ? items : msg.items
+  const Icon = kind === 'events' ? CalendarPlus : kind === 'habits' ? ListPlus : kind === 'delete' ? Trash2 : Wallet
+  const title = {
+    events: batch ? `Agendar ${items.length} actividades` : 'Agendar',
+    habits: `Agregar a Hábitos${batch ? ` (${items.length})` : ''}`,
+    delete: batch ? `Eliminar ${items.length} elementos` : items[0]?.freq?.type === 'once' ? 'Eliminar evento' : 'Eliminar hábito',
+    income: 'Registrar ingreso adicional',
+  }[kind]
+  const tone = destructive ? 'border-rose-500/40 bg-rose-500/5' : 'border-emerald-500/40 bg-emerald-500/5'
+
   return (
-    <div className={`rounded-2xl border p-3.5 text-sm ${pending ? 'border-emerald-500/40 bg-emerald-500/5' : 'border-stone-200 dark:border-ink-700'}`}>
-      <div className="mb-2 flex items-center gap-2 font-medium">
-        <Icon size={16} className="text-emerald-500" />
-        {isEvents ? (batch ? `Agendar ${items.length} actividades` : 'Agendar') : `Agregar a Hábitos${batch ? ` (${items.length})` : ''}`}
+    <div role="group" aria-labelledby={titleId} aria-describedby={destructive && pending ? noteId : undefined}
+      className={`rounded-2xl border p-3.5 text-sm ${pending ? tone : 'border-stone-200 dark:border-ink-700'}`}>
+      <div id={titleId} className="mb-2 flex items-center gap-2 font-medium">
+        <Icon size={16} className={destructive ? 'text-rose-500' : 'text-emerald-500'} aria-hidden="true" />
+        {title}
       </div>
 
-      <ul className="space-y-1.5">
-        {shown.map((i) => {
-          const off = !i.include
-          const body = (
-            <>
-              <span className="mt-1 h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: colorOf(i.color) }} />
-              <span className="min-w-0 flex-1">
-                <span className={`block break-words font-medium ${off ? 'line-through opacity-60' : ''}`}>{isEvents ? i.title : i.name}</span>
-                <span className="block text-xs muted">
-                  {isEvents ? fmtOnceLong(i.date) : freqLabel(i.freq)}
-                  {(isEvents ? i.note : i.goal) ? ` · ${isEvents ? i.note : i.goal}` : ''}
+      {kind === 'income' ? (
+        <IncomeBody item={shown[0]} pending={pending} editing={editing} setEditing={setEditing} preview={preview}
+          onChange={(patch) => { setError(''); setItems((list) => [{ ...list[0], ...patch }, ...list.slice(1)]) }} />
+      ) : (
+        <ul className="space-y-1.5">
+          {shown.map((i) => {
+            const off = !i.include
+            const name = kind === 'events' ? i.title : i.name
+            const body = (
+              <>
+                <span className="mt-1 h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: colorOf(i.color) }} />
+                <span className="min-w-0 flex-1">
+                  <span className={`block break-words font-medium ${off ? 'line-through opacity-60' : ''}`}>{name}</span>
+                  <span className="block text-xs muted">{rowDetail(kind, i)}</span>
+                  {i.warning && pending && <span className="block text-xs text-amber-600 dark:text-amber-400">{i.warning}</span>}
                 </span>
-                {i.warning && <span className="block text-xs text-amber-600 dark:text-amber-400">{i.warning}</span>}
-              </span>
-            </>
-          )
-          return (
-            <li key={i.key}>
-              {pending && batch ? (
-                <label className="flex cursor-pointer items-start gap-2.5 rounded-lg px-1 py-1 hover:bg-stone-100 dark:hover:bg-ink-800">
-                  <input type="checkbox" className="mt-1 h-4 w-4 shrink-0 accent-emerald-500" checked={i.include} onChange={() => toggle(i.key)} aria-label={`Incluir ${isEvents ? i.title : i.name}`} />
-                  {body}
-                </label>
-              ) : (
-                <div className="flex items-start gap-2.5 px-1 py-1">{body}</div>
-              )}
-            </li>
-          )
-        })}
-      </ul>
+              </>
+            )
+            return (
+              <li key={i.key}>
+                {pending && batch ? (
+                  <label className="flex cursor-pointer items-start gap-2.5 rounded-lg px-1 py-1 hover:bg-stone-100 dark:hover:bg-ink-800">
+                    <input type="checkbox" className={`mt-1 h-4 w-4 shrink-0 ${destructive ? 'accent-rose-500' : 'accent-emerald-500'}`} checked={i.include} onChange={() => toggle(i.key)}
+                      aria-label={`${destructive ? 'Eliminar' : 'Incluir'} ${name}`} />
+                    {body}
+                  </label>
+                ) : (
+                  <div className="flex items-start gap-2.5 px-1 py-1">{body}</div>
+                )}
+              </li>
+            )
+          })}
+        </ul>
+      )}
 
-      {error && <p className="mt-2 text-xs text-rose-500">{error}</p>}
+      {destructive && pending && <p id={noteId} className="mt-2 text-xs muted">Esta acción no se puede deshacer.</p>}
+      {error && <p className="mt-2 text-xs text-rose-500" role="alert">{error}</p>}
 
       {pending ? (
         <div className="mt-3 flex justify-end gap-2">
-          <button type="button" onClick={() => resolve(false)} className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm muted hover:bg-stone-100 dark:hover:bg-ink-700">
+          <button ref={cancelRef} type="button" onClick={() => resolve(false)} className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm muted hover:bg-stone-100 dark:hover:bg-ink-700">
             <X size={14} />Cancelar
           </button>
-          <button type="button" onClick={() => resolve(true)} disabled={!chosen}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500 px-3 py-1.5 text-sm font-medium text-ink-950 hover:bg-emerald-400 disabled:opacity-40">
-            <Check size={14} strokeWidth={2.5} />Confirmar{batch ? ` (${chosen})` : ''}
+          <button type="button" onClick={() => resolve(true)} disabled={!chosen || editing}
+            aria-label={destructive ? `Confirmar eliminación${batch ? ` de ${chosen}` : ''}` : undefined}
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium disabled:opacity-40 ${destructive ? 'bg-rose-500 text-white hover:bg-rose-400' : 'bg-emerald-500 text-ink-950 hover:bg-emerald-400'}`}>
+            {destructive ? <Trash2 size={14} strokeWidth={2.25} /> : <Check size={14} strokeWidth={2.5} />}
+            Confirmar{batch ? ` (${chosen})` : ''}
           </button>
         </div>
       ) : (
         <p className={`mt-2 flex items-center gap-1.5 text-xs ${msg.status === 'confirmed' ? 'text-emerald-600 dark:text-emerald-400' : 'muted'}`}>
           {msg.status === 'confirmed' ? <Check size={14} /> : <X size={14} />}{msg.resultText || (msg.status === 'confirmed' ? 'Confirmado.' : 'Cancelado.')}
         </p>
+      )}
+    </div>
+  )
+}
+
+function rowDetail(kind, i) {
+  if (kind === 'events') return `${fmtOnceLong(i.date)}${i.note ? ` · ${i.note}` : ''}`
+  if (kind === 'habits') return `${freqLabel(i.freq)}${i.goal ? ` · ${i.goal}` : ''}`
+  // delete
+  const what = i.freq.type === 'once' ? `Evento · ${fmtOnceLong(i.freq.date)}` : `Hábito · ${freqLabel(i.freq)}`
+  return `${what}${i.goal ? ` · ${i.goal}` : ''}`
+}
+
+const dateText = (k) => (k === toKey(new Date()) ? `hoy, ${fmtOnceLong(k)}` : fmtOnceLong(k))
+
+function IncomeBody({ item, pending, editing, setEditing, preview, onChange }) {
+  const [amount, setAmount] = useState(centsToInput(item.amount))
+  const [concept, setConcept] = useState(item.description)
+  const [err, setErr] = useState('')
+  const money = (c) => formatMoney(c, item.currency)
+  const p = pending && preview ? preview(item) : null
+  const apply = () => {
+    const cents = parseAmount(amount)
+    if (cents == null || cents <= 0) return setErr('Escribe un monto mayor a 0 (ej. 150 o 150.50).')
+    const text = concept.replace(/\s+/g, ' ').trim().slice(0, MAX_CONCEPT)
+    if (!text) return setErr('Escribe un concepto, p. ej. «Venta».')
+    setErr('')
+    onChange({ amount: cents, description: text })
+    setEditing(false)
+  }
+  const input = 'w-full rounded-lg border border-stone-300 bg-transparent px-2.5 py-1.5 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/60 dark:border-ink-600'
+
+  if (editing) {
+    return (
+      <div className="space-y-2">
+        <label className="block text-xs muted">Monto
+          <input className={`${input} mt-1 tabular-nums`} inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} autoFocus />
+        </label>
+        <label className="block text-xs muted">Concepto
+          <input className={`${input} mt-1`} maxLength={MAX_CONCEPT} value={concept} onChange={(e) => setConcept(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); apply() } }} />
+        </label>
+        {err && <p className="text-xs text-rose-500" role="alert">{err}</p>}
+        <div className="flex justify-end gap-2">
+          <button type="button" className="rounded-lg px-2.5 py-1 text-xs muted hover:bg-stone-100 dark:hover:bg-ink-700"
+            onClick={() => { setAmount(centsToInput(item.amount)); setConcept(item.description); setErr(''); setEditing(false) }}>Descartar cambios</button>
+          <button type="button" className="rounded-lg border border-emerald-500/50 px-2.5 py-1 text-xs font-medium hover:bg-emerald-500/10" onClick={apply}>Aplicar</button>
+        </div>
+      </div>
+    )
+  }
+
+  return (
+    <div className="space-y-1.5">
+      <div className="flex items-start gap-2.5 px-1">
+        <span className="min-w-0 flex-1">
+          <span className="block text-base font-semibold tabular-nums text-emerald-600 dark:text-emerald-400">+{money(item.amount)}</span>
+          <span className="block break-words font-medium">{item.description}</span>
+          <span className="block text-xs muted">Ingreso extra · {dateText(item.date)}</span>
+        </span>
+        {pending && (
+          <button type="button" onClick={() => setEditing(true)} className="icon-btn !h-8 !w-8" aria-label="Editar monto y concepto" title="Editar monto y concepto">
+            <Pencil size={14} />
+          </button>
+        )}
+      </div>
+      {p && (
+        <div className="rounded-lg bg-stone-100 px-2.5 py-2 text-xs dark:bg-ink-800">
+          <p className="tabular-nums">
+            {p.current_period ? 'Disponible' : `Disponible de ${p.period_label}`}: {money(p.available_before)} → <span className="font-medium">{money(p.available_after)}</span>
+          </p>
+          <p className="mt-0.5 muted">
+            50/30/20 ({p.period_label}): {p.blocks.map((b) => `${b.label} +${money(b.delta)}`).join(' · ')}
+          </p>
+          {p.duplicate && <p className="mt-1 text-amber-600 dark:text-amber-400">Ya registraste uno igual ese día (mismo monto y concepto).</p>}
+        </div>
       )}
     </div>
   )

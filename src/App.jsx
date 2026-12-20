@@ -23,11 +23,12 @@ const TABS = [
 ]
 
 export default function App() {
-  const { habits, isDone, toggle, saveHabit, saveHabits, deleteHabit, exportData, parseBackup, replaceData, storageError, dismissStorageError } = useStore()
+  const { habits, completions, isDone, toggle, saveHabit, saveHabits, deleteHabit, exportData, parseBackup, replaceData, storageError, dismissStorageError } = useStore()
   const fin = useFinance()
-  // Dipas: asistente de IA (con la clave del propio usuario). Solo PROPONE cambios en hábitos;
-  // las finanzas solo las lee.
-  const dipas = useDipas({ habits, isDone, saveHabits, finance: fin.finance })
+  // Dipas: asistente (modo Local o IA con la clave del propio usuario). Solo PROPONE: crear o
+  // borrar hábitos/eventos y añadir un ingreso extra (con las mismas funciones de la app, así
+  // Hábitos, Calendario y Finanzas se actualizan solos). Todo pasa por Confirmar / Cancelar.
+  const dipas = useDipas({ habits, completions, isDone, saveHabits, deleteHabit, finance: fin.finance, saveExtra: fin.saveExtra })
   const [dipasOpen, setDipasOpen] = useState(false)
   const launcherRef = useRef(null)
   const closeDipas = useCallback(() => {

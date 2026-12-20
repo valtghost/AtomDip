@@ -8,7 +8,7 @@ import { addDays, fromKey, isValidKey, toKey, weekdayIndex, DAY_NAMES } from '..
 import { COLORS } from '../habits.js'
 import { BLOCKS, MAX_CENTS, parseAmount } from '../finance.js'
 
-export const MAX_ITEMS = 60 // máximo de eventos/hábitos por propuesta
+export const MAX_ITEMS = 60 // máximo de eventos/hábitos por propuesta de creación
 export const MAX_TITLE = 60 // como el campo Nombre del modal de hábitos
 export const MAX_NOTE = 60 // como la meta/nota de un hábito
 export const MAX_RANGE_DAYS = 62 // get_schedule: rango máximo consultable
@@ -122,6 +122,75 @@ export function validateRange(input, todayKey) {
   const span = Math.round((fromKey(to) - fromKey(input.from)) / 86400000) + 1
   if (span > MAX_RANGE_DAYS) return fail(`El rango máximo es de ${MAX_RANGE_DAYS} días.`)
   return ok({ from: input.from, to })
+}
+
+// ---------- find_items ----------
+
+export const MAX_QUERY = 80
+
+export function validateFind(input, todayKey) {
+  if (!isObj(input)) return fail('Falta "query".')
+  const query = cleanText(input.query, MAX_QUERY)
+  let date = ''
+  if (input.date != null && input.date !== '') {
+    const err = checkDate(input.date, todayKey, '"date"')
+    if (err) return fail(err)
+    date = input.date
+  }
+  if (!query && !date) return fail('Indica "query" (nombre o parte del nombre) o "date".')
+  return ok({ query, date })
+}
+
+// ---------- propose_delete ----------
+
+export const MAX_DELETE = 10 // máximo de elementos por propuesta de borrado
+
+// habits: lista actual del store. Cada id debe existir: ids inventados o de otra cosa se rechazan.
+export function validateDelete(input, habits, todayKey) {
+  if (!isObj(input) || !Array.isArray(input.items)) return fail('Falta la lista "items" con los "id" que devolvió find_items.')
+  if (!input.items.length) return fail('La lista "items" está vacía.')
+  if (input.items.length > MAX_DELETE) return fail(`Máximo ${MAX_DELETE} elementos por propuesta de borrado. No propongas borrados masivos: pregunta al usuario cuáles exactamente.`)
+  const seen = new Set()
+  const out = []
+  for (const [i, it] of input.items.entries()) {
+    const id = isObj(it) && typeof it.id === 'string' ? it.id.trim().slice(0, 80) : typeof it === 'string' ? it.trim().slice(0, 80) : ''
+    if (!id) return fail(`Elemento ${i + 1}: falta "id".`)
+    if (seen.has(id)) return fail(`Elemento ${i + 1}: el id "${id}" está repetido.`)
+    seen.add(id)
+    const h = habits.find((x) => x.id === id)
+    if (!h) return fail(`No existe ningún hábito o evento con id "${id}". Usa find_items para obtener los ids reales; no los inventes.`)
+    out.push(h)
+  }
+  let date = ''
+  if (input.date != null && input.date !== '') {
+    const err = checkDate(input.date, todayKey, '"date"')
+    if (err) return fail(err)
+    date = input.date
+  }
+  return ok({ habits: out, date })
+}
+
+// ---------- propose_extra_income ----------
+
+export const MAX_CONCEPT = 60
+export const DEFAULT_CONCEPT = 'Ingreso extra'
+
+// Fecha: hoy por defecto; nunca futura ni de hace más de un año.
+export function validateExtraIncome(input, todayKey) {
+  if (!isObj(input)) return fail('Faltan "amount" y "description".')
+  const amount = toCents(input.amount)
+  if (amount == null || amount <= 0) return fail('"amount" debe ser un monto positivo en unidades de la moneda (p. ej. 150 o 150.50). Si el usuario no lo dijo, pregúntale de cuánto fue.')
+  if (amount > MAX_CENTS) return fail('"amount" es demasiado grande.')
+  const description = cleanText(input.description, MAX_CONCEPT) || DEFAULT_CONCEPT
+  let date = todayKey
+  if (input.date != null && input.date !== '') {
+    if (!isValidKey(input.date)) return fail(`La fecha "${String(input.date).slice(0, 20)}" no es válida (formato YYYY-MM-DD).`)
+    if (input.date > todayKey) return fail('No se registran ingresos con fecha futura: usa hoy o una fecha pasada.')
+    const min = toKey(addDays(fromKey(todayKey), -366))
+    if (input.date < min) return fail(`La fecha ${input.date} es de hace más de un año; no se registra desde Dipas.`)
+    date = input.date
+  }
+  return ok({ amount, description, date })
 }
 
 // ---------- check_purchase ----------

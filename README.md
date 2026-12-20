@@ -7,7 +7,7 @@ Guía personal de hábitos con calendario. Muestra exactamente qué te toca hace
 - **Hábitos**: crear, editar y eliminar (nombre, meta opcional, color y frecuencia diaria, por días de la semana o **un solo día** con su fecha, para citas y tareas puntuales: aparecen solo ese día en *Hoy* y *Calendario*). Para eliminar, en toda la app, mantén pulsada la papelera 1,5 s.
 - **Finanzas**: varios ingresos fijos (sueldo, alquileres…) que se abonan solos, gastos fijos recurrentes, ingresos extra, gastos por categoría, método 50/30/20 y periodo quincenal o mensual (ver abajo).
 - Modo oscuro por defecto con opción a modo claro, diseño responsivo.
-- **Dipas**: asistente básico (modo Local gratis sin IA, o IA con tu clave gratuita de Gemini o Groq; Anthropic opcional) que agenda actividades, convierte un horario en hábitos y responde si te alcanza para una compra (ver abajo).
+- **Dipas**: asistente básico (modo Local gratis sin IA, o IA con tu clave gratuita de Gemini o Groq; Anthropic opcional) que agenda actividades, convierte un horario en hábitos, responde si te alcanza para una compra, elimina hábitos o eventos y registra ingresos extra, siempre con tu confirmación (ver abajo).
 - **PWA**: se puede instalar en el celular o el escritorio y funciona sin conexión.
 - **Respaldo**: exporta e importa tus datos (hábitos y finanzas) como JSON desde la pestaña *Hábitos*.
 
@@ -54,10 +54,29 @@ Botón flotante **Dipas** (abajo a la derecha). En el móvil abre una hoja casi 
 - **Horario de estudio → Hábitos**: pega tu horario y Dipas propone un hábito semanal por tema con sus días (y la hora en la nota). Si ya existe un hábito con el mismo nombre, propone actualizar sus días u omitirlo (no duplica).
 - **¿Me alcanza?**: «me quedan 200 en Gustos y quiero algo de 400». El cálculo lo hace la app (ver abajo) y Dipas explica el resultado: cuánto falta y desde qué fecha podrías comprarlo.
 - Consultar tu agenda («¿qué tengo el viernes?») y un resumen de Finanzas.
+- **Eliminar hábitos y eventos de un día**: «elimina el hábito de correr», «borra el dentista del lunes 21», «quita la clase de inglés» (ver *Eliminar desde el chat*).
+- **Registrar ingresos extra**: «hoy hice una venta», «me pagaron 80 por un cachuelo», «gané 150 extra» (ver *Ingresos extra desde el chat*).
 
-**Nunca cambia nada por su cuenta**: agendar y crear hábitos se muestran en una tarjeta con **Confirmar / Cancelar** (en lotes puedes desmarcar elementos). Solo al confirmar se guarda. No puede borrar nada ni modificar Finanzas (solo las lee). Esto es igual con cualquier motor.
+**Nunca cambia nada por su cuenta**: agendar, crear hábitos, eliminar y registrar un ingreso se muestran en una tarjeta con **Confirmar / Cancelar** (en lotes puedes desmarcar elementos). Solo al confirmar se guarda o se borra, y antes se vuelve a validar. En Finanzas solo **añade** ingresos extra: no edita ni borra movimientos, ingresos o gastos fijos ni categorías (eso se hace en Finanzas). Esto es igual con cualquier motor.
 
-**Pantalla inicial**: una presentación de tres líneas (qué resuelve, qué no hace y el motor en uso) y sugerencias rápidas: *¿Qué tengo hoy?* y *Cómo voy este mes* se envían al pulsarlas; *Agenda algo para mañana*, *¿Me alcanza para una compra?* y *Convertir mi horario en hábitos* dejan una plantilla editable en el campo.
+**Pantalla inicial**: una presentación de tres líneas (qué resuelve, qué no hace y el motor en uso) y sugerencias rápidas: *¿Qué tengo hoy?* y *Cómo voy este mes* se envían al pulsarlas; *Agenda algo para mañana*, *¿Me alcanza para una compra?*, *Convertir mi horario en hábitos*, *Registrar un ingreso extra* y *Eliminar un hábito* dejan una plantilla editable en el campo.
+
+### Eliminar desde el chat
+
+- **Qué puede borrar**: solo hábitos y eventos de un solo día. **No** borra movimientos, ingresos, gastos fijos ni categorías de Finanzas (lo dice en una línea) ni la conversación (eso es la papelera del chat).
+- **Búsqueda** (`src/lib/dipas/local/match.js`, determinista y la misma para todos los motores): sin tildes ni mayúsculas, ignora artículos y palabras genéricas («el hábito de», «la clase de»), compara por palabras, prefijos y raíz («correr» encuentra «Salir a correr»; «dibujo», «Dibujar» y «Dibujo libre»). Si dices una fecha («del lunes 21», «de mañana») busca eventos de ese día y hábitos que caen ese día.
+- **Si hay varias coincidencias** pregunta cuál con una lista numerada (`1. Dibujo libre (hábito · Sáb)`, `2. Dibujar (hábito · Vie)`) y acepta el número, «el segundo», parte del nombre o «todos»/«los dos» (solo entre los listados). Si no hay ninguna lo dice en una línea y, si hay un nombre parecido, pregunta «¿Te refieres a…?». «borra todo», «elimina mis hábitos» y similares se rechazan: no hay borrado en bloque.
+- **Tarjeta** (roja): nombre, tipo y días o fecha, meta y, si lo tiene, «También se borrará su historial: N días completados» (como al borrar desde la app). Si mencionaste una fecha y es un hábito semanal, avisa de que se borra entero, no solo ese día. *Esta acción no se puede deshacer*. Al confirmar se comprueba que siga existiendo y se usa el mismo borrado de la app; si ya no existe, lo dice.
+- Con IA, el modelo usa `find_items` (lectura: devuelve todos los candidatos con su id) y `propose_delete` (máx. 10; ids inexistentes o repetidos se rechazan y el modelo recibe el error). Debe preguntar si hay más de un candidato.
+
+### Ingresos extra desde el chat
+
+- **Detecta** frases de dinero extra recibido: «hice una venta», «vendí mi bicicleta en 300», «me pagaron», «me depositaron/yapearon», «cobré», «gané 150 extra», «cachuelo», «chamba», «propina», «comisión», «freelance», «ingreso extra».
+- **Con monto** (formatos `150`, `150.50`, `1,200`, `1.200`, `S/ 150`, `150 soles`, `2 mil`) propone directo; **sin monto** pregunta «¿De cuánto fue la venta?» y después muestra la tarjeta. Concepto: lo que dices tras «por…» («por la clase de guitarra»), «Venta de bicicleta», la palabra clave (Venta, Cachuelo, Propina…) o «Ingreso extra». Fecha: hoy; «ayer», «anteayer», «el viernes» o «el 18» se toman en pasado; nunca futura ni de hace más de un año.
+- **No lo confunde** con gastos («pagué 50», «te pagué»), compras («¿me alcanza…?»), «gané el partido», planes («hoy tengo chamba», «mañana me pagan») ni preguntas. «Recibí 200» pregunta antes si es un ingreso adicional; «me pagaron el sueldo» pregunta si es extra (el sueldo fijo ya se registra solo). «Hice 2 ventas de 50» pregunta el total.
+- **Tarjeta**: `+S/ 150.00 · Venta · hoy`, editable (lápiz: monto y concepto) y con el efecto previsto calculado con el mismo código de Finanzas: *Disponible: S/ 2,750.00 → S/ 2,900.00* y lo que suma a cada bloque del 50/30/20. Si ya registraste uno igual ese día (mismo monto y concepto), lo avisa sin bloquear.
+- **Al confirmar** se guarda con la misma acción que *Finanzas › Ingreso extra*: el disponible, la base del 50/30/20, el historial de movimientos y la pestaña Finanzas se actualizan al momento (en centavos).
+- Con IA: herramienta `propose_extra_income` (monto > 0, concepto ≤ 60 caracteres, fecha válida no futura). Si falta el monto, el modelo debe preguntar.
 
 ### Conversación en tiempo real
 
@@ -85,7 +104,8 @@ Botón flotante **Dipas** (abajo a la derecha). En el móvil abre una hoja casi 
 Reglas en código (`src/lib/dipas/local/`), sin llamar a ninguna API. Usa las mismas herramientas, validaciones y tarjetas que los modelos.
 
 - **Diálogo** (`local/dialog.js`, antes del parser): responde en una línea a saludos y cortesías (hola, buenas, gracias, ok, adiós) y en 1–2 líneas a «¿qué puedes hacer?». Si el mensaje es corto o le falta un dato, hace **una** pregunta y recuerda lo que falta para el mensaje siguiente: «agenda» → *¿Qué agendo?* → «dentista» → *¿Para qué día agendo «Dentista»?* → «el viernes a las 10» → tarjeta. Igual con «mañana» (*¿Qué agendo para mañana?*), «compra» (*¿De cuánto es la compra?*) u «horario» (*Pégame el horario…*). Se cancela con «no», «olvídalo» o «cancela»; el dato pendiente caduca tras 3 mensajes o 2 respuestas que no lo completan, y una petición completa nueva siempre gana. «¿Y el sábado?» (fecha con signo de pregunta) consulta la agenda de ese día.
-- **Fuera de alcance** (chistes, clima, noticias, cálculos generales) y órdenes de borrar o de cambiar sus reglas: una línea honesta, sin acciones. Si de verdad no entiende, una línea con una sola sugerencia (ya no hay bloque de ejemplos). Las fórmulas varían un poco según el turno, de forma determinista.
+- **Borrar e ingresos extra**: «elimina…» busca y pregunta cuál si hay varios («¿Cuál elimino? 1. … 2. …» → «2»); «hoy hice una venta» → *¿De cuánto fue la venta?* → «150» → tarjeta. Las mismas cancelaciones y caducidad que el resto del diálogo.
+- **Fuera de alcance** (chistes, clima, noticias, cálculos generales), borrados en bloque y órdenes de vaciar o de cambiar sus reglas: una línea honesta, sin acciones. Si de verdad no entiende, una línea con una sola sugerencia (ya no hay bloque de ejemplos). Las fórmulas varían un poco según el turno, de forma determinista.
 - **Compras sin bloque**: «¿me alcanza para 400?» se calcula con **Gustos** y Dipas lo dice; «en total» o «disponible» mira el dinero libre general.
 - La memoria del diálogo dura lo que la pestaña (no se guarda); *Borrar conversación* la reinicia.
 
@@ -118,7 +138,7 @@ Sin servidor propio, sin proxys de terceros y sin leer páginas desde el navegad
 - **Groq**: se envía lo mismo a Groq. Según su documentación, por defecto no conserva los datos de las peticiones, salvo registros temporales (hasta 30 días) para fallos o abusos.
 - **Anthropic**: se envía lo mismo a Anthropic; cada mensaje consume saldo de tu cuenta.
 - Las claves se guardan **solo en este navegador** (`localStorage`, clave `atomdip:dipas:v1`, una por proveedor) y se envían únicamente a su proveedor, directo desde el navegador y en una cabecera (nunca en la URL). No hay servidor intermedio. No se incluyen en *Exportar respaldo*, en la conversación ni en registros. Tras guardarla solo se ven los últimos 4 caracteres. Cualquiera con acceso a tu navegador podría usarlas: no las guardes en equipos compartidos y bórralas desde Ajustes si hace falta. Si ya tenías una clave de Anthropic guardada, sigue funcionando.
-- El texto pegado y las respuestas del modelo se tratan como datos no confiables: cada propuesta se valida (fechas reales, días 0–6, longitudes, máximo 60 elementos) antes de mostrarse y otra vez antes de guardarse. El texto se muestra escapado (markdown mínimo propio: negritas y listas).
+- El texto pegado y las respuestas del modelo se tratan como datos no confiables: cada propuesta se valida (fechas reales, días 0–6, longitudes, máximo 60 elementos; borrados: ids que existan, máximo 10; ingresos: monto positivo y fecha no futura) antes de mostrarse y otra vez antes de guardarse o borrar. El texto se muestra escapado (markdown mínimo propio: negritas y listas).
 - Mensajes de más de 8.000 caracteres se recortan (se avisa). Una petición puede hacer hasta 6 llamadas (consultas + respuesta); confirmar una tarjeta hace una llamada más para cerrar el turno. La conversación guarda los últimos 50 mensajes; *Borrar conversación* (mantener pulsada la papelera) la vacía.
 - Con Gemini, Groq o Anthropic hace falta conexión; el modo Local funciona sin internet.
 
@@ -231,7 +251,7 @@ AtomDip/
 │       │   │                      # schemas.js (validación), prompt.js (prompt del sistema y de búsqueda web), history.js (historial, claves, migración), useDipas.js
 │       │   │                      # providers/ (adaptadores, stream.js: SSE y fuentes web), local/ (modo Local: dialog.js + reglas)
 │       │   ├── providers/         # config.js (proveedores y modelos), gemini.js, groq.js, anthropic.js, local.js, errors.js
-│       │   └── local/             # Modo Local: text.js, dates.js, events.js, schedule.js, purchase.js, format.js, router.js
+│       │   └── local/             # Modo Local: text.js, dates.js, events.js, schedule.js, purchase.js, format.js, router.js, match.js (búsqueda difusa), delete.js (borrar), income.js (ingresos extra)
 │       ├── useStore.js            # Estado, persistencia en localStorage, validación y respaldo
 │       ├── useFinance.js          # Estado y persistencia de Finanzas
 │       ├── finance.js             # Cálculos puros: dinero, periodos, 50/30/20, filtros, validación

@@ -13,6 +13,8 @@ const CHIPS = [
   { label: 'Agenda algo para mañana', template: 'Mañana tengo ' },
   { label: '¿Me alcanza para una compra?', template: '¿Me alcanza para  en gustos?', caret: 17 },
   { label: 'Convertir mi horario en hábitos', template: 'Mi horario:\n' },
+  { label: 'Registrar un ingreso extra', template: 'Hoy gané  de una venta', caret: 9 },
+  { label: 'Eliminar un hábito', template: 'Elimina el hábito de ' },
   { label: 'Cómo voy este mes', send: 'Cómo voy este mes' },
 ]
 
@@ -26,8 +28,8 @@ function Welcome({ dipas }) {
     : `Motor: ${p.label}.${dipas.web.ok ? ' Busco en la web solo si activas Web.' : ' Este modelo no busca en la web.'}`
   return (
     <div className="space-y-1.5 text-sm">
-      <p>Soy Dipas. Agendo actividades de un día, convierto tu horario en hábitos y reviso tu agenda y tus finanzas, incluido si te alcanza para una compra.</p>
-      <p className="muted">No ejecuto nada sin tu confirmación, no modifico tus finanzas y no busco en la web salvo que me lo pidas.</p>
+      <p>Soy Dipas. Agendo actividades de un día, convierto tu horario en hábitos, reviso tu agenda y tus finanzas, borro hábitos o eventos y registro ingresos extra.</p>
+      <p className="muted">Nada se guarda ni se borra sin tu confirmación. No edito movimientos, ingresos o gastos fijos ni categorías, y no busco en la web salvo que me lo pidas.</p>
       <p className="text-xs muted">{engine}</p>
     </div>
   )
@@ -189,7 +191,7 @@ export default function DipasPanel({ dipas, onClose }) {
                 </div>
               )}
               {dipas.messages.map((m) => (m.role === 'proposal'
-                ? <ProposalCard key={m.id} msg={m} onResolve={dipas.resolveProposal} />
+                ? <ProposalCard key={m.id} msg={m} onResolve={dipas.resolveProposal} preview={dipas.previewIncome} />
                 : <Message key={m.id} msg={m} onRetryLocal={dipas.busy || dipas.hasPending ? null : dipas.retryLocal} />))}
               {dipas.busy && !dipas.streaming && (
                 <p className="flex items-center gap-2 text-sm muted" role="status">

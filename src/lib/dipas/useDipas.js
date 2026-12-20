@@ -3,7 +3,9 @@ import { toKey } from '../dates.js'
 import { uid } from '../habits.js'
 import { callStreaming, resumeState, runToolLoop, webStreaming } from './client.js'
 import { buildSystemPrompt, buildWebPrompt } from './prompt.js'
-import { createToolRunner, proposalOps, TOOL_DEFS } from './tools.js'
+import { createToolRunner, deleteOps, incomeOps, incomePreview, proposalOps, TOOL_DEFS } from './tools.js'
+import { formatMoney } from '../finance.js'
+import { fmtOnceLong } from '../habits.js'
 import { buildContext, defaultDipas, DIPAS_KEY, keyHint, looksLikeKey, MAX_INPUT, MAX_MESSAGES, sanitizeDipas, validateApiKey } from './history.js'
 import { adapterFor, AI_PROVIDERS, DipasError, isProvider, PROVIDERS, RETRY_LOCAL_KINDS, validateModel, webFailLine, webSupport } from './providers/index.js'
 import { fold } from './local/text.js'
@@ -35,7 +37,8 @@ function readStorage() {
 const newMsg = (role, fields) => ({ id: uid(), role, ts: Date.now(), ...fields })
 
 // Estado del chat, ajustes (proveedor, claves, modelos) y bucle de herramientas de Dipas.
-// store: { habits, isDone, saveHabits, finance } (datos actuales de la app).
+// store: { habits, completions, isDone, saveHabits, deleteHabit, finance, saveExtra } (datos y
+// acciones actuales de la app; saveExtra es la misma de Finanzas › Ingreso extra).
 export function useDipas(store) {
   const initial = useRef(null)
   if (!initial.current) initial.current = readStorage()
@@ -90,6 +93,7 @@ export function useDipas(store) {
 
   const runner = useMemo(() => createToolRunner({
     getHabits: () => storeRef.current.habits,
+    getCompletions: () => storeRef.current.completions || {},
     isDone: (id, date) => storeRef.current.isDone(id, date),
     getFinance: () => storeRef.current.finance,
     getToday: () => toKey(new Date()),
@@ -155,7 +159,12 @@ export function useDipas(store) {
           onNotice,
           opts: {
             apiKey, model, system: buildSystemPrompt(new Date()), messages: msgs, tools: TOOL_DEFS, signal: controller.signal, onToken: hooks.onToken,
-            env: { userText, today: toKey(new Date()), categories: (storeRef.current.finance?.categories || []).map((c) => ({ name: c.name, block: c.block })), dialog: dialogRef.current },
+            // env solo lo usa el modo Local (no sale del navegador; los proveedores de red lo ignoran).
+            env: {
+              userText, today: toKey(new Date()), dialog: dialogRef.current,
+              categories: (storeRef.current.finance?.categories || []).map((c) => ({ name: c.name, block: c.block })),
+              habits: storeRef.current.habits || [], currency: storeRef.current.finance?.currency || 'MXN',
+            },
           },
         }),
         execute: runner,
@@ -279,6 +288,18 @@ export function useDipas(store) {
 
   const stop = useCallback(() => controllerRef.current?.abort(), [])
 
+  // Efecto previsto de un ingreso adicional (para la tarjeta), con los datos actuales de Finanzas.
+  const previewIncome = useCallback((item) => {
+    const finance = storeRef.current.finance
+    if (!finance || !(item?.amount > 0)) return null
+    try {
+      return incomePreview(finance, toKey(new Date()), item)
+    } catch {
+      return null
+    }
+  }, [])
+  const money = useCallback((cents, currency) => formatMoney(cents, currency || storeRef.current.finance?.currency), [])
+
   const resolveProposal = useCallback((id, confirm, items) => {
     const msg = messagesRef.current.find((m) => m.id === id)
     if (!msg || msg.role !== 'proposal' || msg.status !== 'pending' || resolvedRef.current.has(id)) return { ok: false }
@@ -286,25 +307,52 @@ export function useDipas(store) {
     let resultText
     if (confirm) {
       const proposal = { kind: msg.kind, items: items || msg.items }
-      let res
-      try {
-        res = proposalOps(proposal, storeRef.current.habits, toKey(new Date()))
-      } catch (e) {
-        return { ok: false, error: `No se pudo aplicar: ${e.message}` }
+      const today = toKey(new Date())
+      if (!proposal.items.some((i) => i.include)) return { ok: false, error: 'No hay nada marcado.' }
+      if (msg.kind === 'delete') {
+        // Revalida al confirmar: solo se borra lo que sigue existiendo (deleteHabit, el mismo de la app).
+        const { ids, summary } = deleteOps(proposal, storeRef.current.habits)
+        resolvedRef.current.add(id)
+        for (const hid of ids) storeRef.current.deleteHabit(hid)
+        const names = summary.deleted.map((d) => `«${d.name}»`).join(', ')
+        resultText = ids.length ? `Eliminado: ${names}.${summary.missing.length ? ` Ya no existía: ${summary.missing.map((n) => `«${n}»`).join(', ')}.` : ''}` : 'No se eliminó nada: ya no existía.'
+        content = { estado: 'confirmado', tipo: 'delete', ...summary }
+      } else if (msg.kind === 'income') {
+        // Misma acción que Finanzas › Ingreso extra: el disponible, el 50/30/20 y el historial se
+        // recalculan solos con el código de Finanzas.
+        let res
+        try {
+          res = incomeOps(proposal, storeRef.current.finance, today)
+        } catch (e) {
+          return { ok: false, error: e.message }
+        }
+        resolvedRef.current.add(id)
+        storeRef.current.saveExtra(res.extra)
+        const r = res.summary.registrado
+        resultText = `Registrado: +${r.amount_text} · ${r.description} · ${r.date === today ? 'hoy' : fmtOnceLong(r.date)}.`
+        content = { estado: 'confirmado', tipo: 'income', ...res.summary }
+      } else {
+        let res
+        try {
+          res = proposalOps(proposal, storeRef.current.habits, today)
+        } catch (e) {
+          return { ok: false, error: `No se pudo aplicar: ${e.message}` }
+        }
+        if (!res.ops.length) return { ok: false, error: 'No hay nada marcado.' }
+        resolvedRef.current.add(id)
+        storeRef.current.saveHabits(res.ops)
+        const s = res.summary
+        resultText = msg.kind === 'events'
+          ? `Agendado: ${s.scheduled.length} evento(s).`
+          : `Hábitos: ${s.created.length} creado(s), ${s.updated.length} actualizado(s)${s.skipped.length ? `, ${s.skipped.length} omitido(s)` : ''}.`
+        content = { estado: 'confirmado', ...s }
       }
-      if (!res.ops.length) return { ok: false, error: 'No hay nada marcado.' }
-      resolvedRef.current.add(id)
-      storeRef.current.saveHabits(res.ops)
-      const s = res.summary
-      resultText = msg.kind === 'events'
-        ? `Agendado: ${s.scheduled.length} evento(s).`
-        : `Hábitos: ${s.created.length} creado(s), ${s.updated.length} actualizado(s)${s.skipped.length ? `, ${s.skipped.length} omitido(s)` : ''}.`
-      content = { estado: 'confirmado', ...s }
       patchMsg(id, { status: 'confirmed', items: proposal.items, resultText })
     } else {
       resolvedRef.current.add(id)
-      resultText = 'Cancelado: no se guardó nada.'
-      content = { estado: 'cancelado', mensaje: 'El usuario canceló la propuesta; no se guardó nada.' }
+      const what = msg.kind === 'delete' ? 'no se borró nada' : 'no se guardó nada'
+      resultText = `Cancelado: ${what}.`
+      content = { estado: 'cancelado', tipo: msg.kind, mensaje: `El usuario canceló la propuesta; ${what}.` }
       patchMsg(id, { status: 'cancelled', resultText })
     }
     const loop = loopRef.current
@@ -367,6 +415,8 @@ export function useDipas(store) {
     retryLocal,
     stop,
     resolveProposal,
+    previewIncome,
+    money,
     clear,
     saveKey,
     clearKey,

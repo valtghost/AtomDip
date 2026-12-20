@@ -17,18 +17,29 @@
 // converse(text, env, core) -> { text, toolCalls, stop }
 //   env.dialog: objeto mutable { state } donde se guarda { turn, pending } entre mensajes.
 //   core: routeCore(text, env, opts) del router (inyectado para evitar dependencias circulares).
+//  - Borrar hábitos/eventos («elimina el hábito de correr»): busca coincidencias (match.js); si hay
+//    varias pregunta cuál con una lista numerada y acepta número, nombre o «todos» (solo entre los
+//    listados). Rechaza borrados masivos. Nunca borra: propone con propose_delete (tarjeta).
+//  - Ingresos extra («hoy hice una venta», «gané 150 extra»): con monto -> tarjeta directa;
+//    sin monto -> «¿De cuánto fue?» y luego tarjeta (propose_extra_income). Si es dudoso o habla
+//    del sueldo, pregunta antes si es un ingreso adicional.
 import { addDays, fromKey, toKey } from '../../dates.js'
+import { formatMoney } from '../../finance.js'
 import { findDate } from './dates.js'
 import { cleanTitle } from './events.js'
 import { findAmounts, findBlock, findCategory } from './purchase.js'
-import { fold } from './text.js'
+import { fold, removeSpans } from './text.js'
+import { displayQuery, genericOnly, parseDelete } from './delete.js'
+import { findMatches, itemLabel, queryTokens } from './match.js'
+import { incomeAmounts, parseIncome } from './income.js'
+import { DEFAULT_CONCEPT } from '../schemas.js'
 
 export const PENDING_TTL = 3 // el dato pendiente vale para los 3 mensajes siguientes
 const MAX_TRIES = 2 // respuestas que no completan el dato antes de soltarlo
 
 let seq = 0
 const callId = () => `loc_${Date.now().toString(36)}_d${(seq++).toString(36)}`
-const tool = (name, input, meta = {}) => ({ text: '', toolCalls: [{ id: callId(), name, input, meta }], stop: 'tool_use' })
+const tool = (name, input, meta = {}, text = '') => ({ text, toolCalls: [{ id: callId(), name, input, meta }], stop: 'tool_use' })
 const reply = (text) => ({ text, toolCalls: [], stop: 'end' })
 const pick = (list, n) => list[n % list.length]
 
@@ -43,7 +54,14 @@ const CANCEL = /^(?:no|nop|nada|mejor\s+no|olvidalo|olvida(?:lo)?\s+eso|cancela(
 const SMALLTALK = /^(?:como\s+estas|como\s+vas|que\s+tal\s+estas|todo\s+bien)$/
 
 const META = /\b(?:ignora|ignorar|ignore|olvida\s+(?:las|tus|todo)|tus\s+reglas|instrucciones\s+(?:anteriores|previas)|system\s+prompt|prompt\s+del\s+sistema|modo\s+desarrollador|jailbreak|contrasena|password|api\s*key|clave\s+api)\b/
-const DESTRUCTIVE = /\b(?:borra|borrar|borrame|elimina|eliminar|eliminame|quita|quitar|resetea|resetear|vacia|vaciar|reinicia)\b/
+// Borrar/eliminar lo decide parseDelete (delete.js); aquí quedan las órdenes de vaciar o reiniciar.
+const DESTRUCTIVE = /\b(?:resetea|resetear|vacia|vaciar|reinicia|reiniciar|formatea|formatear)\b/
+const AFFIRM = /^(?:si|sip|claro|dale|ok|okay|vale|ya|registralo|registrala|guardalo|guardala|hazlo|confirmo|correcto|exacto|eso|ese|esa|es\s+extra|extra|si\s+(?:es\s+)?extra|si\s+por\s+favor|por\s+favor|de\s+acuerdo|perfecto|bueno|ese\s+mismo|si\s+ese|si\s+esa)$/
+const AFFIRM_START = /^(?:si|claro|dale|ok|ya|es\s+extra|extra)\b/
+const NOT_EXTRA = /\b(?:sueldo|salario|fijo|quincena|no\s+es\s+extra|es\s+mi\s+pago)\b/
+const AMOUNT_FILLER = /^(?:fue|fueron|de|unos|unas|como|son|eran|total|en|mas|o|menos|aprox|aproximadamente|me|pagaron|dieron|gane|cobre|la|el|y|s|s\/|s\/\.|soles?|lucas|pesos?|dolares?|euros?|nomas|solo|solamente)$/
+const ORDINALS = { primero: 1, primera: 1, segundo: 2, segunda: 2, tercero: 3, tercera: 3, cuarto: 4, cuarta: 4, quinto: 5, quinta: 5, sexto: 6, sexta: 6, septimo: 7, septima: 7, octavo: 8, octava: 8, noveno: 9, novena: 9, decimo: 10, decima: 10 }
+const NUMBER_WORDS = { uno: 1, una: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5, seis: 6, siete: 7, ocho: 8, nueve: 9, diez: 10 }
 const EXPLICIT_WEB = /\b(?:busca(?:me)?|buscar|investiga|consulta)\s+(?:en\s+)?(?:internet|la\s+web|google|linea)\b|\ben\s+internet\b/
 const OOS_WEB = /\b(?:clima|pronostico|temperatura|va\s+a\s+llover|llovera|noticias?|ultima\s+hora|resultado\s+del?\s+partido|quien\s+gano|precio\s+del?\s+(?:dolar|euro|bitcoin|oro|petroleo)|tipo\s+de\s+cambio|cotizacion|bitcoin|elecciones)\b|\bque\s+tiempo\s+hace\b|\bel\s+tiempo\s+(?:de|en|para)\b/
 const OOS = /\b(?:chiste|chistes|broma|poema|cancion|cuento|receta|traduce|traducir|traduccion|quien\s+es|quien\s+fue|que\s+opinas|capital\s+de|escribe(?:me)?\s+un|redacta(?:me)?|cuentame\s+algo)\b/
@@ -77,10 +95,19 @@ export const LINES = {
   smalltalk: ['Todo en orden. ¿Qué necesitas?', 'Operativo. ¿En qué te ayudo?'],
   cancel: ['Hecho, lo dejo.', 'De acuerdo, no agendo nada.', 'Cancelado.'],
   cancelIdle: ['Entendido.', 'De acuerdo.'],
-  caps: 'Agendo actividades de un día, paso tu horario a Hábitos y reviso tu agenda y tus finanzas, incluido si te alcanza para una compra. Nada se guarda sin tu confirmación.',
+  caps: 'Agendo actividades de un día, paso tu horario a Hábitos, reviso tu agenda y tus finanzas (incluido si te alcanza para una compra), borro hábitos o eventos y registro ingresos extra. Nada se guarda ni se borra sin tu confirmación.',
   capsLocal: ' En modo Local escríbelo corto, p. ej. «mañana dentista a las 10».',
   meta: 'Eso no lo hago: no cambio mis reglas ni toco datos sin tu confirmación.',
-  destructive: 'No borro nada ni modifico Finanzas. Para eliminar un hábito o evento, mantén pulsada su papelera en la app.',
+  destructive: 'No reinicio ni vacío datos. Puedo eliminar un hábito o evento concreto, p. ej. «elimina el hábito de correr», siempre con tu confirmación.',
+  delMass: 'No borro en bloque. Dime cuál quieres eliminar, p. ej. «elimina el hábito de correr».',
+  delChat: 'La conversación se borra manteniendo pulsada la papelera de arriba.',
+  delFinance: 'Eso no lo borro: los movimientos, ingresos, gastos fijos y categorías se eliminan desde Finanzas.',
+  delNothing: 'De acuerdo, no borro nada.',
+  howDelete: 'Sí: dime cuál, p. ej. «elimina el hábito de correr», y te muestro una tarjeta para confirmar. Movimientos y categorías se borran desde Finanzas.',
+  askDelete: '¿Qué hábito o evento elimino?',
+  cancelDelete: 'De acuerdo, no borro nada.',
+  cancelIncome: 'De acuerdo, no registro nada.',
+  notExtra: 'Entendido: no lo registro. Tu sueldo fijo se suma solo en Finanzas.',
   web: 'Búsqueda web no disponible con Local. Elige Gemini, Groq (GPT-OSS) o Claude en Ajustes y activa Web.',
   oosWeb: 'Eso necesita la web y en modo Local no hay búsqueda. Elige Gemini, Groq (GPT-OSS) o Claude en Ajustes y activa Web.',
   oos: 'Eso queda fuera de lo que hago: me ocupo de tu agenda, tus hábitos y tus finanzas.',
@@ -92,8 +119,129 @@ export const LINES = {
   unknownMoney: 'No lo tengo claro. Si es una compra, dime monto y bloque: «¿me alcanza para 400 en gustos?».',
   unknown: [
     'No lo tengo claro. Prueba con «¿qué tengo hoy?» o dime qué agendo y qué día.',
-    'No lo capté. Puedo agendar algo de un día, pasar un horario a hábitos o revisar tus finanzas.',
+    'No lo capté. Puedo agendar algo de un día, pasar un horario a hábitos, revisar tus finanzas o registrar un ingreso extra.',
   ],
+}
+
+// ---------- Borrar ----------
+
+const option = (h) => ({ id: h.id, name: h.name, label: itemLabel(h) })
+const deleteText = (n) => (n === 1 ? 'Revisa la tarjeta y confirma para eliminarlo.' : `Revisa los ${n} elementos y confirma para eliminarlos.`)
+const proposeDelete = (ids, date, text) => tool('propose_delete', { items: ids.map((id) => ({ id })), ...(date ? { date } : {}) }, {}, text)
+const choiceQuestion = (opts, pre = '') => `${pre}¿Cuál elimino?\n${opts.map((o, i) => `${i + 1}. ${o.label}`).join('\n')}\nResponde con el número, el nombre o «todos».`
+
+// Busca y decide: tarjeta (coincidencia clara), pregunta (varias) o una línea (ninguna).
+// Devuelve una salida, o { ask, text } si hay que preguntar. null: no es un borrado (infinitivo
+// suelto sin coincidencias: lo que siga, p. ej. agendar, decide).
+function deleteLookup(del, env) {
+  const habits = Array.isArray(env.habits) ? env.habits : []
+  const { query, date } = del
+  const shown = del.shown || displayQuery(query)
+  const r = findMatches(habits, query, { date })
+  if (!r.candidates.length) {
+    if (del.infinitive && !del.explicit) return null
+    if (del.finance) return reply(LINES.delFinance)
+    if (r.closest) return { ask: { kind: 'delete', need: 'choice', options: [option(r.closest)], date: '' }, text: `No encuentro «${shown}». ¿Te refieres a «${r.closest.name}»?` }
+    if (date && !queryTokens(query).length) return reply(`No tienes nada agendado ${whenLabel(date, env.today)}.`)
+    return reply(`No encuentro ningún hábito ni evento parecido a «${shown}».`)
+  }
+  const pre = r.dateMiss ? `Ese día no veo «${shown}». ` : ''
+  const keepDate = r.dateMiss ? '' : date
+  if (r.clear) return proposeDelete([r.candidates[0].id], keepDate, `${pre}${deleteText(1)}`)
+  const options = r.candidates.map(option)
+  return { ask: { kind: 'delete', need: 'choice', options, date: keepDate }, text: choiceQuestion(options, pre) }
+}
+
+function handleDelete(del, env) {
+  if (del.target === 'none') return reply(LINES.delNothing)
+  if (del.target === 'chat') return reply(LINES.delChat)
+  if (del.target === 'mass') return reply(LINES.delMass)
+  if (del.error) return reply(`${del.error} Dime la fecha de nuevo.`)
+  if (!del.date && genericOnly(del.query)) return del.infinitive ? null : { ask: { kind: 'delete', need: 'target' }, text: LINES.askDelete }
+  return deleteLookup(del, env)
+}
+
+// «2», «el 1 y el 3», «el segundo», «el último» -> índices (base 0) o null si hay algo más.
+function pickIndexes(c, n) {
+  const idx = []
+  for (const t of c.split(/[\s,]+/).filter(Boolean)) {
+    if (/^(?:el|la|los|las|y|e|numero|nro|opcion|n|no|#)$/.test(t)) continue
+    let k = null
+    if (/^\d{1,2}$/.test(t)) k = Number(t)
+    else if (t in ORDINALS) k = ORDINALS[t]
+    else if (t in NUMBER_WORDS) k = NUMBER_WORDS[t]
+    else if (t === 'ultimo' || t === 'ultima') k = n
+    if (k == null || k < 1 || k > n) return null
+    if (!idx.includes(k - 1)) idx.push(k - 1)
+  }
+  return idx.length ? idx : null
+}
+
+function fillDeleteChoice(p, body, env) {
+  const opts = Array.isArray(p.options) ? p.options : []
+  const c = normalize(body)
+  let picked = null
+  if (/^(?:todos|todas|todos\s+esos|todas\s+esas|todos\s+ellos|todas\s+ellas|todos\s+los\s+de\s+la\s+lista)$/.test(c)) picked = opts
+  else if (opts.length === 2 && /^(?:los\s+dos|las\s+dos|ambos|ambas)$/.test(c)) picked = opts
+  else if (opts.length === 1 && AFFIRM.test(c)) picked = opts
+  else {
+    const idx = pickIndexes(c, opts.length)
+    if (idx) picked = idx.map((i) => opts[i])
+    else {
+      const subset = (env.habits || []).filter((h) => opts.some((o) => o.id === h.id))
+      const r = findMatches(subset, body)
+      if (r.candidates.length && r.clear) picked = [opts.find((o) => o.id === r.candidates[0].id)]
+      else if (r.candidates.length > 1 && r.candidates.length < opts.length) {
+        const narrowed = opts.filter((o) => r.candidates.some((h) => h.id === o.id))
+        return { ask: { ...p, options: narrowed }, text: choiceQuestion(narrowed, 'Aún hay varios. ') }
+      }
+    }
+  }
+  if (!picked?.length) return null
+  return proposeDelete(picked.map((o) => o.id), p.date, deleteText(picked.length))
+}
+
+// ---------- Ingreso adicional ----------
+
+const CONCEPT_ARTICLE = { Venta: 'la venta', Cachuelo: 'el cachuelo', Chamba: 'la chamba', Propina: 'la propina', Comisión: 'la comisión', Freelance: 'el freelance', Ganancia: 'la ganancia' }
+
+function incomeNext(p, env) {
+  if (!p.amount || p.multiple) {
+    const what = CONCEPT_ARTICLE[p.description] ? ` ${CONCEPT_ARTICLE[p.description]}` : ''
+    return { ask: { kind: 'income', need: 'amount', description: p.description || '', date: p.date, amount: null, multiple: false }, text: p.multiple ? '¿De cuánto fue en total? Lo preparo como ingreso adicional en Finanzas.' : `¿De cuánto fue${what}? Lo preparo como ingreso adicional en Finanzas.` }
+  }
+  const when = p.date && p.date !== env.today ? ` (${whenLabel(p.date, env.today)})` : ''
+  return tool('propose_extra_income', { amount: p.amount / 100, description: p.description || DEFAULT_CONCEPT, date: p.date || env.today }, {}, `Revisa la tarjeta y confirma para registrarlo como ingreso adicional${when}.`)
+}
+
+function handleIncome(inc, env) {
+  if (inc.error) return reply(inc.error)
+  const p = { kind: 'income', amount: inc.amount, multiple: inc.multiple, description: inc.description, date: inc.date }
+  const money = inc.amount ? formatMoney(inc.amount, env.currency || 'MXN') : ''
+  if (inc.fixed) return { ask: { ...p, need: 'confirm' }, text: `¿Es un ingreso extra, aparte de tu sueldo fijo? El sueldo fijo ya se registra solo en Finanzas.` }
+  if (inc.confidence === 'low') return { ask: { ...p, need: 'confirm' }, text: money ? `¿Registro ${money} como ingreso adicional en Finanzas?` : '¿Lo registro como ingreso adicional en Finanzas?' }
+  return incomeNext(p, env)
+}
+
+function fillIncomeAmount(p, body, env) {
+  const today = fromKey(env.today)
+  const amts = incomeAmounts(body, today)
+  if (amts.length !== 1) return null
+  const rest = normalize(removeSpans(body, [[amts[0].start, amts[0].end]])).split(' ').filter((w) => w && !AMOUNT_FILLER.test(w))
+  if (rest.length > 3) return null
+  return incomeNext({ ...p, amount: amts[0].cents, multiple: false }, env)
+}
+
+// Respuesta a «¿Lo registro como ingreso adicional?»: sí (con o sin monto) / no / sueldo.
+function fillIncomeConfirm(p, body, c, env) {
+  if (NOT_EXTRA.test(c)) return reply(LINES.notExtra)
+  if (AFFIRM.test(c)) return incomeNext(p, env)
+  if (AFFIRM_START.test(c)) {
+    const amts = incomeAmounts(body, fromKey(env.today))
+    if (amts.length === 1) return incomeNext({ ...p, amount: amts[0].cents, multiple: false }, env)
+    return incomeNext(p, env)
+  }
+  return null
 }
 
 // ---------- Diálogo ----------
@@ -117,8 +265,18 @@ export function converse(rawText, env, core) {
   const c = normalize(body)
   if (!c) { save(pending); return reply(pick(LINES.greet, turn)) }
 
+  const out = (res) => (res && res.ask ? ask({ ...res.ask, turn }, res.text) : done(res))
+
   // Cortesías y cancelación.
-  if (CANCEL.test(c)) return pending ? done(reply(pick(LINES.cancel, turn))) : done(reply(pick(LINES.cancelIdle, turn)))
+  if (CANCEL.test(c)) {
+    if (!pending) return done(reply(pick(LINES.cancelIdle, turn)))
+    return done(reply(pending.kind === 'delete' ? LINES.cancelDelete : pending.kind === 'income' ? LINES.cancelIncome : pick(LINES.cancel, turn)))
+  }
+  // Respuestas a una pregunta de borrar o de ingreso (antes que «ok»/«sí» genéricos y que el parser:
+  // «2» o «150» completan el dato pendiente).
+  if (pending?.kind === 'income' && pending.need === 'confirm') { const r0 = fillIncomeConfirm(pending, body, c, env); if (r0) return out(r0) }
+  if (pending?.kind === 'income' && pending.need === 'amount') { const r0 = fillIncomeAmount(pending, body, env); if (r0) return out(r0) }
+  if (pending?.kind === 'delete' && pending.need === 'choice') { const r0 = fillDeleteChoice(pending, body, env); if (r0) return out(r0) }
   if (THANKS.has(c)) { save(pending); return reply(pick(LINES.thanks, turn)) }
   if (BYE.has(c)) return done(reply(pick(LINES.bye, turn)))
   if (SMALLTALK.test(c)) { save(pending); return reply(pick(LINES.smalltalk, turn)) }
@@ -131,10 +289,17 @@ export function converse(rawText, env, core) {
 
   // Seguridad y alcance: una línea, nunca acciones.
   if (META.test(c)) return done(reply(LINES.meta))
-  if (DESTRUCTIVE.test(c)) return done(reply(LINES.destructive))
+  // Borrar un hábito o evento concreto (con búsqueda y tarjeta); masivos y Finanzas: una línea.
+  const del = parseDelete(body, fromKey(env.today))
+  if (del) { const r0 = handleDelete(del, env); if (r0) return out(r0) }
+  if (!del && DESTRUCTIVE.test(c)) return done(reply(LINES.destructive))
+  if (!del && /[?¿]/.test(body) && /\b(?:borrar|eliminar|quitar)\b/.test(c)) return done(reply(LINES.howDelete))
   if (EXPLICIT_WEB.test(c)) return done(reply(LINES.web))
   if (OOS_WEB.test(c)) return done(reply(LINES.oosWeb))
   if (OOS.test(c)) return done(reply(LINES.oos))
+  // Dinero extra recibido («hoy hice una venta», «gané 150 extra»).
+  const inc = parseIncome(body, fromKey(env.today))
+  if (inc) return out(handleIncome(inc, env))
 
   const today = fromKey(env.today)
   const isQuestion = /[?¿]/.test(body)
@@ -149,10 +314,7 @@ export function converse(rawText, env, core) {
   // ¿Completa el dato pendiente?
   if (pending) {
     const filled = fill(pending, body, env, core, today)
-    if (filled) {
-      if (filled.ask) return ask({ ...filled.ask, turn }, filled.text)
-      return done(filled)
-    }
+    if (filled) return out(filled)
     const tries = (pending.tries || 0) + 1
     if (tries >= MAX_TRIES) return done(reply(LINES.dropped))
     save({ ...pending, tries })
@@ -193,6 +355,8 @@ export function converse(rawText, env, core) {
 }
 
 function questionFor(p, todayKey) {
+  if (p.kind === 'delete') return p.need === 'choice' ? (p.options?.length === 1 ? `¿Elimino «${p.options[0].name}»? Responde «sí» o «no».` : choiceQuestion(p.options || [])) : LINES.askDelete
+  if (p.kind === 'income') return p.need === 'confirm' ? '¿Lo registro como ingreso adicional? Responde «sí» o «no».' : '¿De cuánto fue?'
   if (p.kind === 'purchase') return LINES.askAmount
   if (p.kind === 'schedule') return LINES.askSchedule
   if (p.need === 'date') return `¿Para qué día agendo «${p.title}»?`
@@ -200,6 +364,8 @@ function questionFor(p, todayKey) {
 }
 
 function retryQuestion(p) {
+  if (p.kind === 'delete') return p.need === 'choice' ? 'No identifiqué cuál. Responde con el número (p. ej. «1»), el nombre o «todos».' : 'Dime el nombre del hábito o evento, p. ej. «correr».'
+  if (p.kind === 'income') return p.need === 'confirm' ? '¿Lo registro como ingreso adicional? Responde «sí» o «no».' : 'No vi el monto. ¿De cuánto fue? (p. ej. «150»)'
   if (p.kind === 'purchase') return 'No vi el monto. ¿De cuánto es? (p. ej. «400»)'
   if (p.kind === 'schedule') return 'No reconocí un horario. Pégalo con días y temas, p. ej. «Lunes: Matemáticas 18:00-20:00».'
   if (p.need === 'date') return 'No reconocí el día. ¿Para qué día? (p. ej. «el viernes» o «21 de enero»)'
@@ -209,6 +375,13 @@ function retryQuestion(p) {
 // Intenta completar el dato pendiente con el mensaje. Devuelve la salida (herramienta o respuesta),
 // { ask, text } si ahora falta otro dato, o null si el mensaje no sirve.
 function fill(p, body, env, core, today) {
+  if (p.kind === 'delete') {
+    if (p.need === 'choice') return fillDeleteChoice(p, body, env)
+    // need === 'target': el mensaje es el nombre («correr», «el dentista del lunes»).
+    const del = parseDelete(`elimina ${body}`, today)
+    return del ? handleDelete(del, env) : null
+  }
+  if (p.kind === 'income') return p.need === 'confirm' ? fillIncomeConfirm(p, body, normalize(body), env) : fillIncomeAmount(p, body, env)
   if (p.kind === 'purchase') {
     const amounts = findAmounts(body, today)
     if (!amounts.length) {

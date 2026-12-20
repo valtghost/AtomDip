@@ -12,6 +12,9 @@
 //   interrupted: true          respuesta cortada (Detener o error a mitad de stream)
 //   web: true, sources: [{ title, url }], searchHtml   respuesta con búsqueda web y sus fuentes
 //   (`streaming` es solo de la sesión: no se guarda).
+// Propuestas: kind 'events' | 'habits' | 'delete' (items: { id, name, freq, goal, doneCount })
+//   | 'income' (items: { amount en centavos, description, date, currency }). Las de tipos
+//   desconocidos o con elementos inválidos se descartan al leer.
 import { AI_PROVIDERS, DEFAULT_PROVIDER, defaultModel, isProvider, PROVIDERS, validateModel } from './providers/config.js'
 import { cleanSources } from './providers/stream.js'
 
@@ -80,10 +83,33 @@ export function sanitizeSettings(s) {
 
 // ---------- Validación de mensajes guardados ----------
 
+const KINDS = new Set(['events', 'habits', 'delete', 'income'])
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
+const MAX_CENTS = 100_000_000_000
+
+function sanitizeFreq(f) {
+  if (!f || typeof f !== 'object') return null
+  if (f.type === 'daily') return { type: 'daily' }
+  if (f.type === 'once') return typeof f.date === 'string' && DATE_RE.test(f.date) ? { type: 'once', date: f.date } : null
+  if (!Array.isArray(f.days)) return null
+  const days = [...new Set(f.days.filter((d) => Number.isInteger(d) && d >= 0 && d <= 6))].sort((a, b) => a - b)
+  return days.length ? { type: 'weekly', days } : null
+}
+
 function sanitizeItem(kind, i) {
   if (!i || typeof i !== 'object' || typeof i.key !== 'string') return null
   const base = { key: i.key.slice(0, 40), include: i.include !== false, color: str(i.color, 20) || (kind === 'events' ? 'amber' : 'emerald') }
-  if (typeof i.warning === 'string') base.warning = str(i.warning, 200)
+  if (typeof i.warning === 'string') base.warning = str(i.warning, 300)
+  if (kind === 'delete') {
+    const freq = sanitizeFreq(i.freq)
+    if (typeof i.id !== 'string' || typeof i.name !== 'string' || !freq) return null
+    return { ...base, id: i.id.slice(0, 80), name: str(i.name, 120), goal: str(i.goal, 60), freq, doneCount: Number.isSafeInteger(i.doneCount) && i.doneCount > 0 ? i.doneCount : 0 }
+  }
+  if (kind === 'income') {
+    if (!Number.isSafeInteger(i.amount) || i.amount <= 0 || i.amount > MAX_CENTS || typeof i.date !== 'string' || !DATE_RE.test(i.date)) return null
+    const { color: _c, ...rest } = base
+    return { ...rest, amount: i.amount, description: str(i.description, 60) || 'Ingreso extra', date: i.date, currency: typeof i.currency === 'string' && /^[A-Z]{3}$/.test(i.currency) ? i.currency : 'MXN' }
+  }
   if (kind === 'events') {
     if (typeof i.title !== 'string' || typeof i.date !== 'string') return null
     return { ...base, title: str(i.title, 60), date: str(i.date, 10), note: str(i.note, 60) }
@@ -100,7 +126,7 @@ function sanitizeMessage(m) {
   if (!m || typeof m !== 'object' || !ROLES.has(m.role) || typeof m.id !== 'string') return null
   const base = { id: m.id.slice(0, 40), role: m.role, ts: Number.isFinite(m.ts) ? m.ts : 0, ...(isProvider(m.provider) ? { provider: m.provider } : {}) }
   if (m.role === 'proposal') {
-    const kind = m.kind === 'events' || m.kind === 'habits' ? m.kind : null
+    const kind = KINDS.has(m.kind) ? m.kind : null
     if (!kind || !Array.isArray(m.items)) return null
     const items = m.items.slice(0, 60).map((i) => sanitizeItem(kind, i)).filter(Boolean)
     if (!items.length) return null
@@ -139,11 +165,16 @@ export function sanitizeDipas(data) {
 
 const STATUS_TEXT = { pending: 'pendiente de confirmar', confirmed: 'confirmada por el usuario', cancelled: 'cancelada por el usuario' }
 
+const freqText = (f) => (f.type === 'daily' ? 'diario' : f.type === 'once' ? `evento ${f.date}` : `días ${f.days.join(',')}`)
+const VERB_TEXT = { events: 'agendar', habits: 'crear hábitos', delete: 'eliminar', income: 'registrar ingreso adicional' }
+
 export function summarizeProposal(p) {
   const what = p.kind === 'events'
     ? p.items.map((i) => `${i.title} (${i.date})`).join('; ')
-    : p.items.map((i) => `${i.name} (${i.freq.type === 'daily' ? 'diario' : `días ${i.freq.days.join(',')}`})`).join('; ')
-  return `[Dipas propuso ${p.kind === 'events' ? 'agendar' : 'crear hábitos'}: ${what.slice(0, 1500)} → ${STATUS_TEXT[p.status] || p.status}${p.resultText ? `. ${p.resultText}` : ''}]`
+    : p.kind === 'income'
+      ? p.items.map((i) => `${(i.amount / 100).toFixed(2)} ${i.currency || ''} · ${i.description} (${i.date})`).join('; ')
+      : p.items.map((i) => `${i.name} (${freqText(i.freq)})`).join('; ')
+  return `[Dipas propuso ${VERB_TEXT[p.kind] || p.kind}: ${what.slice(0, 1500)} → ${STATUS_TEXT[p.status] || p.status}${p.resultText ? `. ${p.resultText}` : ''}]`
 }
 
 // Historial visible -> mensajes canónicos de texto (sin herramientas de turnos anteriores).

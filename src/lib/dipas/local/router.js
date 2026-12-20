@@ -11,7 +11,7 @@
 //                             | null                           no reconoce nada
 // route(text, env)  -> { text, toolCalls, stop }        primer paso de un turno (diálogo + parser)
 // finish(messages)  -> { text, toolCalls: [], stop }     tras recibir los resultados de herramientas
-// env: { today:'YYYY-MM-DD', categories:[{ name, block }] }
+// env: { today:'YYYY-MM-DD', categories:[{ name, block }], habits:[hábitos del store], currency, dialog }
 import { addDays, fromKey, startOfWeek, toKey, weekdayIndex, DAY_NAMES } from '../../dates.js'
 import { validateEvents, validateHabits } from '../schemas.js'
 import { findDate } from './dates.js'
@@ -163,7 +163,7 @@ export function finish(messages) {
     if (r.name === 'get_schedule') out.push(formatSchedule(r.content, meta))
     else if (r.name === 'get_finance_snapshot') out.push(formatSnapshot(r.content, meta))
     else if (r.name === 'check_purchase') out.push(formatPurchase(r.content, meta))
-    else if (r.name === 'propose_events' || r.name === 'propose_habits') out.push(formatProposalResult(r.content))
+    else if (/^propose_/.test(r.name)) out.push(formatProposalResult(r.content))
   }
   return { text: out.join('\n\n') || 'Listo.', toolCalls: [], stop: 'end' }
 }
