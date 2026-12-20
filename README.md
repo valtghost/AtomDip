@@ -61,6 +61,18 @@ Animaciones de movimiento (solo `opacity`, `transform`/`translate`, `filter` y, 
 
 Con `prefers-reduced-motion: reduce` las transiciones son casi instantáneas, la lupa y el imán se desactivan, la pastilla cambia sin estirarse y el shared element se omite. Mantener para eliminar sigue pidiendo 1,5 s (es la confirmación), pero el relleno aparece por opacidad en lugar de deslizarse. Los paneles de pestaña que salen llevan `inert` y `aria-hidden`.
 
+## Diseño responsivo
+
+Solo con breakpoints de Tailwind (no se detecta el dispositivo). Por debajo de **1024 px** (`lg`) la app es la columna centrada de siempre (móvil y tablet sin cambios; barra inferior solo en móvil). Desde `lg` el contenedor pasa a `max-w-6xl` y cada pestaña usa columnas:
+
+- **Hoy**: hábitos a la izquierda y progreso del día a la derecha (fijo al hacer scroll).
+- **Calendario**: rejilla ancha con celdas más altas (hasta 5 etiquetas por día en *Mes*) y el día seleccionado en un panel lateral fijo.
+- **Finanzas › Resumen**: izquierda, disponible, acciones y 50/30/20; derecha, ingresos fijos, gastos fijos y movimientos. El selector *Quincenal/Mensual* deja de flotar y se coloca a la derecha de *Resumen/Historial* (flotando en el centro quedaría sobre el hueco entre columnas).
+- **Finanzas › Historial**: filtros en una barra horizontal; lista de movimientos ancha y, a su lado, totales y resumen por categoría.
+- **Hábitos**: cuadrícula de 2 columnas.
+
+Los modales mantienen su ancho y van centrados.
+
 ## Tus datos viven en tu navegador
 
 Todo se guarda en `localStorage` del navegador y del dispositivo que uses. No hay servidor ni cuentas:

@@ -6,12 +6,14 @@ import { colorOf, freqLabel } from '../lib/habits.js'
 // blur: la clase .habit-list desenfoca las demás filas al pasar el cursor o enfocar con teclado (src/index.css).
 // shared element: [data-habit-title] es el título que viaja al modal de editar (App.jsx / lib/motion.js).
 // hold-to-delete: la papelera se mantiene pulsada para eliminar (HoldToDeleteButton).
-export default function HabitList({ habits, mode = 'day', date, isDone, onToggle, onEdit, onDelete, empty }) {
+// `className`: clases extra (colocación en la rejilla de escritorio), en la lista o en el aviso vacío.
+export default function HabitList({ habits, mode = 'day', date, isDone, onToggle, onEdit, onDelete, empty, className = '' }) {
   if (!habits.length) {
-    return <div className="card px-5 py-10 text-center text-sm muted">{empty || 'Nada por aquí.'}</div>
+    return <div className={`card px-5 py-10 text-center text-sm muted${className ? ` ${className}` : ''}`}>{empty || 'Nada por aquí.'}</div>
   }
   return (
-    <ul className="habit-list space-y-2">
+    // escritorio (lg+): la gestión de hábitos va en cuadrícula de 2 columnas.
+    <ul className={`habit-list space-y-2${mode === 'manage' ? ' lg:grid lg:grid-cols-2 lg:gap-2 lg:space-y-0' : ''}${className ? ` ${className}` : ''}`}>
       {habits.map((h, i) => {
         const c = colorOf(h.color)
         const done = mode === 'day' && isDone(h.id, date)

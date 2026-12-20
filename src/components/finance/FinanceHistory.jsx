@@ -63,8 +63,10 @@ export default function FinanceHistory({ finance, period, today, onEdit, onDelet
 
   return (
     <div className="space-y-5">
-      <div className="card space-y-3 p-4">
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+      {/* escritorio (lg+): los filtros pasan a una barra horizontal (los grupos internos usan
+          display: contents, así cada campo es una celda de la rejilla de 4 columnas) */}
+      <div className="card space-y-3 p-4 lg:grid lg:grid-cols-4 lg:items-end lg:gap-3 lg:space-y-0">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:contents">
           <label className="block space-y-1.5">
             <span className="text-xs muted">Rango</span>
             <select className={selectCls} value={preset} onChange={(e) => setPreset(e.target.value)}>
@@ -83,7 +85,7 @@ export default function FinanceHistory({ finance, period, today, onEdit, onDelet
         </div>
 
         {preset === 'custom' && (
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-2 gap-3 lg:contents">
             <label className="block space-y-1.5">
               <span className="text-xs muted">Desde</span>
               <input type="date" className={fieldCls} value={custom.from} max={custom.to || undefined} onChange={(e) => setCustom((c) => ({ ...c, from: e.target.value }))} />
@@ -96,7 +98,7 @@ export default function FinanceHistory({ finance, period, today, onEdit, onDelet
         )}
 
         {(kind === 'expenses' || kind === 'all') && (
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-2 gap-3 lg:contents">
             <label className="block space-y-1.5">
               <span className="text-xs muted">Bloque</span>
               <select className={selectCls} value={block} onChange={(e) => { setBlock(e.target.value); setCategoryId('') }}>
@@ -114,51 +116,57 @@ export default function FinanceHistory({ finance, period, today, onEdit, onDelet
           </div>
         )}
 
-        {hasFilters && <button type="button" onClick={reset} className="text-xs muted hover:text-stone-900 dark:hover:text-stone-100">Limpiar filtros</button>}
+        {hasFilters && <button type="button" onClick={reset} className="text-xs muted hover:text-stone-900 dark:hover:text-stone-100 lg:col-span-4 lg:justify-self-start">Limpiar filtros</button>}
       </div>
 
-      <div className="grid grid-cols-2 gap-3">
-        <div className="card px-4 py-3">
-          <p className="text-xs muted">Gastado</p>
-          <p className="mt-0.5 text-lg font-semibold tabular-nums">{money(spent)}</p>
-        </div>
-        <div className="card px-4 py-3">
-          <p className="text-xs muted">Ingresos</p>
-          <p className="mt-0.5 text-lg font-semibold tabular-nums text-emerald-600 dark:text-emerald-400">{money(earned)}</p>
-        </div>
-      </div>
+      {/* escritorio (lg+): la lista de movimientos, ancha, a la izquierda; totales y agrupación por
+          categoría en una columna a su lado. En móvil este envoltorio no cambia nada (mismo espaciado). */}
+      <div className="space-y-5 lg:grid lg:grid-cols-[minmax(0,1fr)_26rem] lg:items-start lg:gap-x-8 lg:space-y-0">
+        <div className="space-y-5 lg:col-start-2 lg:row-start-1">
+          <div className="grid grid-cols-2 gap-3">
+            <div className="card px-4 py-3">
+              <p className="text-xs muted">Gastado</p>
+              <p className="mt-0.5 text-lg font-semibold tabular-nums">{money(spent)}</p>
+            </div>
+            <div className="card px-4 py-3">
+              <p className="text-xs muted">Ingresos</p>
+              <p className="mt-0.5 text-lg font-semibold tabular-nums text-emerald-600 dark:text-emerald-400">{money(earned)}</p>
+            </div>
+          </div>
 
-      {groups.length > 0 && (
-        <div className="card space-y-4 px-5 py-4">
-          <h2 className="text-base font-medium">Por categoría</h2>
-          <ul className="space-y-3.5">
-            {groups.map((g) => {
-              const c = colorOf(g.category.color)
-              return (
-                <li key={g.category.id} className="space-y-1.5">
-                  <div className="flex items-baseline justify-between gap-3 text-sm">
-                    <span className="flex min-w-0 items-center gap-2">
-                      <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: c }} />
-                      <span className="truncate font-medium">{g.category.name}</span>
-                      <span className="hidden shrink-0 text-xs muted sm:inline">{blockOf(g.category.block).label} · {g.count} mov.</span>
-                    </span>
-                    <span className="shrink-0 tabular-nums">{money(g.total)} <span className="text-xs muted">{g.pct.toFixed(1).replace('.', ',')}%</span></span>
-                  </div>
-                  <Bar value={g.total} max={spent} color={c} label={`${g.category.name}: ${g.pct.toFixed(1)}% del gasto`} />
-                </li>
-              )
-            })}
-          </ul>
+          {groups.length > 0 && (
+            <div className="card space-y-4 px-5 py-4">
+              <h2 className="text-base font-medium">Por categoría</h2>
+              <ul className="space-y-3.5">
+                {groups.map((g) => {
+                  const c = colorOf(g.category.color)
+                  return (
+                    <li key={g.category.id} className="space-y-1.5">
+                      <div className="flex items-baseline justify-between gap-3 text-sm">
+                        <span className="flex min-w-0 items-center gap-2">
+                          <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: c }} />
+                          <span className="truncate font-medium">{g.category.name}</span>
+                          <span className="hidden shrink-0 text-xs muted sm:inline">{blockOf(g.category.block).label} · {g.count} mov.</span>
+                        </span>
+                        <span className="shrink-0 tabular-nums">{money(g.total)} <span className="text-xs muted">{g.pct.toFixed(1).replace('.', ',')}%</span></span>
+                      </div>
+                      <Bar value={g.total} max={spent} color={c} label={`${g.category.name}: ${g.pct.toFixed(1)}% del gasto`} />
+                    </li>
+                  )
+                })}
+              </ul>
+            </div>
+          )}
         </div>
-      )}
 
-      <div className="space-y-3">
-        {/* búsqueda expandible: ocupa el espacio libre junto al título y se desenrolla hacia la izquierda */}
-        <div className="flex items-center gap-3">
-          <h2 className="shrink-0 text-base font-medium">Movimientos <span className="text-sm font-normal muted">({rows.length})</span></h2>
-          <ExpandingSearch value={query} onChange={setQuery} className="min-w-0 flex-1" />
+        <div className="space-y-3 lg:col-start-1 lg:row-start-1">
+          {/* búsqueda expandible: ocupa el espacio libre junto al título y se desenrolla hacia la izquierda */}
+          <div className="flex items-center gap-3">
+            <h2 className="shrink-0 text-base font-medium">Movimientos <span className="text-sm font-normal muted">({rows.length})</span></h2>
+            <ExpandingSearch value={query} onChange={setQuery} className="min-w-0 flex-1" />
+          </div>
+          <MovementList rows={rows} categories={categories} currency={currency} onEdit={onEdit} onDelete={onDelete} empty="No hay movimientos con estos filtros." />
         </div>
-        <MovementList rows={rows} categories={categories} currency={currency} onEdit={onEdit} onDelete={onDelete} empty="No hay movimientos con estos filtros." />
       </div>
     </div>
   )

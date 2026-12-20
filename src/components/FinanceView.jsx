@@ -88,10 +88,22 @@ export default function FinanceView({ fin }) {
     : summary.incomes.length ? `${summary.incomes.length} abono(s)`
     : hasIncomes ? 'Sin abonos' : 'Sin registrar'
 
+  // Selector Quincenal/Mensual: pastilla deslizante (SlidingPill) + imán de grupo (la barra se acerca
+  // al cursor y las etiquetas algo más). Se usa flotante (< lg) o en línea (lg+); solo uno es visible.
+  const periodPicker = (className = '') => (
+    <PillGroup index={finance.period === 'biweekly' ? 0 : 1} pillClassName="rounded-lg bg-emerald-500" data-magnet="group"
+      role="radiogroup" aria-label="Periodo de cálculo" className={`flex rounded-xl border border-stone-200 bg-white/90 p-1 text-sm dark:border-ink-700 dark:bg-ink-900/90 ${className}`}>
+      {[['biweekly', 'Quincenal'], ['monthly', 'Mensual']].map(([k, l]) => (
+        <button key={k} role="radio" aria-checked={finance.period === k} onClick={() => fin.setPeriodType(k)}
+          className={`relative rounded-lg px-5 py-1.5 ${finance.period === k ? 'font-medium text-ink-950' : 'muted hover:text-stone-900 dark:hover:text-stone-100'}`}><span data-magnet-inner>{l}</span></button>
+      ))}
+    </PillGroup>
+  )
+
   return (
     // Padding inferior: deja ver todo el contenido por encima del selector flotante de periodo
-    // (y en móvil, también por encima de la barra de navegación y del área segura).
-    <section className="space-y-6 pb-[calc(6rem+env(safe-area-inset-bottom))] sm:pb-24">
+    // (y en móvil, también por encima de la barra de navegación y del área segura). Desde lg no flota.
+    <section className="space-y-6 pb-[calc(6rem+env(safe-area-inset-bottom))] sm:pb-24 lg:pb-0">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <p className="text-sm muted">Finanzas · {finance.period === 'biweekly' ? 'Quincena' : 'Mes'}{isCurrent ? ' actual' : ''}</p>
@@ -104,109 +116,114 @@ export default function FinanceView({ fin }) {
         </div>
       </div>
 
-      <Segmented magnet label="Sección de finanzas" className="sm:max-w-xs" options={[['summary', 'Resumen'], ['history', 'Historial']]} value={view} onChange={setView} />
+      <div className="lg:flex lg:items-center lg:justify-between lg:gap-4">
+        <Segmented magnet label="Sección de finanzas" className="sm:max-w-xs lg:flex-1" options={[['summary', 'Resumen'], ['history', 'Historial']]} value={view} onChange={setView} />
+        {/* escritorio (lg+): el selector de periodo va aquí, alineado a la derecha del contenedor */}
+        <div className="hidden lg:flex">{periodPicker()}</div>
+      </div>
 
       {view === 'summary' ? (
-        <>
-          <div className="card px-5 py-5">
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <p className="text-sm muted">{isCurrent ? 'Disponible actual' : 'Disponible en este periodo'}</p>
-                <p className={`mt-1 text-3xl font-semibold tracking-tight tabular-nums sm:text-4xl ${summary.available < 0 ? 'text-rose-500 dark:text-rose-400' : ''}`}>{money(summary.available)}</p>
+        // escritorio (lg+): dos columnas. Izquierda: disponible, acciones y 50/30/20; derecha: ingresos y
+        // gastos fijos y movimientos del periodo. En móvil los envoltorios no cambian nada (mismo espaciado).
+        <div className="space-y-6 lg:grid lg:grid-cols-2 lg:items-start lg:gap-8 lg:space-y-0">
+          <div className="min-w-0 space-y-6">
+            <div className="card px-5 py-5">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <p className="text-sm muted">{isCurrent ? 'Disponible actual' : 'Disponible en este periodo'}</p>
+                  <p className={`mt-1 text-3xl font-semibold tracking-tight tabular-nums sm:text-4xl ${summary.available < 0 ? 'text-rose-500 dark:text-rose-400' : ''}`}>{money(summary.available)}</p>
+                </div>
+                <button type="button" onClick={() => setModal({ type: 'currency' })} aria-label={`Moneda: ${finance.currency}. Cambiar moneda`} title="Cambiar moneda"
+                  className="rounded-lg border border-stone-200 px-2 py-1 text-xs font-medium tabular-nums muted hover:bg-stone-100 hover:text-stone-900 dark:border-ink-700 dark:hover:bg-ink-700 dark:hover:text-stone-100">{finance.currency}</button>
               </div>
-              <button type="button" onClick={() => setModal({ type: 'currency' })} aria-label={`Moneda: ${finance.currency}. Cambiar moneda`} title="Cambiar moneda"
-                className="rounded-lg border border-stone-200 px-2 py-1 text-xs font-medium tabular-nums muted hover:bg-stone-100 hover:text-stone-900 dark:border-ink-700 dark:hover:bg-ink-700 dark:hover:text-stone-100">{finance.currency}</button>
+              <Projection summary={summary} money={money} />
+
+              <dl className="mt-5 grid grid-cols-3 gap-3 border-t border-stone-200 pt-4 text-sm dark:border-ink-700">
+                <div className="min-w-0">
+                  <dt className="text-xs muted">Ingresos fijos</dt>
+                  <dd className="mt-0.5 truncate font-medium tabular-nums">{money(summary.fixed)}</dd>
+                  <dd className="truncate text-[11px] muted">{fixedNote}</dd>
+                </div>
+                <div className="min-w-0">
+                  <dt className="text-xs muted">Extras</dt>
+                  <dd className="mt-0.5 truncate font-medium tabular-nums text-emerald-600 dark:text-emerald-400">+{money(summary.extraTotal)}</dd>
+                  <dd className="text-[11px] muted">{summary.extras.length} mov.</dd>
+                </div>
+                <div className="min-w-0">
+                  <dt className="text-xs muted">Gastos</dt>
+                  <dd className="mt-0.5 truncate font-medium tabular-nums">−{money(summary.spent)}</dd>
+                  <dd className="text-[11px] muted">{summary.expenses.length} mov.</dd>
+                </div>
+              </dl>
+              {!hasIncomes && (
+                <button onClick={() => setModal({ type: 'fixedIncome' })} className="mt-4 text-sm text-emerald-600 hover:underline dark:text-emerald-400">Agregar ingreso fijo</button>
+              )}
             </div>
-            <Projection summary={summary} money={money} />
 
-            <dl className="mt-5 grid grid-cols-3 gap-3 border-t border-stone-200 pt-4 text-sm dark:border-ink-700">
-              <div className="min-w-0">
-                <dt className="text-xs muted">Ingresos fijos</dt>
-                <dd className="mt-0.5 truncate font-medium tabular-nums">{money(summary.fixed)}</dd>
-                <dd className="truncate text-[11px] muted">{fixedNote}</dd>
-              </div>
-              <div className="min-w-0">
-                <dt className="text-xs muted">Extras</dt>
-                <dd className="mt-0.5 truncate font-medium tabular-nums text-emerald-600 dark:text-emerald-400">+{money(summary.extraTotal)}</dd>
-                <dd className="text-[11px] muted">{summary.extras.length} mov.</dd>
-              </div>
-              <div className="min-w-0">
-                <dt className="text-xs muted">Gastos</dt>
-                <dd className="mt-0.5 truncate font-medium tabular-nums">−{money(summary.spent)}</dd>
-                <dd className="text-[11px] muted">{summary.expenses.length} mov.</dd>
-              </div>
-            </dl>
-            {!hasIncomes && (
-              <button onClick={() => setModal({ type: 'fixedIncome' })} className="mt-4 text-sm text-emerald-600 hover:underline dark:text-emerald-400">Agregar ingreso fijo</button>
-            )}
+            <div className="flex flex-wrap gap-2">
+              {/* imán: data-magnet; el <span> interior se desplaza más */}
+              <button data-magnet onClick={() => setModal({ type: 'expense' })} className="flex items-center gap-1.5 rounded-lg bg-emerald-500 px-3 py-2 text-sm font-medium text-ink-950 hover:bg-emerald-400">
+                <span className="flex items-center gap-1.5"><Minus size={16} strokeWidth={2.5} />Gasto</span>
+              </button>
+              <button data-magnet onClick={() => setModal({ type: 'extra' })} className="flex items-center gap-1.5 rounded-lg border border-stone-300 px-3 py-2 text-sm font-medium hover:bg-stone-100 dark:border-ink-600 dark:hover:bg-ink-800">
+                <span className="flex items-center gap-1.5"><Plus size={16} strokeWidth={2.5} />Ingreso extra</span>
+              </button>
+              <button onClick={() => setModal({ type: 'categories' })} className="ml-auto flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm muted hover:bg-stone-100 hover:text-stone-900 dark:hover:bg-ink-700 dark:hover:text-stone-100">
+                <Tags size={16} />Categorías
+              </button>
+            </div>
+
+            <BudgetSummary summary={summary} currency={finance.currency} />
           </div>
 
-          <div className="flex flex-wrap gap-2">
-            {/* imán: data-magnet; el <span> interior se desplaza más */}
-            <button data-magnet onClick={() => setModal({ type: 'expense' })} className="flex items-center gap-1.5 rounded-lg bg-emerald-500 px-3 py-2 text-sm font-medium text-ink-950 hover:bg-emerald-400">
-              <span className="flex items-center gap-1.5"><Minus size={16} strokeWidth={2.5} />Gasto</span>
-            </button>
-            <button data-magnet onClick={() => setModal({ type: 'extra' })} className="flex items-center gap-1.5 rounded-lg border border-stone-300 px-3 py-2 text-sm font-medium hover:bg-stone-100 dark:border-ink-600 dark:hover:bg-ink-800">
-              <span className="flex items-center gap-1.5"><Plus size={16} strokeWidth={2.5} />Ingreso extra</span>
-            </button>
-            <button onClick={() => setModal({ type: 'categories' })} className="ml-auto flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm muted hover:bg-stone-100 hover:text-stone-900 dark:hover:bg-ink-700 dark:hover:text-stone-100">
-              <Tags size={16} />Categorías
-            </button>
+          <div className="min-w-0 space-y-6">
+            <FixedIncomes
+              rules={finance.fixedIncomes}
+              currency={finance.currency}
+              today={todayKey}
+              monthly={plan.month.income}
+              incoming={summary.projected}
+              onNew={() => setModal({ type: 'fixedIncome' })}
+              onEdit={(rule) => setModal({ type: 'fixedIncome', item: rule })}
+              onDuplicate={duplicateIncome}
+              onDelete={askDeleteIncome}
+              onToggle={fin.setFixedIncomeActive}
+            />
+
+            <FixedExpenses
+              rules={finance.fixedExpenses}
+              categories={finance.categories}
+              currency={finance.currency}
+              today={todayKey}
+              pending={summary.pendingExpenses}
+              plan={plan}
+              period={period}
+              onNew={() => setModal({ type: 'fixed' })}
+              onEdit={(rule) => setModal({ type: 'fixed', item: rule })}
+              onDelete={askDeleteFixed}
+              onToggle={fin.setFixedExpenseActive}
+            />
+
+            <div className="space-y-3">
+              <h2 className="text-base font-medium">Gastos del periodo</h2>
+              <MovementList rows={expenseRows} categories={finance.categories} currency={finance.currency} onEdit={openEdit} onDelete={askDelete} empty="Sin gastos en este periodo." />
+            </div>
+
+            <div className="space-y-3">
+              <h2 className="text-base font-medium">Ingresos del periodo</h2>
+              <MovementList rows={incomeRows} categories={finance.categories} currency={finance.currency} onEdit={openEdit} onDelete={askDelete} empty="Sin ingresos extra en este periodo. Se suman solos a tu disponible según su fecha." />
+            </div>
           </div>
-
-          <BudgetSummary summary={summary} currency={finance.currency} />
-
-          <FixedIncomes
-            rules={finance.fixedIncomes}
-            currency={finance.currency}
-            today={todayKey}
-            monthly={plan.month.income}
-            incoming={summary.projected}
-            onNew={() => setModal({ type: 'fixedIncome' })}
-            onEdit={(rule) => setModal({ type: 'fixedIncome', item: rule })}
-            onDuplicate={duplicateIncome}
-            onDelete={askDeleteIncome}
-            onToggle={fin.setFixedIncomeActive}
-          />
-
-          <FixedExpenses
-            rules={finance.fixedExpenses}
-            categories={finance.categories}
-            currency={finance.currency}
-            today={todayKey}
-            pending={summary.pendingExpenses}
-            plan={plan}
-            period={period}
-            onNew={() => setModal({ type: 'fixed' })}
-            onEdit={(rule) => setModal({ type: 'fixed', item: rule })}
-            onDelete={askDeleteFixed}
-            onToggle={fin.setFixedExpenseActive}
-          />
-
-          <div className="space-y-3">
-            <h2 className="text-base font-medium">Gastos del periodo</h2>
-            <MovementList rows={expenseRows} categories={finance.categories} currency={finance.currency} onEdit={openEdit} onDelete={askDelete} empty="Sin gastos en este periodo." />
-          </div>
-
-          <div className="space-y-3">
-            <h2 className="text-base font-medium">Ingresos del periodo</h2>
-            <MovementList rows={incomeRows} categories={finance.categories} currency={finance.currency} onEdit={openEdit} onDelete={askDelete} empty="Sin ingresos extra en este periodo. Se suman solos a tu disponible según su fecha." />
-          </div>
-        </>
+        </div>
       ) : (
         <FinanceHistory finance={finance} period={period} today={today} onEdit={openEdit} onDelete={askDelete} />
       )}
 
-      {/* Selector de periodo: fijo abajo, por encima de la barra de navegación móvil. */}
-      <div className="pointer-events-none fixed inset-x-0 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-30 flex justify-center px-4 sm:bottom-6">
-        {/* pastilla deslizante (SlidingPill) + imán de grupo: la barra se acerca al cursor y las etiquetas algo más */}
-        <PillGroup index={finance.period === 'biweekly' ? 0 : 1} pillClassName="rounded-lg bg-emerald-500" data-magnet="group"
-          role="radiogroup" aria-label="Periodo de cálculo" className="pointer-events-auto flex rounded-xl border border-stone-200 bg-white/90 p-1 text-sm shadow-lg backdrop-blur dark:border-ink-700 dark:bg-ink-900/90">
-          {[['biweekly', 'Quincenal'], ['monthly', 'Mensual']].map(([k, l]) => (
-            <button key={k} role="radio" aria-checked={finance.period === k} onClick={() => fin.setPeriodType(k)}
-              className={`relative rounded-lg px-5 py-1.5 ${finance.period === k ? 'font-medium text-ink-950' : 'muted hover:text-stone-900 dark:hover:text-stone-100'}`}><span data-magnet-inner>{l}</span></button>
-          ))}
-        </PillGroup>
+      {/* Selector de periodo: fijo abajo, por encima de la barra de navegación móvil. Desde lg, con dos
+          columnas, flotando en el centro quedaría sobre el hueco entre ellas: allí se oculta y se usa
+          el de la fila de Resumen/Historial (mismo control). */}
+      <div className="pointer-events-none fixed inset-x-0 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-30 flex justify-center px-4 sm:bottom-6 lg:hidden">
+        {periodPicker('pointer-events-auto shadow-lg backdrop-blur')}
       </div>
 
       {['expense', 'extra', 'income'].includes(modal?.type) && (

@@ -78,7 +78,9 @@ export default function App() {
   }
 
   return (
-    <div className="mx-auto flex min-h-screen max-w-3xl flex-col px-4 pb-24 pt-5 sm:pb-10 sm:pt-8">
+    // Responsivo: < lg (1024px) es la columna de siempre (max-w-3xl); desde lg, contenedor ancho
+    // y cada pestaña reparte su contenido en columnas (solo clases lg:, el móvil no cambia).
+    <div className="mx-auto flex min-h-screen max-w-3xl flex-col px-4 pb-24 pt-5 sm:pb-10 sm:pt-8 lg:max-w-6xl lg:px-8">
       <header className="mb-8 flex items-center justify-between">
         <div className="flex items-center gap-2.5">
           <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-500/15 text-emerald-500">
