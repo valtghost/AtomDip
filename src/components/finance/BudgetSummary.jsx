@@ -1,13 +1,50 @@
 import { formatMoney } from '../../lib/finance.js'
 
-// Barra de progreso simple (CSS). value/max en centavos.
-export function Bar({ value, max, color, label }) {
+const OVER = '#fb7185'
+// Rayado para lo comprometido (gastos fijos aún por cargar): mismo color, más tenue.
+const stripes = (c) => `repeating-linear-gradient(135deg, ${c} 0 3px, transparent 3px 6px)`
+
+// Barra de progreso simple (CSS). value/max en centavos. `pending` (opcional) se dibuja a
+// continuación de `value` como un tramo rayado y tenue: lo que aún se cargará.
+export function Bar({ value, pending = 0, max, color, label }) {
   const over = max > 0 ? value > max : value > 0
   const pct = max > 0 ? Math.min(100, (value / max) * 100) : value > 0 ? 100 : 0
+  const pendingOver = !over && (max > 0 ? value + pending > max : pending > 0)
+  const pendingPct = pending > 0 ? (max > 0 ? Math.min(100 - pct, (pending / max) * 100) : 100 - pct) : 0
   return (
     <div role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(pct)}
-      className="h-1.5 overflow-hidden rounded-full bg-stone-200 dark:bg-ink-700">
-      <div className="h-full rounded-full transition-all duration-500" style={{ width: `${pct}%`, backgroundColor: over ? '#fb7185' : color }} />
+      className="flex h-1.5 overflow-hidden rounded-full bg-stone-200 dark:bg-ink-700">
+      <div className="h-full rounded-full transition-all duration-500" style={{ width: `${pct}%`, backgroundColor: over ? OVER : color }} />
+      {pendingPct > 0 && (
+        <div className="h-full rounded-full opacity-60 transition-all duration-500" style={{ width: `${pendingPct}%`, backgroundImage: stripes(pendingOver ? OVER : color) }} />
+      )}
+    </div>
+  )
+}
+
+// Muestra pequeña del rayado, para la leyenda "Por cargar".
+function PendingSwatch({ color }) {
+  return <span className="inline-block h-2 w-3 shrink-0 rounded-sm opacity-60" style={{ backgroundImage: stripes(color) }} aria-hidden="true" />
+}
+
+// Línea bajo cada barra: restante (o exceso) y, si hay gastos fijos por cargar, cuánto y qué queda libre.
+// `remaining` = asignado − gastado (solo lo ya cargado); `pending` = gastos fijos por cargar.
+function Status({ remaining, pending, color, money, suffix = '', overText }) {
+  const free = remaining - pending
+  const warn = remaining < 0 || free < 0
+  const text = remaining < 0
+    ? overText(-remaining)
+    : free < 0
+      ? `Con lo por cargar te excederías por ${money(-free)}`
+      : pending > 0
+        ? `Restan ${money(free)}${suffix} · ${money(pending)} comprometidos`
+        : `Restan ${money(remaining)}${suffix}`
+  return (
+    <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 text-xs tabular-nums">
+      <p className={warn ? 'text-rose-500 dark:text-rose-400' : 'muted'}>{text}</p>
+      {pending > 0 && (
+        <p className="flex items-center gap-1.5 muted"><PendingSwatch color={color} />Por cargar: {money(pending)}</p>
+      )}
     </div>
   )
 }
@@ -15,19 +52,27 @@ export function Bar({ value, max, color, label }) {
 // Método 50/30/20: asignado vs gastado vs restante por bloque.
 // La base es el ingreso ESPERADO del periodo (summary.total): con días de pago incluye también los
 // pagos programados que aún no llegan; el Disponible, en cambio, solo cuenta lo ya acreditado.
+// "Gastado" es solo lo ya cargado; los gastos fijos activos que aún faltan en el periodo se muestran
+// aparte como "Por cargar" (tramo rayado) y se descuentan de lo que queda libre en cada bloque.
 export default function BudgetSummary({ summary, currency }) {
   const money = (c) => formatMoney(c, currency)
   const left = summary.total - summary.spent
+  const pending = summary.pendingExpenses
   return (
     <div className="card space-y-5 px-5 py-4">
       <div className="flex items-baseline justify-between gap-3">
         <h2 className="text-base font-medium">Método 50 / 30 / 20</h2>
         <span className="text-xs muted">sobre {money(summary.total)}</span>
       </div>
-      {summary.mode === 'scheduled' && summary.total > 0 && (
-        <p className="-mt-3 text-xs muted">
-          Base: ingreso esperado del periodo (pagos de ingreso fijo{summary.projected > 0 ? ', incluidos los que aún no llegan,' : ''} + extras).
-        </p>
+      {((summary.mode === 'scheduled' && summary.total > 0) || pending > 0) && (
+        <div className="-mt-3 space-y-0.5 text-xs muted">
+          {summary.mode === 'scheduled' && summary.total > 0 && (
+            <p>Base: ingreso esperado del periodo (pagos de ingreso fijo{summary.projected > 0 ? ', incluidos los que aún no llegan,' : ''} + extras).</p>
+          )}
+          {pending > 0 && (
+            <p>Rayado: gastos fijos que aún se cargarán en el periodo. Ya cuentan para lo que te queda, pero no se descuentan del disponible hasta su día.</p>
+          )}
+        </div>
       )}
 
       {summary.total === 0 && (
@@ -35,27 +80,22 @@ export default function BudgetSummary({ summary, currency }) {
       )}
 
       <ul className="space-y-4">
-        {summary.blocks.map((b) => {
-          const over = b.remaining < 0
-          return (
-            <li key={b.id} className="space-y-1.5">
-              <div className="flex items-baseline justify-between gap-3 text-sm">
-                <span className="flex items-center gap-2">
-                  <span className="h-2 w-2 rounded-full" style={{ backgroundColor: b.color }} />
-                  <span className="font-medium">{b.label}</span>
-                  <span className="text-xs muted">{b.pct}%</span>
-                </span>
-                <span className="tabular-nums">
-                  {money(b.spent)} <span className="muted">/ {money(b.assigned)}</span>
-                </span>
-              </div>
-              <Bar value={b.spent} max={b.assigned} color={b.color} label={`${b.label}: gastado sobre asignado`} />
-              <p className={`text-xs tabular-nums ${over ? 'text-rose-500 dark:text-rose-400' : 'muted'}`}>
-                {over ? `Excedido por ${money(-b.remaining)}` : `Restan ${money(b.remaining)}`}
-              </p>
-            </li>
-          )
-        })}
+        {summary.blocks.map((b) => (
+          <li key={b.id} className="space-y-1.5">
+            <div className="flex items-baseline justify-between gap-3 text-sm">
+              <span className="flex items-center gap-2">
+                <span className="h-2 w-2 rounded-full" style={{ backgroundColor: b.color }} />
+                <span className="font-medium">{b.label}</span>
+                <span className="text-xs muted">{b.pct}%</span>
+              </span>
+              <span className="tabular-nums">
+                {money(b.spent)} <span className="muted">/ {money(b.assigned)}</span>
+              </span>
+            </div>
+            <Bar value={b.spent} pending={b.pending} max={b.assigned} color={b.color} label={`${b.label}: gastado sobre asignado${b.pending > 0 ? `; ${money(b.pending)} por cargar` : ''}`} />
+            <Status remaining={b.remaining} pending={b.pending} color={b.color} money={money} overText={(x) => `Excedido por ${money(x)}`} />
+          </li>
+        ))}
       </ul>
 
       <div className="space-y-1.5 border-t border-stone-200 pt-4 dark:border-ink-700">
@@ -63,12 +103,15 @@ export default function BudgetSummary({ summary, currency }) {
           <span className="font-medium">Total</span>
           <span className="tabular-nums">{money(summary.spent)} <span className="muted">/ {money(summary.total)}</span></span>
         </div>
-        <Bar value={summary.spent} max={summary.total} color="#10b981" label="Total gastado sobre ingreso" />
-        <p className={`text-xs tabular-nums ${left < 0 ? 'text-rose-500 dark:text-rose-400' : 'muted'}`}>
-          {left < 0
-            ? `Gastaste ${money(-left)} más de lo ${summary.projected > 0 ? 'esperado' : 'que ingresó'}`
-            : `Restan ${money(left)}${summary.projected > 0 ? ' del ingreso esperado' : ''}`}
-        </p>
+        <Bar value={summary.spent} pending={pending} max={summary.total} color="#10b981" label={`Total gastado sobre ingreso${pending > 0 ? `; ${money(pending)} por cargar` : ''}`} />
+        <Status
+          remaining={left}
+          pending={pending}
+          color="#10b981"
+          money={money}
+          suffix={summary.projected > 0 ? ' del ingreso esperado' : ''}
+          overText={(x) => `Gastaste ${money(x)} más de lo ${summary.projected > 0 ? 'esperado' : 'que ingresó'}`}
+        />
       </div>
     </div>
   )

@@ -151,6 +151,7 @@ export function incomeFor(monthly, p) {
 //  expected  = fixed + pagos programados aún por llegar        -> base del 50/30/20
 //  available = fixed + extras − gastos
 //  total     = expected + extras                              -> base del 50/30/20
+//  pendingExpenses = gastos fijos activos aún por cargar en el periodo (comprometidos, no gastados)
 
 export function periodSummary(state, p, today) {
   const sched = state.incomeSchedule
@@ -171,7 +172,13 @@ export function periodSummary(state, p, today) {
   const spentBy = { needs: 0, wants: 0, savings: 0 }
   for (const e of expenses) spentBy[blockByCat.get(e.categoryId) || 'needs'] += e.amount
   const spent = sumCents(expenses)
-  const pendingExpenses = (state.fixedExpenses || []).reduce((acc, r) => acc + sumCents(projectedBetween(expenseRule(r), p.start, p.end, today)), 0)
+  // Gastos fijos activos que aún se cargarán en el periodo (fecha posterior a hoy), por bloque.
+  // Son "comprometidos": no restan del Disponible ni cuentan como gastado hasta su día.
+  const pendingBy = { needs: 0, wants: 0, savings: 0 }
+  for (const r of state.fixedExpenses || []) {
+    pendingBy[blockByCat.get(r.categoryId) || 'needs'] += sumCents(projectedBetween(expenseRule(r), p.start, p.end, today))
+  }
+  const pendingExpenses = pendingBy.needs + pendingBy.wants + pendingBy.savings
   return {
     mode: classic ? 'classic' : 'scheduled',
     fixed,
@@ -185,7 +192,11 @@ export function periodSummary(state, p, today) {
     incomes,
     extras,
     expenses,
-    blocks: BLOCKS.map((b) => ({ ...b, assigned: alloc[b.id], spent: spentBy[b.id], remaining: alloc[b.id] - spentBy[b.id] })),
+    // remaining = asignado − gastado (solo lo cargado); free = remaining − lo pendiente de cargar.
+    blocks: BLOCKS.map((b) => {
+      const remaining = alloc[b.id] - spentBy[b.id]
+      return { ...b, assigned: alloc[b.id], spent: spentBy[b.id], pending: pendingBy[b.id], remaining, free: remaining - pendingBy[b.id] }
+    }),
   }
 }
 
