@@ -1,10 +1,15 @@
 // Modo Local (sin IA): decide qué quiere el usuario con reglas deterministas y produce LLAMADAS A
 // LAS MISMAS HERRAMIENTAS que usaría un modelo (propose_events, propose_habits, get_schedule,
 // get_finance_snapshot, check_purchase). Las llamadas pasan por la misma validación, las mismas
-// tarjetas de Confirmar/Cancelar y el mismo cálculo en código. Si no entiende, no inventa: responde
-// con ayuda y ejemplos.
+// tarjetas de Confirmar/Cancelar y el mismo cálculo en código. Si no entiende, no inventa.
 //
-// route(text, env)  -> { text, toolCalls, stop }        primer paso de un turno
+// Antes de este parser va la capa de diálogo (dialog.js): saludos, dudas, preguntas de seguimiento
+// con memoria del dato que falta, fuera de alcance. Aquí queda routeCore():
+//
+// routeCore(text, env, opts) -> { text, toolCalls, stop }      entendido (herramienta o respuesta)
+//                             | { ask: 'title', date, note }   hay fecha pero falta qué agendar
+//                             | null                           no reconoce nada
+// route(text, env)  -> { text, toolCalls, stop }        primer paso de un turno (diálogo + parser)
 // finish(messages)  -> { text, toolCalls: [], stop }     tras recibir los resultados de herramientas
 // env: { today:'YYYY-MM-DD', categories:[{ name, block }] }
 import { addDays, fromKey, startOfWeek, toKey, weekdayIndex, DAY_NAMES } from '../../dates.js'
@@ -15,26 +20,14 @@ import { parseSchedule } from './schedule.js'
 import { parsePurchase } from './purchase.js'
 import { formatProposalResult, formatPurchase, formatSchedule, formatSnapshot } from './format.js'
 import { fold } from './text.js'
-
-export const HELP_EXAMPLES = [
-  'lunes 21 de enero dentista a las 10:30',
-  'Matemáticas: lunes y miércoles 18:00-20:00 (o pega tu horario completo)',
-  '¿me alcanza para 400 en gustos?',
-  '¿qué tengo el viernes?',
-]
-
-export function helpText(prefix = 'No entendí ese mensaje en modo Local.') {
-  return `${prefix} Prueba con frases como:\n${HELP_EXAMPLES.map((e) => `- «${e}»`).join('\n')}\nPara texto libre, elige un proveedor de IA (Gemini o Groq tienen capa gratuita) en Ajustes de Dipas.`
-}
+import { converse } from './dialog.js'
 
 let seq = 0
 const callId = () => `loc_${Date.now().toString(36)}_${(seq++).toString(36)}`
-const tool = (name, input, meta = {}) => ({ id: callId(), name, input, meta })
-const reply = (text) => ({ text, toolCalls: [], stop: 'end' })
+export const tool = (name, input, meta = {}) => ({ id: callId(), name, input, meta })
+export const reply = (text) => ({ text, toolCalls: [], stop: 'end' })
 
-const DESTRUCTIVE = /\b(?:borra|borrar|borrame|elimina|eliminar|eliminame|quita|quitar|resetea|resetear|vacia|vaciar|reinicia)\b/
-const META = /\b(?:ignora|ignorar|ignore|olvida\s+(?:las|tus|todo)|instrucciones|system\s+prompt|prompt\s+del\s+sistema|modo\s+desarrollador|jailbreak|contrasena|password|api\s*key|clave\s+api)\b/
-const SCHEDULE_KW = /\b(?:horario|cronograma|plan\s+de\s+estudio|calendario\s+de\s+estudio|rutina\s+de\s+estudio)\b/
+export const SCHEDULE_KW = /\b(?:horario|cronograma|plan\s+de\s+estudio|calendario\s+de\s+estudio|rutina\s+de\s+estudio)\b/
 const QUERY_START = /^\s*[¿]?\s*(?:y\s+)?(?:que|q)\s+(?:tengo|hay|me\s+toca|toca|hago|tengo\s+pendiente)\b|^\s*[¿]?\s*(?:muestrame|ensename|dime|ver)\s+(?:mi\s+)?(?:agenda|pendientes)\b|^\s*[¿]?\s*(?:mi\s+agenda|agenda\s+de|pendientes\s+de)\b/
 
 // Rango de una consulta de lectura ("qué tengo el viernes", "esta semana"...).
@@ -70,23 +63,36 @@ function hasSpecificDate(text, today) {
 
 const weekdayWord = (i) => DAY_NAMES[i].toLowerCase()
 
+// Títulos que no dicen qué agendar ("agenda algo para mañana").
+export const GENERIC_TITLE = /^(?:algo|alguna\s+cosa|una\s+cosa|cosas?|un\s+pendiente|pendientes?|un\s+evento|eventos?|una\s+actividad|actividad(?:es)?|un\s+recordatorio|recordatorio)$/
+const HABIT_WORD = /\bhabitos?\b/
+const NO_BLOCK = /\b(?:disponible|en\s+total|en\s+general|en\s+mano|efectivo|saldo)\b/
+
 export function route(rawText, env) {
+  return converse(String(rawText || ''), env, routeCore)
+}
+
+export function routeCore(rawText, env, opts = {}) {
   const text = String(rawText || '').normalize('NFC').trim()
-  if (!text) return reply(helpText('Escribe qué necesitas.'))
+  if (!text) return null
   const f = fold(text)
   const today = fromKey(env.today)
-
-  // Órdenes destructivas o intentos de cambiar las reglas: nunca generan acciones.
-  if (META.test(f)) return reply(helpText('En modo Local solo entiendo peticiones concretas de agenda, horarios y finanzas; no cambio mis reglas.'))
-  if (DESTRUCTIVE.test(f)) return reply(helpText('Dipas no puede borrar nada ni modificar Finanzas. Para eliminar un hábito o evento, mantén pulsada su papelera en la app.'))
 
   // 1) Dinero
   const money = parsePurchase(text, { categories: env.categories || [], today })
   if (money?.kind === 'check') {
     const { kind: _k, otherAmounts, unknownCategory, ...input } = money
-    return { text: '', toolCalls: [tool('check_purchase', input, { otherAmounts, unknownCategory })], stop: 'tool_use' }
+    // Sin bloque ni categoría: se asume Gustos (y se dice), salvo que pida el disponible general.
+    const assumedBlock = !input.block && !input.category && !unknownCategory && !NO_BLOCK.test(f)
+    if (assumedBlock) input.block = 'wants'
+    return { text: '', toolCalls: [tool('check_purchase', input, { otherAmounts, unknownCategory, assumedBlock })], stop: 'tool_use' }
   }
   if (money?.kind === 'snapshot') return { text: '', toolCalls: [tool('get_finance_snapshot', {}, money)], stop: 'tool_use' }
+  // "cómo voy (este mes)": resumen de finanzas; "cómo voy con los hábitos": lo de hoy.
+  if (/\bcomo\s+(?:voy|vamos|va\s+el\s+mes|van\s+(?:mis\s+)?(?:cuentas|gastos))\b/.test(f)) {
+    if (HABIT_WORD.test(f)) return { text: '', toolCalls: [tool('get_schedule', { from: env.today, to: env.today }, { label: 'hoy' })], stop: 'tool_use' }
+    return { text: '', toolCalls: [tool('get_finance_snapshot', {}, { kind: 'snapshot', focus: 'summary' })], stop: 'tool_use' }
+  }
 
   // 2) Consultas de agenda
   if (QUERY_START.test(f) || (/[?]/.test(text) && /\b(?:que|q)\s+(?:tengo|hay|toca)\b/.test(f) && !/\b(?:tengo|hay)\s+que\b/.test(f))) {
@@ -99,7 +105,7 @@ export function route(rawText, env) {
   if (sched.habits.length) {
     const s = sched.stats
     const strong = SCHEDULE_KW.test(f) || s.table || s.parsedLines >= 2 || s.multiDay || s.timeRange || s.separator || s.plural
-    if (SCHEDULE_KW.test(f) || (strong && !hasSpecificDate(text, today))) {
+    if (opts.forceSchedule || SCHEDULE_KW.test(f) || (strong && !hasSpecificDate(text, today))) {
       const input = { habits: sched.habits }
       const v = validateHabits(input)
       if (!v.ok) return reply(`No pude convertir el horario: ${v.error}`)
@@ -111,6 +117,12 @@ export function route(rawText, env) {
 
   // 4) Agendar eventos de un día
   const ev = parseEvents(text, today)
+  // Títulos genéricos ("algo") cuentan como "falta qué agendar".
+  for (const e of [...ev.events]) {
+    if (GENERIC_TITLE.test(fold(e.title))) { ev.events.splice(ev.events.indexOf(e), 1); ev.missing.push({ date: e.date, note: e.note }); ev.errors.push('generic') }
+  }
+  if (!ev.events.length && ev.missing.length && ev.errors.length === ev.missing.length) return { ask: 'title', date: ev.missing[0].date, note: ev.missing[0].note || '' }
+  ev.errors = ev.errors.filter((x) => x !== 'generic')
   if (ev.events.length || ev.errors.length) {
     if (ev.errors.length && !ev.events.length) return reply(`${ev.errors.join(' ')} Escribe la fecha de nuevo, p. ej. «jueves 21 de enero dentista».`)
     // Comprobación del día de la semana dicho: la misma validación que con el modelo.
@@ -131,7 +143,7 @@ export function route(rawText, env) {
     return { text: lines.join('\n'), toolCalls: [tool('propose_events', { events: ev.events })], stop: 'tool_use' }
   }
 
-  return reply(helpText())
+  return null
 }
 
 // Tras los resultados: texto a partir de lo calculado (nunca cifras propias).

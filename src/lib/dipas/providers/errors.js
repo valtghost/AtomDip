@@ -4,6 +4,7 @@
 export class DipasError extends Error {
   // kind: 'no_key' | 'auth' | 'billing' | 'permission' | 'region' | 'model' | 'rate' | 'overloaded'
   //     | 'network' | 'too_large' | 'invalid' | 'blocked' | 'aborted' | 'bad_response'
+  //     | 'no_stream' (el navegador no deja leer el stream) | 'web' (fallo de la búsqueda web)
   constructor(kind, message, status = 0) {
     super(message)
     this.name = 'DipasError'
@@ -58,3 +59,24 @@ export function portableSchema(schema) {
 
 // Resultado de herramienta como texto para los proveedores que lo piden en texto.
 export const resultText = (content) => (typeof content === 'string' ? content : JSON.stringify(content))
+
+// Motivo breve (una línea) para «La búsqueda web falló: <motivo>.». Gemini no ofrece la búsqueda en
+// su capa gratuita: los rechazos de cuota/permiso/solicitud se explican así.
+export function webFailLine(err, provider) {
+  if (err?.kind === 'web') return err.message
+  const gem = provider === 'gemini'
+  const reason = {
+    auth: 'la clave no es válida',
+    billing: 'tu cuenta no tiene saldo',
+    permission: gem ? 'en Gemini requiere facturación activa' : 'tu clave no tiene permiso para buscar',
+    rate: gem ? 'cuota agotada (en Gemini requiere facturación activa)' : 'cuota agotada',
+    invalid: gem ? 'en Gemini requiere facturación activa o un modelo compatible' : 'el proveedor rechazó la búsqueda',
+    region: 'no disponible en tu país',
+    model: 'el modelo no admite búsqueda web',
+    network: 'sin conexión',
+    overloaded: 'el servicio está saturado',
+    blocked: 'el proveedor bloqueó la respuesta',
+    too_large: 'consulta demasiado larga',
+  }[err?.kind] || 'respuesta inesperada'
+  return `La búsqueda web falló: ${reason}.`
+}

@@ -1,21 +1,46 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
-import { ArrowUp, ChevronLeft, Settings, Sparkles, Square, X } from 'lucide-react'
+import { ArrowUp, ChevronLeft, Globe, Settings, Sparkles, Square, X } from 'lucide-react'
 import Message from './Message.jsx'
 import ProposalCard from './ProposalCard.jsx'
 import DipasSettings from './DipasSettings.jsx'
 import HoldToDeleteButton from '../HoldToDeleteButton.jsx'
 
-const EXAMPLES = [
-  'El lunes tengo dentista a las 10:30',
-  'Matemáticas: lunes y miércoles 18:00-20:00',
-  '¿Me alcanza para algo de 400 en gustos?',
-  '¿Qué tengo esta semana?',
+// Sugerencias: acciones reales y rápidas, dichas como las diría el usuario. Las que no necesitan
+// más datos se envían al pulsarlas; las demás precargan una plantilla editable (caret: dónde queda
+// el cursor).
+const CHIPS = [
+  { label: '¿Qué tengo hoy?', send: '¿Qué tengo hoy?' },
+  { label: 'Agenda algo para mañana', template: 'Mañana tengo ' },
+  { label: '¿Me alcanza para una compra?', template: '¿Me alcanza para  en gustos?', caret: 17 },
+  { label: 'Convertir mi horario en hábitos', template: 'Mi horario:\n' },
+  { label: 'Cómo voy este mes', send: 'Cómo voy este mes' },
 ]
 
+const vendor = (id) => (id === 'gemini' ? 'Google' : id === 'groq' ? 'Groq' : 'Anthropic')
+
+// Presentación: qué es, qué resuelve y qué no hace; la última línea depende del motor.
+function Welcome({ dipas }) {
+  const p = dipas.providerInfo
+  const engine = p.id === 'local'
+    ? 'Modo Local: respuesta inmediata y sin conexión. Entiendo frases cortas y te pregunto lo que falte.'
+    : `Motor: ${p.label}.${dipas.web.ok ? ' Busco en la web solo si activas Web.' : ' Este modelo no busca en la web.'}`
+  return (
+    <div className="space-y-1.5 text-sm">
+      <p>Soy Dipas. Agendo actividades de un día, convierto tu horario en hábitos y reviso tu agenda y tus finanzas, incluido si te alcanza para una compra.</p>
+      <p className="muted">No ejecuto nada sin tu confirmación, no modifico tus finanzas y no busco en la web salvo que me lo pidas.</p>
+      <p className="text-xs muted">{engine}</p>
+    </div>
+  )
+}
+
 // Aviso bajo el campo de texto: qué sale del navegador con el proveedor elegido.
-const footerText = (p) => (p.id === 'local'
-  ? 'Modo Local: nada sale de tu navegador.'
-  : `Se envían a ${p.id === 'gemini' ? 'Google' : p.id === 'groq' ? 'Groq' : 'Anthropic'} tus mensajes y los datos que Dipas consulte.`)
+function footerText(p, web, webOk) {
+  if (web) {
+    if (!webOk) return p.id === 'local' ? 'Búsqueda web no disponible con Local.' : 'Búsqueda web no disponible con este modelo.'
+    return `Web: solo este mensaje se envía a ${vendor(p.id)} para buscar; no incluye tus datos de la app.`
+  }
+  return p.id === 'local' ? 'Modo Local: nada sale de tu navegador.' : `Se envían a ${vendor(p.id)} tus mensajes y los datos que Dipas consulte.`
+}
 
 const useIsMobile = () => {
   const query = '(max-width: 639px)'
@@ -38,7 +63,9 @@ export default function DipasPanel({ dipas, onClose }) {
   const [view, setView] = useState(dipas.ready ? 'chat' : 'settings')
   const [text, setText] = useState('')
   const [error, setError] = useState('')
+  const [web, setWeb] = useState(false) // búsqueda web solo para el próximo mensaje
   const listRef = useRef(null)
+  const stickRef = useRef(true) // seguir el final de la conversación salvo que el usuario haya subido
   const inputRef = useRef(null)
   const showSettings = view === 'settings' || !dipas.ready
 
@@ -54,10 +81,15 @@ export default function DipasPanel({ dipas, onClose }) {
 
   const blocked = dipas.hasPending && !dipas.busy
 
-  // Auto-scroll al último mensaje (también cuando aparece un aviso sobre el campo y encoge la lista).
+  // Auto-scroll inteligente: baja con cada mensaje o trozo nuevo solo si ya estabas al final (no te
+  // arrastra si subiste a leer). Enviar un mensaje vuelve a anclar abajo.
+  const onScroll = () => {
+    const el = listRef.current
+    if (el) stickRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48
+  }
   useLayoutEffect(() => {
     const el = listRef.current
-    if (el) el.scrollTop = el.scrollHeight
+    if (el && stickRef.current) el.scrollTop = el.scrollHeight
   }, [dipas.messages, dipas.busy, showSettings, error, blocked])
 
   useEffect(() => {
@@ -72,12 +104,30 @@ export default function DipasPanel({ dipas, onClose }) {
     el.style.height = `${Math.min(el.scrollHeight, 160)}px`
   }, [text, showSettings])
 
-  const submit = () => {
-    if (dipas.busy || dipas.hasPending) return
-    const r = dipas.send(text)
-    if (r.ok) { setText(''); setError(r.truncated ? 'Tu mensaje era muy largo y se recortó.' : '') }
-    else if (r.error) setError(r.error)
+  const sendText = (value) => {
+    if (dipas.busy || dipas.hasPending) return false
+    stickRef.current = true
+    const r = dipas.send(value, { web })
+    if (r.ok) { setWeb(false); setError(r.truncated ? 'Tu mensaje era muy largo y se recortó.' : ''); return true }
+    if (r.error) setError(r.error)
+    return false
   }
+  const submit = () => { if (sendText(text)) setText('') }
+  // Plantilla editable: el cursor se coloca tras pintar el nuevo valor (ver efecto de abajo).
+  const caretRef = useRef(null)
+  const pickChip = (c) => {
+    if (c.send) return sendText(c.send)
+    caretRef.current = c.caret ?? c.template.length
+    setText(c.template)
+    inputRef.current?.focus()
+  }
+  useLayoutEffect(() => {
+    const el = inputRef.current
+    if (el && caretRef.current != null) {
+      el.setSelectionRange(caretRef.current, caretRef.current)
+      caretRef.current = null
+    }
+  }, [text])
 
   const onKeyDown = (e) => {
     if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
@@ -126,14 +176,14 @@ export default function DipasPanel({ dipas, onClose }) {
           </div>
         ) : (
           <>
-            <div ref={listRef} role="log" aria-live="polite" aria-label="Conversación con Dipas" className="flex-1 space-y-3 overflow-y-auto px-4 py-4">
+            <div ref={listRef} onScroll={onScroll} role="log" aria-live="polite" aria-busy={dipas.streaming || undefined} aria-label="Conversación con Dipas" className="flex-1 space-y-3 overflow-y-auto px-4 py-4">
               {dipas.messages.length === 0 && (
-                <div className="space-y-3 pt-2 text-sm">
-                  <p className="muted">Pídeme que agende algo, pégame un horario para crear hábitos o pregúntame si te alcanza para una compra.{dipas.provider === 'local' ? ' Estás en modo Local (sin IA): entiendo frases concretas como estas.' : ''}</p>
-                  <div className="flex flex-col items-start gap-2">
-                    {EXAMPLES.map((ex) => (
-                      <button key={ex} type="button" onClick={() => { setText(ex); inputRef.current?.focus() }}
-                        className="rounded-xl border border-stone-200 px-3 py-1.5 text-left text-xs muted hover:border-emerald-500/50 hover:text-stone-900 dark:border-ink-700 dark:hover:text-stone-100">{ex}</button>
+                <div className="space-y-3 pt-2">
+                  <Welcome dipas={dipas} />
+                  <div className="flex flex-wrap gap-2" role="group" aria-label="Sugerencias">
+                    {CHIPS.map((c) => (
+                      <button key={c.label} type="button" onClick={() => pickChip(c)} disabled={dipas.busy}
+                        className="rounded-xl border border-stone-200 px-3 py-1.5 text-left text-xs muted hover:border-emerald-500/50 hover:text-stone-900 disabled:opacity-50 dark:border-ink-700 dark:hover:text-stone-100">{c.label}</button>
                     ))}
                   </div>
                 </div>
@@ -141,7 +191,7 @@ export default function DipasPanel({ dipas, onClose }) {
               {dipas.messages.map((m) => (m.role === 'proposal'
                 ? <ProposalCard key={m.id} msg={m} onResolve={dipas.resolveProposal} />
                 : <Message key={m.id} msg={m} onRetryLocal={dipas.busy || dipas.hasPending ? null : dipas.retryLocal} />))}
-              {dipas.busy && (
+              {dipas.busy && !dipas.streaming && (
                 <p className="flex items-center gap-2 text-sm muted" role="status">
                   <span className="flex gap-1" aria-hidden="true">
                     {[0, 1, 2].map((i) => <span key={i} className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-500" style={{ animationDelay: `${i * 150}ms` }} />)}
@@ -154,13 +204,18 @@ export default function DipasPanel({ dipas, onClose }) {
             <div className="border-t border-stone-200 px-3 pb-[calc(.75rem+env(safe-area-inset-bottom))] pt-2.5 dark:border-ink-700 sm:pb-3">
               {(error || blocked) && <p className={`mb-2 px-1 text-xs ${error ? 'text-rose-500' : 'muted'}`} role={error ? 'alert' : undefined}>{error || 'Confirma o cancela la propuesta para continuar.'}</p>}
               <div className="flex items-end gap-2">
+                <button type="button" onClick={() => setWeb((w) => !w)} aria-pressed={web} disabled={dipas.busy}
+                  aria-label="Buscar en la web (solo el próximo mensaje)" title="Buscar en la web (solo el próximo mensaje)"
+                  className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border transition-colors disabled:opacity-40 ${web ? 'border-emerald-500 bg-emerald-500/15 text-emerald-600 dark:text-emerald-400' : 'border-stone-300 muted hover:bg-stone-100 dark:border-ink-600 dark:hover:bg-ink-700'}`}>
+                  <Globe size={16} />
+                </button>
                 <textarea
                   ref={inputRef}
                   rows={1}
                   value={text}
                   onChange={(e) => { setText(e.target.value); if (error) setError('') }}
                   onKeyDown={onKeyDown}
-                  placeholder="Escribe a Dipas…"
+                  placeholder={web ? 'Qué busco en la web…' : 'Escribe a Dipas…'}
                   aria-label="Mensaje para Dipas"
                   maxLength={20000}
                   className="max-h-40 min-h-[2.5rem] flex-1 resize-none rounded-xl border border-stone-300 bg-transparent px-3 py-2 text-sm placeholder:text-stone-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/60 dark:border-ink-600"
@@ -177,7 +232,7 @@ export default function DipasPanel({ dipas, onClose }) {
                   </button>
                 )}
               </div>
-              <p className="mt-1.5 px-1 text-[11px] muted lg:text-[.6875rem]">{footerText(dipas.providerInfo)} Shift+Enter: nueva línea.</p>
+              <p className="mt-1.5 px-1 text-[11px] muted lg:text-[.6875rem]">{footerText(dipas.providerInfo, web, dipas.web.ok)}{web ? '' : ' Shift+Enter: nueva línea.'}</p>
             </div>
           </>
         )}

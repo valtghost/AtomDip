@@ -1,6 +1,6 @@
 import { useEffect, useId, useState } from 'react'
 import { Eye, EyeOff, KeyRound } from 'lucide-react'
-import { PROVIDER_IDS, PROVIDERS } from '../../lib/dipas/providers/config.js'
+import { PROVIDER_IDS, PROVIDERS, WEB_NOTE } from '../../lib/dipas/providers/config.js'
 import { fieldCls, selectCls } from '../finance/Modal.jsx'
 
 const CUSTOM = '__custom__'
@@ -151,15 +151,8 @@ export default function DipasSettings({ dipas, onDone }) {
 
       {p.id === 'local' ? (
         <div className="space-y-2 rounded-xl border border-stone-200 p-3.5 dark:border-ink-700">
-          <p className="font-medium">Modo Local: funciona al instante, sin clave y sin conexión</p>
-          <p className="muted">Entiende frases concretas, no texto libre:</p>
-          <ul className="list-disc space-y-1 pl-5 muted">
-            <li>Agendar: «lunes 21 de enero dentista a las 10:30», «mañana pagar la luz».</li>
-            <li>Horarios: pega líneas como «Lunes: Matemáticas 18:00-20:00» o «Inglés: lun/mié/vie» (también tablas).</li>
-            <li>Compras: «¿me alcanza para 400 en gustos?», «cuánto me queda en gustos».</li>
-            <li>Consultas: «¿qué tengo el viernes?», «resumen de finanzas».</li>
-          </ul>
-          <p className="muted">Para conversar con texto libre, elige Gemini o Groq (capa gratuita).</p>
+          <p className="font-medium">Modo Local: respuesta inmediata, sin clave y sin conexión</p>
+          <p className="muted">Entiende frases cortas y concretas («mañana dentista a las 10», «¿me alcanza para 400?») y te pregunta lo que falte. Para texto libre o búsqueda web, elige Gemini, Groq o Claude.</p>
           {onDone && <button type="button" onClick={onDone} className="mt-1 rounded-lg bg-emerald-500 px-3 py-1.5 text-sm font-medium text-ink-950 hover:bg-emerald-400">Ir al chat</button>}
         </div>
       ) : (
@@ -174,6 +167,7 @@ export default function DipasSettings({ dipas, onDone }) {
           <KeyForm dipas={dipas} p={p} onSaved={onDone} />
           <ModelPicker dipas={dipas} p={p} />
           {p.id === 'gemini' && <p className="text-xs muted">Límites gratuitos: Google los fija por proyecto y modelo (peticiones por minuto y por día); los ves en AI Studio. Si se agotan, Dipas te avisa y puedes reintentar en modo Local.</p>}
+          {WEB_NOTE[p.id] && <p className="text-xs muted"><strong className={strong}>Web.</strong> {WEB_NOTE[p.id]} Se activa por mensaje con el botón del globo; solo se envía el texto de ese mensaje.</p>}
           {p.id === 'groq' && <p className="text-xs muted">Límites del plan gratuito (GPT-OSS 120B, aprox.): unas 10 peticiones por minuto y 100 al día; otros modelos tienen otros límites. Una pregunta puede usar 2–3 peticiones. Si se agotan, Dipas te avisa y puedes reintentar en modo Local.</p>}
         </>
       )}

@@ -49,6 +49,7 @@ export function formatPurchase(r, meta = {}) {
   const target = r.target === 'Disponible' ? 'tu disponible' : r.target
   const lines = []
   if (meta.unknownCategory) lines.push(`No encontré la categoría «${meta.unknownCategory}» en Finanzas: miro el disponible general.`)
+  if (meta.assumedBlock) lines.push('Lo calculo con Gustos (dime otro bloque si no es así).')
   if (meta.otherAmounts?.length) lines.push(`Uso los datos reales de Finanzas (no la cifra ${meta.otherAmounts.join(', ')} que mencionaste).`)
   const now = r.now.block_free_text ? `Libre ahora en ${r.target}: ${r.now.block_free_text}.` : `Dinero libre ahora (tras gastos fijos pendientes): ${r.now.cash_free_after_pending_fixed_text}.`
   switch (r.verdict) {

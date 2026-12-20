@@ -1,11 +1,20 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { toKey } from '../dates.js'
 import { uid } from '../habits.js'
-import { resumeState, runToolLoop } from './client.js'
-import { buildSystemPrompt } from './prompt.js'
+import { callStreaming, resumeState, runToolLoop, webStreaming } from './client.js'
+import { buildSystemPrompt, buildWebPrompt } from './prompt.js'
 import { createToolRunner, proposalOps, TOOL_DEFS } from './tools.js'
 import { buildContext, defaultDipas, DIPAS_KEY, keyHint, looksLikeKey, MAX_INPUT, MAX_MESSAGES, sanitizeDipas, validateApiKey } from './history.js'
-import { adapterFor, AI_PROVIDERS, DipasError, isProvider, PROVIDERS, RETRY_LOCAL_KINDS, validateModel } from './providers/index.js'
+import { adapterFor, AI_PROVIDERS, DipasError, isProvider, PROVIDERS, RETRY_LOCAL_KINDS, validateModel, webFailLine, webSupport } from './providers/index.js'
+import { fold } from './local/text.js'
+
+// Petición inequívoca de buscar en la web dentro del propio mensaje (además del botón Web).
+export const WEB_REQUEST = /\b(?:busca(?:me)?|buscar|investiga|consulta)\s+(?:en\s+)?(?:internet|la\s+web|google)\b|\b(?:en|de)\s+internet\b/
+export const wantsWeb = (text) => WEB_REQUEST.test(fold(String(text || '')))
+
+// Agrupa los trozos que llegan por streaming y los pinta como mucho una vez por fotograma.
+const raf = (fn) => (typeof requestAnimationFrame === 'function' ? requestAnimationFrame(fn) : setTimeout(fn, 16))
+const caf = (id) => (typeof cancelAnimationFrame === 'function' ? cancelAnimationFrame(id) : clearTimeout(id))
 
 function readStorage() {
   let raw = null
@@ -45,9 +54,13 @@ export function useDipas(store) {
   const controllerRef = useRef(null)
   const loopRef = useRef(null) // { awaiting, results: Map(toolUseId -> content | null), run }
   const resolvedRef = useRef(new Set())
+  const dialogRef = useRef({ state: null }) // memoria del modo Local (dato pendiente); solo en la sesión
+  const streamStateRef = useRef({ disabled: false }) // tras un fallo de streaming del navegador
+  const liveRef = useRef(null) // { id, buf, frame } mensaje que se está recibiendo
 
   useEffect(() => {
     if (skipWrite.current) { skipWrite.current = false; return }
+    if (messages.some((m) => m.streaming)) return // se guarda al terminar el stream
     try {
       localStorage.setItem(DIPAS_KEY, JSON.stringify({ settings, messages: messages.slice(-MAX_MESSAGES) }))
     } catch (e) {
@@ -82,6 +95,44 @@ export function useDipas(store) {
     getToday: () => toKey(new Date()),
   }), [])
 
+  // ---------- Mensaje en vivo (streaming) ----------
+  const flushLive = useCallback(() => {
+    const live = liveRef.current
+    if (!live) return
+    live.frame = null
+    patchMsg(live.id, { text: live.buf })
+  }, [patchMsg])
+  const liveToken = useCallback((delta, fields) => {
+    let live = liveRef.current
+    if (!live) {
+      live = liveRef.current = { id: uid(), buf: '', frame: null }
+      push({ id: live.id, role: 'assistant', ts: Date.now(), text: '', streaming: true, ...fields })
+    }
+    live.buf += delta
+    if (live.frame == null) live.frame = raf(flushLive)
+  }, [push, flushLive])
+  // Cierra el mensaje en vivo. patch: campos finales (text, interrupted, sources…). remove: lo quita.
+  const endLive = useCallback((patch = {}, remove = false) => {
+    const live = liveRef.current
+    if (!live) return null
+    liveRef.current = null
+    if (live.frame != null) caf(live.frame)
+    const text = patch.text ?? live.buf
+    if (remove || !text.trim()) setMessages((list) => list.filter((m) => m.id !== live.id))
+    else patchMsg(live.id, { ...patch, text, streaming: false })
+    return { id: live.id, text }
+  }, [patchMsg])
+
+  // Error o Detener con un mensaje a medias: se conserva lo recibido marcado como interrumpido.
+  const failLive = useCallback((err, provider, extra = {}) => {
+    const kept = endLive({ interrupted: true })
+    if (err.kind === 'aborted') {
+      if (!kept) push(newMsg('notice', { tone: 'info', text: 'Detenido.', provider }))
+      return
+    }
+    push(newMsg('notice', { tone: 'error', text: err.message, provider, ...extra }))
+  }, [endLive, push])
+
   // Ejecuta (o reanuda) el bucle con un proveedor concreto. job: { provider, userText, userMsgId }.
   const run = useCallback(async (state, job) => {
     const controller = new AbortController()
@@ -93,16 +144,34 @@ export function useDipas(store) {
     const apiKey = provider === 'local' ? '' : s.keys[provider]
     const model = provider === 'local' ? '' : s.models[provider]
     let gotText = false
+    let liveIteration = null
+    const onNotice = (text) => push(newMsg('notice', { tone: 'info', text, provider }))
     try {
       const out = await runToolLoop({
         state,
-        call: (msgs) => adapter.call({
-          apiKey, model, system: buildSystemPrompt(new Date()), messages: msgs, tools: TOOL_DEFS, signal: controller.signal,
-          env: { userText, today: toKey(new Date()), categories: (storeRef.current.finance?.categories || []).map((c) => ({ name: c.name, block: c.block })) },
+        call: (msgs, hooks) => callStreaming({
+          adapter,
+          streamState: streamStateRef.current,
+          onNotice,
+          opts: {
+            apiKey, model, system: buildSystemPrompt(new Date()), messages: msgs, tools: TOOL_DEFS, signal: controller.signal, onToken: hooks.onToken,
+            env: { userText, today: toKey(new Date()), categories: (storeRef.current.finance?.categories || []).map((c) => ({ name: c.name, block: c.block })), dialog: dialogRef.current },
+          },
         }),
         execute: runner,
-        onText: (text) => { gotText = true; push(newMsg('assistant', { text, provider })) },
+        onToken: (delta, iteration) => {
+          if (liveIteration !== null && liveIteration !== iteration) endLive()
+          liveIteration = iteration
+          liveToken(delta, { provider })
+        },
+        onText: (text, { streamed }) => {
+          if (text.trim()) gotText = true
+          if (streamed) endLive({ text })
+          else if (text) push(newMsg('assistant', { text, provider }))
+          liveIteration = null
+        },
       })
+      endLive()
       if (out.type === 'await') {
         loopRef.current = { awaiting: out, results: new Map(out.proposals.map((p) => [p.toolUseId, null])), job }
         push(...out.proposals.map((p) => newMsg('proposal', { kind: p.proposal.kind, items: p.proposal.items, toolUseId: p.toolUseId, status: 'pending', resultText: '', provider })))
@@ -119,17 +188,56 @@ export function useDipas(store) {
       loopRef.current = null
       const err = e instanceof DipasError ? e : new DipasError('bad_response', 'Ocurrió un error inesperado con Dipas.')
       const offerLocal = provider !== 'local' && RETRY_LOCAL_KINDS.has(err.kind) && userMsgId
-      push(newMsg('notice', { tone: err.kind === 'aborted' ? 'info' : 'error', text: err.message, provider, ...(offerLocal ? { retryOf: userMsgId } : {}) }))
+      failLive(err, provider, offerLocal ? { retryOf: userMsgId } : {})
     } finally {
       if (controllerRef.current === controller) controllerRef.current = null
       setBusy(false)
     }
-  }, [push, runner])
+  }, [push, runner, liveToken, endLive, failLive])
+
+  // Turno de búsqueda web: SOLO la pregunta del usuario va al proveedor, sin historial, sin datos de
+  // la app y sin herramientas de escritura (el contenido web no puede disparar acciones).
+  const runWeb = useCallback(async (job) => {
+    const controller = new AbortController()
+    controllerRef.current = controller
+    setBusy(true)
+    const { provider, userText } = job
+    const s = settingsRef.current
+    const fields = { provider, web: true }
+    try {
+      const res = await webStreaming({
+        adapter: adapterFor(provider),
+        streamState: streamStateRef.current,
+        onNotice: (text) => push(newMsg('notice', { tone: 'info', text, provider })),
+        opts: {
+          apiKey: s.keys[provider], model: s.models[provider], system: buildWebPrompt(new Date(), { listSources: provider === 'groq' }),
+          query: userText, signal: controller.signal, onToken: (d) => liveToken(d, fields),
+        },
+      })
+      if (!res.sources.length || !res.text.trim()) {
+        endLive({}, true)
+        push(newMsg('notice', { tone: 'info', text: res.text.trim() ? 'La búsqueda web no devolvió fuentes; no muestro contenido sin verificar.' : 'La búsqueda web no devolvió resultados.', provider }))
+        return
+      }
+      const final = { text: res.text, web: true, sources: res.sources, ...(res.entryHtml ? { searchHtml: res.entryHtml } : {}) }
+      if (!endLive(final)) push(newMsg('assistant', { ...final, provider }))
+    } catch (e) {
+      const err = e instanceof DipasError ? e : new DipasError('bad_response', 'Respuesta inesperada.')
+      if (err.kind === 'aborted') failLive(err, provider)
+      else {
+        endLive({}, true) // sin fuentes verificadas no se deja texto web a medias
+        push(newMsg('notice', { tone: 'error', text: webFailLine(err, provider), provider }))
+      }
+    } finally {
+      if (controllerRef.current === controller) controllerRef.current = null
+      setBusy(false)
+    }
+  }, [push, liveToken, endLive, failLive])
 
   const hasPending = messages.some((m) => m.role === 'proposal' && m.status === 'pending')
   const ready = settings.provider === 'local' || !!settings.keys[settings.provider]
 
-  const send = useCallback((raw) => {
+  const send = useCallback((raw, opts = {}) => {
     const text = typeof raw === 'string' ? raw.trim() : ''
     if (!text) return { ok: false }
     const s = settingsRef.current
@@ -140,13 +248,20 @@ export function useDipas(store) {
     if (history.some((m) => m.role === 'proposal' && m.status === 'pending')) return { ok: false, error: 'Confirma o cancela la propuesta antes de seguir.' }
     const truncated = text.length > MAX_INPUT
     const clean = text.slice(0, MAX_INPUT)
-    const context = buildContext(history, clean)
-    const userMsg = newMsg('user', { text: clean, ...(truncated ? { truncated: true } : {}) })
+    const web = !!opts.web || wantsWeb(clean)
+    const userMsg = newMsg('user', { text: clean, ...(truncated ? { truncated: true } : {}), ...(web ? { web: true } : {}) })
     push(userMsg)
     loopRef.current = null
+    if (web) {
+      const sup = webSupport(s.provider, s.models[s.provider])
+      if (!sup.ok) push(newMsg('notice', { tone: 'info', text: sup.line, provider: s.provider }))
+      else runWeb({ provider: s.provider, userText: clean })
+      return { ok: true, truncated }
+    }
+    const context = buildContext(history, clean)
     run({ messages: context, iterations: 0 }, { provider: s.provider, userText: clean, userMsgId: userMsg.id })
     return { ok: true, truncated }
-  }, [push, run])
+  }, [push, run, runWeb])
 
   // «Reintentar en modo local»: SOLO al pulsar el botón; no cambia el proveedor elegido.
   const retryLocal = useCallback((noticeId) => {
@@ -207,6 +322,9 @@ export function useDipas(store) {
   const clear = useCallback(() => {
     controllerRef.current?.abort()
     loopRef.current = null
+    dialogRef.current = { state: null }
+    if (liveRef.current?.frame != null) caf(liveRef.current.frame)
+    liveRef.current = null
     setMessages([])
   }, [])
 
@@ -236,6 +354,8 @@ export function useDipas(store) {
   return {
     provider: settings.provider,
     providerInfo: PROVIDERS[settings.provider],
+    web: webSupport(settings.provider, settings.models[settings.provider]),
+    streaming: messages.some((m) => m.streaming),
     ready,
     models: settings.models,
     hasKeyFor: (p) => !!settings.keys[p],

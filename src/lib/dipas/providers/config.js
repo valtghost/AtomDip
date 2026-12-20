@@ -94,3 +94,22 @@ export function validateModel(provider, raw) {
   }
   return { ok: true, value: id }
 }
+
+// ¿Puede este motor/modelo buscar en la web? (capacidades nativas del proveedor; sin proxys).
+//  - Gemini: Grounding with Google Search en todos los modelos de la lista; NO está en la capa
+//    gratuita (requiere facturación; 5.000 búsquedas/mes sin costo en Gemini 3+, luego de pago).
+//  - Groq: browser_search solo en openai/gpt-oss-120b y openai/gpt-oss-20b.
+//  - Anthropic: herramienta web_search (de pago).
+// -> { ok: true } | { ok: false, line }   line = aviso de una línea.
+export function webSupport(provider, model) {
+  if (provider === 'local') return { ok: false, line: 'Búsqueda web no disponible con Local. Elige Gemini, Groq (GPT-OSS) o Claude en Ajustes.' }
+  if (provider === 'groq' && !/^openai\/gpt-oss-(?:120b|20b)$/.test(String(model || ''))) return { ok: false, line: 'Búsqueda web no disponible con este modelo de Groq. Elige GPT-OSS 120B o 20B en Ajustes.' }
+  if (!PROVIDERS[provider]) return { ok: false, line: 'Búsqueda web no disponible.' }
+  return { ok: true }
+}
+
+export const WEB_NOTE = {
+  gemini: 'Búsqueda web con Google: requiere facturación activa en tu proyecto (no está en la capa gratuita; Google incluye 5.000 búsquedas al mes sin costo y luego cobra).',
+  groq: 'Búsqueda web con browser_search: solo con GPT-OSS 120B o 20B.',
+  anthropic: 'Búsqueda web con la herramienta de Anthropic: cuesta 10 USD por cada 1.000 búsquedas, además de los tokens.',
+}

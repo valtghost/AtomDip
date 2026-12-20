@@ -10,7 +10,16 @@
 //   llamadas a funciones: por eso se guarda `raw` (las partes originales) y se reenvía sin tocar.
 // - Las respuestas de funciones van en un turno `user` con partes `functionResponse`
 //   (name, response y el mismo `id` si el modelo lo envió), en el mismo orden que las llamadas.
+//  Streaming: POST …/models/<modelo>:streamGenerateContent?alt=sse (mismo cuerpo); cada evento SSE
+//  trae un GenerateContentResponse parcial. Las partes se conservan TAL CUAL en el orden recibido
+//  (solo se unen trozos de texto plano contiguos sin firma): la `thoughtSignature` puede llegar en
+//  una parte de texto vacía y debe reenviarse en la parte donde llegó. Se lee hasta el final.
+//  Búsqueda web: https://aistudio.google.com/docs/google-search.md — herramienta REST
+//  `{ google_search: {} }`. Combinarla con functionDeclarations es Preview (exige
+//  includeServerSideToolInvocations y modo VALIDATED), así que Dipas hace un turno SEPARADO solo de
+//  búsqueda, sin herramientas de la app. En la capa gratuita figura como "Not available".
 import { clip, DipasError, portableSchema, postJson } from './errors.js'
+import { cleanSources, eventJson, postStream } from './stream.js'
 
 export const API_BASE = 'https://generativelanguage.googleapis.com/v1beta/models/'
 export const MAX_OUTPUT_TOKENS = 16384
@@ -62,9 +71,9 @@ export function toNative(messages) {
   return out
 }
 
-export function buildRequest({ apiKey, model, system, messages, tools }) {
+export function buildRequest({ apiKey, model, system, messages, tools, stream = false }) {
   return {
-    url: `${API_BASE}${encodeURIComponent(model)}:generateContent`,
+    url: `${API_BASE}${encodeURIComponent(model)}:${stream ? 'streamGenerateContent?alt=sse' : 'generateContent'}`,
     headers: { 'content-type': 'application/json', 'x-goog-api-key': apiKey },
     body: {
       systemInstruction: { parts: [{ text: system }] },
@@ -104,4 +113,97 @@ export async function call({ apiKey, model, system, messages, tools, signal, fet
   const { res, json } = await postJson({ ...req, signal, fetchImpl, providerName: NAME })
   if (!res.ok) throw errorFromResponse(res.status, json, model)
   return parseResponse(json)
+}
+
+// ---------- Streaming ----------
+
+const plainText = (p) => p && typeof p.text === 'string' && Object.keys(p).length === 1
+
+// Acumula los eventos de streamGenerateContent. onToken(delta) recibe solo texto visible (no
+// pensamientos). finish() devuelve lo mismo que parseResponse.
+export function createStreamAccumulator({ onToken = () => {}, model = '' } = {}) {
+  const parts = []
+  let finishReason = ''
+  let blockReason = ''
+  let grounding = null
+  return {
+    push(json) {
+      if (!json) return
+      if (json.error) throw errorFromResponse(Number(json.error.code) || 500, json, model)
+      if (json.promptFeedback?.blockReason) blockReason = json.promptFeedback.blockReason
+      const cand = Array.isArray(json.candidates) ? json.candidates[0] : null
+      if (!cand) return
+      if (cand.finishReason) finishReason = cand.finishReason
+      if (cand.groundingMetadata) grounding = cand.groundingMetadata
+      for (const p of Array.isArray(cand.content?.parts) ? cand.content.parts : []) {
+        if (!p || typeof p !== 'object') continue
+        const last = parts[parts.length - 1]
+        if (plainText(p) && plainText(last)) last.text += p.text
+        else parts.push(plainText(p) ? { text: p.text } : p)
+        if (typeof p.text === 'string' && p.text && !p.thought) onToken(p.text)
+      }
+    },
+    finish() {
+      return parseResponse({
+        candidates: [{ content: { parts }, finishReason }],
+        ...(blockReason ? { promptFeedback: { blockReason } } : {}),
+      })
+    },
+    grounding: () => grounding,
+  }
+}
+
+export async function stream({ apiKey, model, system, messages, tools, signal, fetchImpl, onToken }) {
+  if (!apiKey) throw new DipasError('no_key', 'Falta la clave de Gemini. Añádela en Ajustes de Dipas.')
+  const req = buildRequest({ apiKey, model, system, messages, tools, stream: true })
+  const acc = createStreamAccumulator({ onToken, model })
+  const r = await postStream({ ...req, signal, fetchImpl, providerName: NAME, errorFromResponse, model, onEvent: (ev) => acc.push(eventJson(ev.data, NAME)) })
+  if (r.mode === 'json') return parseResponse(Array.isArray(r.json) ? r.json[r.json.length - 1] : r.json)
+  return acc.finish()
+}
+
+// ---------- Búsqueda web (Grounding with Google Search) ----------
+
+export const supportsWeb = () => true // todos los modelos de la lista admiten google_search
+
+export function buildWebRequest({ apiKey, model, system, query, stream = true }) {
+  return {
+    url: `${API_BASE}${encodeURIComponent(model)}:${stream ? 'streamGenerateContent?alt=sse' : 'generateContent'}`,
+    headers: { 'content-type': 'application/json', 'x-goog-api-key': apiKey },
+    body: {
+      systemInstruction: { parts: [{ text: system }] },
+      contents: [{ role: 'user', parts: [{ text: query }] }],
+      tools: [{ google_search: {} }],
+      generationConfig: { maxOutputTokens: 2048 },
+    },
+  }
+}
+
+// groundingMetadata -> { sources, queries, entryHtml }
+export function groundingInfo(g) {
+  const chunks = Array.isArray(g?.groundingChunks) ? g.groundingChunks : []
+  const sources = cleanSources(chunks.map((c) => ({ url: c?.web?.uri, title: c?.web?.title })))
+  const queries = (Array.isArray(g?.webSearchQueries) ? g.webSearchQueries : []).filter((q) => typeof q === 'string').slice(0, 5).map((q) => q.slice(0, 200))
+  const html = g?.searchEntryPoint?.renderedContent
+  return { sources, queries, entryHtml: typeof html === 'string' && html.length <= 32000 ? html : '' }
+}
+
+// -> { text, sources:[{title,url}], queries, entryHtml }
+export async function webSearch({ apiKey, model, system, query, signal, fetchImpl, onToken, noStream = false }) {
+  if (!apiKey) throw new DipasError('no_key', 'Falta la clave de Gemini. Añádela en Ajustes de Dipas.')
+  const req = buildWebRequest({ apiKey, model, system, query, stream: !noStream })
+  const acc = createStreamAccumulator({ onToken, model })
+  if (noStream) {
+    const { res, json } = await postJson({ ...req, signal, fetchImpl, providerName: NAME })
+    if (!res.ok) throw errorFromResponse(res.status, json, model)
+    acc.push(json)
+    return { text: acc.finish().text, ...groundingInfo(acc.grounding()) }
+  }
+  const r = await postStream({ ...req, signal, fetchImpl, providerName: NAME, errorFromResponse, model, onEvent: (ev) => acc.push(eventJson(ev.data, NAME)) })
+  if (r.mode === 'json') {
+    const list = Array.isArray(r.json) ? r.json : [r.json]
+    for (const j of list) acc.push(j)
+  }
+  const out = acc.finish()
+  return { text: out.text, ...groundingInfo(acc.grounding()) }
 }

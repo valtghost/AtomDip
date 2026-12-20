@@ -42,12 +42,13 @@ export function parseEventSegment(seg, today) {
   return { title, date: d.date, note, ...(d.statedWeekday != null ? { stated_weekday: d.statedWeekday } : {}) }
 }
 
-// Texto completo -> { events, ignored, errors }. Varios eventos: uno por línea o separados por ";",
+// Texto completo -> { events, ignored, errors, missing } (missing: fechas sin título, para preguntar). Varios eventos: uno por línea o separados por ";",
 // o por " y " cuando cada lado trae su propia fecha ("el lunes dentista y el martes gimnasio").
 export function parseEvents(text, today) {
   const events = []
   const ignored = []
   const errors = []
+  const missing = []
   const segments = text.split(/\n|;/).map((s) => s.trim()).filter(Boolean)
   for (const seg of segments) {
     const parts = seg.split(/\s+y\s+/i)
@@ -65,9 +66,9 @@ export function parseEvents(text, today) {
       const src = list.length > 1 ? parts[i] : seg
       if (!e) ignored.push(src)
       else if (e.error) errors.push(e.error)
-      else if (!e.title) errors.push(`Falta qué agendar en «${cleanText(src, 60)}».`)
+      else if (!e.title) { errors.push(`Falta qué agendar en «${cleanText(src, 60)}».`); missing.push({ date: e.date, note: e.note }) }
       else events.push(e)
     })
   }
-  return { events, ignored, errors }
+  return { events, ignored, errors, missing }
 }

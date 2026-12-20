@@ -6,7 +6,16 @@
 //   (arguments es un TEXTO JSON). Los resultados van como mensajes { role:'tool', tool_call_id,
 //   content } (sin `name`: Groq no admite messages[].name).
 // - max_completion_tokens (max_tokens está obsoleto).
+// - Streaming: stream:true -> eventos SSE "data: {chat.completion.chunk}" y "data: [DONE]". El texto
+//   llega en choices[0].delta.content y las llamadas en delta.tool_calls[] troceadas: se acumulan
+//   por `index` (id y name en el primer trozo, arguments concatenado). Los argumentos solo se
+//   interpretan al final; si el JSON queda incompleto, la validación devuelve error al modelo.
+// - Búsqueda web: herramienta integrada `{ type: 'browser_search' }` (solo openai/gpt-oss-120b y
+//   -20b; https://console.groq.com/docs/tool-use/built-in-tools/browser-search). Turno separado sin
+//   herramientas de la app y sin streaming (la doc no documenta streaming ni fuentes estructuradas:
+//   las fuentes se toman de los enlaces http/https que aparezcan en la respuesta).
 import { clip, DipasError, portableSchema, postJson, resultText } from './errors.js'
+import { cleanSources, eventJson, hostOf, postStream } from './stream.js'
 
 export const API_URL = 'https://api.groq.com/openai/v1/chat/completions'
 export const MAX_COMPLETION_TOKENS = 8192
@@ -49,7 +58,7 @@ export function toNative(system, messages) {
   return out
 }
 
-export function buildRequest({ apiKey, model, system, messages, tools }) {
+export function buildRequest({ apiKey, model, system, messages, tools, stream = false }) {
   return {
     url: API_URL,
     headers: { 'content-type': 'application/json', authorization: `Bearer ${apiKey}` },
@@ -59,6 +68,7 @@ export function buildRequest({ apiKey, model, system, messages, tools }) {
       tools: toolsToNative(tools),
       tool_choice: 'auto',
       max_completion_tokens: MAX_COMPLETION_TOKENS,
+      ...(stream ? { stream: true } : {}),
     },
   }
 }
@@ -86,4 +96,94 @@ export async function call({ apiKey, model, system, messages, tools, signal, fet
   const { res, json } = await postJson({ ...req, signal, fetchImpl, providerName: NAME })
   if (!res.ok) throw errorFromResponse(res.status, json, model)
   return parseResponse(json)
+}
+
+// ---------- Streaming ----------
+
+export function createStreamAccumulator({ onToken = () => {}, model = '' } = {}) {
+  let text = ''
+  let finish = null
+  const calls = []
+  return {
+    push(json) {
+      if (!json) return
+      const err = json.error || json.x_groq?.error
+      if (err) throw errorFromResponse(Number(err.status_code || err.status) || 500, { error: err }, model)
+      const ch = Array.isArray(json.choices) ? json.choices[0] : null
+      if (!ch) return
+      const d = ch.delta || {}
+      if (typeof d.content === 'string' && d.content) { text += d.content; onToken(d.content) }
+      for (const tc of Array.isArray(d.tool_calls) ? d.tool_calls : []) {
+        const i = Number.isInteger(tc?.index) ? tc.index : calls.length
+        const c = calls[i] || (calls[i] = { id: '', name: '', args: '' })
+        if (typeof tc.id === 'string' && tc.id) c.id = tc.id
+        const fn = tc.function || {}
+        if (typeof fn.name === 'string' && fn.name && fn.name !== c.name) c.name += fn.name
+        if (typeof fn.arguments === 'string') c.args += fn.arguments
+      }
+      if (ch.finish_reason) finish = ch.finish_reason
+    },
+    finish() {
+      const list = calls.filter(Boolean)
+      return parseResponse({
+        choices: [{
+          message: {
+            content: text,
+            ...(list.length ? { tool_calls: list.map((c, i) => ({ id: c.id || `groq_${i}`, type: 'function', function: { name: c.name, arguments: c.args || '{}' } })) } : {}),
+          },
+          finish_reason: finish,
+        }],
+      })
+    },
+  }
+}
+
+export async function stream({ apiKey, model, system, messages, tools, signal, fetchImpl, onToken }) {
+  if (!apiKey) throw new DipasError('no_key', 'Falta la clave de Groq. Añádela en Ajustes de Dipas.')
+  const req = buildRequest({ apiKey, model, system, messages, tools, stream: true })
+  const acc = createStreamAccumulator({ onToken, model })
+  const r = await postStream({ ...req, signal, fetchImpl, providerName: NAME, errorFromResponse, model, onEvent: (ev) => acc.push(eventJson(ev.data, NAME)) })
+  if (r.mode === 'json') return parseResponse(r.json)
+  return acc.finish()
+}
+
+// ---------- Búsqueda web (browser_search) ----------
+
+export const supportsWeb = (model) => /^openai\/gpt-oss-(?:120b|20b)$/.test(String(model || ''))
+
+export function buildWebRequest({ apiKey, model, system, query }) {
+  return {
+    url: API_URL,
+    headers: { 'content-type': 'application/json', authorization: `Bearer ${apiKey}` },
+    body: {
+      model,
+      messages: [{ role: 'system', content: system }, { role: 'user', content: query }],
+      tools: [{ type: 'browser_search' }],
+      tool_choice: 'required',
+      reasoning_effort: 'low', // recomendado por la doc para no alargar la navegación
+      max_completion_tokens: 2048,
+    },
+  }
+}
+
+const URL_RE = /https?:\/\/[^\s<>"'()\[\]{}【】`]+/g
+
+// Texto de browser_search -> { text, sources }. Quita los marcadores de cita 【…】 y saca las
+// fuentes de los enlaces que el modelo escribió (sin inventar títulos: se usa el dominio).
+export function parseWebText(content) {
+  const raw = typeof content === 'string' ? content : ''
+  // La lista final «Fuentes:» (pedida en el prompt) se muestra aparte como enlaces.
+  const text = raw.replace(/【[^】]{0,80}】/g, '').replace(/\n\s*(?:\*\*)?(?:fuentes|sources)(?:\*\*)?\s*:[\s\S]*$/i, '').replace(/[ \t]+\n/g, '\n').trim()
+  const urls = (raw.match(URL_RE) || []).map((u) => u.replace(/[.,;:!?]+$/, ''))
+  return { text, sources: cleanSources(urls.map((url) => ({ url, title: hostOf(url) }))) }
+}
+
+export async function webSearch({ apiKey, model, system, query, signal, fetchImpl }) {
+  if (!apiKey) throw new DipasError('no_key', 'Falta la clave de Groq. Añádela en Ajustes de Dipas.')
+  const req = buildWebRequest({ apiKey, model, system, query })
+  const { res, json } = await postJson({ ...req, signal, fetchImpl, providerName: NAME })
+  if (!res.ok) throw errorFromResponse(res.status, json, model)
+  const msg = Array.isArray(json?.choices) ? json.choices[0]?.message : null
+  if (!msg) throw new DipasError('bad_response', 'Respuesta inesperada de Groq.')
+  return { ...parseWebText(msg.content), queries: [], entryHtml: '' }
 }

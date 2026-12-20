@@ -9,24 +9,30 @@ export { DipasError } from './providers/errors.js'
 
 export const MAX_ITERATIONS = 6 // llamadas al proveedor por turno del usuario
 
-// Bucle de herramientas.
+// Bucle de herramientas (UNO para todos los motores, con o sin streaming).
 //  state: { messages, iterations }
-//  call(messages) -> Promise<{ text, toolCalls, stop, raw }>   (adaptador ya configurado)
+//  call(messages, { onToken }) -> Promise<{ text, toolCalls, stop, raw }>   (adaptador ya configurado;
+//      si hace streaming, va emitiendo el texto visible con onToken(delta) mientras llega)
 //  execute(name, input) -> { type:'result', content, isError } | { type:'proposal', proposal }
-//  onText(text)
+//  onToken(delta, iteration)   trozo de texto de la llamada número `iteration` (tiempo real)
+//  onText(text, { iteration, streamed })   texto completo de esa llamada al terminarla
+// Las llamadas a herramientas se acumulan durante el stream y solo se ejecutan cuando la llamada
+// terminó entera: un stream cortado (Detener, error) lanza y no ejecuta nada.
 // Devuelve:
 //  { type: 'done', stopReason, state }                 el proveedor terminó el turno
 //  { type: 'await', proposals, readResults, toolOrder, state }   hay propuestas: esperar al usuario
 //  { type: 'limit', state }                            se alcanzó maxIterations
-export async function runToolLoop({ state, call, execute, onText = () => {}, maxIterations = MAX_ITERATIONS }) {
+export async function runToolLoop({ state, call, execute, onToken = () => {}, onText = () => {}, maxIterations = MAX_ITERATIONS }) {
   let { messages, iterations } = state
   for (;;) {
     if (iterations >= maxIterations) return { type: 'limit', state: { messages, iterations } }
-    const r = await call(messages)
+    const iteration = iterations
+    let streamed = false
+    const r = await call(messages, { onToken: (d) => { if (typeof d === 'string' && d) { streamed = true; onToken(d, iteration) } } })
     iterations += 1
     const toolCalls = Array.isArray(r.toolCalls) ? r.toolCalls : []
     messages = [...messages, { role: 'assistant', text: r.text || '', toolCalls, raw: r.raw }]
-    if (r.text) onText(r.text)
+    if (r.text || streamed) onText(r.text || '', { iteration, streamed })
     if (!toolCalls.length) return { type: 'done', stopReason: r.stop, state: { messages, iterations } }
 
     const readResults = []
@@ -51,4 +57,33 @@ export function resumeState(awaiting, proposalResults) {
   const order = awaiting.toolOrder || []
   all.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id))
   return { messages: [...awaiting.state.messages, { role: 'tool', results: all }], iterations: awaiting.state.iterations }
+}
+
+// Llama al adaptador con streaming si lo tiene. Si el navegador no deja leer el stream
+// (DipasError 'no_stream'), hace UN único reintento sin streaming, lo avisa con onNotice y recuerda
+// la decisión en streamState (las siguientes llamadas van directas sin streaming). Cualquier otro
+// error (red, abort, error a mitad de stream) se propaga sin reintentar.
+export async function callStreaming({ adapter, opts, streamState = {}, onNotice = () => {} }) {
+  if (typeof adapter.stream !== 'function' || streamState.disabled) return adapter.call(opts)
+  try {
+    return await adapter.stream(opts)
+  } catch (e) {
+    if (e?.kind !== 'no_stream') throw e
+    streamState.disabled = true
+    onNotice('Sin respuesta en tiempo real en este navegador: se pidió la respuesta completa una vez.')
+    return adapter.call(opts)
+  }
+}
+
+// Igual para la búsqueda web (los adaptadores aceptan noStream).
+export async function webStreaming({ adapter, opts, streamState = {}, onNotice = () => {} }) {
+  if (streamState.disabled) return adapter.webSearch({ ...opts, noStream: true })
+  try {
+    return await adapter.webSearch(opts)
+  } catch (e) {
+    if (e?.kind !== 'no_stream') throw e
+    streamState.disabled = true
+    onNotice('Sin respuesta en tiempo real en este navegador: se pidió la respuesta completa una vez.')
+    return adapter.webSearch({ ...opts, noStream: true })
+  }
 }
