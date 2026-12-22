@@ -77,7 +77,7 @@ export default function FixedExpenses({ rules, categories, currency, today, pend
             const next = nextOccurrence(expenseRule(r), today)
             const meta = [cat?.name, `Día ${r.day}`, r.active ? (next ? `próximo ${fmtShort(fromKey(next.date))}` : '') : 'Pausado'].filter(Boolean).join(' · ')
             return (
-              <li key={r.id}>
+              <li key={r.id} data-fin-id={r.id}>
                 <div className={`card flex items-center gap-3 py-2.5 pl-4 pr-2 transition-opacity ${r.active ? '' : 'opacity-60'}`}>
                   <span className="h-3 w-3 shrink-0 rounded-full" style={{ backgroundColor: colorOf(cat?.color) }} aria-hidden="true" />
                   <button type="button" onClick={() => onEdit(r)} className="min-w-0 flex-1 text-left">

@@ -3,7 +3,7 @@
 Guía personal de hábitos con calendario. Muestra exactamente qué te toca hacer **hoy** y en qué días tienes programadas tus demás actividades (no todo se repite a diario).
 
 - **Hoy**: hábitos programados para el día, marcar/desmarcar con un clic y barra de progreso.
-- **Calendario**: vista mensual y semanal, con indicadores por día; al tocar un día ves y marcas sus hábitos.
+- **Calendario**: vista mensual y semanal, con indicadores por día; al tocar un día ves y marcas sus hábitos, y ves sus ingresos y gastos. Filtro *Todo / Hábitos / Finanzas* (ver abajo).
 - **Hábitos**: crear, editar y eliminar (nombre, meta opcional, color y frecuencia diaria, por días de la semana o **un solo día** con su fecha, para citas y tareas puntuales: aparecen solo ese día en *Hoy* y *Calendario*). Para eliminar, en toda la app, mantén pulsada la papelera 1,5 s.
 - **Finanzas**: varios ingresos fijos (sueldo, alquileres…) que se abonan solos, gastos fijos recurrentes, ingresos extra, gastos por categoría, método 50/30/20 con porcentajes editables y periodo quincenal o mensual (ver abajo).
 - Modo oscuro por defecto con opción a modo claro, diseño responsivo.
@@ -48,6 +48,16 @@ Pestaña *Finanzas*, junto a *Hoy* y *Calendario*.
   - *Con días de pago*: se crea un ingreso fijo por cada día (`Ingreso fijo`, o `Ingreso fijo 1` / `Ingreso fijo 2`) con el monto repartido como antes, el mismo estado activo/pausado, fecha de inicio y última fecha revisada. Los abonos ya registrados se asignan al ingreso de su día, así que no se duplican ni se pierden.
   - *Sin días de pago* (antiguo modo clásico): se crea `Ingreso fijo` con el monto mensual el día 1 (en vista quincenal, dos ingresos, día 1 y día 16, con la mitad cada uno) que empieza el 1.º del mes actual; se registra a lo sumo el abono de este mes, así que el periodo actual muestra lo mismo que antes. Los periodos anteriores, que antes calculaban el ingreso sin guardarlo, ahora muestran solo lo realmente registrado (sin ingreso fijo). Si ya había abonos este mes, no se genera el del día 1.
 - Los montos se guardan en centavos (enteros) para evitar errores de redondeo.
+
+## Finanzas en el Calendario
+
+El *Calendario* muestra los ingresos y gastos junto a los hábitos, con el nombre que les pusiste. Es de **solo lectura** y se calcula al momento desde *Finanzas* (`src/lib/calendarFinance.js`): no se guarda nada aparte, así que editar o borrar allí cambia el calendario.
+
+- **Marcas**: ▲ verde = ingreso, ▼ ámbar = gasto. Relleno = registrado; solo contorno = programado. La forma los distingue de los hábitos (círculos y etiquetas con fondo) también sin depender del color.
+- **Qué sale**: hoy y los días pasados, solo los movimientos registrados, con su fecha y monto reales. Después de hoy, además, las próximas fechas de los ingresos y gastos fijos **activos** (desde su fecha de inicio; día 29–31 → último día en meses cortos). Un movimiento automático que borraste no reaparece, y nada sale dos veces.
+- **Celdas**: en *Mes*, hasta 3 marcas en móvil, 1 línea en tablet y 2 en PC, con «+N»; *Semana* muestra todos los nombres y, desde tablet, el monto.
+- **Detalle del día**: secciones *Hábitos* y *Finanzas*, con monto, estado y balance del día si hay más de un movimiento. Al pulsar un movimiento se abre *Finanzas* en el periodo de esa fecha con su fila resaltada (si está programado, la del ingreso o gasto fijo).
+- **Filtro** *Todo / Hábitos / Finanzas*: afecta a las celdas y al detalle; se recuerda en `atomdip:calendar-filter` (no entra en los respaldos).
 
 ## Dipas (asistente)
 
@@ -185,7 +195,7 @@ Animaciones de movimiento (solo `opacity`, `transform`/`translate`, `filter` y, 
 | **Blur** | Al pasar el cursor o enfocar con teclado un hábito de la lista, los demás se desenfocan ligeramente. Solo con 2+ hábitos y en dispositivos con hover; con 2–3 hábitos usa el 60 % del desenfoque. | `--blur-amount`, `--blur-opacity`, `--blur-dur` |
 | **Mantener para eliminar** | Todas las papeleras (hábitos, ingresos y gastos fijos, movimientos, categorías y el botón *Eliminar* de los modales) se confirman manteniéndolas pulsadas: un relleno rojo claro avanza de izquierda a derecha; si sueltas antes, se vacía hacia atrás; al completarse se pone roja, dice «Eliminado» y la fila sale. En las listas, la papelera conserva su tamaño y una píldora superpuesta se despliega hacia la izquierda (no mueve nada). Ratón, táctil (sin menú de long-press; arrastrar el dedo fuera cancela) y teclado (mantener Espacio/Enter). Un toque corto muestra «Mantén pulsado para eliminar». Con lector de pantalla (clic sin pulsación) se pide confirmación. Sustituye a los avisos `confirm`; las salvaguardas siguen: una categoría con gastos abre su diálogo para moverlos y la última categoría no se elimina. | `--hold-dur` (1,5 s), `--hold-ease` (llenado), `--hold-release` (vaciado), `--hold-done-pause` (cuánto se ve «Eliminado»), `--hold-exit-dur` (salida de la fila) |
 | **Imán** | Las celdas del calendario (mes y semana), *Nuevo hábito*, *Gasto*, *Ingreso extra* y los controles *Resumen/Historial* y *Quincenal/Mensual* se acercan un poco al cursor cuando está a menos de 150 px, y su texto/icono algo más. Al alejarse vuelven con suavidad. Solo con ratón; un único listener global con `requestAnimationFrame`, sin re-render. Se marca con `data-magnet` (`data-magnet="group"` + `data-magnet-inner` en controles segmentados). | `--magnet-radius` (px), `--magnet-pull`, `--magnet-pull-inner`, `--magnet-strength` (factor por zona; el calendario usa `.6`), `--magnet-dur`, `--magnet-return` |
-| **Pastilla deslizante** | En todas las pestañas y controles segmentados (barra de escritorio, *Mes/Semana*, *Resumen/Historial*, *Quincenal/Mensual*, *Diario/Días específicos*, *Bloque* de categorías) el fondo activo es una pastilla compartida que se desliza: el borde delantero va primero y el trasero le alcanza después, así se estira y vuelve a su tamaño. Se recoloca sola al redimensionar (ResizeObserver). La barra inferior del móvil no tiene pastilla (marca la pestaña con color), así que no cambia. | `--pill-lead`, `--pill-trail`, `--pill-lag`, `--pill-ease-lead`, `--pill-ease-trail` |
+| **Pastilla deslizante** | En todas las pestañas y controles segmentados (barra de escritorio, *Mes/Semana*, *Todo/Hábitos/Finanzas*, *Resumen/Historial*, *Quincenal/Mensual*, *Diario/Días específicos*, *Bloque* de categorías) el fondo activo es una pastilla compartida que se desliza: el borde delantero va primero y el trasero le alcanza después, así se estira y vuelve a su tamaño. Se recoloca sola al redimensionar (ResizeObserver). La barra inferior del móvil no tiene pastilla (marca la pestaña con color), así que no cambia. | `--pill-lead`, `--pill-trail`, `--pill-lag`, `--pill-ease-lead`, `--pill-ease-trail` |
 | **Búsqueda expandible** | En *Finanzas › Historial*, junto a *Movimientos*: una lupa que al pulsarla (o con `Ctrl K` / `⌘K` en Mac, solo con el historial abierto) se desenrolla hacia la izquierda hasta un campo ancho con «Buscar movimientos» y el atajo a la derecha. Escape lo vacía y lo pliega; al perder el foco vacío, se pliega. | `--search-dur` |
 | **Skeleton / reveal** | Componente listo (`src/components/Reveal.jsx`): bloques grises con brillo y, al llegar los datos, el brillo descubre el contenido de izquierda a derecha. **No se usa todavía**: los datos son locales y síncronos, y simular una carga solo retrasaría ver el disponible. | `--skeleton-shimmer`, `--reveal-dur` |
 
@@ -273,6 +283,7 @@ AtomDip/
 │   │   ├── FinanceView.jsx        # Vista "Finanzas" (resumen, periodo, historial)
 │   │   ├── finance/               # Modales y bloques de Finanzas (50/30/20, gastos, ingresos y gastos fijos, moneda, categorías, historial)
 │   │   ├── CalendarView.jsx       # Calendario mensual/semanal y detalle del día
+│   │   ├── CalendarFinance.jsx    # Ingresos y gastos en el calendario (marcas, líneas y detalle)
 │   │   ├── HabitList.jsx          # Lista de hábitos (marcar o gestionar)
 │   │   ├── HabitModal.jsx         # Crear/editar hábito (diario, días específicos o un solo día)
 │   │   └── dipas/                 # Dipas: botón flotante, panel de chat, ajustes, tarjetas de propuesta, mensajes
@@ -288,11 +299,12 @@ AtomDip/
 │       ├── finance.js             # Cálculos puros: dinero, periodos, presupuesto, filtros, validación
 │       ├── budgetSplit.js         # Porcentajes del método (50/30/20 por defecto): validación, reparto en centavos, edición
 │       ├── recurrence.js          # Programación automática: ingresos y gastos fijos, fin de mes, sin duplicados
+│       ├── calendarFinance.js     # Ingresos y gastos por día para el calendario (solo lectura) y su filtro
 │       ├── motion.js              # Shared element (View Transitions), lupa de la barra de pestañas e imán
 │       ├── useToday.js            # Fecha de hoy que se actualiza al pasar la medianoche
 │       ├── habits.js              # Colores, frecuencia, hábitos de ejemplo
 │       └── dates.js               # Utilidades de fechas
-├── tests/                         # Pruebas de Dipas y Finanzas (npm test)
+├── tests/                         # Pruebas de Dipas, Finanzas y Calendario (npm test)
 ├── index.html
 ├── vite.config.js
 ├── tailwind.config.js

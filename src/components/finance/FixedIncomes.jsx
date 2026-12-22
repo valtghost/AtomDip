@@ -33,7 +33,7 @@ export default function FixedIncomes({ rules, currency, today, monthly, incoming
             const next = nextOccurrence(incomeRule(r), today)
             const meta = [`Día ${r.day}`, r.active ? (next ? `próximo ${fmtShort(fromKey(next.date))}` : '') : 'Pausado'].filter(Boolean).join(' · ')
             return (
-              <li key={r.id}>
+              <li key={r.id} data-fin-id={r.id}>
                 <div className={`card flex items-center gap-3 py-2.5 pl-4 pr-2 transition-opacity ${r.active ? '' : 'opacity-60'}`}>
                   <Wallet size={14} className="shrink-0 text-emerald-500" aria-hidden="true" />
                   <button type="button" onClick={() => onEdit(r)} className="min-w-0 flex-1 text-left">

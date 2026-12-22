@@ -40,6 +40,10 @@ export default function App() {
   const sharedFrom = useRef(null) // shared element: elemento de origen del modal abierto
   const [tab, setTab] = useState('today')
   const [modal, setModal] = useState(null) // null | { habit? }
+  // Movimiento o regla que se abrió desde el Calendario: Finanzas va a su periodo y lo resalta.
+  const [financeFocus, setFinanceFocus] = useState(null) // null | { id, date }
+  const clearFinanceFocus = useCallback(() => setFinanceFocus(null), [])
+  const openInFinance = (item) => { setFinanceFocus({ id: item.targetId, date: item.date }); setTab('finance') }
 
   // magnification: efecto lupa en la barra de pestañas de escritorio.
   useMagnification(navRef)
@@ -132,8 +136,8 @@ export default function App() {
         <CrossfadePanels active={tab} order={TABS.map((t) => t.id)} render={(id) => (
           <>
             {id === 'today' && <TodayView habits={habits} isDone={isDone} onToggle={toggle} />}
-            {id === 'calendar' && <CalendarView habits={habits} isDone={isDone} onToggle={toggle} />}
-            {id === 'finance' && <FinanceView fin={fin} />}
+            {id === 'calendar' && <CalendarView habits={habits} isDone={isDone} onToggle={toggle} finance={fin.finance} onOpenFinance={openInFinance} />}
+            {id === 'finance' && <FinanceView fin={fin} focus={financeFocus} onFocused={clearFinanceFocus} />}
             {id === 'habits' && (
               <section className="space-y-5">
                 <h1 className="text-2xl font-semibold tracking-tight">Tus hábitos</h1>

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight, Minus, Plus, Tags } from 'lucide-react'
 import BudgetSummary from './finance/BudgetSummary.jsx'
 import BudgetSplitModal from './finance/BudgetSplitModal.jsx'
@@ -50,15 +50,33 @@ function Projection({ summary, money }) {
   )
 }
 
-export default function FinanceView({ fin }) {
+// `focus` ({ id, date }): movimiento o regla abierto desde el Calendario. Se muestra el periodo de esa
+// fecha, se lleva la fila a la vista y se resalta un momento; `onFocused` avisa de que ya se atendió.
+export default function FinanceView({ fin, focus, onFocused }) {
   const { finance } = fin
   const today = useToday()
-  const [anchor, setAnchor] = useState(null) // null = periodo actual
+  const [anchor, setAnchor] = useState(() => (focus ? fromKey(focus.date) : null)) // null = periodo actual
   const [view, setView] = useState('summary') // 'summary' | 'history'
   const [modal, setModal] = useState(null) // { type: 'expense'|'extra'|'income'|'currency'|'fixedIncome'|'fixed'|'categories'|'split', item?, draft? }
   const todayKey = toKey(today)
 
   const period = useMemo(() => periodOf(finance.period, anchor || today), [finance.period, anchor, today])
+  const rootRef = useRef(null)
+  useEffect(() => {
+    if (!focus) return
+    // Si Finanzas ya estaba montada (vuelta rápida entre pestañas), primero cambia de periodo y de vista.
+    if (view !== 'summary') return setView('summary')
+    if (!inPeriod(focus.date, period)) return setAnchor(fromKey(focus.date))
+    const row = rootRef.current?.querySelector(`[data-fin-id="${CSS.escape(focus.id)}"]`)
+    if (row) {
+      row.scrollIntoView({ block: 'center' })
+      row.querySelector('button')?.focus({ preventScroll: true })
+      row.classList.add('finance-focus')
+      setTimeout(() => row.classList.remove('finance-focus'), 2400) // algo más que la animación (index.css)
+    }
+    onFocused()
+  }, [focus, view, period, onFocused])
+
   const summary = useMemo(() => periodSummary(finance, period, todayKey), [finance, period, todayKey])
   const isCurrent = inPeriod(todayKey, period)
   const plan = useMemo(() => fixedPlan(finance), [finance])
@@ -108,7 +126,7 @@ export default function FinanceView({ fin }) {
   return (
     // Padding inferior: deja ver todo el contenido por encima del selector flotante de periodo
     // (y en móvil, también por encima de la barra de navegación y del área segura). Desde lg no flota.
-    <section className="space-y-6 pb-[calc(6rem+env(safe-area-inset-bottom))] sm:pb-24 lg:pb-0">
+    <section ref={rootRef} className="space-y-6 pb-[calc(6rem+env(safe-area-inset-bottom))] sm:pb-24 lg:pb-0">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <p className="text-sm muted">Finanzas · {finance.period === 'biweekly' ? 'Quincena' : 'Mes'}{isCurrent ? ' actual' : ''}</p>

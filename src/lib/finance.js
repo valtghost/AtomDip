@@ -82,14 +82,16 @@ export function isValidCurrency(code) {
 }
 
 const fmtCache = new Map()
-export function formatMoney(cents, currency = 'MXN') {
-  const key = currency
+// `short`: sin decimales si el monto es entero (etiquetas compactas del calendario).
+export function formatMoney(cents, currency = 'MXN', short = false) {
+  const digits = short && (cents || 0) % 100 === 0 ? 0 : 2
+  const key = `${currency}:${digits}`
   let f = fmtCache.get(key)
   if (!f) {
     try {
-      f = new Intl.NumberFormat(LOCALES[currency] || 'es', { style: 'currency', currency, minimumFractionDigits: 2, maximumFractionDigits: 2 })
+      f = new Intl.NumberFormat(LOCALES[currency] || 'es', { style: 'currency', currency, minimumFractionDigits: digits, maximumFractionDigits: digits })
     } catch {
-      f = new Intl.NumberFormat('es', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+      f = new Intl.NumberFormat('es', { minimumFractionDigits: digits, maximumFractionDigits: digits })
     }
     fmtCache.set(key, f)
   }

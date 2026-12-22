@@ -1,21 +1,48 @@
 import { useMemo, useState } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import HabitList from './HabitList.jsx'
-import { DAY_LABELS, addDays, fmtLong, fmtMonth, fmtShort, isSameDay, monthGrid, weekDays } from '../lib/dates.js'
+import { FinanceDayList, FinanceLines, FinanceMarks } from './CalendarFinance.jsx'
+import { DAY_LABELS, addDays, fmtLong, fmtMonth, fmtShort, isSameDay, monthGrid, toKey, weekDays } from '../lib/dates.js'
 import { colorOf, isScheduled } from '../lib/habits.js'
+import { CALENDAR_FILTERS, compactOrder, financeByDay, normalizeFilter, showsFinance, showsHabits } from '../lib/calendarFinance.js'
 import { useToday } from '../lib/useToday.js'
 import PillGroup from './SlidingPill.jsx'
 
-export default function CalendarView({ habits, isDone, onToggle }) {
+const FILTER_KEY = 'atomdip:calendar-filter' // preferencia de vista, aparte de los datos
+const readFilter = () => {
+  try { return normalizeFilter(localStorage.getItem(FILTER_KEY)) } catch { return 'all' }
+}
+
+const SEG_CLS = 'flex rounded-lg border border-stone-200 p-0.5 text-sm dark:border-ink-700'
+const segBtn = (on) => `relative rounded-md px-2 py-1 sm:px-3 ${on ? 'font-medium' : 'muted'}`
+
+// `finance` es el estado de Finanzas (solo lectura); `onOpenFinance(item)` lleva a la pestaña Finanzas.
+export default function CalendarView({ habits, isDone, onToggle, finance, onOpenFinance }) {
   const [mode, setMode] = useState('month')
   const [cursor, setCursor] = useState(() => new Date())
   const [selected, setSelected] = useState(() => new Date())
+  const [filter, setFilter] = useState(readFilter)
   const today = useToday()
+  const todayKey = toKey(today)
+  const withHabits = showsHabits(filter)
+  const withFinance = showsFinance(filter)
 
   const days = useMemo(
     () => (mode === 'month' ? monthGrid(cursor.getFullYear(), cursor.getMonth()) : weekDays(cursor)),
     [mode, cursor]
   )
+
+  const finByDay = useMemo(() => financeByDay(finance, { from: toKey(days[0]), to: toKey(days[days.length - 1]), today: todayKey }), [finance, days, todayKey])
+  // El día elegido puede quedar fuera de la rejilla al cambiar de mes: se calcula aparte.
+  const selFinance = useMemo(() => {
+    const k = toKey(selected)
+    return financeByDay(finance, { from: k, to: k, today: todayKey }).get(k) || []
+  }, [finance, selected, todayKey])
+
+  const chooseFilter = (f) => {
+    setFilter(f)
+    try { localStorage.setItem(FILTER_KEY, f) } catch {}
+  }
 
   const move = (dir) =>
     setCursor((c) => (mode === 'month' ? new Date(c.getFullYear(), c.getMonth() + dir, 1) : addDays(c, dir * 7)))
@@ -28,15 +55,23 @@ export default function CalendarView({ habits, isDone, onToggle }) {
   return (
     // escritorio (lg+): calendario ancho a la izquierda y detalle del día en un panel lateral (sticky).
     <section className="space-y-5 lg:grid lg:grid-cols-[minmax(0,1fr)_18rem] lg:items-start lg:gap-x-8 lg:gap-y-5 xl:grid-cols-[minmax(0,1fr)_20rem] lg:space-y-0">
-      <div className="flex flex-wrap items-center justify-between gap-3 lg:col-span-2">
-        <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">{title}</h1>
-        <div className="flex items-center gap-2">
-          {/* pastilla deslizante (SlidingPill) */}
-          <PillGroup index={mode === 'month' ? 0 : 1} pillClassName="rounded-md bg-stone-200 dark:bg-ink-700" className="flex rounded-lg border border-stone-200 p-0.5 text-sm dark:border-ink-700">
-            {[['month', 'Mes'], ['week', 'Semana']].map(([k, l]) => (
-              <button key={k} onClick={() => setMode(k)} className={`relative rounded-md px-3 py-1 ${mode === k ? 'font-medium' : 'muted'}`}>{l}</button>
+      {/* < lg: título y flechas arriba; filtro y Mes/Semana en una segunda fila. lg+: todo en una fila. */}
+      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-3 lg:col-span-2">
+        <h1 className="text-xl font-semibold tracking-tight sm:text-2xl lg:mr-auto">{title}</h1>
+        {/* pastillas deslizantes (SlidingPill) */}
+        <div className="order-last flex w-full flex-wrap items-center justify-between gap-2 lg:order-none lg:w-auto">
+          <PillGroup index={CALENDAR_FILTERS.findIndex(([k]) => k === filter)} pillClassName="rounded-md bg-stone-200 dark:bg-ink-700" role="radiogroup" aria-label="Mostrar en el calendario" className={SEG_CLS}>
+            {CALENDAR_FILTERS.map(([k, l]) => (
+              <button key={k} role="radio" aria-checked={filter === k} onClick={() => chooseFilter(k)} className={segBtn(filter === k)}>{l}</button>
             ))}
           </PillGroup>
+          <PillGroup index={mode === 'month' ? 0 : 1} pillClassName="rounded-md bg-stone-200 dark:bg-ink-700" className={SEG_CLS}>
+            {[['month', 'Mes'], ['week', 'Semana']].map(([k, l]) => (
+              <button key={k} onClick={() => setMode(k)} className={segBtn(mode === k)}>{l}</button>
+            ))}
+          </PillGroup>
+        </div>
+        <div className="flex items-center gap-1 sm:gap-2">
           <button className="icon-btn" onClick={() => move(-1)} aria-label="Anterior"><ChevronLeft size={18} /></button>
           <button className="rounded-lg px-2.5 py-1.5 text-sm muted hover:bg-stone-100 dark:hover:bg-ink-700" onClick={goToday}>Hoy</button>
           <button className="icon-btn" onClick={() => move(1)} aria-label="Siguiente"><ChevronRight size={18} /></button>
@@ -50,7 +85,8 @@ export default function CalendarView({ habits, isDone, onToggle }) {
         {/* imán: en la rejilla (42 celdas juntas) se atenúa para que las celdas vecinas no se pisen */}
         <div className="grid grid-cols-7 gap-1" style={{ '--magnet-strength': 0.6 }}>
           {days.map((d) => {
-            const list = habits.filter((h) => isScheduled(h, d))
+            const list = withHabits ? habits.filter((h) => isScheduled(h, d)) : []
+            const fins = withFinance ? compactOrder(finByDay.get(toKey(d)) || []) : []
             const outside = mode === 'month' && d.getMonth() !== cursor.getMonth()
             const isSel = isSameDay(d, selected)
             const isToday = isSameDay(d, today)
@@ -69,21 +105,28 @@ export default function CalendarView({ habits, isDone, onToggle }) {
                 {mode === 'month' ? (
                   <>
                     {/* móvil: puntos */}
-                    <span className="flex flex-wrap justify-center gap-1 sm:hidden">
+                    {list.length > 0 && <span className="flex flex-wrap justify-center gap-1 sm:hidden">
                       {list.slice(0, 6).map((h) => <Dot key={h.id} h={h} done={isDone(h.id, d)} />)}
-                    </span>
+                    </span>}
+                    {fins.length > 0 && <FinanceMarks items={fins} className="sm:hidden" />}
                     {/* escritorio: etiquetas compactas (3; desde lg, celdas más altas con hasta 5) */}
-                    <span className="hidden w-full flex-col gap-0.5 sm:flex">
+                    {list.length > 0 && <span className="hidden w-full flex-col gap-0.5 sm:flex">
                       {list.slice(0, 5).map((h, i) => <Chip key={h.id} h={h} done={isDone(h.id, d)} className={i >= 3 ? 'hidden lg:block' : ''} />)}
                       {list.length > 3 && <span className="text-[10px] muted lg:hidden">+{list.length - 3}</span>}
                       {list.length > 5 && <span className="hidden text-[10px] muted lg:block lg:text-[.625rem]">+{list.length - 5}</span>}
-                    </span>
+                    </span>}
+                    {/* finanzas: 1 línea (2 desde lg) bajo los hábitos; con el filtro Finanzas, 3 y 5 */}
+                    {fins.length > 0 && <FinanceLines items={fins} max={withHabits ? 1 : 3} maxLg={withHabits ? 2 : 5} className="hidden sm:flex" />}
                   </>
                 ) : (
-                  <span className="flex w-full flex-col gap-1">
-                    {list.map((h) => <Chip key={h.id} h={h} done={isDone(h.id, d)} />)}
-                  </span>
+                  <>
+                    {list.length > 0 && <span className="flex w-full flex-col gap-1">
+                      {list.map((h) => <Chip key={h.id} h={h} done={isDone(h.id, d)} />)}
+                    </span>}
+                    {fins.length > 0 && <FinanceLines items={fins} amounts currency={finance.currency} className="flex" />}
+                  </>
                 )}
+                {fins.length > 0 && <span className="sr-only">Finanzas: {fins.map((x) => x.name).join(', ')}</span>}
               </button>
             )
           })}
@@ -92,7 +135,18 @@ export default function CalendarView({ habits, isDone, onToggle }) {
 
       <div className="space-y-3 lg:sticky lg:top-6 lg:col-start-2 lg:row-start-2">
         <h2 className="text-base font-medium">{fmtLong(selected)}</h2>
-        <HabitList habits={selList} date={selected} isDone={isDone} onToggle={onToggle} empty="Sin hábitos programados este día." />
+        {withHabits && (
+          <>
+            <h3 className="text-xs font-medium muted">Hábitos</h3>
+            <HabitList habits={selList} date={selected} isDone={isDone} onToggle={onToggle} empty="Sin hábitos programados este día." />
+          </>
+        )}
+        {withFinance && (
+          <>
+            <h3 className={`text-xs font-medium muted ${withHabits ? 'pt-3' : ''}`}>Finanzas</h3>
+            <FinanceDayList items={selFinance} currency={finance.currency} onOpen={onOpenFinance} />
+          </>
+        )}
       </div>
     </section>
   )

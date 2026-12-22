@@ -21,7 +21,7 @@ export default function MovementList({ rows, categories, currency, onEdit, onDel
         const title = item.description || (isExtra ? kindLabel : cat?.name || 'Gasto')
         const meta = [isExtra ? kindLabel : cat?.name, fmtShort(fromKey(item.date))].filter(Boolean).join(' · ')
         return (
-          <li key={`${kind}-${item.id}`} className="fade-up" style={{ animationDelay: `${Math.min(i, 10) * 25}ms` }}>
+          <li key={`${kind}-${item.id}`} data-fin-id={item.id} className="fade-up" style={{ animationDelay: `${Math.min(i, 10) * 25}ms` }}>
             <div className="card flex items-center gap-3 py-2.5 pl-4 pr-2">
               {isIncome
                 ? <Wallet size={14} className="shrink-0 text-emerald-500" aria-hidden="true" />

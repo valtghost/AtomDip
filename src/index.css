@@ -142,6 +142,10 @@
   }
 }
 
+/* --- Finanzas: fila abierta desde el Calendario (FinanceView.jsx) --------- */
+@keyframes financeFocus { 0%, 60% { box-shadow: 0 0 0 2px rgb(16 185 129 / .6); } 100% { box-shadow: 0 0 0 2px transparent; } }
+.finance-focus > .card { animation: financeFocus 2.2s var(--ease); }
+
 /* --- hold-to-delete: botón de papelera (HoldToDeleteButton.jsx) ---------- */
 /* Variante "icon": la papelera conserva su tamaño; al pulsar, una píldora superpuesta
    (absoluta, sin mover nada) se despliega hacia la izquierda con clip-path y un relleno
