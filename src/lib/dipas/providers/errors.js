@@ -1,5 +1,7 @@
 // Errores comunes de los proveedores de Dipas y utilidades de fetch compartidas.
-// La clave nunca se incluye en mensajes de error ni se registra en consola.
+// La clave nunca se incluye en mensajes de error ni se registra en consola: si el proveedor la
+// repitiera en su mensaje, `clip` la oculta antes de recortar.
+import { redactKeys } from './config.js'
 
 export class DipasError extends Error {
   // kind: 'no_key' | 'auth' | 'billing' | 'permission' | 'region' | 'model' | 'rate' | 'overloaded'
@@ -17,7 +19,7 @@ export class DipasError extends Error {
 // sin saldo o región no disponible). Nunca se reintenta solo: el usuario pulsa el botón.
 export const RETRY_LOCAL_KINDS = new Set(['rate', 'network', 'overloaded', 'billing', 'region'])
 
-export const clip = (s, n) => (typeof s === 'string' ? s.slice(0, n) : '')
+export const clip = (s, n) => (typeof s === 'string' ? redactKeys(s).slice(0, n) : '')
 
 // fetch + JSON con manejo uniforme de red/abort. Devuelve { res, json }.
 export async function postJson({ url, headers, body, signal, fetchImpl, providerName }) {

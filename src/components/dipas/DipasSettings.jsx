@@ -13,7 +13,7 @@ function KeySteps({ p }) {
   if (p.id === 'gemini') return (
     <ol className="list-decimal space-y-1 pl-5 muted">
       <li>Entra en {a} con tu cuenta de Google.</li>
-      <li>Pulsa <em>Create API key</em> y cópiala (empieza por «AIza»).</li>
+      <li>Pulsa <em>Create API key</em> y cópiala (empieza por «AQ.»; las clásicas, por «AIza»).</li>
       <li>Pégala abajo y pulsa <em>Guardar</em>.</li>
     </ol>
   )

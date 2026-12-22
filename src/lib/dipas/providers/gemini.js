@@ -4,7 +4,8 @@
 //  https://aistudio.google.com/docs/thought-signatures.md?generate-content=true
 //  https://aistudio.google.com/docs/api-errors.md?generate-content=true
 // - La clave va en la cabecera `x-goog-api-key`, NUNCA en la URL (?key=), para que no quede en
-//   historiales, registros de proxies ni en la cabecera Referer.
+//   historiales, registros de proxies ni en la cabecera Referer. Vale igual para las claves «AIza…»
+//   (standard) y «AQ.…» (auth keys): https://aistudio.google.com/docs/api-key
 // - Herramientas en tools[].functionDeclarations (esquema = subconjunto de OpenAPI).
 // - Gemini 3 exige devolver las partes del modelo tal cual, con su `thoughtSignature`, en las
 //   llamadas a funciones: por eso se guarda `raw` (las partes originales) y se reenvía sin tocar.
@@ -31,6 +32,9 @@ export function errorFromResponse(status, body, model) {
   const st = body?.error?.status || ''
   const msg = clip(body?.error?.message, 200)
   const reason = errReason(body)
+  // Las auth keys («AQ.…») inválidas responden 401 UNAUTHENTICATED; también las recién creadas, que
+  // pueden tardar hasta un minuto en activarse.
+  if (status === 401 || st === 'UNAUTHENTICATED') return new DipasError('auth', 'Google no aceptó la clave de Gemini. Si la acabas de crear, espera un minuto y vuelve a intentarlo; si no, revísala en Ajustes de Dipas (se crea en aistudio.google.com/apikey).', status)
   if (reason === 'API_KEY_INVALID' || /api key not valid|api key expired/i.test(msg)) return new DipasError('auth', 'La clave de Gemini no es válida o caducó. Revísala en Ajustes de Dipas (se crea en aistudio.google.com/apikey).', status)
   if (st === 'FAILED_PRECONDITION' || /not available in your country|location is not supported/i.test(msg)) return new DipasError('region', 'La capa gratuita de Gemini no está disponible en tu país (o tu proyecto necesita facturación). Prueba con Groq o con el modo Local.', status)
   if (status === 402) return new DipasError('billing', 'Tu saldo prepago de Gemini se agotó. Añade crédito en AI Studio o usa Groq o el modo Local.', status)

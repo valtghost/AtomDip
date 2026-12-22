@@ -28,8 +28,10 @@ export const PROVIDERS = {
     needsKey: true,
     keyUrl: 'https://aistudio.google.com/apikey',
     keyUrlText: 'aistudio.google.com/apikey',
-    keyPrefix: 'AIza',
-    keyPlaceholder: 'AIza…',
+    // Dos formatos: «AQ.» (auth keys, los que AI Studio crea desde el 28-05-2026) y «AIza» (standard,
+    // el clásico). Ambos se envían igual, en x-goog-api-key: https://aistudio.google.com/docs/api-key
+    keyPrefixes: ['AQ.', 'AIza'],
+    keyPlaceholder: 'AQ.… o AIza…',
     // Solo letras, números, punto y guion (va en la ruta de la URL: …/models/<modelo>:generateContent).
     modelPattern: /^[a-z0-9][a-z0-9.-]{1,79}$/i,
     models: [
@@ -49,7 +51,7 @@ export const PROVIDERS = {
     needsKey: true,
     keyUrl: 'https://console.groq.com/keys',
     keyUrlText: 'console.groq.com/keys',
-    keyPrefix: 'gsk_',
+    keyPrefixes: ['gsk_'],
     keyPlaceholder: 'gsk_…',
     modelPattern: /^[a-z0-9][a-z0-9._/-]{1,79}$/i,
     models: [
@@ -68,7 +70,7 @@ export const PROVIDERS = {
     needsKey: true,
     keyUrl: 'https://console.anthropic.com/',
     keyUrlText: 'console.anthropic.com',
-    keyPrefix: 'sk-ant-',
+    keyPrefixes: ['sk-ant-'],
     keyPlaceholder: 'sk-ant-…',
     modelPattern: /^[a-z0-9][a-z0-9.-]{1,79}$/i,
     models: [
@@ -82,12 +84,29 @@ export const AI_PROVIDERS = PROVIDER_IDS.filter((p) => PROVIDERS[p].needsKey)
 export const isProvider = (p) => PROVIDER_IDS.includes(p)
 export const defaultModel = (p) => PROVIDERS[p]?.models[0]?.id || ''
 
+// ¿Empieza la clave como las de este proveedor?
+export const hasKeyPrefix = (provider, key) => (PROVIDERS[provider]?.keyPrefixes || []).some((x) => key.startsWith(x))
+
+// Formas de clave reconocibles dentro de un texto. «AQ.» es corto y puede aparecer en texto normal:
+// se exige que empiece palabra y que lo que sigue sea largo y mezcle mayúsculas, minúsculas y cifras.
+export const KEY_PATTERNS = [
+  /sk-ant-[A-Za-z0-9_-]{8,}/,
+  /AIza[0-9A-Za-z_-]{20,}/,
+  /\bAQ\.(?=[\w-]*\d)(?=[\w-]*[a-z])(?=[\w-]*[A-Z])[\w-]{20,}/,
+  /gsk_[A-Za-z0-9]{16,}/,
+]
+export const looksLikeKey = (text) => KEY_PATTERNS.some((re) => re.test(text))
+const KEYS_RE = new RegExp(KEY_PATTERNS.map((re) => re.source).join('|'), 'g')
+export const redactKeys = (text) => text.replace(KEYS_RE, '[clave oculta]')
+
 // Modelo válido para el proveedor: de la lista o personalizado con el formato permitido.
 export function validateModel(provider, raw) {
   const info = PROVIDERS[provider]
   if (!info || !info.needsKey) return { ok: false, error: 'Proveedor sin modelos.' }
   const id = typeof raw === 'string' ? raw.trim().replace(/^models\//, '') : ''
   if (!id) return { ok: false, error: 'Escribe el nombre del modelo.' }
+  // El modelo va en la URL: una clave pegada aquí por error no debe acabar en ella.
+  if (looksLikeKey(id) || AI_PROVIDERS.some((p) => hasKeyPrefix(p, id))) return { ok: false, error: 'Eso parece una clave API, no un modelo. Pégala en el campo de la clave.' }
   if (!info.modelPattern.test(id)) {
     const extra = provider === 'groq' ? ', guion, _ y /' : ' y guion'
     return { ok: false, error: `Nombre de modelo no válido (solo letras, números, punto${extra}; copia el nombre exacto de la documentación).` }

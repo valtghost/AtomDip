@@ -16,7 +16,7 @@
 //   | 'rename' (items: { id, name, newName, freq }) | 'move' (items: { id, name, freq, newFreq, goal, newGoal })
 //   | 'income' (items: { amount en centavos, description, date, currency }). Las de tipos
 //   desconocidos o con elementos inválidos se descartan al leer.
-import { AI_PROVIDERS, DEFAULT_PROVIDER, defaultModel, isProvider, PROVIDERS, validateModel } from './providers/config.js'
+import { AI_PROVIDERS, DEFAULT_PROVIDER, defaultModel, hasKeyPrefix, isProvider, PROVIDERS, redactKeys, validateModel } from './providers/config.js'
 import { cleanSources } from './providers/stream.js'
 
 export const DIPAS_KEY = 'atomdip:dipas:v1'
@@ -28,7 +28,8 @@ export const CONTEXT_TEXT = 4000
 
 const ROLES = new Set(['user', 'assistant', 'proposal', 'notice'])
 const STATUSES = new Set(['pending', 'confirmed', 'cancelled'])
-const str = (x, max) => (typeof x === 'string' ? x.slice(0, max) : '')
+// Texto guardado: recortado y sin claves (p. ej. una pegada en el chat antes de reconocer su formato).
+const str = (x, max) => (typeof x === 'string' ? redactKeys(x).slice(0, max) : '')
 
 export const emptyKeys = () => Object.fromEntries(AI_PROVIDERS.map((p) => [p, '']))
 export const defaultModels = () => Object.fromEntries(AI_PROVIDERS.map((p) => [p, defaultModel(p)]))
@@ -44,17 +45,17 @@ export function validateApiKey(raw, provider = 'anthropic') {
   if (!/^[\x21-\x7e]+$/.test(key)) return { ok: false, error: 'La clave tiene espacios o caracteres no válidos.' }
   if (key.length < 20 || key.length > 300) return { ok: false, error: 'La clave no tiene un tamaño válido.' }
   const info = PROVIDERS[provider]
-  const other = AI_PROVIDERS.find((p) => p !== provider && key.startsWith(PROVIDERS[p].keyPrefix))
+  const other = AI_PROVIDERS.find((p) => p !== provider && hasKeyPrefix(p, key))
   if (other) return { ok: false, error: `Esa clave parece de ${PROVIDERS[other].label}, no de ${info.label}. Elige el proveedor correcto.` }
-  return { ok: true, value: key, warning: info?.keyPrefix && !key.startsWith(info.keyPrefix) ? `Las claves de ${info.label} suelen empezar por «${info.keyPrefix}». Revisa que sea la correcta.` : '' }
+  const known = !info?.keyPrefixes || hasKeyPrefix(provider, key)
+  return { ok: true, value: key, warning: known ? '' : `Las claves de ${info.label} suelen empezar por ${info.keyPrefixes.map((x) => `«${x}»`).join(' o ')}. Revisa que sea la correcta.` }
 }
 
 // Para mostrar sin revelar: solo los últimos 4 caracteres.
 export const keyHint = (key) => (key ? `••••${key.slice(-4)}` : '')
 
 // Detecta una clave pegada por error en el chat (no se envía ni se guarda).
-export const KEY_PATTERNS = [/sk-ant-[A-Za-z0-9_-]{8,}/, /AIza[0-9A-Za-z_-]{20,}/, /gsk_[A-Za-z0-9]{16,}/]
-export const looksLikeKey = (text) => KEY_PATTERNS.some((re) => re.test(text))
+export { looksLikeKey } from './providers/config.js'
 
 // ---------- Ajustes ----------
 
