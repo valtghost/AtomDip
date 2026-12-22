@@ -7,7 +7,7 @@ Guía personal de hábitos con calendario. Muestra exactamente qué te toca hace
 - **Hábitos**: crear, editar y eliminar (nombre, meta opcional, color y frecuencia diaria, por días de la semana o **un solo día** con su fecha, para citas y tareas puntuales: aparecen solo ese día en *Hoy* y *Calendario*). Para eliminar, en toda la app, mantén pulsada la papelera 1,5 s.
 - **Finanzas**: varios ingresos fijos (sueldo, alquileres…) que se abonan solos, gastos fijos recurrentes, ingresos extra, gastos por categoría, método 50/30/20 con porcentajes editables y periodo quincenal o mensual (ver abajo).
 - Modo oscuro por defecto con opción a modo claro, diseño responsivo.
-- **Dipas**: asistente básico (modo Local gratis sin IA, o IA con tu clave gratuita de Gemini o Groq; Anthropic opcional) que agenda actividades, convierte un horario en hábitos, responde si te alcanza para una compra, renombra, mueve o elimina hábitos y eventos y registra ingresos extra, siempre con tu confirmación (ver abajo).
+- **Dipas**: asistente básico (modo Local gratis sin IA, o IA con tu clave gratuita de Gemini o Groq; Anthropic opcional) que agenda actividades, convierte un horario en hábitos, responde si te alcanza para una compra, renombra, mueve o elimina hábitos y eventos, registra ingresos extra y préstamos y crea ingresos fijos o les cambia el día, siempre con tu confirmación (ver abajo).
 - **PWA**: se puede instalar en el celular o el escritorio y funciona sin conexión.
 - **Respaldo**: exporta e importa tus datos (hábitos y finanzas) como JSON desde la pestaña *Hábitos*.
 
@@ -74,10 +74,12 @@ Botón flotante **Dipas** (abajo a la derecha). En el móvil abre una hoja casi 
 - **Mover o reprogramar**: «pásalo para mañana mejor», «mueve el dentista al viernes».
 - **Eliminar hábitos y eventos de un día**: «elimina el hábito de correr», «borra el dentista del lunes 21», «quita la clase de inglés» (ver *Eliminar desde el chat*).
 - **Registrar ingresos extra**: «hoy hice una venta», «me pagaron 80 por un cachuelo», «gané 150 extra» (ver *Ingresos extra desde el chat*).
+- **Ingresos fijos**: «cambia mi sueldo a los días 2 de cada mes», «el lunes me pagan mi sueldo, me van a empezar a pagar los 20» (ver *Ingresos fijos desde el chat*).
+- **Préstamos**: «me han prestado 135 y los tengo que devolver el 22 de enero» (ver *Préstamos desde el chat*).
 
-**Nunca cambia nada por su cuenta**: agendar, crear hábitos, renombrar, mover, eliminar y registrar un ingreso se muestran en una tarjeta con **Confirmar / Cancelar** (en lotes puedes desmarcar elementos; el lápiz edita el nombre). Con una tarjeta pendiente también puedes escribir una corrección («pásalo para mañana», «que se llame 'Trotar'»): cambia la tarjeta, que sigue sin guardarse; cualquier otro mensaje espera a que confirmes o canceles. Solo al confirmar se guarda o se borra, y antes se vuelve a validar. En Finanzas solo **añade** ingresos extra: no edita ni borra movimientos, ingresos o gastos fijos ni categorías (eso se hace en Finanzas). Esto es igual con cualquier motor.
+**Nunca cambia nada por su cuenta**: agendar, crear hábitos, renombrar, mover, eliminar y registrar un ingreso se muestran en una tarjeta con **Confirmar / Cancelar** (en lotes puedes desmarcar elementos; el lápiz edita el nombre). Con una tarjeta pendiente también puedes escribir una corrección («pásalo para mañana», «que se llame 'Trotar'»): cambia la tarjeta, que sigue sin guardarse; cualquier otro mensaje espera a que confirmes o canceles. Solo al confirmar se guarda o se borra, y antes se vuelve a validar. En Finanzas añade ingresos extra y crea ingresos fijos o les cambia el día o el monto; no los borra ni los pausa, ni toca movimientos, gastos fijos, categorías o porcentajes (eso se hace en Finanzas). Esto es igual con cualquier motor.
 
-**Pantalla inicial**: una presentación de tres líneas (qué resuelve, qué no hace y el motor en uso) y sugerencias rápidas: *¿Qué tengo hoy?* y *Cómo voy este mes* se envían al pulsarlas; *Agenda algo para mañana*, *¿Me alcanza para una compra?*, *Convertir mi horario en hábitos*, *Registrar un ingreso extra* y *Eliminar un hábito* dejan una plantilla editable en el campo.
+**Pantalla inicial**: una presentación de tres líneas (qué resuelve, qué no hace y el motor en uso) y sugerencias rápidas: *¿Qué tengo hoy?* y *Cómo voy este mes* se envían al pulsarlas; *Agenda algo para mañana*, *¿Me alcanza para una compra?*, *Convertir mi horario en hábitos*, *Registrar un ingreso extra*, *Cambiar el día de mi sueldo* y *Eliminar un hábito* dejan una plantilla editable en el campo.
 
 ### Títulos y varias tareas
 
@@ -110,6 +112,21 @@ Botón flotante **Dipas** (abajo a la derecha). En el móvil abre una hoja casi 
 - **Tarjeta**: `+S/ 150.00 · Venta · hoy`, editable (lápiz: monto y concepto) y con el efecto previsto calculado con el mismo código de Finanzas: *Disponible: S/ 2,750.00 → S/ 2,900.00* y lo que suma a cada bloque según tus porcentajes. Si ya registraste uno igual ese día (mismo monto y concepto), lo avisa sin bloquear.
 - **Al confirmar** se guarda con la misma acción que *Finanzas › Ingreso extra*: el disponible, la base del presupuesto, el historial de movimientos y la pestaña Finanzas se actualizan al momento (en centavos).
 - Con IA: herramienta `propose_extra_income` (monto > 0, concepto ≤ 60 caracteres, fecha válida no futura). Si falta el monto, el modelo debe preguntar.
+
+### Ingresos fijos desde el chat
+
+- **Cambiar**: busca el ingreso por su nombre («sueldo», «depa 2b»; salario, nómina o quincena valen por sueldo). Si hay varios, pregunta cuál; si no hay ninguno, pide el monto (y el nombre si hace falta) para crearlo. «Los días 2», «los 20», «a fin de mes» (día 31 = último día) o «desde febrero» (fecha de inicio). También cambia el monto: «cambia mi sueldo a 2500». Un ingreso fijo tiene un solo día: «los 5 y 20» son dos ingresos.
+- **Tarjeta**: día y monto actuales → nuevos, próximo abono y efecto en el mes, calculados con las mismas funciones que Finanzas (`src/lib/dipas/fixedIncome.js`). Avisa si este mes ya se abonó, si habría un **segundo abono** (casilla *Empezar el próximo mes* para evitarlo) o si no habría **ninguno**. Lo ya registrado no se toca y no se registra nada hacia atrás.
+- **Pago puntual y día nuevo** («el lunes me pagan…, me van a empezar a pagar los 20»): si ese lunes ya es el próximo día de pago, solo cambia el ingreso fijo. Si no, la tarjeta trae dos elementos que puedes desmarcar: el cambio y un **recordatorio de cobro** ese lunes. El recordatorio no suma dinero; cuando lo recibas, regístralo como ingreso extra.
+- **Solo una fecha** («el lunes me pagan mi sueldo»): propone el recordatorio y el día fijo no cambia. «Me pagan el sueldo el 28» pregunta si es solo esta vez o siempre.
+- Con IA: herramienta `propose_fixed_income`, con los ids de `fixed_incomes` (en `get_finance_snapshot`). Un nombre repetido, un id inventado o una fecha pasada se rechazan.
+
+### Préstamos desde el chat
+
+- **Pregunta antes de proponer**: 1) agregar el monto como dinero disponible en Finanzas, 2) agendar la devolución en el Calendario. Responde «1», «la 2», «solo agenda la deuda», «nomás el recordatorio», «solo agrega el dinero», «ambas»…: la tarjeta lleva **solo** lo elegido. Con «ambas», una tarjeta con dos elementos que puedes desmarcar. Si faltan el monto o la fecha, los pide.
+- **El dinero** entra como ingreso extra «Préstamo», con fecha de hoy (o la pasada que digas). Suma al disponible y **también a la base del 50/30/20**, como cualquier extra; la tarjeta lo avisa. **El recordatorio** es un evento de un día, «Devolver préstamo», con el monto en la nota.
+- **Si prestaste tú** («le presté 100 a Juan»), es una salida: no se registra como ingreso; ofrece un recordatorio para cobrarlo. «Me van a prestar» tampoco registra nada todavía.
+- Con IA: herramienta `propose_loan`. Además de las reglas del prompt, el código rechaza cualquier propuesta hasta que elijas, y lo que no elegiste (`loanGuard` en `tools.js`).
 
 ### Conversación en tiempo real
 
@@ -298,10 +315,10 @@ AtomDip/
 │   └── lib/
 │       ├── dipas/                 # Dipas: client.js (bucle de herramientas común, con streaming), tools.js (herramientas y check_purchase),
 │       │   │                      # schemas.js (validación), prompt.js (prompt del sistema y de búsqueda web), history.js (historial, claves, migración),
-│       │   │                      # engine.js (motor inicial y respaldo a Local), useDipas.js
+│       │   │                      # fixedIncome.js (efecto de crear o cambiar un ingreso fijo), engine.js (motor inicial y respaldo a Local), useDipas.js
 │       │   │                      # providers/ (adaptadores, stream.js: SSE y fuentes web), local/ (modo Local: dialog.js + reglas)
 │       │   ├── providers/         # config.js (proveedores y modelos), gemini.js, groq.js, anthropic.js, local.js, errors.js
-│       │   └── local/             # Modo Local: text.js, dates.js, events.js, schedule.js, purchase.js, format.js, router.js, match.js (búsqueda difusa), delete.js (borrar), income.js (ingresos extra),
+│       │   └── local/             # Modo Local: text.js, dates.js, events.js, schedule.js, purchase.js, format.js, router.js, match.js (búsqueda difusa), delete.js (borrar), income.js (ingresos extra), fixed.js (ingresos fijos), loan.js (préstamos),
 │       │                          # titles.js (títulos), tasks.js (separar tareas), habit.js, rename.js, move.js, edit.js (diálogo), context.js (lo último mencionado), amend.js (corregir la tarjeta pendiente)
 │       ├── useStore.js            # Estado, persistencia en localStorage, validación y respaldo
 │       ├── useFinance.js          # Estado y persistencia de Finanzas
@@ -311,7 +328,7 @@ AtomDip/
 │       ├── calendarFinance.js     # Ingresos y gastos por día para el calendario (solo lectura) y su filtro
 │       ├── motion.js              # Shared element (View Transitions), lupa de la barra de pestañas e imán
 │       ├── useToday.js            # Fecha de hoy que se actualiza al pasar la medianoche
-│       ├── habits.js              # Colores, frecuencia, hábitos de ejemplo
+│       ├── habits.js              # Colores, frecuencia, texto de lista vacía
 │       └── dates.js               # Utilidades de fechas
 ├── tests/                         # Pruebas de Dipas, el proxy, Finanzas y Calendario (npm test)
 ├── index.html
@@ -323,4 +340,4 @@ AtomDip/
 ## Notas
 
 - Tras desplegar una nueva versión, la app instalada se actualiza al recargarla con conexión (el HTML se pide a la red primero).
-- La primera vez que se abre se crean hábitos de ejemplo: "Tomar 3L de agua" (diario), "Dibujar" (viernes) y "Jugar básquet" (sábados).
+- La primera vez que se abre, la lista de hábitos está vacía. Las versiones anteriores creaban tres hábitos de ejemplo: si los tienes, se conservan hasta que los borres.

@@ -3,7 +3,7 @@ import { ChevronLeft, ChevronRight } from 'lucide-react'
 import HabitList from './HabitList.jsx'
 import { FinanceDayList, FinanceLines, FinanceMarks } from './CalendarFinance.jsx'
 import { DAY_LABELS, addDays, fmtLong, fmtMonth, fmtShort, isSameDay, monthGrid, toKey, weekDays } from '../lib/dates.js'
-import { colorOf, isScheduled } from '../lib/habits.js'
+import { colorOf, isScheduled, NO_HABITS } from '../lib/habits.js'
 import { CALENDAR_FILTERS, compactOrder, financeByDay, normalizeFilter, showsFinance, showsHabits } from '../lib/calendarFinance.js'
 import { useToday } from '../lib/useToday.js'
 import PillGroup from './SlidingPill.jsx'
@@ -138,7 +138,7 @@ export default function CalendarView({ habits, isDone, onToggle, finance, onOpen
         {withHabits && (
           <>
             <h3 className="text-xs font-medium muted">Hábitos</h3>
-            <HabitList habits={selList} date={selected} isDone={isDone} onToggle={onToggle} empty="Sin hábitos programados este día." />
+            <HabitList habits={selList} date={selected} isDone={isDone} onToggle={onToggle} empty={habits.length ? 'Sin hábitos programados este día.' : NO_HABITS} />
           </>
         )}
         {withFinance && (

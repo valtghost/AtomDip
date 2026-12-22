@@ -19,7 +19,8 @@
 //   (`streaming` es solo de la sesión: no se guarda).
 // Propuestas: kind 'events' | 'habits' | 'delete' (items: { id, name, freq, goal, doneCount })
 //   | 'rename' (items: { id, name, newName, freq }) | 'move' (items: { id, name, freq, newFreq, goal, newGoal })
-//   | 'income' (items: { amount en centavos, description, date, currency }). Las de tipos
+//   | 'income' (items: { amount en centavos, description, date, currency, loan })
+//   | 'finance' (items con `type`: 'fixed' | 'event' | 'extra', ver tools.js). Las de tipos
 //   desconocidos o con elementos inválidos se descartan al leer.
 import { AI_PROVIDERS, defaultModel, hasKeyPrefix, isProvider, PROVIDERS, redactKeys, validateModel } from './providers/config.js'
 import { cleanSources } from './providers/stream.js'
@@ -96,7 +97,7 @@ export function sanitizeSettings(s, messages = []) {
 
 // ---------- Validación de mensajes guardados ----------
 
-const KINDS = new Set(['events', 'habits', 'rename', 'move', 'delete', 'income'])
+const KINDS = new Set(['events', 'habits', 'rename', 'move', 'delete', 'income', 'finance'])
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 const MAX_CENTS = 100_000_000_000
 
@@ -109,8 +110,26 @@ function sanitizeFreq(f) {
   return days.length ? { type: 'weekly', days } : null
 }
 
+const isCents = (n) => Number.isSafeInteger(n) && n > 0 && n <= MAX_CENTS
+const currencyOf = (c) => (typeof c === 'string' && /^[A-Z]{3}$/.test(c) ? c : 'MXN')
+
 function sanitizeItem(kind, i) {
   if (!i || typeof i !== 'object' || typeof i.key !== 'string') return null
+  if (kind === 'finance') {
+    if (i.type === 'event' || i.type === 'extra') {
+      const item = sanitizeItem(i.type === 'event' ? 'events' : 'income', i)
+      return item && DATE_RE.test(item.date) ? { ...item, type: i.type } : null
+    }
+    const isDay = (d) => Number.isInteger(d) && d >= 1 && d <= 31
+    const name = str(i.name, 60)
+    if (i.type !== 'fixed' || !name || !isDay(i.day) || !isCents(i.amount)) return null
+    return {
+      key: i.key.slice(0, 40), type: 'fixed', include: i.include !== false, id: str(i.id, 80), name, day: i.day, amount: i.amount,
+      prevDay: isDay(i.prevDay) ? i.prevDay : 0, prevAmount: isCents(i.prevAmount) ? i.prevAmount : 0,
+      startDate: typeof i.startDate === 'string' && DATE_RE.test(i.startDate) ? i.startDate : '', skipSecond: i.skipSecond === true,
+      currency: currencyOf(i.currency), ...(typeof i.warning === 'string' ? { warning: str(i.warning, 300) } : {}),
+    }
+  }
   const base = { key: i.key.slice(0, 40), include: i.include !== false, color: str(i.color, 20) || (kind === 'events' ? 'amber' : 'emerald') }
   if (typeof i.warning === 'string') base.warning = str(i.warning, 300)
   if (kind === 'delete') {
@@ -131,9 +150,9 @@ function sanitizeItem(kind, i) {
     return { ...out, newFreq, goal: str(i.goal, 60), newGoal: str(i.newGoal, 60) }
   }
   if (kind === 'income') {
-    if (!Number.isSafeInteger(i.amount) || i.amount <= 0 || i.amount > MAX_CENTS || typeof i.date !== 'string' || !DATE_RE.test(i.date)) return null
+    if (!isCents(i.amount) || typeof i.date !== 'string' || !DATE_RE.test(i.date)) return null
     const { color: _c, ...rest } = base
-    return { ...rest, amount: i.amount, description: str(i.description, 60) || 'Ingreso extra', date: i.date, currency: typeof i.currency === 'string' && /^[A-Z]{3}$/.test(i.currency) ? i.currency : 'MXN' }
+    return { ...rest, amount: i.amount, description: str(i.description, 60) || 'Ingreso extra', date: i.date, currency: currencyOf(i.currency), ...(i.loan === true ? { loan: true } : {}) }
   }
   if (kind === 'events') {
     if (typeof i.title !== 'string' || typeof i.date !== 'string') return null
@@ -191,7 +210,13 @@ export function sanitizeDipas(data) {
 const STATUS_TEXT = { pending: 'pendiente de confirmar', confirmed: 'confirmada por el usuario', cancelled: 'cancelada por el usuario' }
 
 const freqText = (f) => (f.type === 'daily' ? 'diario' : f.type === 'once' ? `evento ${f.date}` : `días ${f.days.join(',')}`)
-const VERB_TEXT = { events: 'agendar', habits: 'crear hábitos', rename: 'renombrar', move: 'mover', delete: 'eliminar', income: 'registrar ingreso adicional' }
+const VERB_TEXT = { events: 'agendar', habits: 'crear hábitos', rename: 'renombrar', move: 'mover', delete: 'eliminar', income: 'registrar ingreso adicional', finance: 'cambios en Finanzas o el Calendario' }
+const amountText = (i) => `${(i.amount / 100).toFixed(2)} ${i.currency || ''}`
+const FINANCE_TEXT = {
+  fixed: (i) => `ingreso fijo «${i.name}» ${i.id ? `día ${i.prevDay} → ${i.day}` : `nuevo, día ${i.day}`}, ${amountText(i)}`,
+  event: (i) => `recordatorio ${i.title} (${i.date})`,
+  extra: (i) => `ingreso extra ${amountText(i)} · ${i.description} (${i.date})`,
+}
 
 export function summarizeProposal(p) {
   const what = p.kind === 'events'
@@ -201,7 +226,9 @@ export function summarizeProposal(p) {
       : p.kind === 'move'
       ? p.items.map((i) => `${i.name}: ${freqText(i.freq)} → ${freqText(i.newFreq)}`).join('; ')
       : p.kind === 'income'
-      ? p.items.map((i) => `${(i.amount / 100).toFixed(2)} ${i.currency || ''} · ${i.description} (${i.date})`).join('; ')
+      ? p.items.map((i) => `${amountText(i)} · ${i.description} (${i.date})`).join('; ')
+      : p.kind === 'finance'
+      ? p.items.map((i) => `${FINANCE_TEXT[i.type](i)}${i.include ? '' : ' [desmarcado]'}`).join('; ')
       : p.items.map((i) => `${i.name} (${freqText(i.freq)})`).join('; ')
   return `[Dipas propuso ${VERB_TEXT[p.kind] || p.kind}: ${what.slice(0, 1500)} → ${STATUS_TEXT[p.status] || p.status}${p.resultText ? `. ${p.resultText}` : ''}]`
 }

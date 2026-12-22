@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import HabitList from './HabitList.jsx'
 import { fmtLong } from '../lib/dates.js'
-import { isScheduled } from '../lib/habits.js'
+import { isScheduled, NO_HABITS } from '../lib/habits.js'
 import { useToday } from '../lib/useToday.js'
 
 export default function TodayView({ habits, isDone, onToggle }) {
@@ -29,7 +29,7 @@ export default function TodayView({ habits, isDone, onToggle }) {
         {list.length > 0 && done === list.length && <p className="mt-3 text-sm text-emerald-600 dark:text-emerald-400">Día completo. Buen trabajo.</p>}
       </div>
 
-      <HabitList className="lg:col-start-1 lg:row-start-2" habits={list} date={today} isDone={isDone} onToggle={onToggle} empty="No tienes nada programado para hoy. Disfruta el día." />
+      <HabitList className="lg:col-start-1 lg:row-start-2" habits={list} date={today} isDone={isDone} onToggle={onToggle} empty={habits.length ? 'No tienes nada programado para hoy. Disfruta el día.' : NO_HABITS} />
     </section>
   )
 }

@@ -14,6 +14,7 @@ const CHIPS = [
   { label: '¿Me alcanza para una compra?', template: '¿Me alcanza para  en gustos?', caret: 17 },
   { label: 'Convertir mi horario en hábitos', template: 'Mi horario:\n' },
   { label: 'Registrar un ingreso extra', template: 'Hoy gané  de una venta', caret: 9 },
+  { label: 'Cambiar el día de mi sueldo', template: 'Cambia mi sueldo a los  de cada mes', caret: 23 },
   { label: 'Eliminar un hábito', template: 'Elimina el hábito de ' },
   { label: 'Cómo voy este mes', send: 'Cómo voy este mes' },
 ]
@@ -28,8 +29,8 @@ function Welcome({ dipas }) {
     : `Motor: ${p.label}${dipas.viaProxy ? ' (compartido)' : ''}.${dipas.web.ok ? ' Busco en la web solo si activas Web.' : dipas.viaProxy ? ' No busca en la web.' : ' Este modelo no busca en la web.'}`
   return (
     <div className="space-y-1.5 text-sm">
-      <p>Soy Dipas. Agendo actividades de un día, convierto tu horario en hábitos, reviso tu agenda y tus finanzas, renombro, muevo o borro hábitos y eventos, y registro ingresos extra.</p>
-      <p className="muted">Nada se guarda ni se borra sin tu confirmación. No edito movimientos, ingresos o gastos fijos ni categorías, y no busco en la web salvo que me lo pidas.</p>
+      <p>Soy Dipas. Agendo actividades de un día, convierto tu horario en hábitos, reviso tu agenda y tus finanzas, renombro, muevo o borro hábitos y eventos, registro ingresos extra y préstamos, y creo ingresos fijos o les cambio el día.</p>
+      <p className="muted">Nada se guarda ni se borra sin tu confirmación. No borro ingresos fijos ni toco movimientos, gastos fijos o categorías, y no busco en la web salvo que me lo pidas.</p>
       <p className="text-xs muted">{engine}</p>
     </div>
   )
@@ -98,6 +99,7 @@ export default function DipasPanel({ dipas, onClose }) {
   }, [onClose])
 
   const blocked = dipas.hasPending && !dipas.busy
+  const amendable = !dipas.messages.some((m) => m.status === 'pending' && m.kind === 'finance')
 
   // Auto-scroll inteligente: baja con cada mensaje o trozo nuevo solo si ya estabas al final (no te
   // arrastra si subiste a leer). Enviar un mensaje vuelve a anclar abajo.
@@ -224,7 +226,7 @@ export default function DipasPanel({ dipas, onClose }) {
             </div>
 
             <div className="border-t border-stone-200 px-3 pb-[calc(.75rem+env(safe-area-inset-bottom))] pt-2.5 dark:border-ink-700 sm:pb-3">
-              {(error || blocked) && <p className={`mb-2 px-1 text-xs ${error ? 'text-rose-500' : 'muted'}`} role={error ? 'alert' : undefined}>{error || 'Confirma o cancela la propuesta. También puedes corregirla: «pásalo para mañana».'}</p>}
+              {(error || blocked) && <p className={`mb-2 px-1 text-xs ${error ? 'text-rose-500' : 'muted'}`} role={error ? 'alert' : undefined}>{error || `Confirma o cancela la propuesta.${amendable ? ' También puedes corregirla: «pásalo para mañana».' : ''}`}</p>}
               <div className="flex items-end gap-2">
                 <button type="button" onClick={() => setWeb((w) => !w)} aria-pressed={web} disabled={dipas.busy}
                   aria-label="Buscar en la web (solo el próximo mensaje)" title="Buscar en la web (solo el próximo mensaje)"

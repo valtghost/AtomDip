@@ -41,11 +41,5 @@ export const freqLabel = (freq) => {
   return d.map((i) => names[i]).join(' · ')
 }
 
-export const seedHabits = () => {
-  const created = '2000-01-01'
-  return [
-    { id: uid(), name: 'Tomar 3L de agua', goal: '3L', color: 'sky', freq: { type: 'daily' }, createdAt: created },
-    { id: uid(), name: 'Dibujar', goal: '', color: 'violet', freq: { type: 'weekly', days: [4] }, createdAt: created },
-    { id: uid(), name: 'Jugar básquet', goal: '', color: 'orange', freq: { type: 'weekly', days: [5] }, createdAt: created },
-  ]
-}
+// Lista sin hábitos (primer inicio o todos borrados).
+export const NO_HABITS = 'Aún no tienes hábitos. Crea uno o pídeselo a Dipas.'

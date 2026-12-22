@@ -12,7 +12,8 @@
 // route(text, env)  -> { text, toolCalls, stop }        primer paso de un turno (diálogo + parser)
 // finish(messages)  -> { text, toolCalls: [], stop }     tras recibir los resultados de herramientas
 // env: { today:'YYYY-MM-DD', categories:[{ name, block }], habits:[hábitos del store], currency, dialog,
-//        last:[lo último mencionado en el chat, ver context.js] }
+//        last:[lo último mencionado en el chat, ver context.js], fixedIncomes:[los de Finanzas],
+//        recent:[mensajes anteriores del chat] }
 import { addDays, fromKey, startOfWeek, toKey, weekdayIndex, DAY_NAMES } from '../../dates.js'
 import { validateEvents, validateHabits } from '../schemas.js'
 import { findDate } from './dates.js'

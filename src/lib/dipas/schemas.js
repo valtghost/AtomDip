@@ -7,6 +7,7 @@
 import { addDays, fromKey, isValidKey, toKey, weekdayIndex, DAY_NAMES } from '../dates.js'
 import { COLORS } from '../habits.js'
 import { BLOCKS, MAX_CENTS, parseAmount } from '../finance.js'
+import { isDay } from '../recurrence.js'
 
 export const MAX_ITEMS = 60 // máximo de eventos/hábitos por propuesta de creación
 export const MAX_TITLE = 60 // como el campo Nombre del modal de hábitos
@@ -250,6 +251,60 @@ export function validateExtraIncome(input, todayKey) {
     date = input.date
   }
   return ok({ amount, description, date })
+}
+
+// ---------- propose_fixed_income ----------
+
+// Crear (name + amount + day) o cambiar (id + day y/o amount) un ingreso fijo. Nada retroactivo:
+// start_date y payment_date (un cobro suelto que solo se agenda) no pueden ser pasados.
+// value: { rule|null, name, amount (centavos), day, startDate, payment }
+export function validateFixedIncome(input, rules, todayKey) {
+  if (!isObj(input)) return fail('Faltan los datos del ingreso fijo.')
+  const id = typeof input.id === 'string' ? input.id.trim().slice(0, 80) : ''
+  const rule = id ? rules.find((r) => r.id === id) : null
+  if (id && !rule) return fail(`No existe ningún ingreso fijo con id "${id}". Usa los ids de fixed_incomes en get_finance_snapshot; no los inventes.`)
+  const has = (k) => input[k] != null && input[k] !== ''
+  if (has('day') ? !isDay(input.day) : !rule) return fail('"day" debe ser un entero del 1 al 31 (31 = último día del mes). Si el usuario no lo dijo, pregúntale.')
+  const amount = has('amount') ? toCents(input.amount) : rule?.amount
+  if (!amount || amount > MAX_CENTS) return fail('"amount" debe ser un monto positivo en unidades de la moneda. Si el usuario no lo dijo, pregúntale de cuánto es.')
+  const name = rule ? rule.name : cleanText(input.name, MAX_TITLE)
+  if (!name) return fail('Falta "name": pregunta cómo se llama el ingreso (p. ej. "Sueldo").')
+  const twin = !rule && input.separate !== true && rules.find((r) => normName(r.name) === normName(name))
+  if (twin) return fail(`Ya existe el ingreso fijo «${twin.name}» (id "${twin.id}", día ${twin.day}). Para cambiarlo usa su id; solo si el usuario quiere OTRO aparte, repite con separate: true.`)
+  for (const [k, label] of [['start_date', 'La fecha de inicio'], ['payment_date', 'La fecha del pago']]) {
+    if (!has(k)) continue
+    const err = checkDate(input[k], todayKey, label)
+    if (err) return fail(err)
+    if (input[k] < todayKey) return fail(`${label} ${input[k]} ya pasó: aquí no se registran abonos atrasados. Si ya lo cobró, usa propose_extra_income.`)
+  }
+  if (has('payment_date') && input.stated_weekday != null && weekdayIndex(fromKey(input.payment_date)) !== input.stated_weekday) return fail(`${input.payment_date} cae en ${DAY_NAMES[weekdayIndex(fromKey(input.payment_date))].toLowerCase()}, no en el día que dijo el usuario. No propongas nada: pregunta qué fecha es.`)
+  const day = has('day') ? input.day : rule.day
+  if (rule && day === rule.day && amount === rule.amount && !has('start_date')) return fail(`«${rule.name}» ya se abona el día ${rule.day} con ese monto: no hay nada que cambiar.`)
+  return ok({ rule: rule || null, name, amount, day, startDate: has('start_date') ? input.start_date : '', payment: has('payment_date') ? input.payment_date : '' })
+}
+
+// ---------- propose_loan ----------
+
+// value: { amount, addMoney, addReminder, received, due, repay, lender } (montos en centavos)
+export function validateLoan(input, todayKey) {
+  if (!isObj(input)) return fail('Faltan los datos del préstamo.')
+  const addMoney = input.add_money === true
+  const addReminder = input.add_reminder === true
+  if (!addMoney && !addReminder) return fail('Indica qué eligió el usuario: add_money, add_reminder o los dos. Si aún no eligió, pregúntale.')
+  const money = validateExtraIncome({ amount: input.amount, date: addMoney ? input.received_date : '' }, todayKey)
+  if (!money.ok) return fail(money.error)
+  const repay = input.repay_amount == null ? money.value.amount : toCents(input.repay_amount)
+  if (!repay || repay > MAX_CENTS) return fail('"repay_amount" debe ser un monto positivo.')
+  let due = ''
+  if (addReminder) {
+    if (!input.due_date) return fail('Falta "due_date": pregunta al usuario qué día tiene que devolverlo.')
+    const err = checkDate(input.due_date, todayKey, 'La fecha de devolución')
+    if (err) return fail(err)
+    if (input.due_date < todayKey) return fail('La fecha de devolución ya pasó: pregunta al usuario cuál es.')
+    if (input.stated_weekday != null && weekdayIndex(fromKey(input.due_date)) !== input.stated_weekday) return fail(`${input.due_date} cae en ${DAY_NAMES[weekdayIndex(fromKey(input.due_date))].toLowerCase()}, no en el día que dijo el usuario. No propongas nada: pregunta qué fecha es.`)
+    due = input.due_date
+  }
+  return ok({ amount: money.value.amount, addMoney, addReminder, received: money.value.date, due, repay, lender: cleanText(input.lender, 30) })
 }
 
 // ---------- check_purchase ----------

@@ -2,19 +2,22 @@
 //
 // - Lectura (se ejecutan al momento): get_schedule, get_finance_snapshot, check_purchase, find_items.
 // - Escritura (SOLO PROPONEN): propose_events, propose_habits, rename_habit, propose_move,
-//   propose_delete y propose_extra_income. Devuelven una "propuesta" que la UI muestra en una tarjeta con
+//   propose_delete, propose_extra_income, propose_fixed_income y propose_loan. Devuelven una "propuesta" que la UI muestra en una tarjeta con
 //   Confirmar / Cancelar; nada se escribe ni se borra hasta que el usuario confirma.
 //   propose_delete solo puede borrar hábitos y eventos de un día (ids reales del store);
 //   rename_habit y propose_move solo cambian el nombre o la fecha/días (id, historial y color siguen);
-//   propose_extra_income solo AÑADE un ingreso extra. Nada puede editar ni borrar movimientos,
-//   ingresos o gastos fijos ni categorías de Finanzas.
+//   propose_extra_income solo AÑADE un ingreso extra; propose_fixed_income crea un ingreso fijo o cambia
+//   su día o monto; propose_loan propone SOLO lo que el usuario eligió (dinero y/o recordatorio). Nada
+//   puede borrar ingresos fijos ni tocar movimientos, gastos fijos, categorías o porcentajes.
 import { addDays, DAY_NAMES, fromKey, toKey, weekdayIndex } from '../dates.js'
 import { fmtOnceLong, freqLabel, isScheduled } from '../habits.js'
 import { allocate, isDefaultSplit, splitOf, splitText } from '../budgetSplit.js'
 import { BLOCKS, blockOf, formatMoney, periodLabel, periodOf, periodSummary, shiftPeriod } from '../finance.js'
-import { expenseRule, incomeRule, nextKey, projectedBetween } from '../recurrence.js'
-import { COLOR_NAMES, MAX_CONCEPT, MAX_DELETE, MAX_ITEMS, MAX_NOTE, MAX_QUERY, MAX_TITLE, normName, validateDelete, validateEvents, validateExtraIncome, validateFind, validateHabits, validateMove, validatePurchase, validateRange, validateRename } from './schemas.js'
+import { expenseRule, incomeRule, nextKey, nextOccurrence, projectedBetween } from '../recurrence.js'
+import { COLOR_NAMES, MAX_CONCEPT, MAX_DELETE, MAX_ITEMS, MAX_NOTE, MAX_QUERY, MAX_TITLE, normName, validateDelete, validateEvents, validateExtraIncome, validateFind, validateFixedIncome, validateHabits, validateLoan, validateMove, validatePurchase, validateRange, validateRename } from './schemas.js'
+import { fixedPreview } from './fixedIncome.js'
 import { describeItem, findMatches } from './local/match.js'
+import { loanChoice, parseLoan } from './local/loan.js'
 import { isInstructionTitle, quotedTexts } from './local/titles.js'
 
 // ---------- Definiciones para la API (tools) ----------
@@ -194,7 +197,7 @@ export const TOOL_DEFS = [
     name: 'propose_extra_income',
     description:
       'Propone registrar un INGRESO ADICIONAL (extra) en Finanzas: una venta, un cachuelo, una propina, una comisión… NO guarda nada: el usuario confirma en una tarjeta que muestra el efecto en su disponible. ' +
-      'Solo si el usuario dio el monto: si no lo dijo, pregúntale de cuánto fue antes de llamar a esta herramienta. No lo uses para gastos ni para el sueldo u otros ingresos fijos (esos se registran solos). ' +
+      'Solo si el usuario dio el monto: si no lo dijo, pregúntale de cuánto fue antes de llamar a esta herramienta. No lo uses para gastos, para el sueldo u otros ingresos fijos (esos se registran solos) ni para dinero prestado (propose_loan). ' +
       'Monto en unidades normales de la moneda (150, no centavos).',
     input_schema: {
       type: 'object',
@@ -204,6 +207,46 @@ export const TOOL_DEFS = [
         date: { ...dateProp, description: 'Fecha YYYY-MM-DD del ingreso; por defecto hoy. Nunca futura.' },
       },
       required: ['amount'],
+    },
+  },
+  {
+    name: 'propose_fixed_income',
+    description:
+      'Propone CREAR un ingreso fijo (sueldo, abono, alquiler cobrado… un monto que llega el mismo día cada mes) o CAMBIAR el día o el monto de uno existente. NO guarda nada: el usuario confirma en una tarjeta que muestra día actual → nuevo, el próximo abono y sus efectos. ' +
+      'Para cambiar: "id" de fixed_incomes en get_finance_snapshot (míralo SIEMPRE antes; si hay varios posibles, pregunta cuál). Para crear: name, amount y day (pregunta lo que falte). ' +
+      'payment_date: si además dijo la fecha de un pago suelto ("el lunes me pagan y desde ahora será los 20"), pásala: si no coincide con el día nuevo, la tarjeta añade un recordatorio de cobro (no suma dinero). No sirve para borrar ni pausar.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        id: { type: 'string', description: 'id exacto del ingreso fijo que cambia. Omítelo para crear uno.' },
+        name: { type: 'string', maxLength: MAX_TITLE, description: 'Nombre del ingreso nuevo, p. ej. "Sueldo".' },
+        amount: { type: 'number', exclusiveMinimum: 0, description: 'Monto en unidades normales de la moneda. Al cambiar, solo si cambia.' },
+        day: { type: 'integer', minimum: 1, maximum: 31, description: 'Día del mes en que se paga (31 = último día). Un ingreso fijo tiene un solo día.' },
+        start_date: { ...dateProp, description: 'Solo si el usuario dijo desde cuándo ("a partir de febrero"): YYYY-MM-DD, nunca pasada.' },
+        payment_date: { ...dateProp, description: 'Fecha YYYY-MM-DD del próximo pago suelto que mencionó, si la dijo. Hoy o futura.' },
+        stated_weekday: { type: 'integer', minimum: 0, maximum: 6, description: 'Día de la semana que dijo para payment_date: 0 = lunes … 6 = domingo.' },
+        separate: { type: 'boolean', description: 'true solo si quiere OTRO ingreso con el mismo nombre que uno existente.' },
+      },
+    },
+  },
+  {
+    name: 'propose_loan',
+    description:
+      'Dinero que LE PRESTARON al usuario y debe devolver. Primero PREGUNTA qué quiere (agregar el dinero a Finanzas, agendar la devolución o ambas) y llama a esta herramienta solo cuando haya elegido, con exactamente eso. NO guarda nada: el usuario confirma en una tarjeta. ' +
+      'No la uses si el dinero lo prestó él.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        amount: { type: 'number', exclusiveMinimum: 0, description: 'Monto prestado, en unidades normales de la moneda.' },
+        add_money: { type: 'boolean', description: 'true si eligió agregar el dinero a Finanzas.' },
+        add_reminder: { type: 'boolean', description: 'true si eligió agendar la devolución.' },
+        due_date: { ...dateProp, description: 'Fecha de devolución YYYY-MM-DD (obligatoria con add_reminder).' },
+        stated_weekday: { type: 'integer', minimum: 0, maximum: 6, description: 'Día de la semana que dijo para la devolución: 0 = lunes … 6 = domingo.' },
+        received_date: { ...dateProp, description: 'Fecha en que lo recibió; por defecto hoy. Nunca futura.' },
+        repay_amount: { type: 'number', exclusiveMinimum: 0, description: 'Solo si devuelve un monto distinto (intereses).' },
+        lender: { type: 'string', maxLength: 30, description: 'Quién se lo prestó, si lo dijo.' },
+      },
+      required: ['amount', 'add_money', 'add_reminder'],
     },
   },
 ]
@@ -261,6 +304,7 @@ export function financeSnapshot(finance, todayKey) {
     blocks: s.blocks.map((b) => ({ id: b.id, label: b.label, pct: b.pct, assigned: units(b.assigned), spent: units(b.spent), pending_fixed: units(b.pending), free: units(b.free), free_text: money(b.free) })),
     upcoming_fixed_incomes_next_62_days: upcomingIncomes.slice(0, 20),
     pending_fixed_expenses_this_period: pendingFixedExpenses.slice(0, 30),
+    fixed_incomes: finance.fixedIncomes.slice(0, 30).map((r) => ({ id: r.id, name: r.name, day: r.day, amount: units(r.amount), amount_text: money(r.amount), active: r.active, next_date: nextOccurrence(incomeRule(r), todayKey)?.date || null })),
     has_fixed_incomes: finance.fixedIncomes.some((r) => r.active),
     notes: 'free = asignado − gastado − gastos fijos por cargar. Cada periodo es independiente (lo que sobra no pasa al siguiente). Montos en unidades de la moneda.',
   }
@@ -678,14 +722,99 @@ export function incomeOps(proposal, finance, todayKey) {
   return { extra, summary: { registrado: { amount: units(extra.amount), amount_text: formatMoney(extra.amount, finance.currency), description: extra.description, date: extra.date } } }
 }
 
+// ---------- Ingresos fijos y préstamos: tarjeta 'finance' ----------
+//
+// Una tarjeta con uno o dos elementos independientes (se pueden desmarcar), cada uno con su `type`:
+//   fixed: { id ('' = nuevo), name, day, amount, prevDay, prevAmount, startDate, skipSecond, currency }
+//   event: { title, date, note, color }          recordatorio en el Calendario
+//   extra: { amount, description, date, currency, loan }
+
+const eventItem = (title, date, note, habits, todayKey) => {
+  const [item] = buildEventsProposal([{ title: title.slice(0, MAX_TITLE), date, note, color: 'amber' }], habits, todayKey).items
+  return { ...item, type: 'event' }
+}
+
+export function buildFixedProposal(v, finance, habits, todayKey) {
+  const { rule, name, amount, day, startDate, payment } = v
+  const twin = !rule && finance.fixedIncomes.some((r) => normName(r.name) === normName(name))
+  const fixed = {
+    key: itemKey(), type: 'fixed', id: rule?.id || '', name, day, amount, prevDay: rule?.day || 0, prevAmount: rule?.amount || 0,
+    startDate, skipSecond: false, currency: finance.currency, include: true, ...(twin ? { warning: 'Ya tienes otro ingreso fijo con ese nombre.' } : {}),
+  }
+  const items = [fixed]
+  // Un pago suelto que no es el próximo abono: solo recordatorio, porque ese dinero aún no llega.
+  if (payment && payment !== fixedPreview(finance, todayKey, fixed)?.next) items.push(eventItem(`Cobro de ${name}`, payment, formatMoney(amount, finance.currency), habits, todayKey))
+  return { kind: 'finance', items }
+}
+
+export function buildLoanProposal(v, finance, habits, todayKey) {
+  const dup = { amount: v.amount, date: v.received, description: `Préstamo${v.lender ? ` de ${v.lender}` : ''}` }
+  const event = () => eventItem(`Devolver préstamo${v.lender ? ` a ${v.lender}` : ''}`, v.due, formatMoney(v.repay, finance.currency), habits, todayKey)
+  if (!v.addMoney) { const { type: _t, ...e } = event(); return { kind: 'events', items: [e] } }
+  const income = buildIncomeProposal(dup, finance)
+  income.items[0].loan = true
+  return v.addReminder ? { kind: 'finance', items: [{ ...income.items[0], type: 'extra' }, event()] } : income
+}
+
+// Al confirmar: revalida TODO lo marcado con los datos actuales antes de devolver nada.
+// -> { rule, extra, events, done: [textos] } o lanza Error.
+export function financeOps(proposal, finance, habits, todayKey) {
+  const out = { rule: null, extra: null, events: [], done: [] }
+  const clean = (msg) => new Error(msg.replace(/ (?:Si el usuario|Usa los ids|No propongas).*$/, ''))
+  for (const i of proposal.items.filter((x) => x.include)) {
+    if (i.type === 'fixed') {
+      const current = i.id && finance.fixedIncomes.find((r) => r.id === i.id)
+      if (i.id && !current) throw new Error(`El ingreso fijo «${i.name}» ya no existe.`)
+      const start = i.startDate > todayKey ? i.startDate : '' // una fecha de inicio que ya pasó no cambia nada
+      const v = validateFixedIncome({ ...(i.id ? { id: i.id } : { name: i.name, separate: true }), day: i.day, amount: i.amount / 100, ...(start ? { start_date: start } : {}) }, finance.fixedIncomes, todayKey)
+      if (!v.ok) throw clean(v.error)
+      out.rule = { ...(current ? { id: current.id, ...(start ? { startDate: start } : {}) } : { startDate: start || todayKey }), name: v.value.name, amount: v.value.amount, day: v.value.day }
+      const changes = [i.prevDay !== i.day && `día ${i.prevDay} → ${i.day}`, i.prevAmount !== i.amount && `${formatMoney(i.prevAmount, finance.currency)} → ${formatMoney(i.amount, finance.currency)}`].filter(Boolean)
+      const next = fixedPreview(finance, todayKey, { ...i, startDate: start })?.next
+      out.done.push(`${current ? `«${v.value.name}»: ${changes.join(', ') || 'actualizado'}` : `ingreso fijo «${v.value.name}», día ${i.day}, ${formatMoney(i.amount, finance.currency)}`}${next ? ` (próximo abono: ${longDate(next)})` : ''}`)
+    } else if (i.type === 'extra') {
+      const r = incomeOps({ items: [i] }, finance, todayKey)
+      out.extra = r.extra
+      out.done.push(`+${r.summary.registrado.amount_text} · ${r.extra.description}`)
+    } else {
+      const { ops } = proposalOps({ kind: 'events', items: [i] }, habits, todayKey)
+      out.events.push(...ops)
+      out.done.push(`recordatorio «${ops[0].name}» el ${longDate(ops[0].freq.date)}`)
+    }
+  }
+  return out
+}
+
+// Salvaguarda en código frente a los modelos: ante un préstamo no se propone nada hasta que el usuario
+// elija, y solo lo que eligió. turnText: último mensaje del usuario; userText: los últimos.
+const WRITES_LOAN = new Set(['propose_loan', 'propose_extra_income', 'propose_events'])
+export function loanGuard(name, input, { turnText = '', userText = '', today }) {
+  if (!WRITES_LOAN.has(name)) return ''
+  const day = fromKey(today)
+  const told = parseLoan(turnText, day)
+  if (told?.dir === 'out') return name === 'propose_events' ? '' : 'El usuario prestó dinero (es una salida): no lo registres como ingreso. Dilo y ofrece agendar un recordatorio para cobrarlo.'
+  if (told?.future) return 'El usuario aún no recibió ese préstamo: no registres nada. Dile que te avise cuando lo reciba.'
+  const recent = told || userText.split('\n').some((l) => parseLoan(l, day)?.dir === 'in')
+  const choice = told ? told.choice : recent ? loanChoice(turnText, day) : null
+  if (told && !choice) return 'Le prestaron dinero y aún no eligió qué hacer. No propongas nada: pregunta si quiere (1) agregar el dinero a Finanzas, (2) agendar el recordatorio de devolución en el Calendario, o ambas.'
+  if (name === 'propose_extra_income' && /\bprest(?:amo|ad[oa]s?)\b/.test(normName(input?.description))) return 'Para dinero prestado usa propose_loan, con lo que eligió el usuario.'
+  if (!choice) return ''
+  const wantsMoney = name === 'propose_extra_income' || (name === 'propose_loan' && input?.add_money === true)
+  const wantsReminder = name === 'propose_events' || (name === 'propose_loan' && input?.add_reminder === true)
+  if ((wantsMoney && !choice.money) || (wantsReminder && !choice.reminder)) return `El usuario eligió solo ${choice.money ? 'agregar el dinero' : 'agendar la devolución'}: propón únicamente eso.`
+  return ''
+}
+
 // ---------- Ejecutor ----------
-// ctx: { getUserText() (opcional: últimos mensajes del usuario, para respetar títulos entre comillas), getHabits(), getCompletions(), isDone(id, date), getFinance(), getToday() } — se leen en cada llamada (datos actuales).
+// ctx: { getTurnText() (opcional: mensaje del usuario de este turno), getUserText() (opcional: últimos mensajes del usuario, para respetar títulos entre comillas), getHabits(), getCompletions(), isDone(id, date), getFinance(), getToday() } — se leen en cada llamada (datos actuales).
 // Devuelve { type: 'result', content, isError } o { type: 'proposal', proposal }.
 export function createToolRunner(ctx) {
   const err = (message) => ({ type: 'result', content: { error: message }, isError: true })
   return function execute(name, input) {
     const today = ctx.getToday()
     try {
+      const loan = loanGuard(name, input, { turnText: ctx.getTurnText?.(), userText: ctx.getUserText?.(), today })
+      if (loan) return err(loan)
       switch (name) {
         case 'get_schedule': {
           const v = validateRange(input, today)
@@ -731,6 +860,15 @@ export function createToolRunner(ctx) {
         case 'propose_extra_income': {
           const v = validateExtraIncome(input, today)
           return v.ok ? { type: 'proposal', proposal: buildIncomeProposal(v.value, ctx.getFinance()) } : err(v.error)
+        }
+        case 'propose_fixed_income': {
+          const finance = ctx.getFinance()
+          const v = validateFixedIncome(input, finance.fixedIncomes, today)
+          return v.ok ? { type: 'proposal', proposal: buildFixedProposal(v.value, finance, ctx.getHabits(), today) } : err(v.error)
+        }
+        case 'propose_loan': {
+          const v = validateLoan(input, today)
+          return v.ok ? { type: 'proposal', proposal: buildLoanProposal(v.value, ctx.getFinance(), ctx.getHabits(), today) } : err(v.error)
         }
         default:
           return err(`Herramienta desconocida: ${String(name).slice(0, 40)}.`)

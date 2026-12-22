@@ -3,6 +3,7 @@ import { CalendarClock, CalendarPlus, Check, ListPlus, Pencil, PencilLine, Trash
 import { colorOf, fmtOnceLong, freqLabel } from '../../lib/habits.js'
 import { centsToInput, formatMoney, parseAmount } from '../../lib/finance.js'
 import { toKey } from '../../lib/dates.js'
+import { paydayText } from '../../lib/dipas/fixedIncome.js'
 
 const MAX_CONCEPT = 60
 const MAX_NAME = 60
@@ -15,9 +16,10 @@ const NAME_FIELD = { events: 'title', habits: 'name', rename: 'newName' }
 //  - rename: nombre actual → nuevo nombre. move: fecha o días actuales → nuevos.
 //  - delete: eliminar hábitos o eventos (estilo destructivo; avisa del historial que se pierde).
 //  - income: registrar un ingreso adicional (editable; muestra el efecto previsto en Finanzas).
+//  - finance: ingreso fijo nuevo o cambiado, y préstamo con su recordatorio (elementos independientes).
 // Lo que se edita en la tarjeta (casillas, nombres, monto) se guarda en el mensaje con onEdit, así una
 // corrección escrita en el chat («pásalo para mañana») parte de lo que se ve.
-// preview(item): efecto previsto de un ingreso (calculado en código con los datos actuales).
+// preview(item): efecto previsto de un ingreso extra o fijo (calculado en código con los datos actuales).
 export default function ProposalCard({ msg, onResolve, onEdit, preview }) {
   const items = msg.items
   const setItems = (fn) => onEdit(msg.id, fn(items))
@@ -51,7 +53,8 @@ export default function ProposalCard({ msg, onResolve, onEdit, preview }) {
     rename: items[0]?.freq?.type === 'once' ? 'Renombrar evento' : 'Renombrar hábito',
     move: batch ? `Mover ${items.length} elementos` : items[0]?.freq?.type === 'once' ? 'Mover evento' : 'Cambiar días del hábito',
     delete: batch ? `Eliminar ${items.length} elementos` : items[0]?.freq?.type === 'once' ? 'Eliminar evento' : 'Eliminar hábito',
-    income: 'Registrar ingreso adicional',
+    income: items[0]?.loan ? 'Agregar dinero prestado' : 'Registrar ingreso adicional',
+    finance: financeTitle(items),
   }[kind]
   const tone = destructive ? 'border-rose-500/40 bg-rose-500/5' : 'border-emerald-500/40 bg-emerald-500/5'
 
@@ -66,6 +69,13 @@ export default function ProposalCard({ msg, onResolve, onEdit, preview }) {
       {kind === 'income' ? (
         <IncomeBody item={shown[0]} pending={pending} editing={editing} setEditing={setEditing} preview={preview}
           onChange={(patch) => { setError(''); setItems((list) => [{ ...list[0], ...patch }, ...list.slice(1)]) }} />
+      ) : kind === 'finance' ? (
+        <ul className="space-y-1.5">
+          {items.map((i) => (
+            <FinanceRow key={i.key} item={i} pending={pending} batch={batch} preview={preview} onToggle={() => toggle(i.key)}
+              onChange={(patch) => { setError(''); setItems((list) => list.map((x) => (x.key === i.key ? { ...x, ...patch } : x))) }} />
+          ))}
+        </ul>
       ) : (
         <ul className="space-y-1.5">
           {shown.map((i) => {
@@ -184,6 +194,73 @@ function NameEditor({ value, onApply, onCancel }) {
   )
 }
 
+// ---------- Ingresos fijos y préstamos ----------
+
+function financeTitle(items) {
+  const fixed = items.find((i) => i.type === 'fixed')
+  return fixed ? (fixed.id ? 'Cambiar ingreso fijo' : 'Nuevo ingreso fijo') : 'Préstamo recibido'
+}
+
+function FinanceRow({ item: i, pending, batch, preview, onToggle, onChange }) {
+  const p = pending && i.include && i.type !== 'event' && preview ? preview(i) : null
+  const name = i.title || i.name || i.description
+  const money = (c) => formatMoney(c, i.currency)
+  const text = (
+    <span className="min-w-0 flex-1">
+      <span className={`block break-words font-medium ${i.include ? '' : 'line-through opacity-60'}`}>{name}</span>
+      {i.type === 'fixed' && (
+        <>
+          <span className="block text-xs muted">{i.id ? `Ahora: ${paydayText(i.prevDay)} · ${money(i.prevAmount)}` : `${money(i.amount)} · ${paydayText(i.day)}`}</span>
+          {i.id && <Change to={`${paydayText(i.day)} · ${money(i.amount)}`} />}
+        </>
+      )}
+      {i.type === 'event' && <span className="block text-xs muted">Recordatorio en el Calendario · {fmtOnceLong(i.date)}{i.note ? ` · ${i.note}` : ''}</span>}
+      {i.type === 'extra' && <span className="block text-xs muted"><span className="font-medium tabular-nums text-emerald-600 dark:text-emerald-400">+{money(i.amount)}</span> · Ingreso extra · {dateText(i.date)}</span>}
+      {i.warning && pending && <span className="block text-xs text-amber-600 dark:text-amber-400">{i.warning}</span>}
+    </span>
+  )
+  return (
+    <li>
+      {pending && batch ? (
+        <label className="flex cursor-pointer items-start gap-2.5 rounded-lg px-1 py-1 hover:bg-stone-100 dark:hover:bg-ink-800">
+          <input type="checkbox" className="mt-1 h-4 w-4 shrink-0 accent-emerald-500" checked={i.include} onChange={onToggle} aria-label={`Incluir ${name}`} />
+          {text}
+        </label>
+      ) : <div className="flex items-start px-1 py-1">{text}</div>}
+      {p && i.type === 'extra' && <IncomeEffect p={p} item={i} money={money} />}
+      {p && i.type === 'fixed' && (
+        <div className="mt-1 space-y-0.5 rounded-lg bg-stone-100 px-2.5 py-2 text-xs dark:bg-ink-800">
+          {p.next && <p>Próximo abono: <span className="font-medium">{dateText(p.next)}</span></p>}
+          {p.notes.map((n) => <p key={n} className="text-amber-600 dark:text-amber-400">{n}</p>)}
+          {(p.second || i.skipSecond) && (
+            <label className="flex cursor-pointer items-center gap-2 pt-0.5">
+              <input type="checkbox" className="h-4 w-4 shrink-0 accent-emerald-500" checked={i.skipSecond}
+                onChange={() => onChange(i.skipSecond ? { skipSecond: false, startDate: '' } : { skipSecond: true, startDate: p.nextMonth })} />
+              Empezar el próximo mes
+            </label>
+          )}
+        </div>
+      )}
+    </li>
+  )
+}
+
+// Efecto de un ingreso extra en el disponible y en la base del presupuesto.
+function IncomeEffect({ p, item, money }) {
+  return (
+    <div className="rounded-lg bg-stone-100 px-2.5 py-2 text-xs dark:bg-ink-800">
+      <p className="tabular-nums">
+        {p.current_period ? 'Disponible' : `Disponible de ${p.period_label}`}: {money(p.available_before)} → <span className="font-medium">{money(p.available_after)}</span>
+      </p>
+      <p className="mt-0.5 muted">
+        {p.budget_method} ({p.period_label}): {p.blocks.map((b) => `${b.label} +${money(b.delta)}`).join(' · ')}
+      </p>
+      {item.loan && <p className="mt-1 text-amber-600 dark:text-amber-400">Es dinero que devolverás, pero suma a la base del {p.budget_method} como cualquier ingreso extra.</p>}
+      {p.duplicate && !item.warning && <p className="mt-1 text-amber-600 dark:text-amber-400">Ya registraste uno igual ese día (mismo monto y concepto).</p>}
+    </div>
+  )
+}
+
 const dateText = (k) => (k === toKey(new Date()) ? `hoy, ${fmtOnceLong(k)}` : fmtOnceLong(k))
 
 function IncomeBody({ item, pending, editing, setEditing, preview, onChange }) {
@@ -236,17 +313,7 @@ function IncomeBody({ item, pending, editing, setEditing, preview, onChange }) {
           </button>
         )}
       </div>
-      {p && (
-        <div className="rounded-lg bg-stone-100 px-2.5 py-2 text-xs dark:bg-ink-800">
-          <p className="tabular-nums">
-            {p.current_period ? 'Disponible' : `Disponible de ${p.period_label}`}: {money(p.available_before)} → <span className="font-medium">{money(p.available_after)}</span>
-          </p>
-          <p className="mt-0.5 muted">
-            {p.budget_method} ({p.period_label}): {p.blocks.map((b) => `${b.label} +${money(b.delta)}`).join(' · ')}
-          </p>
-          {p.duplicate && <p className="mt-1 text-amber-600 dark:text-amber-400">Ya registraste uno igual ese día (mismo monto y concepto).</p>}
-        </div>
-      )}
+      {p && <IncomeEffect p={p} item={{ loan: item.loan }} money={money} />}
     </div>
   )
 }

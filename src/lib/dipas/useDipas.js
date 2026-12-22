@@ -3,7 +3,8 @@ import { toKey } from '../dates.js'
 import { uid } from '../habits.js'
 import { callStreaming, resumeState, runToolLoop, webStreaming } from './client.js'
 import { buildSystemPrompt, buildWebPrompt } from './prompt.js'
-import { createToolRunner, deleteOps, incomeOps, incomePreview, moveOps, proposalOps, renameOps, TOOL_DEFS } from './tools.js'
+import { createToolRunner, deleteOps, financeOps, incomeOps, incomePreview, moveOps, proposalOps, renameOps, TOOL_DEFS } from './tools.js'
+import { fixedPreview } from './fixedIncome.js'
 import { formatMoney } from '../finance.js'
 import { splitOf } from '../budgetSplit.js'
 import { fmtOnceLong } from '../habits.js'
@@ -43,8 +44,8 @@ const PENDING_ERROR = 'Confirma o cancela la propuesta antes de seguir (o corrí
 const newMsg = (role, fields) => ({ id: uid(), role, ts: Date.now(), ...fields })
 
 // Estado del chat, ajustes (proveedor, claves, modelos) y bucle de herramientas de Dipas.
-// store: { habits, completions, isDone, saveHabits, deleteHabit, finance, saveExtra } (datos y
-// acciones actuales de la app; saveExtra es la misma de Finanzas › Ingreso extra).
+// store: { habits, completions, isDone, saveHabits, deleteHabit, finance, saveExtra, saveFixedIncome } (datos y
+// acciones actuales de la app; las de Finanzas son las mismas que usan sus modales).
 export function useDipas(store) {
   const initial = useRef(null)
   if (!initial.current) initial.current = readStorage()
@@ -65,6 +66,7 @@ export function useDipas(store) {
   const resolvedRef = useRef(new Set())
   const dialogRef = useRef({ state: null }) // memoria del modo Local (dato pendiente); solo en la sesión
   const streamStateRef = useRef({ disabled: false }) // tras un fallo de streaming del navegador
+  const turnTextRef = useRef('') // mensaje del usuario del turno en curso
   const runRef = useRef(null) // `run`, para relanzarlo en Local desde sí mismo
   const liveRef = useRef(null) // { id, buf, frame } mensaje que se está recibiendo
 
@@ -104,6 +106,7 @@ export function useDipas(store) {
     isDone: (id, date) => storeRef.current.isDone(id, date),
     getFinance: () => storeRef.current.finance,
     getToday: () => toKey(new Date()),
+    getTurnText: () => turnTextRef.current,
     // Para respetar los títulos que el usuario puso entre comillas (los demás no pueden ser órdenes).
     getUserText: () => messagesRef.current.filter((m) => m.role === 'user').slice(-10).map((m) => m.text).join('\n'),
   }), [])
@@ -155,6 +158,7 @@ export function useDipas(store) {
     controllerRef.current = controller
     setBusy(true)
     const { provider, userText, userMsgId } = job
+    turnTextRef.current = userText
     let sawText = false // el usuario ya vio texto de este turno
     let fallback = null
     const adapter = adapterFor(provider)
@@ -177,6 +181,8 @@ export function useDipas(store) {
               userText, today: toKey(new Date()), dialog: dialogRef.current,
               categories: (storeRef.current.finance?.categories || []).map((c) => ({ name: c.name, block: c.block })),
               habits: storeRef.current.habits || [], currency: storeRef.current.finance?.currency || 'MXN',
+              fixedIncomes: storeRef.current.finance?.fixedIncomes || [],
+              recent: job.history || [],
               last: provider === 'local' ? lastMentioned(job.history || [], storeRef.current.habits || []) : [],
             },
           },
@@ -321,12 +327,12 @@ export function useDipas(store) {
 
   const stop = useCallback(() => controllerRef.current?.abort(), [])
 
-  // Efecto previsto de un ingreso adicional (para la tarjeta), con los datos actuales de Finanzas.
+  // Efecto previsto de un ingreso extra o fijo (para la tarjeta), con los datos actuales de Finanzas.
   const previewIncome = useCallback((item) => {
     const finance = storeRef.current.finance
     if (!finance || !(item?.amount > 0)) return null
     try {
-      return incomePreview(finance, toKey(new Date()), item)
+      return item.type === 'fixed' ? fixedPreview(finance, toKey(new Date()), item) : incomePreview(finance, toKey(new Date()), item)
     } catch {
       return null
     }
@@ -369,6 +375,20 @@ export function useDipas(store) {
         const r = res.summary.registrado
         resultText = `Registrado: +${r.amount_text} · ${r.description} · ${r.date === today ? 'hoy' : fmtOnceLong(r.date)}.`
         content = { estado: 'confirmado', tipo: 'income', ...res.summary }
+      } else if (msg.kind === 'finance') {
+        // Se valida todo antes de guardar nada; se usan las mismas acciones que Finanzas y Hábitos.
+        let res
+        try {
+          res = financeOps(proposal, storeRef.current.finance, storeRef.current.habits, today)
+        } catch (e) {
+          return { ok: false, error: `No se pudo aplicar: ${e.message}` }
+        }
+        resolvedRef.current.add(id)
+        if (res.rule) storeRef.current.saveFixedIncome(res.rule)
+        if (res.extra) storeRef.current.saveExtra(res.extra)
+        if (res.events.length) storeRef.current.saveHabits(res.events)
+        resultText = `Guardado: ${res.done.join('; ')}.`
+        content = { estado: 'confirmado', tipo: 'finance', aplicado: res.done, desmarcado: proposal.items.filter((i) => !i.include).map((i) => i.title || i.name || i.description) }
       } else if (msg.kind === 'rename' || msg.kind === 'move') {
         // saveHabits con id: cambia solo el nombre, o la fecha/días; historial y color se conservan.
         let res

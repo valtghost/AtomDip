@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { seedHabits, uid } from './habits.js'
+import { uid } from './habits.js'
 import { isValidKey, toKey } from './dates.js'
 
 const KEY = 'atomdip:v1'
@@ -74,23 +74,28 @@ export function buildBackup(state, extra = {}, now = new Date()) {
 
 // ---------- Persistencia ----------
 
-function readStorage() {
+const empty = () => ({ habits: [], completions: {} })
+
+// Sin datos previos: lista vacía. Quien ya tiene la clave conserva lo suyo tal cual (también los
+// hábitos de ejemplo que creaban las versiones anteriores). Datos dañados: copia aparte y aviso.
+export function readStorage() {
   let raw = null
   try {
     raw = localStorage.getItem(KEY)
   } catch {
-    return { state: { habits: seedHabits(), completions: {} }, error: 'No se puede acceder al almacenamiento del navegador. Los cambios no se guardarán.' }
+    return { state: empty(), error: 'No se puede acceder al almacenamiento del navegador. Los cambios no se guardarán.' }
   }
   if (raw) {
     try {
       return { state: validateData(JSON.parse(raw)), error: null }
     } catch {
       // Datos dañados: se guarda una copia antes de reemplazarlos, para no perderlos.
-      try { localStorage.setItem(`${KEY}:corrupt-${Date.now()}`, raw) } catch {}
-      return { state: { habits: seedHabits(), completions: {} }, error: 'Los datos guardados estaban dañados; se guardó una copia y se restauraron los hábitos de ejemplo.' }
+      let copied = true
+      try { localStorage.setItem(`${KEY}:corrupt-${Date.now()}`, raw) } catch { copied = false }
+      return { state: empty(), error: `Los datos guardados estaban dañados; ${copied ? 'se guardó una copia en este navegador y' : 'no se pudo guardar una copia y'} la lista de hábitos empieza vacía. Si tienes un respaldo, impórtalo desde Hábitos.` }
     }
   }
-  return { state: { habits: seedHabits(), completions: {} }, error: null } // primera vez: hábitos de ejemplo
+  return { state: empty(), error: null }
 }
 
 // completions: { 'YYYY-MM-DD': [habitId, ...] }

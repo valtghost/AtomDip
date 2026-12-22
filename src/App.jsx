@@ -12,6 +12,7 @@ import CrossfadePanels from './components/CrossfadePanels.jsx'
 import DipasLauncher from './components/dipas/DipasLauncher.jsx'
 import DipasPanel from './components/dipas/DipasPanel.jsx'
 import { useDipas } from './lib/dipas/useDipas.js'
+import { NO_HABITS } from './lib/habits.js'
 import { Pill, useSlidingPill } from './components/SlidingPill.jsx'
 import { closeShared, openShared, useMagnet, useMagnification } from './lib/motion.js'
 
@@ -28,7 +29,7 @@ export default function App() {
   // Dipas: asistente (modo Local o IA con la clave del propio usuario). Solo PROPONE: crear o
   // borrar hábitos/eventos y añadir un ingreso extra (con las mismas funciones de la app, así
   // Hábitos, Calendario y Finanzas se actualizan solos). Todo pasa por Confirmar / Cancelar.
-  const dipas = useDipas({ habits, completions, isDone, saveHabits, deleteHabit, finance: fin.finance, saveExtra: fin.saveExtra })
+  const dipas = useDipas({ habits, completions, isDone, saveHabits, deleteHabit, finance: fin.finance, saveExtra: fin.saveExtra, saveFixedIncome: fin.saveFixedIncome })
   const [dipasOpen, setDipasOpen] = useState(false)
   const launcherRef = useRef(null)
   const closeDipas = useCallback(() => {
@@ -141,7 +142,7 @@ export default function App() {
             {id === 'habits' && (
               <section className="space-y-5">
                 <h1 className="text-2xl font-semibold tracking-tight">Tus hábitos</h1>
-                <HabitList habits={habits} mode="manage" onEdit={(h, e) => openModal({ habit: h }, e?.currentTarget.closest('li')?.querySelector('[data-habit-title]'))} onDelete={askDelete} empty="Aún no tienes hábitos. Crea el primero con «Nuevo hábito»." />
+                <HabitList habits={habits} mode="manage" onEdit={(h, e) => openModal({ habit: h }, e?.currentTarget.closest('li')?.querySelector('[data-habit-title]'))} onDelete={askDelete} empty={NO_HABITS} />
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-2 pt-4 text-xs muted">
                   <span>Tus datos (hábitos y finanzas) viven en este navegador.</span>
                   <button onClick={() => exportData({ finance: fin.finance })} className="inline-flex items-center gap-1.5 hover:text-stone-900 dark:hover:text-stone-100"><Download size={14} />Exportar respaldo</button>

@@ -84,6 +84,7 @@ export function formatProposalResult(c) {
   }
   if (c?.renombrado) return `Listo: «${c.renombrado.antes}» ahora se llama «${c.renombrado.ahora}».`
   if (c?.movido) return `Listo: ${c.movido.map((m) => `«${m.nombre}» queda para ${m.ahora}`).join('; ')}.`
+  if (c?.aplicado) return `Listo: ${c.aplicado.join('; ')}.`
   if (c?.registrado) return `Listo: registré ${c.registrado.amount_text} como ingreso adicional (${c.registrado.description}). Ya se refleja en Finanzas.`
   if (c?.scheduled) return `Listo: ${c.scheduled.length === 1 ? 'quedó agendado 1 evento' : `quedaron agendados ${c.scheduled.length} eventos`}. Lo verás en Hoy y en Calendario ese día.`
   if (c?.created) {
