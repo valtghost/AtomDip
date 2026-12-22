@@ -2,13 +2,13 @@ import { useState } from 'react'
 import { Trash2 } from 'lucide-react'
 import HoldToDeleteButton from '../HoldToDeleteButton.jsx'
 import Modal, { Field, ModalFooter, Switch, fieldCls, selectCls } from './Modal.jsx'
-import { BLOCKS, DATE_RE, blockOf, centsToInput, fixedPlan, formatMoney, halfLabel, halfOfDay, parseAmount, pctText } from '../../lib/finance.js'
+import { BLOCKS, DATE_RE, blocksOf, centsToInput, fixedPlan, formatMoney, halfLabel, halfOfDay, parseAmount, pctText } from '../../lib/finance.js'
 import { isDay } from '../../lib/recurrence.js'
 
 const NEG = 'text-rose-500 dark:text-rose-400'
 
 // Vista previa del efecto del gasto (se recalcula al escribir monto, día o categoría): cómo quedaría
-// su bloque del 50/30/20 mensual y el total de fijos frente al ingreso; en vista quincenal, también la
+// su bloque del método al mes y el total de fijos frente al ingreso; en vista quincenal, también la
 // quincena donde cae su día. Usa fixedPlan con este gasto como borrador (sustituye al original si se edita).
 function Preview({ finance, periodType, rule, amount, cat, dayNum, active, currency }) {
   const cents = parseAmount(amount)
@@ -49,6 +49,7 @@ export default function FixedExpenseModal({ rule, finance, periodType, categorie
   const clear = (k) => setErrors((x) => ({ ...x, [k]: '' }))
 
   const cat = categories.find((c) => c.id === categoryId)
+  const block = cat && blocksOf(finance).find((b) => b.id === cat.block)
   const dayNum = /^\d{1,2}$/.test(day.trim()) ? Number(day) : NaN
 
   const submit = (e) => {
@@ -101,7 +102,7 @@ export default function FixedExpenseModal({ rule, finance, periodType, categorie
         </Field>
       </div>
 
-      <Field label="Categoría" error={errors.category} hint={cat ? `Cuenta en el bloque ${blockOf(cat.block).label} del 50/30/20.` : undefined}>
+      <Field label="Categoría" error={errors.category} hint={block ? `Cuenta en el bloque ${block.label} (${block.pct}% de tus ingresos).` : undefined}>
         <select className={selectCls} value={categoryId} aria-invalid={!!errors.category} onChange={(e) => { setCategoryId(e.target.value); clear('category') }}>
           {BLOCKS.map((b) => {
             const list = categories.filter((c) => c.block === b.id)

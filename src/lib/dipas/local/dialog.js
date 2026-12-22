@@ -76,6 +76,12 @@ const FINANCE_WORD = /^(?:mis\s+)?(?:finanzas|dinero|plata|presupuesto|cuentas|g
 const HABITS_WORD = /^(?:mis\s+)?habitos$/
 const AGENDA_WORD = /^(?:mi\s+agenda|mis\s+pendientes|pendientes|mi\s+calendario)$/
 
+// «cambia los porcentajes», «pon ahorro en 30%», «ajusta mi método a 60/20/20»: Dipas no los edita.
+const CHANGE_VERB = /\b(?:cambi|ajust|edit|modific|actualiz|restablec|configur|pon|sub|baj)\w*/
+const PCT_WORD = /\bporcentajes?\b|\d\s*%|\bpor\s*ciento\b|\b\d{1,3}\s*\/\s*\d{1,3}\s*\/\s*\d{1,3}\b/
+const BUDGET_WORD = /\b(?:porcentajes|metodo|presupuesto|finanzas|necesidades|gustos|ahorros?|inversion)\b|\b50\s*\/\s*30\s*\/\s*20\b/
+const asksSplitEdit = (c) => CHANGE_VERB.test(c) && PCT_WORD.test(c) && BUDGET_WORD.test(c) && !/\b(?:habitos?|eventos?|nombre)\b/.test(c)
+
 // Texto plegado sin signos para comparar frases cortas.
 export const normalize = (s) => fold(s).replace(/[¿?¡!.,;:…"'«»()]+/g, ' ').replace(/\s+/g, ' ').trim()
 
@@ -97,6 +103,7 @@ export const LINES = {
   delChat: 'La conversación se borra manteniendo pulsada la papelera de arriba.',
   delFinance: 'Eso no lo borro: los movimientos, ingresos, gastos fijos y categorías se eliminan desde Finanzas.',
   delNothing: 'De acuerdo, no borro nada.',
+  editSplit: 'Los porcentajes del método se cambian en Finanzas, con el icono Ajustar de su tarjeta; yo solo los leo.',
   howDelete: 'Sí: dime cuál, p. ej. «elimina el hábito de correr», y te muestro una tarjeta para confirmar. Movimientos y categorías se borran desde Finanzas.',
   askDelete: '¿Qué hábito o evento elimino?',
   cancelDelete: 'De acuerdo, no borro nada.',
@@ -243,6 +250,7 @@ export function converse(rawText, env, core) {
   }
   // Renombrar, mover o crear un hábito: órdenes completas, ganan a lo pendiente y nunca se agendan.
   const seguro = !META.test(c)
+  if (seguro && asksSplitEdit(c)) return done(reply(LINES.editSplit))
   const ren = seguro && parseRename(body)
   if (ren) return out(handleRename(ren, env))
   const mv = seguro && parseMove(body, fromKey(env.today))

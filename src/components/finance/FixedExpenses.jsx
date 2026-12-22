@@ -3,13 +3,14 @@ import { Switch } from './Modal.jsx'
 import HoldToDeleteButton from '../HoldToDeleteButton.jsx'
 import { colorOf } from '../../lib/habits.js'
 import { formatMoney, halfLabel, pctText } from '../../lib/finance.js'
+import { splitText } from '../../lib/budgetSplit.js'
 import { expenseRule, nextOccurrence } from '../../lib/recurrence.js'
 import { fmtShort, fromKey } from '../../lib/dates.js'
 
 const NEG = 'text-rose-500 dark:text-rose-400'
 
 // Un alcance del plan (mes o quincena): total de fijos frente al ingreso y, por bloque, frente a lo
-// asignado por el 50/30/20. Solo lista los bloques con gastos fijos.
+// asignado por el método (porcentajes del usuario). Solo lista los bloques con gastos fijos.
 function PlanScope({ title, scope, money }) {
   return (
     <div className="space-y-0.5">
@@ -51,7 +52,7 @@ export default function FixedExpenses({ rules, categories, currency, today, pend
       {monthly > 0 && (
         <div className="card space-y-2 px-4 py-3 text-xs tabular-nums">
           {plan.month.income === 0 ? (
-            <p className="muted">Fijos: {money(monthly)}/mes. Agrega tus ingresos fijos para ver si caben en tu ingreso y en el 50/30/20.</p>
+            <p className="muted">Fijos: {money(monthly)}/mes. Agrega tus ingresos fijos para ver si caben en tu ingreso y en tu método {splitText(plan.split)}.</p>
           ) : (
             <PlanScope title="Al mes" scope={plan.month} money={money} />
           )}

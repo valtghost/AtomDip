@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { ChevronLeft, ChevronRight, Minus, Plus, Tags } from 'lucide-react'
 import BudgetSummary from './finance/BudgetSummary.jsx'
+import BudgetSplitModal from './finance/BudgetSplitModal.jsx'
 import MovementList from './finance/MovementList.jsx'
 import MovementModal from './finance/MovementModal.jsx'
 import CurrencyModal from './finance/CurrencyModal.jsx'
@@ -13,6 +14,7 @@ import FixedExpenseModal from './finance/FixedExpenseModal.jsx'
 import { Segmented } from './finance/Modal.jsx'
 import PillGroup from './SlidingPill.jsx'
 import { byDateDesc, fixedPlan, formatMoney, inPeriod, periodLabel, periodOf, periodSummary, shiftPeriod } from '../lib/finance.js'
+import { DEFAULT_SPLIT } from '../lib/budgetSplit.js'
 import { fromKey, toKey } from '../lib/dates.js'
 import { useToday } from '../lib/useToday.js'
 
@@ -53,7 +55,7 @@ export default function FinanceView({ fin }) {
   const today = useToday()
   const [anchor, setAnchor] = useState(null) // null = periodo actual
   const [view, setView] = useState('summary') // 'summary' | 'history'
-  const [modal, setModal] = useState(null) // { type: 'expense'|'extra'|'income'|'currency'|'fixedIncome'|'fixed'|'categories', item?, draft? }
+  const [modal, setModal] = useState(null) // { type: 'expense'|'extra'|'income'|'currency'|'fixedIncome'|'fixed'|'categories'|'split', item?, draft? }
   const todayKey = toKey(today)
 
   const period = useMemo(() => periodOf(finance.period, anchor || today), [finance.period, anchor, today])
@@ -62,6 +64,9 @@ export default function FinanceView({ fin }) {
   const plan = useMemo(() => fixedPlan(finance), [finance])
   const hasIncomes = finance.fixedIncomes.length > 0
   const money = (c) => formatMoney(c, finance.currency)
+
+  // Editor de porcentajes: montos según el ingreso esperado del MES actual, también en vista quincenal.
+  const monthPeriod = periodOf('monthly', today)
 
   const move = (dir) => setAnchor(fromKey(shiftPeriod(period, dir).start))
   const defaultDate = isCurrent ? toKey(today) : period.start
@@ -123,7 +128,7 @@ export default function FinanceView({ fin }) {
       </div>
 
       {view === 'summary' ? (
-        // escritorio (lg+): dos columnas. Izquierda: disponible, acciones y 50/30/20; derecha: ingresos y
+        // escritorio (lg+): dos columnas. Izquierda: disponible, acciones y método de presupuesto; derecha: ingresos y
         // gastos fijos y movimientos del periodo. En móvil los envoltorios no cambian nada (mismo espaciado).
         <div className="space-y-6 lg:grid lg:grid-cols-2 lg:items-start lg:gap-8 lg:space-y-0">
           <div className="min-w-0 space-y-6">
@@ -173,7 +178,7 @@ export default function FinanceView({ fin }) {
               </button>
             </div>
 
-            <BudgetSummary summary={summary} currency={finance.currency} />
+            <BudgetSummary summary={summary} currency={finance.currency} onEdit={() => setModal({ type: 'split' })} onReset={() => fin.setBudgetSplit(DEFAULT_SPLIT)} />
           </div>
 
           <div className="min-w-0 space-y-6">
@@ -241,6 +246,16 @@ export default function FinanceView({ fin }) {
       {modal?.type === 'currency' && (
         <CurrencyModal currency={finance.currency} onSave={fin.setCurrency} onClose={() => setModal(null)} />
       )}
+      {modal?.type === 'split' && (
+        <BudgetSplitModal
+          split={summary.split}
+          income={periodSummary(finance, monthPeriod, todayKey).total}
+          monthLabel={periodLabel(monthPeriod).toLowerCase()}
+          currency={finance.currency}
+          onSave={fin.setBudgetSplit}
+          onClose={() => setModal(null)}
+        />
+      )}
       {modal?.type === 'fixedIncome' && (
         <FixedIncomeModal
           key={modal.item?.id || (modal.draft ? `copy-${modal.draft.name}` : 'new')}
@@ -268,7 +283,7 @@ export default function FinanceView({ fin }) {
         />
       )}
       {modal?.type === 'categories' && (
-        <CategoryManager categories={finance.categories} expenses={[...finance.expenses, ...finance.fixedExpenses]} onSave={fin.saveCategory} onDelete={fin.deleteCategory} onClose={() => setModal(null)} />
+        <CategoryManager split={summary.split} categories={finance.categories} expenses={[...finance.expenses, ...finance.fixedExpenses]} onSave={fin.saveCategory} onDelete={fin.deleteCategory} onClose={() => setModal(null)} />
       )}
     </section>
   )

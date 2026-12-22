@@ -242,7 +242,7 @@ function IncomeBody({ item, pending, editing, setEditing, preview, onChange }) {
             {p.current_period ? 'Disponible' : `Disponible de ${p.period_label}`}: {money(p.available_before)} → <span className="font-medium">{money(p.available_after)}</span>
           </p>
           <p className="mt-0.5 muted">
-            50/30/20 ({p.period_label}): {p.blocks.map((b) => `${b.label} +${money(b.delta)}`).join(' · ')}
+            {p.budget_method} ({p.period_label}): {p.blocks.map((b) => `${b.label} +${money(b.delta)}`).join(' · ')}
           </p>
           {p.duplicate && <p className="mt-1 text-amber-600 dark:text-amber-400">Ya registraste uno igual ese día (mismo monto y concepto).</p>}
         </div>

@@ -23,7 +23,7 @@ export function formatSnapshot(s, meta = {}) {
     const b = s.blocks.find((x) => x.id === meta.block)
     if (!b) return 'No encontré ese bloque en Finanzas.'
     const money = (n) => new Intl.NumberFormat('es', { style: 'currency', currency: s.currency, minimumFractionDigits: 2 }).format(n)
-    const parts = [`En **${b.label}** te quedan **${b.free_text}** libres este periodo (${s.period.label}).`, `Asignado ${money(b.assigned)}, gastado ${money(b.spent)}${b.pending_fixed ? `, gastos fijos por cargar ${money(b.pending_fixed)}` : ''}.`]
+    const parts = [`En **${b.label}** te quedan **${b.free_text}** libres este periodo (${s.period.label}).`, `Asignado ${money(b.assigned)} (${b.pct}% del ingreso esperado), gastado ${money(b.spent)}${b.pending_fixed ? `, gastos fijos por cargar ${money(b.pending_fixed)}` : ''}.`]
     if (meta.category) parts.push(`(${meta.category} pertenece a ${b.label}.)`)
     return parts.join(' ')
   }
@@ -36,7 +36,7 @@ export function formatSnapshot(s, meta = {}) {
     return lines.join('\n')
   }
   const lines = [`**Finanzas · ${s.period.label}**`, `- Disponible ahora: ${s.available_now_text}`]
-  for (const b of s.blocks) lines.push(`- ${b.label}: ${b.free_text} libres`)
+  for (const b of s.blocks) lines.push(`- ${b.label} (${b.pct}%): ${b.free_text} libres`)
   const next = s.upcoming_fixed_incomes_next_62_days[0]
   if (next) lines.push(`- Próximo ingreso fijo: ${next.name}, ${next.amount_text} el ${dayLabel(next.date)}`)
   else if (!s.has_fixed_incomes) lines.push('- No tienes ingresos fijos activos.')

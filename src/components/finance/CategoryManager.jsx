@@ -3,10 +3,11 @@ import { Pencil, Plus, Trash2 } from 'lucide-react'
 import Modal, { Field, Segmented, fieldCls, selectCls } from './Modal.jsx'
 import { COLORS, colorOf } from '../../lib/habits.js'
 import { BLOCKS } from '../../lib/finance.js'
+import { splitText } from '../../lib/budgetSplit.js'
 import HoldToDeleteButton from '../HoldToDeleteButton.jsx'
 
 // Crear, renombrar, colorear, asignar bloque y eliminar categorías de gasto.
-export default function CategoryManager({ categories, expenses, onSave, onDelete, onClose }) {
+export default function CategoryManager({ split, categories, expenses, onSave, onDelete, onClose }) {
   const [editing, setEditing] = useState(null) // null | { id?, name, color, block }
   const [deleting, setDeleting] = useState(null) // categoría con gastos pendiente de reasignar
   const [error, setError] = useState('')
@@ -37,7 +38,7 @@ export default function CategoryManager({ categories, expenses, onSave, onDelete
     setEditing(null)
     if (categories.length <= 1) return window.alert('Debe existir al menos una categoría.')
     if (counts.get(c.id)) {
-      // Sugiere por defecto otra categoría del mismo bloque, para no alterar el 50/30/20.
+      // Sugiere por defecto otra categoría del mismo bloque, para no alterar el presupuesto.
       const others = categories.filter((x) => x.id !== c.id)
       setDeleting({ category: c, target: (others.find((x) => x.block === c.block) || others[0]).id })
     } else {
@@ -47,7 +48,7 @@ export default function CategoryManager({ categories, expenses, onSave, onDelete
 
   return (
     <Modal title="Categorías" onClose={onClose}>
-      <p className="text-xs muted">Cada categoría pertenece a un bloque del método 50/30/20. Si cambias el bloque, sus gastos lo siguen.</p>
+      <p className="text-xs muted">Cada categoría pertenece a un bloque del método {splitText(split)}. Si cambias el bloque, sus gastos lo siguen.</p>
 
       <div className="space-y-4">
         {BLOCKS.map((b) => {
@@ -55,7 +56,7 @@ export default function CategoryManager({ categories, expenses, onSave, onDelete
           return (
             <div key={b.id} className="space-y-1.5">
               <h3 className="flex items-center gap-2 text-xs font-medium uppercase tracking-wide muted">
-                <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: b.color }} />{b.label} · {b.pct}%
+                <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: b.color }} />{b.label} · {split[b.id]}%
               </h3>
               {list.length === 0 && <p className="px-1 text-xs muted">Sin categorías.</p>}
               <ul className="space-y-1">

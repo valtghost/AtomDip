@@ -5,6 +5,7 @@ import { callStreaming, resumeState, runToolLoop, webStreaming } from './client.
 import { buildSystemPrompt, buildWebPrompt } from './prompt.js'
 import { createToolRunner, deleteOps, incomeOps, incomePreview, moveOps, proposalOps, renameOps, TOOL_DEFS } from './tools.js'
 import { formatMoney } from '../finance.js'
+import { splitOf } from '../budgetSplit.js'
 import { fmtOnceLong } from '../habits.js'
 import { buildContext, defaultDipas, DIPAS_KEY, keyHint, looksLikeKey, MAX_INPUT, MAX_MESSAGES, sanitizeDipas, validateApiKey } from './history.js'
 import { adapterFor, AI_PROVIDERS, DipasError, isProvider, PROVIDERS, RETRY_LOCAL_KINDS, validateModel, webFailLine, webSupport } from './providers/index.js'
@@ -165,7 +166,7 @@ export function useDipas(store) {
           streamState: streamStateRef.current,
           onNotice,
           opts: {
-            apiKey, model, system: buildSystemPrompt(new Date()), messages: msgs, tools: TOOL_DEFS, signal: controller.signal, onToken: hooks.onToken,
+            apiKey, model, system: buildSystemPrompt(new Date(), splitOf(storeRef.current.finance)), messages: msgs, tools: TOOL_DEFS, signal: controller.signal, onToken: hooks.onToken,
             // env solo lo usa el modo Local (no sale del navegador; los proveedores de red lo ignoran).
             env: {
               userText, today: toKey(new Date()), dialog: dialogRef.current,
@@ -340,7 +341,7 @@ export function useDipas(store) {
         resultText = ids.length ? `Eliminado: ${names}.${summary.missing.length ? ` Ya no existía: ${summary.missing.map((n) => `«${n}»`).join(', ')}.` : ''}` : 'No se eliminó nada: ya no existía.'
         content = { estado: 'confirmado', tipo: 'delete', ...summary }
       } else if (msg.kind === 'income') {
-        // Misma acción que Finanzas › Ingreso extra: el disponible, el 50/30/20 y el historial se
+        // Misma acción que Finanzas › Ingreso extra: el disponible, el presupuesto y el historial se
         // recalculan solos con el código de Finanzas.
         let res
         try {

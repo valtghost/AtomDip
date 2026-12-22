@@ -1,28 +1,29 @@
-// Lógica pura de Finanzas (sin React ni localStorage): dinero, periodos, 50/30/20,
+// Lógica pura de Finanzas (sin React ni localStorage): dinero, periodos, presupuesto,
 // filtros del historial y validación de datos. Todos los montos se manejan en CENTAVOS
 // (enteros) para evitar errores de coma flotante.
 import { addDays, fromKey, toKey } from './dates.js'
 import { COLORS, uid } from './habits.js'
+import { DEFAULT_SPLIT, allocate, normalizeSplit, splitOf } from './budgetSplit.js'
 import { effectiveDay, incomeRule, isDay, projectedBetween, expenseRule, splitAmount } from './recurrence.js'
 
 export const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 export const MAX_CENTS = 100_000_000_000 // 1.000 millones de unidades
 
-// ---------- Bloques 50 / 30 / 20 ----------
+// ---------- Bloques del método (50/30/20 por defecto, editable) ----------
+// Los porcentajes no están aquí: los elige el usuario (state.budgetSplit, ver budgetSplit.js).
 
 export const BLOCKS = [
-  { id: 'needs', label: 'Necesidades', pct: 50, color: COLORS.sky },
-  { id: 'wants', label: 'Gustos', pct: 30, color: COLORS.violet },
-  { id: 'savings', label: 'Ahorro / Inversión', pct: 20, color: COLORS.emerald },
+  { id: 'needs', label: 'Necesidades', color: COLORS.sky },
+  { id: 'wants', label: 'Gustos', color: COLORS.violet },
+  { id: 'savings', label: 'Ahorro / Inversión', color: COLORS.emerald },
 ]
 export const BLOCK_IDS = BLOCKS.map((b) => b.id)
 export const blockOf = (id) => BLOCKS.find((b) => b.id === id) || BLOCKS[0]
 
-// Reparte un total (centavos) en 50/30/20. La suma de las partes es exactamente el total.
-export function allocate(total) {
-  const needs = Math.round((total * 50) / 100)
-  const wants = Math.round((total * 30) / 100)
-  return { needs, wants, savings: total - needs - wants }
+// Bloques con el porcentaje activo del usuario (pct).
+export const blocksOf = (state) => {
+  const split = splitOf(state)
+  return BLOCKS.map((b) => ({ ...b, pct: split[b.id] }))
 }
 
 // ---------- Dinero ----------
@@ -141,7 +142,7 @@ export function periodLabel(p) {
 //  projected = abonos de ingresos fijos activos aún por llegar
 //  expected  = fixed + projected
 //  available = fixed + extras − gastos
-//  total     = expected + extras                              -> base del 50/30/20
+//  total     = expected + extras                              -> base del reparto (budgetSplit)
 //  pendingExpenses = gastos fijos activos aún por cargar en el periodo (comprometidos, no gastados)
 
 export function periodSummary(state, p, today) {
@@ -155,7 +156,8 @@ export function periodSummary(state, p, today) {
   const expenses = state.expenses.filter((x) => inPeriod(x.date, p))
   const extraTotal = sumCents(extras)
   const total = expectedFixed + extraTotal
-  const alloc = allocate(total)
+  const split = splitOf(state)
+  const alloc = allocate(total, split)
   const blockByCat = new Map(state.categories.map((c) => [c.id, c.block]))
   const spentBy = { needs: 0, wants: 0, savings: 0 }
   for (const e of expenses) spentBy[blockByCat.get(e.categoryId) || 'needs'] += e.amount
@@ -176,6 +178,7 @@ export function periodSummary(state, p, today) {
   const available = fixed + extraTotal - spent
   const fixedCommitted = sumCents(expenses.filter((e) => e.ruleId)) + pendingExpenses
   return {
+    split,
     fixed,
     projected,
     expectedFixed,
@@ -192,7 +195,7 @@ export function periodSummary(state, p, today) {
     extras,
     expenses,
     // remaining = asignado − gastado (solo lo cargado); free = remaining − lo pendiente de cargar.
-    blocks: BLOCKS.map((b) => {
+    blocks: blocksOf(state).map((b) => {
       const remaining = alloc[b.id] - spentBy[b.id]
       return { ...b, assigned: alloc[b.id], spent: spentBy[b.id], pending: pendingBy[b.id], remaining, free: remaining - pendingBy[b.id] }
     }),
@@ -202,9 +205,9 @@ export function periodSummary(state, p, today) {
 // ---------- Plan de gastos fijos (¿caben en mi ingreso?) ----------
 //
 // Vista "de régimen": no depende de hoy ni de si el cargo ya ocurrió, así que responde desde el
-// momento en que se crea un gasto fijo si cabe en el ingreso y en cada bloque del 50/30/20.
+// momento en que se crea un gasto fijo si cabe en el ingreso y en cada bloque del método.
 //  - Mes: suma de los gastos fijos ACTIVOS (cada uno cae una vez al mes; los pausados no cuentan)
-//    frente a la suma de los ingresos fijos ACTIVOS (fixedIncomeMonthly) repartida 50/30/20. Los
+//    frente a la suma de los ingresos fijos ACTIVOS (fixedIncomeMonthly) repartida según budgetSplit. Los
 //    ingresos extra no entran: son irregulares y no deberían sostener gastos fijos.
 //  - Quincena: cada gasto fijo cuenta ENTERO en la quincena donde cae su día (1–15 → 1.ª,
 //    16–31 → 2.ª; los días 29–31 se mueven al último día del mes, que siempre es ≥ 28, así que siguen
@@ -219,15 +222,15 @@ export const halfOfDay = (day) => (day <= 15 ? 1 : 2)
 export const activeIncomes = (state) => (state.fixedIncomes || []).filter((r) => r.active && r.amount > 0)
 export const fixedIncomeMonthly = (state) => sumCents(activeIncomes(state))
 
-function planScope(income, fixedBy) {
-  const alloc = allocate(income)
+function planScope(state, income, fixedBy) {
+  const alloc = allocate(income, splitOf(state))
   const fixed = fixedBy.needs + fixedBy.wants + fixedBy.savings
   return {
     income,
     fixed,
     pct: income > 0 ? (fixed / income) * 100 : null,
     over: fixed - income, // > 0 = los fijos superan el ingreso
-    blocks: BLOCKS.map((b) => ({ ...b, assigned: alloc[b.id], fixed: fixedBy[b.id], over: fixedBy[b.id] - alloc[b.id] })),
+    blocks: blocksOf(state).map((b) => ({ ...b, assigned: alloc[b.id], fixed: fixedBy[b.id], over: fixedBy[b.id] - alloc[b.id] })),
   }
 }
 
@@ -250,7 +253,7 @@ export function fixedPlan(state, draft = null) {
     income += r.amount
     halfIncome[halfOfDay(r.day) - 1] += r.amount
   }
-  return { month: planScope(income, month), halves: [planScope(halfIncome[0], halves[0]), planScope(halfIncome[1], halves[1])] }
+  return { split: splitOf(state), month: planScope(state, income, month), halves: [planScope(state, halfIncome[0], halves[0]), planScope(state, halfIncome[1], halves[1])] }
 }
 
 export const halfLabel = (half) => (half === 1 ? '1.ª quincena (1–15)' : '2.ª quincena (16–fin)')
@@ -314,6 +317,7 @@ export const seedCategories = () => [
 export const defaultFinance = () => ({
   currency: 'MXN',
   period: 'monthly',
+  budgetSplit: { ...DEFAULT_SPLIT }, // porcentajes del método (enteros que suman 100)
   fixedIncomes: [], // { id, name, amount, day, active, startDate, lastProcessed, createdAt }
   categories: seedCategories(),
   expenses: [],
@@ -476,6 +480,7 @@ export function validateFinance(data, today = toKey(new Date())) {
   return {
     currency: isValidCurrency(data.currency) ? data.currency : 'MXN',
     period: data.period === 'biweekly' ? 'biweekly' : 'monthly',
+    budgetSplit: normalizeSplit(data.budgetSplit), // ausente o inválido (respaldos antiguos) -> 50/30/20
     fixedIncomes,
     categories,
     expenses,

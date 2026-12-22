@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { uid } from './habits.js'
 import { defaultFinance, validateFinance } from './finance.js'
+import { isValidSplit, normalizeSplit } from './budgetSplit.js'
 import { editRule, processRecurring } from './recurrence.js'
 import { toKey } from './dates.js'
 import { useToday } from './useToday.js'
@@ -75,6 +76,9 @@ export function useFinance() {
 
   const setCurrency = useCallback((currency) => update({ currency }), [update])
 
+  // Porcentajes del método: solo se guardan si son enteros que suman 100.
+  const setBudgetSplit = useCallback((split) => { if (isValidSplit(split)) update({ budgetSplit: normalizeSplit(split) }) }, [update])
+
   // Reglas recurrentes ('fixedIncomes' | 'fixedExpenses'): crear/editar y activar/pausar.
   // Editar solo afecta a los próximos movimientos (editRule).
   const saveRule = useCallback((list, rule) => {
@@ -146,6 +150,7 @@ export function useFinance() {
     finance: state,
     today: todayKey,
     setCurrency,
+    setBudgetSplit,
     saveFixedIncome,
     setFixedIncomeActive,
     deleteFixedIncome,

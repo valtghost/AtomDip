@@ -15,7 +15,7 @@ export default function Modal({ title, onClose, onSubmit, children, footer }) {
 
   const Tag = onSubmit ? 'form' : 'div'
   return (
-    <div data-overlay className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-0 backdrop-blur-sm sm:items-center sm:p-4" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div data-overlay className="fixed inset-0 z-50 !m-0 flex items-end justify-center bg-black/50 p-0 backdrop-blur-sm sm:items-center sm:p-4" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <Tag
         role="dialog"
         aria-modal="true"

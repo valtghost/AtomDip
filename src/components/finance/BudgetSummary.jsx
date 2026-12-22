@@ -1,4 +1,6 @@
+import { SlidersHorizontal } from 'lucide-react'
 import { formatMoney } from '../../lib/finance.js'
+import { DEFAULT_SPLIT, isDefaultSplit, splitText } from '../../lib/budgetSplit.js'
 
 const OVER = '#fb7185'
 // Rayado para lo comprometido (gastos fijos aún por cargar): mismo color, más tenue.
@@ -49,20 +51,26 @@ function Status({ remaining, pending, color, money, suffix = '', overText }) {
   )
 }
 
-// Método 50/30/20: asignado vs gastado vs restante por bloque.
+// Método de presupuesto (porcentajes del usuario, 50/30/20 por defecto): asignado vs gastado vs restante por bloque.
 // La base es el ingreso ESPERADO del periodo (summary.total): abonos de ingresos fijos ya acreditados
 // + los que aún llegan en el periodo + extras; el Disponible, en cambio, solo cuenta lo ya acreditado.
 // "Gastado" es solo lo ya cargado; los gastos fijos activos que aún faltan en el periodo se muestran
 // aparte como "Por cargar" (tramo rayado) y se descuentan de lo que queda libre en cada bloque.
-export default function BudgetSummary({ summary, currency }) {
+export default function BudgetSummary({ summary, currency, onEdit, onReset }) {
   const money = (c) => formatMoney(c, currency)
   const left = summary.total - summary.spent
   const pending = summary.pendingExpenses
   return (
     <div className="card space-y-5 px-5 py-4">
-      <div className="flex items-baseline justify-between gap-3">
-        <h2 className="text-base font-medium">Método 50 / 30 / 20</h2>
-        <span className="text-xs muted">sobre {money(summary.total)}</span>
+      <div>
+        <div className="flex items-center gap-3">
+          <h2 className="min-w-0 flex-1 text-base font-medium tabular-nums">Método {splitText(summary.split, ' / ')}</h2>
+          <span className="text-right text-xs tabular-nums muted">sobre {money(summary.total)}</span>
+          <button type="button" onClick={onEdit} className="icon-btn -my-2 -mr-2 h-11 w-11 shrink-0 sm:h-9 sm:w-9" aria-label="Ajustar porcentajes del método" title="Ajustar porcentajes"><SlidersHorizontal size={18} /></button>
+        </div>
+        {!isDefaultSplit(summary.split) && (
+          <button type="button" onClick={onReset} className="-mb-2 min-h-11 text-xs muted hover:text-stone-900 hover:underline dark:hover:text-stone-100 sm:mb-0 sm:min-h-0">Restablecer {splitText(DEFAULT_SPLIT)}</button>
+        )}
       </div>
       {(summary.expectedFixed > 0 || pending > 0) && (
         <div className="-mt-3 space-y-0.5 text-xs muted">

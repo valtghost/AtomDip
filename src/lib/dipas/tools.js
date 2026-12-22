@@ -10,7 +10,8 @@
 //   ingresos o gastos fijos ni categorías de Finanzas.
 import { addDays, DAY_NAMES, fromKey, toKey, weekdayIndex } from '../dates.js'
 import { fmtOnceLong, freqLabel, isScheduled } from '../habits.js'
-import { allocate, BLOCKS, blockOf, formatMoney, periodLabel, periodOf, periodSummary, shiftPeriod } from '../finance.js'
+import { allocate, isDefaultSplit, splitOf, splitText } from '../budgetSplit.js'
+import { BLOCKS, blockOf, formatMoney, periodLabel, periodOf, periodSummary, shiftPeriod } from '../finance.js'
 import { expenseRule, incomeRule, nextKey, projectedBetween } from '../recurrence.js'
 import { COLOR_NAMES, MAX_CONCEPT, MAX_DELETE, MAX_ITEMS, MAX_NOTE, MAX_QUERY, MAX_TITLE, normName, validateDelete, validateEvents, validateExtraIncome, validateFind, validateHabits, validateMove, validatePurchase, validateRange, validateRename } from './schemas.js'
 import { describeItem, findMatches } from './local/match.js'
@@ -91,7 +92,7 @@ export const TOOL_DEFS = [
   {
     name: 'get_finance_snapshot',
     description:
-      'Lee Finanzas del periodo actual (solo lectura): moneda, disponible actual y proyectado, cada bloque 50/30/20 (asignado, gastado, por cargar, libre), próximos abonos de ingresos fijos y gastos fijos aún por cargar, con fechas.',
+      'Lee Finanzas del periodo actual (solo lectura): moneda, disponible actual y proyectado, el método de presupuesto del usuario (budget_method, porcentajes editables) y cada bloque (porcentaje, asignado, gastado, por cargar, libre), próximos abonos de ingresos fijos y gastos fijos aún por cargar, con fechas.',
     input_schema: { type: 'object', properties: {} },
   },
   {
@@ -255,6 +256,8 @@ export function financeSnapshot(finance, todayKey) {
     projected_available_after_pending_fixed: units(s.projectedAvailable),
     closing_available_end_of_period: units(s.closingAvailable),
     expected_income_period: units(s.total),
+    budget_method: splitText(s.split),
+    budget_method_custom: !isDefaultSplit(s.split),
     blocks: s.blocks.map((b) => ({ id: b.id, label: b.label, pct: b.pct, assigned: units(b.assigned), spent: units(b.spent), pending_fixed: units(b.pending), free: units(b.free), free_text: money(b.free) })),
     upcoming_fixed_incomes_next_62_days: upcomingIncomes.slice(0, 20),
     pending_fixed_expenses_this_period: pendingFixedExpenses.slice(0, 30),
@@ -266,7 +269,7 @@ export function financeSnapshot(finance, todayKey) {
 // ---------- check_purchase (cálculo determinista) ----------
 //
 // SUPOSICIONES (se devuelven también en el resultado para que Dipas las explique):
-//  1. Presupuesto del bloque: el 50/30/20 de la app sobre el ingreso esperado del periodo. Lo libre
+//  1. Presupuesto del bloque: su porcentaje del método (budgetSplit del usuario) sobre el ingreso esperado del periodo. Lo libre
 //     de un bloque = asignado − gastado − gastos fijos de ese bloque aún por cargar en el periodo
 //     (los fijos pendientes se descuentan ANTES de la compra).
 //  2. Dinero en mano: además del presupuesto, el día de la compra el dinero debe existir. Se simula
@@ -275,15 +278,15 @@ export function financeSnapshot(finance, todayKey) {
 //     debajo de 0 desde D hasta el fin del periodo (así no te quedas sin dinero para un fijo posterior).
 //  3. Cada periodo es independiente, como en la app: lo que sobra no pasa al siguiente. El siguiente
 //     periodo empieza con saldo 0 y recibe sus abonos de ingresos fijos activos en sus fechas; su
-//     presupuesto es el 50/30/20 de esos ingresos menos sus gastos fijos del bloque.
+//     presupuesto es ese mismo porcentaje de esos ingresos menos sus gastos fijos del bloque.
 //  4. No se suponen ingresos extra ni otros gastos variables futuros; los ingresos o gastos fijos
 //     pausados no cuentan; los días 29–31 siguen la regla de fin de mes de la app.
 //  5. Sin bloque ni categoría solo se mira el dinero (disponible), sin límite de presupuesto.
 // Candidatos a fecha: hoy, y cada día con un abono de ingreso fijo (solo ahí sube el saldo); en el
 // siguiente periodo, su primer día y sus días de abono. Se informa la primera fecha que cumple.
 
-export const PURCHASE_ASSUMPTIONS = [
-  'Lo libre de un bloque es el 50/30/20 del ingreso esperado del periodo menos lo gastado y menos los gastos fijos que aún se cargarán: los fijos pendientes se descuentan antes de la compra.',
+const PURCHASE_ASSUMPTIONS = (method) => [
+  `Lo libre de un bloque es su parte del método ${method} sobre el ingreso esperado del periodo, menos lo gastado y menos los gastos fijos que aún se cargarán: los fijos pendientes se descuentan antes de la compra.`,
   'Además del presupuesto, se exige tener el dinero ese día y que, tras la compra, alcance para los gastos fijos que vienen después en el periodo.',
   'Cada periodo es independiente (como en la app): lo que sobra no pasa al siguiente; el siguiente empieza en 0 y recibe sus ingresos fijos en sus fechas.',
   'No se cuentan ingresos extra ni otros gastos futuros que no sean fijos; lo pausado no cuenta.',
@@ -329,6 +332,8 @@ export function checkPurchase(finance, todayKey, { amount, block, category, desc
   const targetLabel = target ? target.label : 'Disponible'
   const period = periodOf(finance.period, fromKey(todayKey))
   const s = periodSummary(finance, period, todayKey)
+  const method = splitText(s.split)
+  const assumptions = PURCHASE_ASSUMPTIONS(method)
   const hasIncome = finance.fixedIncomes.some((r) => r.active && r.amount > 0)
 
   // --- Periodo actual ---
@@ -349,6 +354,8 @@ export function checkPurchase(finance, todayKey, { amount, block, category, desc
     target: targetLabel,
     ...(category ? { category: category.name } : {}),
     ...(description ? { description } : {}),
+    budget_method: method,
+    ...(target ? { block_pct: s.split[target.id] } : {}),
     today: todayKey,
     current_period: { label: periodLabel(period), start: period.start, end: period.end },
     now: {
@@ -357,7 +364,7 @@ export function checkPurchase(finance, todayKey, { amount, block, category, desc
       cash_free_after_pending_fixed: units(minFromToday),
       cash_free_after_pending_fixed_text: money(minFromToday),
     },
-    assumptions: target ? PURCHASE_ASSUMPTIONS : [PURCHASE_ASSUMPTIONS[1], PURCHASE_ASSUMPTIONS[2], PURCHASE_ASSUMPTIONS[3], 'Sin bloque indicado: solo se mira el dinero disponible, sin límite de presupuesto 50/30/20.'],
+    assumptions: target ? assumptions : [...assumptions.slice(1), `Sin bloque indicado: solo se mira el dinero disponible, sin límite de presupuesto ${method}.`],
   }
   const budgetShort = target ? Math.max(0, amount - budgetFree) : 0
   const cashShort = Math.max(0, amount - Math.max(minFromToday, 0))
@@ -383,7 +390,7 @@ export function checkPurchase(finance, todayKey, { amount, block, category, desc
   const next = shiftPeriod(period, 1)
   const nextEvents = cashEvents(finance, next.start, next.end, todayKey)
   const nextIncome = finance.fixedIncomes.reduce((acc, r) => acc + projectedBetween(incomeRule(r), next.start, next.end, todayKey).reduce((a, o) => a + o.amount, 0), 0)
-  const nextAlloc = allocate(nextIncome)
+  const nextAlloc = allocate(nextIncome, splitOf(finance))
   let nextBudgetFree = null
   if (target) {
     let pendingBlock = 0
@@ -641,7 +648,7 @@ export function buildIncomeProposal(value, finance) {
 }
 
 // Efecto previsto (centavos), con el MISMO periodSummary que usa Finanzas, sobre el periodo de la
-// fecha del ingreso: disponible y base del 50/30/20 antes y después, y aviso de duplicado.
+// fecha del ingreso: disponible y base del presupuesto antes y después, y aviso de duplicado.
 export function incomePreview(finance, todayKey, { amount, date, description }) {
   const period = periodOf(finance.period, fromKey(date))
   const before = periodSummary(finance, period, todayKey)
@@ -649,6 +656,7 @@ export function incomePreview(finance, todayKey, { amount, date, description }) 
   const after = periodSummary(sim, period, todayKey)
   return {
     currency: finance.currency,
+    budget_method: splitText(after.split),
     period_label: periodLabel(period),
     current_period: todayKey >= period.start && todayKey <= period.end,
     available_before: before.available,
