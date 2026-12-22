@@ -5,6 +5,7 @@
 // lastMentioned(messages, habits) -> [ref]   (vacío: sin contexto claro; varios: hay que preguntar)
 //   ref: { id, name }                         hábito o evento que existe
 //      | { draft: { kind, ...item }, name }   propuesta CANCELADA que nunca se guardó (se vuelve a proponer)
+import { isFolder } from '../../folders.js'
 import { normName } from '../schemas.js'
 import { words } from './match.js'
 
@@ -20,6 +21,9 @@ function fromProposal(m, habits) {
   if (m.kind === 'finance') { // solo cuenta el recordatorio, si lo hay
     const events = chosen.filter((i) => i.type === 'event')
     return events.length ? fromProposal({ ...m, kind: 'events', items: events }, habits) : null
+  }
+  if (m.kind === 'folders' || m.kind === 'timer') { // sin borrador: si se canceló, no hay nada que mover
+    return chosen.map((i) => ref(habits.find((h) => h.id === i.id) || habits.findLast((h) => normName(h.name) === normName(i.name) && isFolder(h) === (m.kind === 'folders') && JSON.stringify(h.freq) === JSON.stringify(i.freq)))).filter(Boolean)
   }
   if (m.kind === 'events' || m.kind === 'habits') {
     const isEvent = m.kind === 'events'

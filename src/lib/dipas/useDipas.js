@@ -3,7 +3,7 @@ import { toKey } from '../dates.js'
 import { uid } from '../habits.js'
 import { callStreaming, resumeState, runToolLoop, webStreaming } from './client.js'
 import { buildSystemPrompt, buildWebPrompt } from './prompt.js'
-import { createToolRunner, deleteOps, financeOps, incomeOps, incomePreview, moveOps, proposalOps, renameOps, TOOL_DEFS } from './tools.js'
+import { createToolRunner, deleteOps, financeOps, folderOps, incomeOps, incomePreview, moveOps, proposalOps, renameOps, timerOps, TOOL_DEFS } from './tools.js'
 import { fixedPreview } from './fixedIncome.js'
 import { formatMoney } from '../finance.js'
 import { splitOf } from '../budgetSplit.js'
@@ -12,6 +12,7 @@ import { buildContext, defaultDipas, DIPAS_KEY, keyHint, looksLikeKey, MAX_INPUT
 import { afterFailure, fallbackLine, resolveEngine, routeFor } from './engine.js'
 import { adapterFor, AI_PROVIDERS, DipasError, isProvider, PROVIDERS, validateModel, webFailLine, webSupport } from './providers/index.js'
 import { fold } from './local/text.js'
+import { wantsRoutine } from './local/routine.js'
 import { lastMentioned } from './local/context.js'
 import { amendProposal } from './local/amend.js'
 
@@ -41,10 +42,14 @@ function readStorage() {
 
 const PENDING_ERROR = 'Confirma o cancela la propuesta antes de seguir (o corrígela, p. ej. «pásalo para mañana»).'
 
+// Tras presentar una rutina de la web. El «sí» va en un turno normal, sin web y con herramientas.
+const WEB_ROUTINE_ASK = '¿La agrego como carpetas, una por día, con sus ejercicios o pasos dentro? Responde «sí» y te muestro una tarjeta para confirmar.'
+const NO_WEB_NOTE = '\n\n[Nota de AtomDip: en este turno no hay búsqueda web.]'
+
 const newMsg = (role, fields) => ({ id: uid(), role, ts: Date.now(), ...fields })
 
 // Estado del chat, ajustes (proveedor, claves, modelos) y bucle de herramientas de Dipas.
-// store: { habits, completions, isDone, saveHabits, deleteHabit, finance, saveExtra, saveFixedIncome } (datos y
+// store: { habits, completions, isDone, saveHabits, deleteHabit, finance, saveExtra, saveFixedIncome, startTimer } (datos y
 // acciones actuales de la app; las de Finanzas son las mismas que usan sus modales).
 export function useDipas(store) {
   const initial = useRef(null)
@@ -234,6 +239,8 @@ export function useDipas(store) {
 
   // Turno de búsqueda web: SOLO la pregunta del usuario va al proveedor, sin historial, sin datos de
   // la app y sin herramientas de escritura (el contenido web no puede disparar acciones).
+  // job.routine: pidió una rutina; se presenta y se pregunta si agregarla. Si la búsqueda no da nada,
+  // `job.fallback` sigue con un turno normal.
   const runWeb = useCallback(async (job) => {
     const controller = new AbortController()
     controllerRef.current = controller
@@ -241,33 +248,39 @@ export function useDipas(store) {
     const { provider, userText } = job
     const s = settingsRef.current
     const fields = { provider, web: true }
+    let failed = false
     try {
       const res = await webStreaming({
         adapter: adapterFor(provider),
         streamState: streamStateRef.current,
         onNotice: (text) => push(newMsg('notice', { tone: 'info', text, provider })),
         opts: {
-          apiKey: s.keys[provider], model: s.models[provider], system: buildWebPrompt(new Date(), { listSources: provider === 'groq' }),
+          apiKey: s.keys[provider], model: s.models[provider], system: buildWebPrompt(new Date(), { listSources: provider === 'groq', routine: !!job.routine }),
           query: userText, signal: controller.signal, onToken: (d) => liveToken(d, fields),
         },
       })
       if (!res.sources.length || !res.text.trim()) {
         endLive({}, true)
         push(newMsg('notice', { tone: 'info', text: res.text.trim() ? 'La búsqueda web no devolvió fuentes; no muestro contenido sin verificar.' : 'La búsqueda web no devolvió resultados.', provider }))
+        failed = true
         return
       }
       const final = { text: res.text, web: true, sources: res.sources, ...(res.entryHtml ? { searchHtml: res.entryHtml } : {}) }
       if (!endLive(final)) push(newMsg('assistant', { ...final, provider }))
+      if (job.routine) push(newMsg('assistant', { text: WEB_ROUTINE_ASK, provider }))
     } catch (e) {
       const err = e instanceof DipasError ? e : new DipasError('bad_response', 'Respuesta inesperada.')
       if (err.kind === 'aborted') failLive(err, provider)
       else {
         endLive({}, true) // sin fuentes verificadas no se deja texto web a medias
-        push(newMsg('notice', { tone: 'error', text: webFailLine(err, provider), provider }))
+        push(newMsg('notice', { tone: job.fallback ? 'info' : 'error', text: webFailLine(err, provider), provider }))
+        failed = true
       }
     } finally {
-      if (controllerRef.current === controller) controllerRef.current = null
+      const mine = controllerRef.current === controller
+      if (mine) controllerRef.current = null
       setBusy(false)
+      if (failed && mine && job.fallback) job.fallback()
     }
   }, [push, liveToken, endLive, failLive])
 
@@ -296,18 +309,21 @@ export function useDipas(store) {
     if (needsNotice) return { ok: false, error: 'Antes de enviar, elige arriba: usar Gemini o usar Local.' }
     const truncated = text.length > MAX_INPUT
     const clean = text.slice(0, MAX_INPUT)
-    const web = !!opts.web || wantsWeb(clean)
+    // Una rutina se busca en la web si el motor puede, aunque el globo esté apagado.
+    const asked = !!opts.web || wantsWeb(clean)
+    const routine = wantsRoutine(clean)
+    const sup = webSupport(provider, s.models[provider], via)
+    const web = asked || (routine && sup.ok)
     const userMsg = newMsg('user', { text: clean, ...(truncated ? { truncated: true } : {}), ...(web ? { web: true } : {}) })
     push(userMsg)
     loopRef.current = null
-    if (web) {
-      const sup = webSupport(provider, s.models[provider], via)
-      if (!sup.ok) push(newMsg('notice', { tone: 'info', text: sup.line, provider }))
-      else runWeb({ provider, userText: clean })
+    const normal = () => run({ messages: buildContext(history, routine ? clean + NO_WEB_NOTE : clean), iterations: 0 }, { provider, via, userText: clean, userMsgId: userMsg.id, history })
+    if (web && sup.ok) {
+      runWeb({ provider, userText: clean, routine, fallback: routine ? normal : null })
       return { ok: true, truncated }
     }
-    const context = buildContext(history, clean)
-    run({ messages: context, iterations: 0 }, { provider, via, userText: clean, userMsgId: userMsg.id, history })
+    if (web && (!routine || provider !== 'local')) push(newMsg('notice', { tone: 'info', text: sup.line, provider }))
+    if (!web || routine) normal()
     return { ok: true, truncated }
   }, [push, run, runWeb])
 
@@ -389,6 +405,20 @@ export function useDipas(store) {
         if (res.events.length) storeRef.current.saveHabits(res.events)
         resultText = `Guardado: ${res.done.join('; ')}.`
         content = { estado: 'confirmado', tipo: 'finance', aplicado: res.done, desmarcado: proposal.items.filter((i) => !i.include).map((i) => i.title || i.name || i.description) }
+      } else if (msg.kind === 'folders' || msg.kind === 'timer') {
+        let res
+        try {
+          res = msg.kind === 'folders' ? folderOps(proposal, storeRef.current.habits, today) : timerOps(proposal, storeRef.current.habits, today)
+        } catch (e) {
+          return { ok: false, error: `No se pudo aplicar: ${e.message}` }
+        }
+        resolvedRef.current.add(id)
+        storeRef.current.saveHabits(res.ops)
+        // Confirmar es un toque del usuario: aquí sí se puede desbloquear el audio de la alarma.
+        if (res.start) storeRef.current.startTimer(res.start.id, res.start.seconds)
+        const { carpetas_creadas: made, carpetas_ampliadas: grown, temporizador: t } = res.summary
+        resultText = t ? `«${t.actividad}»: temporizador de ${t.duracion}${t.en_marcha ? ', en marcha' : ''}.` : `Carpetas: ${[made.length && `${made.length} creada(s)`, grown.length && `${grown.length} ampliada(s)`].filter(Boolean).join(', ')}.`
+        content = { estado: 'confirmado', tipo: msg.kind, ...res.summary }
       } else if (msg.kind === 'rename' || msg.kind === 'move') {
         // saveHabits con id: cambia solo el nombre, o la fecha/días; historial y color se conservan.
         let res

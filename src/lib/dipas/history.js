@@ -20,9 +20,13 @@
 // Propuestas: kind 'events' | 'habits' | 'delete' (items: { id, name, freq, goal, doneCount })
 //   | 'rename' (items: { id, name, newName, freq }) | 'move' (items: { id, name, freq, newFreq, goal, newGoal })
 //   | 'income' (items: { amount en centavos, description, date, currency, loan })
-//   | 'finance' (items con `type`: 'fixed' | 'event' | 'extra', ver tools.js). Las de tipos
+//   | 'finance' (items con `type`: 'fixed' | 'event' | 'extra', ver tools.js)
+//   | 'folders' (items: { name, freq, action, subs: [{ key, name, include }] })
+//   | 'timer' (items: { id ('' = evento nuevo), name, freq, seconds, prev, now (le toca hoy), start }). Las de tipos
 //   desconocidos o con elementos inválidos se descartan al leer.
 import { AI_PROVIDERS, defaultModel, hasKeyPrefix, isProvider, PROVIDERS, redactKeys, validateModel } from './providers/config.js'
+import { fmtDuration, isDuration } from '../timers.js'
+import { MAX_SUBTASK_NAME, MAX_SUBTASKS } from '../folders.js'
 import { cleanSources } from './providers/stream.js'
 
 export const DIPAS_KEY = 'atomdip:dipas:v1'
@@ -97,7 +101,7 @@ export function sanitizeSettings(s, messages = []) {
 
 // ---------- Validación de mensajes guardados ----------
 
-const KINDS = new Set(['events', 'habits', 'rename', 'move', 'delete', 'income', 'finance'])
+const KINDS = new Set(['events', 'habits', 'rename', 'move', 'delete', 'income', 'finance', 'folders', 'timer'])
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 const MAX_CENTS = 100_000_000_000
 
@@ -132,15 +136,30 @@ function sanitizeItem(kind, i) {
   }
   const base = { key: i.key.slice(0, 40), include: i.include !== false, color: str(i.color, 20) || (kind === 'events' ? 'amber' : 'emerald') }
   if (typeof i.warning === 'string') base.warning = str(i.warning, 300)
+  if (kind === 'folders') {
+    const freq = sanitizeFreq(i.freq)
+    const name = str(i.name, 60)
+    const subs = (Array.isArray(i.subs) ? i.subs : []).slice(0, MAX_SUBTASKS).filter((s) => s && typeof s.key === 'string' && typeof s.name === 'string' && s.name.trim())
+      .map((s) => ({ key: s.key.slice(0, 40), name: str(s.name, MAX_SUBTASK_NAME), include: s.include !== false }))
+    if (!freq || !name || !subs.length) return null
+    return { ...base, name, freq, subs, action: ['create', 'update', 'skip'].includes(i.action) ? i.action : 'create' }
+  }
+  if (kind === 'timer') {
+    const freq = sanitizeFreq(i.freq)
+    const name = str(i.name, 120)
+    const id = str(i.id, 80)
+    if (!freq || !name || !isDuration(i.seconds) || (!id && freq.type !== 'once')) return null
+    return { ...base, id, name, freq, seconds: i.seconds, prev: isDuration(i.prev) ? i.prev : 0, now: i.now === true, start: i.start === true }
+  }
   if (kind === 'delete') {
     const freq = sanitizeFreq(i.freq)
     if (typeof i.id !== 'string' || typeof i.name !== 'string' || !freq) return null
-    return { ...base, id: i.id.slice(0, 80), name: str(i.name, 120), goal: str(i.goal, 60), freq, doneCount: Number.isSafeInteger(i.doneCount) && i.doneCount > 0 ? i.doneCount : 0 }
+    return { ...base, id: i.id.slice(0, 80), name: str(i.name, 120), goal: str(i.goal, 60), freq, ...(i.folder === true ? { folder: true } : {}), doneCount: Number.isSafeInteger(i.doneCount) && i.doneCount > 0 ? i.doneCount : 0 }
   }
   if (kind === 'rename' || kind === 'move') {
     const freq = sanitizeFreq(i.freq)
     if (typeof i.id !== 'string' || typeof i.name !== 'string' || !freq) return null
-    const out = { ...base, id: i.id.slice(0, 80), name: str(i.name, 120), freq }
+    const out = { ...base, id: i.id.slice(0, 80), name: str(i.name, 120), freq, ...(i.folder === true ? { folder: true } : {}) }
     if (kind === 'rename') {
       const newName = str(i.newName, 60).trim()
       return newName ? { ...out, newName } : null
@@ -161,7 +180,7 @@ function sanitizeItem(kind, i) {
   if (typeof i.name !== 'string' || !i.freq || typeof i.freq !== 'object') return null
   const freq = i.freq.type === 'daily' ? { type: 'daily' } : Array.isArray(i.freq.days) ? { type: 'weekly', days: i.freq.days.filter((d) => Number.isInteger(d) && d >= 0 && d <= 6) } : null
   if (!freq) return null
-  const out = { ...base, name: str(i.name, 60), goal: str(i.goal, 60), freq, action: ['create', 'update', 'skip'].includes(i.action) ? i.action : 'create' }
+  const out = { ...base, name: str(i.name, 60), goal: str(i.goal, 60), freq, ...(isDuration(i.timer) ? { timer: i.timer } : {}), action: ['create', 'update', 'skip'].includes(i.action) ? i.action : 'create' }
   if (i.existing && typeof i.existing.id === 'string') out.existing = { id: i.existing.id, name: str(i.existing.name, 120), freq: str(i.existing.freq, 80) }
   return out
 }
@@ -210,7 +229,7 @@ export function sanitizeDipas(data) {
 const STATUS_TEXT = { pending: 'pendiente de confirmar', confirmed: 'confirmada por el usuario', cancelled: 'cancelada por el usuario' }
 
 const freqText = (f) => (f.type === 'daily' ? 'diario' : f.type === 'once' ? `evento ${f.date}` : `días ${f.days.join(',')}`)
-const VERB_TEXT = { events: 'agendar', habits: 'crear hábitos', rename: 'renombrar', move: 'mover', delete: 'eliminar', income: 'registrar ingreso adicional', finance: 'cambios en Finanzas o el Calendario' }
+const VERB_TEXT = { events: 'agendar', habits: 'crear hábitos', rename: 'renombrar', move: 'mover', delete: 'eliminar', income: 'registrar ingreso adicional', finance: 'cambios en Finanzas o el Calendario', folders: 'crear carpetas', timer: 'poner temporizador' }
 const amountText = (i) => `${(i.amount / 100).toFixed(2)} ${i.currency || ''}`
 const FINANCE_TEXT = {
   fixed: (i) => `ingreso fijo «${i.name}» ${i.id ? `día ${i.prevDay} → ${i.day}` : `nuevo, día ${i.day}`}, ${amountText(i)}`,
@@ -229,6 +248,10 @@ export function summarizeProposal(p) {
       ? p.items.map((i) => `${amountText(i)} · ${i.description} (${i.date})`).join('; ')
       : p.kind === 'finance'
       ? p.items.map((i) => `${FINANCE_TEXT[i.type](i)}${i.include ? '' : ' [desmarcado]'}`).join('; ')
+      : p.kind === 'folders'
+      ? p.items.map((i) => `${i.name} (${freqText(i.freq)}): ${i.subs.filter((s) => s.include).map((s) => s.name).join(', ')}${i.include ? '' : ' [desmarcada]'}`).join('; ')
+      : p.kind === 'timer'
+      ? p.items.map((i) => `${i.name} (${freqText(i.freq)}), ${fmtDuration(i.seconds)}`).join('; ')
       : p.items.map((i) => `${i.name} (${freqText(i.freq)})`).join('; ')
   return `[Dipas propuso ${VERB_TEXT[p.kind] || p.kind}: ${what.slice(0, 1500)} → ${STATUS_TEXT[p.status] || p.status}${p.resultText ? `. ${p.resultText}` : ''}]`
 }

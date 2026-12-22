@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { uid } from './habits.js'
 import { isValidKey, toKey } from './dates.js'
+import { isFolder, normalizeItems, syncFolders, toggleDone } from './folders.js'
+import { isDuration } from './timers.js'
 
 const KEY = 'atomdip:v1'
 const EXPORT_APP = 'atomdip'
@@ -9,7 +11,8 @@ const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 
 // ---------- Validación ----------
 
-function normalizeHabit(h) {
+// `taken`: ids ya usados por otras subtareas o hábitos.
+function normalizeHabit(h, taken) {
   if (!h || typeof h !== 'object') throw new Error('Hábito con formato inválido.')
   const id = typeof h.id === 'string' && h.id.trim() ? h.id : null
   const name = typeof h.name === 'string' ? h.name.trim() : ''
@@ -28,6 +31,9 @@ function normalizeHabit(h) {
     freq = { type: 'weekly', days }
   } else throw new Error(`"${name}" tiene una frecuencia inválida.`)
 
+  // Campos opcionales (los datos antiguos no los traen): `items` = carpeta con subtareas; `timer` =
+  // duración en segundos. Lo que no valga se omite sin perder el hábito.
+  const items = normalizeItems(h.items, taken)
   return {
     id,
     name: name.slice(0, 120),
@@ -35,6 +41,7 @@ function normalizeHabit(h) {
     color: typeof h.color === 'string' ? h.color : 'emerald',
     freq,
     createdAt: typeof h.createdAt === 'string' && DATE_RE.test(h.createdAt) ? h.createdAt : '2000-01-01',
+    ...(items.length ? { items } : isDuration(h.timer) ? { timer: h.timer } : {}),
   }
 }
 
@@ -44,12 +51,14 @@ export function validateData(data) {
   if (data.app && data.app !== EXPORT_APP) throw new Error('El archivo no es un respaldo de AtomDip.')
   if (!Array.isArray(data.habits)) throw new Error('Falta la lista de hábitos.')
 
-  const habits = data.habits.map(normalizeHabit)
+  const taken = new Set(data.habits.map((h) => h?.id))
+  const habits = data.habits.map((h) => normalizeHabit(h, taken))
   const ids = new Set()
   for (const h of habits) {
     if (ids.has(h.id)) throw new Error('Hay hábitos con identificador repetido.')
     ids.add(h.id)
   }
+  for (const h of habits) if (isFolder(h)) for (const i of h.items) ids.add(i.id)
 
   const src = data.completions ?? {}
   if (typeof src !== 'object' || Array.isArray(src)) throw new Error('El historial de completados es inválido.')
@@ -60,6 +69,19 @@ export function validateData(data) {
     if (valid.length) completions[k] = valid
   }
   return { habits, completions }
+}
+
+// Aplica una lista de altas y cambios. Lanza Error si alguno es inválido.
+export function applySave(state, list, today) {
+  let { habits, completions } = state
+  const touched = []
+  for (const { newId, ...habit } of list) {
+    if (habit.id) habits = habits.map((h) => (h.id === habit.id ? normalizeHabit({ ...h, ...habit }) : h))
+    else habits = [...habits, normalizeHabit({ ...habit, id: newId || uid(), createdAt: today })]
+    if (habit.items) touched.push(habit.id)
+  }
+  if (touched.some(Boolean)) completions = syncFolders(completions, habits, touched, today)
+  return { ...state, habits, completions }
 }
 
 // ---------- Respaldo ----------
@@ -132,50 +154,30 @@ export function useStore() {
 
   const isDone = useCallback((habitId, date) => (state.completions[toKey(date)] || []).includes(habitId), [state.completions])
 
+  // habitId: también el id de una carpeta (todas sus subtareas) o de una subtarea.
   const toggle = useCallback((habitId, date) => {
     const k = toKey(date)
-    setState((s) => {
-      const cur = s.completions[k] || []
-      const next = cur.includes(habitId) ? cur.filter((x) => x !== habitId) : [...cur, habitId]
-      const completions = { ...s.completions, [k]: next }
-      if (!next.length) delete completions[k]
-      return { ...s, completions }
-    })
+    setState((s) => ({ ...s, completions: toggleDone(s.completions, s.habits, k, habitId) }))
   }, [])
 
-  const saveHabit = useCallback((habit) => {
-    setState((s) => {
-      if (habit.id) return { ...s, habits: s.habits.map((h) => (h.id === habit.id ? { ...h, ...habit } : h)) }
-      return { ...s, habits: [...s.habits, { ...habit, id: uid(), createdAt: toKey(new Date()) }] }
-    })
-  }, [])
-
-  // Varios a la vez (Dipas): crea los que no traen id y actualiza los que sí, en una sola escritura.
+  // Uno o varios: crea los que no traen id (`newId`: id que tendrá el nuevo) y actualiza los que sí, en
+  // una sola escritura.
   // Cada resultado se valida como cualquier hábito; si alguno es inválido no se aplica nada.
   const saveHabits = useCallback((list) => {
     const today = toKey(new Date())
     setState((s) => {
-      let habits = s.habits
       try {
-        for (const habit of list) {
-          if (habit.id) habits = habits.map((h) => (h.id === habit.id ? normalizeHabit({ ...h, ...habit }) : h))
-          else habits = [...habits, normalizeHabit({ ...habit, id: uid(), createdAt: today })]
-        }
+        return applySave(s, list, today)
       } catch {
         return s // quien llama ya validó; esto es solo una red de seguridad
       }
-      return { ...s, habits }
     })
   }, [])
 
   const deleteHabit = useCallback((id) => {
     setState((s) => {
-      const completions = {}
-      for (const [k, ids] of Object.entries(s.completions)) {
-        const f = ids.filter((x) => x !== id)
-        if (f.length) completions[k] = f
-      }
-      return { habits: s.habits.filter((h) => h.id !== id), completions }
+      const habits = s.habits.filter((h) => h.id !== id)
+      return { habits, completions: syncFolders(s.completions, habits, [], '') } // también el historial de sus subtareas
     })
   }, [])
 
@@ -214,7 +216,6 @@ export function useStore() {
     completions: state.completions, // solo lectura (Dipas cuenta el historial que se borraría)
     isDone,
     toggle,
-    saveHabit,
     saveHabits,
     deleteHabit,
     exportData,

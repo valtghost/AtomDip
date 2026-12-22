@@ -5,6 +5,7 @@
 import { extractTime, findDays } from './schedule.js'
 import { findDayPart } from './dates.js'
 import { cleanText, MAX_NOTE } from '../schemas.js'
+import { parseDuration } from './duration.js'
 import { cleanTitle, maskQuotes } from './titles.js'
 import { splitTasks } from './tasks.js'
 import { fold, removeSpans } from './text.js'
@@ -19,6 +20,8 @@ export function habitDays(text) {
   return { days: daily ? [] : days.days, daily, spans: days.spans }
 }
 
+const merge = (list, [a, b]) => { const p = list.at(-1); return p && a <= p[1] ? [...list.slice(0, -1), [p[0], Math.max(p[1], b)]] : [...list, [a, b]] }
+
 export function parseHabit(rawText) {
   const text = String(rawText || '').normalize('NFC').trim()
   if (!text || /\n/.test(text)) return null
@@ -26,6 +29,11 @@ export function parseHabit(rawText) {
   const m = START.exec(fold(q.text))
   if (!m) return null
   let s = `crea un habito ${q.text.slice(m[0].length)}` // titles.js quita «crea un hábito para/de/llamado…»
+  // «…con temporizador de 30 min»: la duración va al temporizador, no a la meta.
+  const tm = /[\s,]+(?:y\s+)?(?:con\s+)?(?:un\s+)?(?:temporizador|timer)\b(?:\s+(?:de|por))?/.exec(fold(s))
+  const dur = tm && parseDuration(s.slice(tm.index), { anywhere: true })
+  const timer = dur?.seconds || 0
+  if (tm) s = removeSpans(s, [[tm.index, tm.index + tm[0].length], ...(dur ? [[tm.index + dur.start, tm.index + dur.end]] : [])].reduce(merge, []))
   const d = habitDays(s)
   s = removeSpans(s, d.spans)
   const t = extractTime(s)
@@ -35,5 +43,5 @@ export function parseHabit(rawText) {
     const name = q.title(cleanTitle(part ? removeSpans(piece, [[part.start, part.end]]) : piece))
     return { name, goal: cleanText([t.label, part?.label].filter(Boolean).join(' · '), MAX_NOTE) }
   }).filter((x) => x.name && !/^(?:un\s+)?habitos?$/.test(fold(x.name)))
-  return { names, days: d.days, daily: d.daily }
+  return { ...(dur?.error ? { error: dur.error } : {}), names: timer ? names.map((x) => ({ ...x, timer_minutes: timer / 60 })) : names, days: d.days, daily: d.daily }
 }

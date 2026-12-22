@@ -266,11 +266,12 @@ export function fillMove(p, body, c, env) {
 
 // ---------- Crear hábito ----------
 
-const habitsTool = (names, days, daily) => tool('propose_habits', { habits: names.map((n) => ({ name: n.name, goal: n.goal, ...(daily ? { daily: true } : { days }) })) }, {}, names.length === 1 ? 'Revisa la tarjeta y confirma para crear el hábito.' : `Revisa los ${names.length} hábitos y confirma.`)
+const habitsTool = (names, days, daily) => tool('propose_habits', { habits: names.map((n) => ({ name: n.name, goal: n.goal, ...(n.timer_minutes ? { timer_minutes: n.timer_minutes } : {}), ...(daily ? { daily: true } : { days }) })) }, {}, names.length === 1 ? 'Revisa la tarjeta y confirma para crear el hábito.' : `Revisa los ${names.length} hábitos y confirma.`)
 export const ASK_HABIT_NAME = '¿Cómo se llama el hábito?'
 export const askHabitDays = (names) => `¿Qué días ${names.length === 1 ? 'toca' : 'tocan'} ${quoteList(names.map((n) => n.name))}? (p. ej. «todos los días» o «lunes y miércoles»)`
 
 export function handleHabit(h) {
+  if (h.error) return reply(h.error)
   if (!h.names.length) return { ask: { kind: 'habit', need: 'name', days: h.days, daily: h.daily }, text: ASK_HABIT_NAME }
   if (!h.daily && !h.days.length) return { ask: { kind: 'habit', need: 'days', names: h.names }, text: askHabitDays(h.names) }
   return habitsTool(h.names, h.days, h.daily)

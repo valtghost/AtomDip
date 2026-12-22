@@ -15,12 +15,14 @@
 //   coincidencia clara; si quedan varios, hay que preguntar cuál.
 import { fromKey } from '../../dates.js'
 import { freqLabel, isScheduled } from '../../habits.js'
+import { isFolder, kindOf } from '../../folders.js'
+import { fmtDuration } from '../../timers.js'
 import { normName } from '../schemas.js'
 
 const isOnce = (h) => (h.freq.type === 'once' ? 1 : 0)
 
 const STOP = new Set(['el', 'la', 'los', 'las', 'lo', 'un', 'una', 'unos', 'unas', 'de', 'del', 'al', 'a', 'en', 'y', 'e', 'o', 'mi', 'mis', 'tu', 'tus', 'su', 'sus', 'para', 'por', 'con', 'que', 'se', 'me'])
-const GENERIC = new Set(['habito', 'habitos', 'evento', 'eventos', 'actividad', 'actividades', 'recordatorio', 'recordatorios', 'tarea', 'tareas', 'pendiente', 'pendientes', 'cita', 'citas', 'clase', 'clases', 'curso', 'sesion', 'llamado', 'llamada', 'nombre'])
+const GENERIC = new Set(['habito', 'habitos', 'evento', 'eventos', 'actividad', 'actividades', 'recordatorio', 'recordatorios', 'tarea', 'tareas', 'pendiente', 'pendientes', 'cita', 'citas', 'clase', 'clases', 'curso', 'carpeta', 'carpetas', 'sesion', 'llamado', 'llamada', 'nombre'])
 
 export const words = (s) => normName(s).replace(/[^a-z0-9ñ ]+/g, ' ').split(/\s+/).filter(Boolean)
 
@@ -30,7 +32,7 @@ export function queryTokens(q) {
   const specific = base.filter((w) => !GENERIC.has(w))
   return specific.length ? specific : base
 }
-const nameTokens = (n) => words(n).filter((w) => !STOP.has(w))
+export const nameTokens = (n) => words(n).filter((w) => !STOP.has(w))
 
 const root = (t) => (t.length > 4 ? t.replace(/(?:ando|iendo|ar|er|ir|os|as|es|o|a|s)$/, '') : t)
 
@@ -97,8 +99,8 @@ function dice(a, b) {
 
 // Etiqueta corta para listas y preguntas: «Dibujar (hábito · Vie)», «Dentista (evento · lun, 21 dic 2026)».
 export function itemLabel(h) {
-  if (h.freq.type === 'once') return `${h.name} (evento · ${fromKey(h.freq.date).toLocaleDateString('es', { weekday: 'short', day: 'numeric', month: 'short' })})`
-  return `${h.name} (hábito · ${freqLabel(h.freq)})`
+  if (h.freq.type === 'once') return `${h.name} (${isFolder(h) ? 'carpeta' : 'evento'} · ${fromKey(h.freq.date).toLocaleDateString('es', { weekday: 'short', day: 'numeric', month: 'short' })})`
+  return `${h.name} (${isFolder(h) ? 'carpeta' : 'hábito'} · ${freqLabel(h.freq)})`
 }
 
 // habits: lista del store. query: texto (puede ir vacío si hay fecha). date: 'YYYY-MM-DD' opcional.
@@ -143,9 +145,11 @@ export function describeItem(h, doneCount = 0) {
   return {
     id: h.id,
     name: h.name,
-    type: h.freq.type === 'once' ? 'evento' : 'hábito',
+    type: kindOf(h),
     ...(h.freq.type === 'once' ? { date: h.freq.date } : { days: freqLabel(h.freq) }),
     ...(h.goal ? { goal: h.goal } : {}),
+    ...(h.timer ? { timer: fmtDuration(h.timer) } : {}),
+    ...(isFolder(h) ? { subtasks: h.items.map((i) => i.name) } : {}),
     completed_days: doneCount,
   }
 }

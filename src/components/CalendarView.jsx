@@ -4,6 +4,7 @@ import HabitList from './HabitList.jsx'
 import { FinanceDayList, FinanceLines, FinanceMarks } from './CalendarFinance.jsx'
 import { DAY_LABELS, addDays, fmtLong, fmtMonth, fmtShort, isSameDay, monthGrid, toKey, weekDays } from '../lib/dates.js'
 import { colorOf, isScheduled, NO_HABITS } from '../lib/habits.js'
+import { isFolder } from '../lib/folders.js'
 import { CALENDAR_FILTERS, compactOrder, financeByDay, normalizeFilter, showsFinance, showsHabits } from '../lib/calendarFinance.js'
 import { useToday } from '../lib/useToday.js'
 import PillGroup from './SlidingPill.jsx'
@@ -17,7 +18,7 @@ const SEG_CLS = 'flex rounded-lg border border-stone-200 p-0.5 text-sm dark:bord
 const segBtn = (on) => `relative rounded-md px-2 py-1 sm:px-3 ${on ? 'font-medium' : 'muted'}`
 
 // `finance` es el estado de Finanzas (solo lectura); `onOpenFinance(item)` lleva a la pestaña Finanzas.
-export default function CalendarView({ habits, isDone, onToggle, finance, onOpenFinance }) {
+export default function CalendarView({ habits, isDone, onToggle, timers, finance, onOpenFinance }) {
   const [mode, setMode] = useState('month')
   const [cursor, setCursor] = useState(() => new Date())
   const [selected, setSelected] = useState(() => new Date())
@@ -50,6 +51,8 @@ export default function CalendarView({ habits, isDone, onToggle, finance, onOpen
   const goToday = () => { setCursor(new Date()); setSelected(new Date()) }
 
   const title = mode === 'month' ? fmtMonth(cursor) : `${fmtShort(days[0])} – ${fmtShort(days[6])}`
+  // Carpeta: subtareas hechas ese día, p. ej. «2/5».
+  const countOf = (h, d) => (isFolder(h) ? `${h.items.filter((i) => isDone(i.id, d)).length}/${h.items.length}` : '')
   const selList = habits.filter((h) => isScheduled(h, selected))
 
   return (
@@ -111,7 +114,7 @@ export default function CalendarView({ habits, isDone, onToggle, finance, onOpen
                     {fins.length > 0 && <FinanceMarks items={fins} className="sm:hidden" />}
                     {/* escritorio: etiquetas compactas (3; desde lg, celdas más altas con hasta 5) */}
                     {list.length > 0 && <span className="hidden w-full flex-col gap-0.5 sm:flex">
-                      {list.slice(0, 5).map((h, i) => <Chip key={h.id} h={h} done={isDone(h.id, d)} className={i >= 3 ? 'hidden lg:block' : ''} />)}
+                      {list.slice(0, 5).map((h, i) => <Chip key={h.id} h={h} count={countOf(h, d)} done={isDone(h.id, d)} className={i >= 3 ? 'hidden lg:block' : ''} />)}
                       {list.length > 3 && <span className="text-[10px] muted lg:hidden">+{list.length - 3}</span>}
                       {list.length > 5 && <span className="hidden text-[10px] muted lg:block lg:text-[.625rem]">+{list.length - 5}</span>}
                     </span>}
@@ -121,7 +124,7 @@ export default function CalendarView({ habits, isDone, onToggle, finance, onOpen
                 ) : (
                   <>
                     {list.length > 0 && <span className="flex w-full flex-col gap-1">
-                      {list.map((h) => <Chip key={h.id} h={h} done={isDone(h.id, d)} />)}
+                      {list.map((h) => <Chip key={h.id} h={h} count={countOf(h, d)} done={isDone(h.id, d)} />)}
                     </span>}
                     {fins.length > 0 && <FinanceLines items={fins} amounts currency={finance.currency} className="flex" />}
                   </>
@@ -138,7 +141,7 @@ export default function CalendarView({ habits, isDone, onToggle, finance, onOpen
         {withHabits && (
           <>
             <h3 className="text-xs font-medium muted">Hábitos</h3>
-            <HabitList habits={selList} date={selected} isDone={isDone} onToggle={onToggle} empty={habits.length ? 'Sin hábitos programados este día.' : NO_HABITS} />
+            <HabitList habits={selList} date={selected} isDone={isDone} onToggle={onToggle} timers={timers} empty={habits.length ? 'Sin hábitos programados este día.' : NO_HABITS} />
           </>
         )}
         {withFinance && (
@@ -157,14 +160,14 @@ function Dot({ h, done }) {
   return <span className="h-2 w-2 rounded-full border" style={{ borderColor: c, backgroundColor: done ? c : 'transparent' }} />
 }
 
-function Chip({ h, done, className = '' }) {
+function Chip({ h, done, count = '', className = '' }) {
   const c = colorOf(h.color)
   return (
     <span
       className={`block w-full truncate rounded px-1 py-0.5 text-left text-[10px] leading-tight sm:text-[11px] lg:text-[.6875rem] ${done ? 'line-through opacity-60' : ''}${className ? ` ${className}` : ''}`}
       style={{ backgroundColor: done ? `${c}33` : `${c}1f`, color: c, borderLeft: `2px solid ${c}` }}
     >
-      {h.name}
+      {h.name}{count && <span className="tabular-nums opacity-80"> {count}</span>}
     </span>
   )
 }

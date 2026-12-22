@@ -162,7 +162,7 @@ const RESCHEDULE_TITLE = new RegExp([
   '^cambia(?:le)?\\s',
   '^(?:mejor|mas\\s+bien)(?:\\s+(?:para|el|al|la|a|otro|manana|hoy|en)\\b.*)?$',
 ].join('|'))
-const COMMAND_TITLE = new RegExp(`^(?:(?:puedes|podrias|quiero|necesito|por\\s+favor|porfa)\\s+)?(?:crea(?:me|r)?|agrega(?:me|r)?|anade(?:me)?|anadir|pon(?:me|er)?|haz(?:me)?|agenda(?:me|r)?|registra(?:me|r)?)\\s+${DET}(?:habitos?|eventos?|recordatorios?)\\b|^(?:(?:hoy|manana)\\s+)?(?:tengo|hay)\\s+que\\b|^(?:recuerdame|agendame|anotame|apuntame|renombra(?:r|lo|la)?)\\b`)
+const COMMAND_TITLE = new RegExp(`^(?:(?:puedes|podrias|quiero|necesito|por\\s+favor|porfa)\\s+)?(?:crea(?:me|r)?|agrega(?:me|r)?|anade(?:me)?|anadir|pon(?:me|er)?|haz(?:me)?|agenda(?:me|r)?|registra(?:me|r)?)\\s+${DET}(?:habitos?|eventos?|recordatorios?|carpetas?|temporizador(?:es)?)\\b|^(?:(?:hoy|manana)\\s+)?(?:tengo|hay)\\s+que\\b|^(?:recuerdame|agendame|anotame|apuntame|renombra(?:r|lo|la)?)\\b`)
 
 // -> null | 'reschedule' | 'command'
 export function isInstructionTitle(title) {

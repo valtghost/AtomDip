@@ -7,12 +7,16 @@ import TodayView from './components/TodayView.jsx'
 import CalendarView from './components/CalendarView.jsx'
 import HabitList from './components/HabitList.jsx'
 import HabitModal from './components/HabitModal.jsx'
+import FolderModal, { NewFolderButton } from './components/FolderModal.jsx'
+import { TimerAlerts } from './components/HabitTimer.jsx'
 import FinanceView from './components/FinanceView.jsx'
 import CrossfadePanels from './components/CrossfadePanels.jsx'
 import DipasLauncher from './components/dipas/DipasLauncher.jsx'
 import DipasPanel from './components/dipas/DipasPanel.jsx'
 import { useDipas } from './lib/dipas/useDipas.js'
 import { NO_HABITS } from './lib/habits.js'
+import { isFolder } from './lib/folders.js'
+import { useTimers } from './lib/useTimers.js'
 import { Pill, useSlidingPill } from './components/SlidingPill.jsx'
 import { closeShared, openShared, useMagnet, useMagnification } from './lib/motion.js'
 
@@ -24,12 +28,21 @@ const TABS = [
 ]
 
 export default function App() {
-  const { habits, completions, isDone, toggle, saveHabit, saveHabits, deleteHabit, exportData, parseBackup, replaceData, storageError, dismissStorageError } = useStore()
+  const { habits, completions, isDone, toggle, saveHabits: storeHabits, deleteHabit: removeHabit, exportData, parseBackup, replaceData, storageError, dismissStorageError } = useStore()
   const fin = useFinance()
+  const timers = useTimers(habits)
+  // Editar la duración, apagar «Tiempo» o eliminar descarta la cuenta que hubiera en curso.
+  const saveHabits = (list) => {
+    const changed = list.filter((h) => h.id && h.timer !== undefined && h.timer !== (habits.find((x) => x.id === h.id)?.timer || 0))
+    if (changed.length) timers.clear(changed.map((h) => h.id))
+    storeHabits(list)
+  }
+  const saveHabit = (h) => saveHabits([h])
+  const deleteHabit = (id) => { timers.clear([id]); removeHabit(id) }
   // Dipas: asistente (modo Local o IA con la clave del propio usuario). Solo PROPONE: crear o
   // borrar hábitos/eventos y añadir un ingreso extra (con las mismas funciones de la app, así
   // Hábitos, Calendario y Finanzas se actualizan solos). Todo pasa por Confirmar / Cancelar.
-  const dipas = useDipas({ habits, completions, isDone, saveHabits, deleteHabit, finance: fin.finance, saveExtra: fin.saveExtra, saveFixedIncome: fin.saveFixedIncome })
+  const dipas = useDipas({ habits, completions, isDone, saveHabits, deleteHabit, finance: fin.finance, saveExtra: fin.saveExtra, saveFixedIncome: fin.saveFixedIncome, startTimer: timers.start })
   const [dipasOpen, setDipasOpen] = useState(false)
   const launcherRef = useRef(null)
   const closeDipas = useCallback(() => {
@@ -40,7 +53,7 @@ export default function App() {
   const navRef = useRef(null)
   const sharedFrom = useRef(null) // shared element: elemento de origen del modal abierto
   const [tab, setTab] = useState('today')
-  const [modal, setModal] = useState(null) // null | { habit? }
+  const [modal, setModal] = useState(null) // null | { habit?, folder? }
   // Movimiento o regla que se abrió desde el Calendario: Finanzas va a su periodo y lo resalta.
   const [financeFocus, setFinanceFocus] = useState(null) // null | { id, date }
   const clearFinanceFocus = useCallback(() => setFinanceFocus(null), [])
@@ -58,6 +71,7 @@ export default function App() {
     sharedFrom.current = sourceEl || null
     openShared(sourceEl, () => setModal(next))
   }
+  const newFolder = (e) => openModal({ folder: true }, e.currentTarget)
   const closeModal = useCallback(() => {
     const from = sharedFrom.current
     sharedFrom.current = null
@@ -83,10 +97,13 @@ export default function App() {
       // Respaldos antiguos (solo hábitos) no traen "finance": en ese caso las finanzas no se tocan.
       const rawFinance = JSON.parse(text).finance
       const finance = rawFinance != null ? validateFinance(rawFinance) : null
+      const folders = data.habits.filter(isFolder).length
+      const what = `${data.habits.length - folders} hábito(s)${folders ? ` y ${folders} carpeta(s)` : ''}`
       const msg = finance
-        ? `Se importarán ${data.habits.length} hábito(s) con su historial y tus finanzas (${finance.fixedIncomes.length} ingreso(s) fijo(s), ${finance.expenses.length} gasto(s), ${finance.extras.length} ingreso(s) extra).\nEsto reemplazará todos tus datos actuales. ¿Continuar?`
-        : `Se importarán ${data.habits.length} hábito(s) y su historial.\nEl respaldo no incluye finanzas: esas se conservan.\nEsto reemplazará tus hábitos actuales. ¿Continuar?`
+        ? `Se importarán ${what} con su historial y tus finanzas (${finance.fixedIncomes.length} ingreso(s) fijo(s), ${finance.expenses.length} gasto(s), ${finance.extras.length} ingreso(s) extra).\nEsto reemplazará todos tus datos actuales. ¿Continuar?`
+        : `Se importarán ${what} y su historial.\nEl respaldo no incluye finanzas: esas se conservan.\nEsto reemplazará tus hábitos actuales. ¿Continuar?`
       if (window.confirm(msg)) {
+        timers.clearAll()
         replaceData(data)
         if (finance) fin.replaceFinance(finance)
       }
@@ -136,13 +153,16 @@ export default function App() {
         {/* crossfade: los paneles de pestaña se funden entre sí (ver CrossfadePanels) */}
         <CrossfadePanels active={tab} order={TABS.map((t) => t.id)} render={(id) => (
           <>
-            {id === 'today' && <TodayView habits={habits} isDone={isDone} onToggle={toggle} />}
-            {id === 'calendar' && <CalendarView habits={habits} isDone={isDone} onToggle={toggle} finance={fin.finance} onOpenFinance={openInFinance} />}
+            {id === 'today' && <TodayView habits={habits} isDone={isDone} onToggle={toggle} timers={timers} onNewFolder={newFolder} />}
+            {id === 'calendar' && <CalendarView habits={habits} isDone={isDone} onToggle={toggle} timers={timers} finance={fin.finance} onOpenFinance={openInFinance} />}
             {id === 'finance' && <FinanceView fin={fin} focus={financeFocus} onFocused={clearFinanceFocus} />}
             {id === 'habits' && (
               <section className="space-y-5">
-                <h1 className="text-2xl font-semibold tracking-tight">Tus hábitos</h1>
-                <HabitList habits={habits} mode="manage" onEdit={(h, e) => openModal({ habit: h }, e?.currentTarget.closest('li')?.querySelector('[data-habit-title]'))} onDelete={askDelete} empty={NO_HABITS} />
+                <div className="flex items-start justify-between gap-3">
+                  <h1 className="text-2xl font-semibold tracking-tight">Tus hábitos</h1>
+                  <NewFolderButton onClick={newFolder} />
+                </div>
+                <HabitList habits={habits} mode="manage" onEdit={(h, e) => openModal({ habit: h, folder: isFolder(h) }, e?.currentTarget.closest('li')?.querySelector('[data-habit-title]'))} onDelete={askDelete} empty={NO_HABITS} />
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-2 pt-4 text-xs muted">
                   <span>Tus datos (hábitos y finanzas) viven en este navegador.</span>
                   <button onClick={() => exportData({ finance: fin.finance })} className="inline-flex items-center gap-1.5 hover:text-stone-900 dark:hover:text-stone-100"><Download size={14} />Exportar respaldo</button>
@@ -167,7 +187,10 @@ export default function App() {
       <DipasLauncher ref={launcherRef} onOpen={() => setDipasOpen(true)} hidden={dipasOpen} raised={tab === 'finance'} attention={!dipasOpen && (dipas.busy || dipas.hasPending)} />
       {dipasOpen && <DipasPanel dipas={dipas} onClose={closeDipas} />}
 
-      {modal && <HabitModal habit={modal.habit} onSave={saveHabit} onClose={closeModal} />}
+      <TimerAlerts timers={timers} isDone={isDone} onToggle={toggle} />
+
+      {modal?.folder && <FolderModal folder={modal.habit} onSave={saveHabit} onClose={closeModal} />}
+      {modal && !modal.folder && <HabitModal habit={modal.habit} onSave={saveHabit} onClose={closeModal} />}
     </div>
   )
 }

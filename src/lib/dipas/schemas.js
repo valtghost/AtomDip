@@ -8,6 +8,8 @@ import { addDays, fromKey, isValidKey, toKey, weekdayIndex, DAY_NAMES } from '..
 import { COLORS } from '../habits.js'
 import { BLOCKS, MAX_CENTS, parseAmount } from '../finance.js'
 import { isDay } from '../recurrence.js'
+import { isFolder, MAX_SUBTASK_NAME, MAX_SUBTASKS } from '../folders.js'
+import { fmtDuration, isDuration, MAX_TIMER } from '../timers.js'
 
 export const MAX_ITEMS = 60 // máximo de eventos/hábitos por propuesta de creación
 export const MAX_TITLE = 60 // como el campo Nombre del modal de hábitos
@@ -105,7 +107,12 @@ export function validateHabits(input) {
     }
     const goal = cleanText(h.goal, MAX_NOTE)
     const color = COLOR_NAMES.includes(h.color) ? h.color : 'emerald'
-    out.push({ name, goal, color, freq })
+    let timer
+    if (h.timer_minutes != null) {
+      timer = toSeconds({ minutes: h.timer_minutes })
+      if (!timer) return fail(`${n} ("${name}"): "timer_minutes" no es válido. ${TIMER_LIMIT}`)
+    }
+    out.push({ name, goal, color, freq, ...(timer ? { timer } : {}) })
   }
   return ok(out)
 }
@@ -336,4 +343,78 @@ export function validatePurchase(input, categories = []) {
     block = cat.block
   }
   return ok({ amount, block, category, description: cleanText(input.description, 120) })
+}
+
+// ---------- propose_folders ----------
+
+export const MAX_FOLDERS = 14
+
+const weekdayError = (date, stated) => (stated != null && weekdayIndex(fromKey(date)) !== stated ? `${date} cae en ${DAY_NAMES[weekdayIndex(fromKey(date))].toLowerCase()}, no en el día que dijo el usuario. No propongas nada: pregunta qué fecha quiere.` : '')
+
+// value: [{ name, color, freq, items: [nombres] }]. Mismo nombre y mismos días: se unen.
+export function validateFolders(input, todayKey) {
+  if (!isObj(input) || !Array.isArray(input.folders) || !input.folders.length) return fail('Falta la lista "folders".')
+  if (input.folders.length > MAX_FOLDERS) return fail(`Máximo ${MAX_FOLDERS} carpetas por propuesta.`)
+  const out = []
+  for (const [i, f] of input.folders.entries()) {
+    const n = `Carpeta ${i + 1}`
+    if (!isObj(f)) return fail(`${n}: formato inválido.`)
+    const name = cleanText(f.name, MAX_TITLE)
+    if (!name) return fail(`${n}: falta el nombre.`)
+    let freq
+    if (f.date != null && f.date !== '') {
+      if (f.daily === true || (Array.isArray(f.days) && f.days.length)) return fail(`${n} ("${name}"): usa "date" (un solo día) o "days"/"daily", no ambos.`)
+      const err = checkDate(f.date, todayKey, `${n}: la fecha`) || weekdayError(f.date, f.stated_weekday)
+      if (err) return fail(err)
+      freq = { type: 'once', date: f.date }
+    } else {
+      const v = validateHabits({ habits: [{ name, days: f.days, daily: f.daily }] })
+      if (!v.ok) return fail(`${n} ("${name}"): indica qué días le tocan ("days", 0 = lunes … 6 = domingo; "daily"; o "date" si es un solo día). Si el usuario no lo dijo, pregúntale.`)
+      freq = v.value[0].freq
+    }
+    const items = uniqNames((Array.isArray(f.items) ? f.items : []).map((x) => cleanText(x, MAX_SUBTASK_NAME)))
+    if (!items.length) return fail(`${n} ("${name}"): falta "items" con al menos una subtarea.`)
+    const twin = out.find((x) => normName(x.name) === normName(name) && JSON.stringify(x.freq) === JSON.stringify(freq))
+    const all = twin ? uniqNames([...twin.items, ...items]) : items
+    if (all.length > MAX_SUBTASKS) return fail(`${n} ("${name}"): máximo ${MAX_SUBTASKS} subtareas.`)
+    if (twin) twin.items = all
+    else out.push({ name, color: COLOR_NAMES.includes(f.color) ? f.color : COLOR_NAMES[i % COLOR_NAMES.length], freq, items })
+  }
+  return ok(out)
+}
+
+const uniqNames = (list) => list.filter((x, i) => x && list.findIndex((y) => normName(y) === normName(x)) === i)
+
+// ---------- propose_timer ----------
+
+// Horas, minutos y segundos -> segundos, o null si no es una duración válida.
+export function toSeconds({ hours, minutes, seconds }) {
+  const parts = [hours, minutes, seconds].map((x) => (x == null ? 0 : x))
+  if (!parts.every((x) => typeof x === 'number' && Number.isFinite(x) && x >= 0)) return null
+  const total = Math.round(parts[0] * 3600 + parts[1] * 60 + parts[2])
+  return isDuration(total) ? total : null
+}
+export const TIMER_LIMIT = `El temporizador va de 1 segundo a ${fmtDuration(MAX_TIMER)}.`
+
+// value: { habit|null, name, seconds, date }
+export function validateTimer(input, habits, todayKey) {
+  if (!isObj(input)) return fail('Faltan los datos del temporizador.')
+  const seconds = toSeconds(input)
+  if (!seconds) return fail(`Indica la duración con "hours", "minutes" o "seconds". ${TIMER_LIMIT} Si el usuario no la dijo, pregúntale.`)
+  let date = todayKey
+  if (input.date != null && input.date !== '') {
+    const err = checkDate(input.date, todayKey, '"date"') || weekdayError(input.date, input.stated_weekday)
+    if (err) return fail(err)
+    if (input.date < todayKey) return fail('"date" no puede ser pasada.')
+    date = input.date
+  }
+  if (input.id != null && input.id !== '') {
+    const { habit, error } = findById(input, habits)
+    if (error) return fail(error)
+    if (isFolder(habit)) return fail(`«${habit.name}» es una carpeta: el temporizador es solo para hábitos y eventos.`)
+    return ok({ habit, name: habit.name, seconds, date })
+  }
+  const name = cleanText(input.name, MAX_TITLE)
+  if (!name) return fail('Falta "name": la actividad, p. ej. "Leer un libro".')
+  return ok({ habit: null, name, seconds, date })
 }

@@ -1,14 +1,15 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import { CalendarClock, CalendarPlus, Check, ListPlus, Pencil, PencilLine, Trash2, Wallet, X } from 'lucide-react'
+import { CalendarClock, CalendarPlus, Check, Clock, FolderPlus, ListPlus, Pencil, PencilLine, Trash2, Wallet, X } from 'lucide-react'
 import { colorOf, fmtOnceLong, freqLabel } from '../../lib/habits.js'
 import { centsToInput, formatMoney, parseAmount } from '../../lib/finance.js'
 import { toKey } from '../../lib/dates.js'
+import { fmtDuration } from '../../lib/timers.js'
 import { paydayText } from '../../lib/dipas/fixedIncome.js'
 
 const MAX_CONCEPT = 60
 const MAX_NAME = 60
 // Campo con el nombre editable de cada tipo de tarjeta (las de mover y borrar no cambian nombres).
-const NAME_FIELD = { events: 'title', habits: 'name', rename: 'newName' }
+const NAME_FIELD = { events: 'title', habits: 'name', rename: 'newName', folders: 'name' }
 
 // Tarjeta de confirmación de una propuesta de Dipas. Nada se guarda ni se borra hasta pulsar
 // Confirmar. En lotes (2+ elementos) cada fila tiene una casilla para quitarla antes de confirmar.
@@ -16,6 +17,7 @@ const NAME_FIELD = { events: 'title', habits: 'name', rename: 'newName' }
 //  - rename: nombre actual → nuevo nombre. move: fecha o días actuales → nuevos.
 //  - delete: eliminar hábitos o eventos (estilo destructivo; avisa del historial que se pierde).
 //  - income: registrar un ingreso adicional (editable; muestra el efecto previsto en Finanzas).
+//  - folders: carpetas con sus subtareas, cada una con su casilla. timer: temporizador de una actividad.
 //  - finance: ingreso fijo nuevo o cambiado, y préstamo con su recordatorio (elementos independientes).
 // Lo que se edita en la tarjeta (casillas, nombres, monto) se guarda en el mensaje con onEdit, así una
 // corrección escrita en el chat («pásalo para mañana») parte de lo que se ve.
@@ -40,19 +42,22 @@ export default function ProposalCard({ msg, onResolve, onEdit, preview }) {
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   const toggle = (key) => { setError(''); setItems((list) => list.map((i) => (i.key === key ? { ...i, include: !i.include } : i))) }
+  const patch = (key, fn) => { setError(''); setItems((list) => list.map((i) => (i.key === key ? { ...i, ...fn(i) } : i))) }
   const resolve = (confirm) => {
     const r = onResolve(msg.id, confirm, items)
     if (r && !r.ok && r.error) setError(r.error)
   }
 
   const shown = items
-  const Icon = kind === 'events' ? CalendarPlus : kind === 'habits' ? ListPlus : kind === 'rename' ? PencilLine : kind === 'move' ? CalendarClock : kind === 'delete' ? Trash2 : Wallet
+  const Icon = kind === 'events' ? CalendarPlus : kind === 'habits' ? ListPlus : kind === 'rename' ? PencilLine : kind === 'move' ? CalendarClock : kind === 'delete' ? Trash2 : kind === 'folders' ? FolderPlus : kind === 'timer' ? Clock : Wallet
   const title = {
     events: batch ? `Agendar ${items.length} actividades` : 'Agendar',
     habits: `Agregar a Hábitos${batch ? ` (${items.length})` : ''}`,
-    rename: items[0]?.freq?.type === 'once' ? 'Renombrar evento' : 'Renombrar hábito',
+    folders: `${items.every((i) => i.action === 'update') ? 'Agregar a la carpeta' : batch ? 'Crear carpetas' : 'Crear carpeta'}${batch ? ` (${items.length})` : ''}`,
+    timer: 'Poner temporizador',
+    rename: items[0]?.folder ? 'Renombrar carpeta' : items[0]?.freq?.type === 'once' ? 'Renombrar evento' : 'Renombrar hábito',
     move: batch ? `Mover ${items.length} elementos` : items[0]?.freq?.type === 'once' ? 'Mover evento' : 'Cambiar días del hábito',
-    delete: batch ? `Eliminar ${items.length} elementos` : items[0]?.freq?.type === 'once' ? 'Eliminar evento' : 'Eliminar hábito',
+    delete: batch ? `Eliminar ${items.length} elementos` : items[0]?.freq?.type === 'once' && !items[0].folder ? 'Eliminar evento' : items[0]?.folder ? 'Eliminar carpeta' : 'Eliminar hábito',
     income: items[0]?.loan ? 'Agregar dinero prestado' : 'Registrar ingreso adicional',
     finance: financeTitle(items),
   }[kind]
@@ -98,12 +103,14 @@ export default function ProposalCard({ msg, onResolve, onEdit, preview }) {
                   {kind === 'rename' && <Change to={i.newName} strong />}
                   <span className="block text-xs muted">{rowDetail(kind, i)}</span>
                   {kind === 'move' && <Change to={moveTarget(i)} />}
+                  {kind === 'timer' && <span className="block text-base font-semibold tabular-nums text-emerald-600 dark:text-emerald-400">{fmtDuration(i.seconds)}</span>}
                   {i.warning && pending && <span className="block text-xs text-amber-600 dark:text-amber-400">{i.warning}</span>}
                 </span>
               </>
             )
             return (
-              <li key={i.key} className="flex items-start gap-1">
+              <li key={i.key}>
+                <div className="flex items-start gap-1">
                 {pending && batch ? (
                   <label className="flex min-w-0 flex-1 cursor-pointer items-start gap-2.5 rounded-lg px-1 py-1 hover:bg-stone-100 dark:hover:bg-ink-800">
                     <input type="checkbox" className={`mt-1 h-4 w-4 shrink-0 ${destructive ? 'accent-rose-500' : 'accent-emerald-500'}`} checked={i.include} onChange={() => toggle(i.key)}
@@ -117,6 +124,16 @@ export default function ProposalCard({ msg, onResolve, onEdit, preview }) {
                   <button type="button" onClick={() => setEditing(i.key)} className="icon-btn !h-8 !w-8 shrink-0" aria-label={`Editar nombre: ${i[field]}`} title="Editar nombre">
                     <Pencil size={14} />
                   </button>
+                )}
+                </div>
+                {kind === 'folders' && (
+                  <SubtaskPicks item={i} pending={pending} onToggle={(k) => patch(i.key, (x) => ({ subs: x.subs.map((s) => (s.key === k ? { ...s, include: !s.include } : s)) }))} />
+                )}
+                {kind === 'timer' && pending && i.now && (
+                  <label className="flex cursor-pointer items-center gap-2 px-1 pt-1 text-xs">
+                    <input type="checkbox" className="h-4 w-4 shrink-0 accent-emerald-500" checked={i.start} onChange={() => patch(i.key, (x) => ({ start: !x.start }))} />
+                    Empezar la cuenta atrás al confirmar
+                  </label>
                 )}
               </li>
             )
@@ -150,10 +167,12 @@ export default function ProposalCard({ msg, onResolve, onEdit, preview }) {
 
 function rowDetail(kind, i) {
   if (kind === 'events') return `${fmtOnceLong(i.date)}${i.note ? ` · ${i.note}` : ''}`
-  if (kind === 'habits') return `${freqLabel(i.freq)}${i.goal ? ` · ${i.goal}` : ''}`
+  if (kind === 'habits') return `${freqLabel(i.freq)}${i.goal ? ` · ${i.goal}` : ''}${i.timer ? ` · temporizador de ${fmtDuration(i.timer)}` : ''}`
+  if (kind === 'folders') return whenText(i.freq)
+  if (kind === 'timer') return `${i.id ? `Ya está en tu lista · ${whenText(i.freq)}` : `Evento nuevo · ${whenText(i.freq)}`}${i.prev && i.prev !== i.seconds ? ` · ahora: ${fmtDuration(i.prev)}` : ''}`
   if (kind === 'move') return `Ahora: ${whenText(i.freq)}${i.newGoal !== i.goal && i.goal ? ` · ${i.goal}` : ''}`
   // rename y delete
-  const what = i.freq.type === 'once' ? `Evento · ${fmtOnceLong(i.freq.date)}` : `Hábito · ${freqLabel(i.freq)}`
+  const what = i.folder ? `Carpeta · ${whenText(i.freq)}` : i.freq.type === 'once' ? `Evento · ${fmtOnceLong(i.freq.date)}` : `Hábito · ${freqLabel(i.freq)}`
   return `${what}${i.goal ? ` · ${i.goal}` : ''}`
 }
 
@@ -166,6 +185,23 @@ function Change({ to, strong = false }) {
     <span className={`block break-words text-emerald-600 dark:text-emerald-400 ${strong ? 'font-medium' : 'text-xs font-medium'}`}>
       <span aria-hidden="true">→ </span><span className="sr-only">Nuevo: </span>{to}
     </span>
+  )
+}
+
+// Subtareas de una carpeta propuesta: desmarcables mientras está pendiente.
+function SubtaskPicks({ item, pending, onToggle }) {
+  if (!pending) return <p className="break-words pl-6 text-xs muted">{item.subs.filter((s) => s.include).map((s) => s.name).join(', ')}</p>
+  return (
+    <ul className={`pl-6 ${item.include ? '' : 'opacity-50'}`} aria-label={`Subtareas de ${item.name}`}>
+      {item.subs.map((s) => (
+        <li key={s.key}>
+          <label className="flex cursor-pointer items-start gap-2 rounded-lg px-1 py-0.5 hover:bg-stone-100 dark:hover:bg-ink-800">
+            <input type="checkbox" className="mt-0.5 h-4 w-4 shrink-0 accent-emerald-500" checked={s.include && item.include} disabled={!item.include} onChange={() => onToggle(s.key)} />
+            <span className={`min-w-0 break-words text-xs leading-5 ${s.include ? '' : 'line-through opacity-60'}`}>{s.name}</span>
+          </label>
+        </li>
+      ))}
+    </ul>
   )
 }
 

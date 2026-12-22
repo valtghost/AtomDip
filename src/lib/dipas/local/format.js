@@ -13,7 +13,7 @@ export function formatSchedule(res, meta = {}) {
   const lines = [`Esto tienes ${what}:`]
   for (const d of res.days) {
     if (res.from !== res.to) lines.push(`**${cap(dayLabel(d.date))}**`)
-    for (const it of d.items) lines.push(`- ${it.name}${it.note ? ` (${it.note})` : ''}${it.kind === 'evento' ? ' · evento' : ''}${it.done ? ' · hecho' : ''}`)
+    for (const it of d.items) lines.push(`- ${it.name}${it.note ? ` (${it.note})` : ''}${it.kind === 'hábito' ? '' : ` · ${it.kind}`}${it.timer ? ` · ${it.timer}` : ''}${it.done ? ' · hecho' : ''}${it.subtasks ? `: ${it.subtasks.map((x) => `${x.name}${x.done ? ' (hecho)' : ''}`).join(', ')}` : ''}`)
   }
   return lines.join('\n')
 }
@@ -82,6 +82,11 @@ export function formatProposalResult(c) {
     if (c.missing?.length) parts.push(`Ya no existía: ${c.missing.map((n) => `«${n}»`).join(', ')}.`)
     return parts.join(' ') || 'No había nada que eliminar.'
   }
+  if (c?.carpetas_creadas) {
+    const bits = [c.carpetas_creadas.length && `${c.carpetas_creadas.length} carpeta(s) creada(s)`, c.carpetas_ampliadas.length && `${c.carpetas_ampliadas.length} ampliada(s)`].filter(Boolean)
+    return `Listo: ${bits.join(' y ')}. Verás sus subtareas en Hoy y en Calendario los días que les tocan.`
+  }
+  if (c?.temporizador) return c.temporizador.en_marcha ? `En marcha: ${c.temporizador.duracion} para «${c.temporizador.actividad}». Está en Hoy; suena al terminar si AtomDip sigue abierta.` : `Listo: «${c.temporizador.actividad}» tiene un temporizador de ${c.temporizador.duracion}. Inícialo en Hoy cuando le toque.`
   if (c?.renombrado) return `Listo: «${c.renombrado.antes}» ahora se llama «${c.renombrado.ahora}».`
   if (c?.movido) return `Listo: ${c.movido.map((m) => `«${m.nombre}» queda para ${m.ahora}`).join('; ')}.`
   if (c?.aplicado) return `Listo: ${c.aplicado.join('; ')}.`
