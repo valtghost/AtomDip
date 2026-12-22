@@ -13,6 +13,7 @@
 // finish(messages)  -> { text, toolCalls: [], stop }     tras recibir los resultados de herramientas
 // env: { today:'YYYY-MM-DD', categories:[{ name, block }], habits:[hábitos del store], currency, dialog,
 //        last:[lo último mencionado en el chat, ver context.js], fixedIncomes:[los de Finanzas],
+//        fixedExpenses:[los de Finanzas], recentIncome:{ amount, total, description }|null (spending.js),
 //        recent:[mensajes anteriores del chat] }
 import { addDays, fromKey, startOfWeek, toKey, weekdayIndex, DAY_NAMES } from '../../dates.js'
 import { validateEvents, validateHabits } from '../schemas.js'

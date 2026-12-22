@@ -11,11 +11,11 @@
 // Falsos positivos que se descartan: gastos («pagué 50», «te pagué»), compras («¿me alcanza…?»),
 // juegos («gané el partido»), «gané» sin monto ni dinero, preguntas («¿cuánto gané?») y futuro
 // («mañana me pagan»: no es un ingreso recibido).
-import { addDays, fromKey, toKey } from '../../dates.js'
+import { addDays, DAY_NAMES, fromKey, toKey, weekdayIndex } from '../../dates.js'
 import { cleanText } from '../schemas.js'
 import { findDate } from './dates.js'
 import { findAmounts } from './purchase.js'
-import { capFirst, collapse, fold, removeSpans } from './text.js'
+import { capFirst, collapse, fold, NUM_WORD_RE, removeSpans, toInt } from './text.js'
 
 const CUES = [
   [/\b(?:hice|hicimos|cerre|concrete|logre|tuve|salio|saque)\s+(?:una|un|unas|unos|mi\s+primera|otra|\d+)?\s*ventas?\b|\bventas?\s+de\s+(?:s\/\.?\s*|\$\s*)?\d|\b(?:de|por)\s+(?:una|la|mi)\s+venta\b/, 'Venta'],
@@ -64,7 +64,8 @@ export function pastDate(text, today) {
   const min = toKey(addDays(today, -366))
   let m
   if ((m = /\b(?:anteayer|antier|antes\s+de\s+ayer)\b/.exec(f))) return { date: toKey(addDays(today, -2)), start: m.index, end: m.index + m[0].length }
-  if ((m = /\bayer\b/.exec(f))) return { date: toKey(addDays(today, -1)), start: m.index, end: m.index + m[0].length }
+  if ((m = new RegExp(`\\bhace\\s+(\\d{1,2}|${NUM_WORD_RE})\\s+(dias?|semanas?)\\b`).exec(f))) return { date: toKey(addDays(today, -toInt(m[1]) * (m[2].startsWith('semana') ? 7 : 1))), start: m.index, end: m.index + m[0].length }
+  if ((m = /\b(?:ayer|anoche)\b/.exec(f))) return { date: toKey(addDays(today, -1)), start: m.index, end: m.index + m[0].length }
   const d = findDate(text, today)
   if (!d) return { date: todayKey, start: -1, end: -1 }
   if (d.error) return { error: d.error, start: d.start, end: d.end }
@@ -72,7 +73,7 @@ export function pastDate(text, today) {
   if (key > todayKey) {
     const dt = fromKey(key)
     if (d.kind === 'weekday') key = toKey(addDays(dt, -7))
-    else if (d.kind === 'daynum') {
+    else if (d.kind === 'daynum' || /^[^\d/-]*\d{1,2}$/.test(f.slice(d.start, d.end))) { // «el 14», «el lunes 14»
       const prev = new Date(dt.getFullYear(), dt.getMonth() - 1, dt.getDate())
       key = prev.getDate() === dt.getDate() ? toKey(prev) : ''
     } else if (d.kind === 'absolute' && !/\d{4}|\d{1,2}[/-]\d{1,2}[/-]\d{2}\b/.test(f.slice(d.start, d.end))) {
@@ -81,7 +82,9 @@ export function pastDate(text, today) {
     } else key = ''
     if (!key || key > todayKey) return { error: 'No registro ingresos con fecha futura.', future: true, start: d.start, end: d.end }
   }
-  if (key < min) return { error: 'Esa fecha es de hace más de un año; regístralo desde Finanzas.', start: d.start, end: d.end }
+  if (key < min) return { error: 'Esa fecha es de hace más de un año; regístralo desde Finanzas.', old: true, start: d.start, end: d.end }
+  const real = weekdayIndex(fromKey(key))
+  if (d.statedWeekday != null && real !== d.statedWeekday) return { error: `El ${fromKey(key).toLocaleDateString('es', { day: 'numeric', month: 'long' })} fue ${DAY_NAMES[real].toLowerCase()}, no ${DAY_NAMES[d.statedWeekday].toLowerCase()}.`, start: d.start, end: d.end }
   return { date: key, start: d.start, end: d.end }
 }
 

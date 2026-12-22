@@ -20,6 +20,8 @@
 // Propuestas: kind 'events' | 'habits' | 'delete' (items: { id, name, freq, goal, doneCount })
 //   | 'rename' (items: { id, name, newName, freq }) | 'move' (items: { id, name, freq, newFreq, goal, newGoal })
 //   | 'income' (items: { amount en centavos, description, date, currency, loan })
+//   | 'expense' (items: { amount en centavos, description, date, currency, categoryId ('' = por elegir), category, suggested })
+//   | 'delete_fixed' (gastos fijos; items: { id, name, amount, day, active, category, currency })
 //   | 'finance' (items con `type`: 'fixed' | 'event' | 'extra', ver tools.js)
 //   | 'folders' (items: { name, freq, action, subs: [{ key, name, include }] })
 //   | 'timer' (items: { id ('' = evento nuevo), name, freq, seconds, prev, now (le toca hoy), start }). Las de tipos
@@ -101,7 +103,7 @@ export function sanitizeSettings(s, messages = []) {
 
 // ---------- Validación de mensajes guardados ----------
 
-const KINDS = new Set(['events', 'habits', 'rename', 'move', 'delete', 'income', 'finance', 'folders', 'timer'])
+const KINDS = new Set(['events', 'habits', 'rename', 'move', 'delete', 'delete_fixed', 'income', 'expense', 'finance', 'folders', 'timer'])
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 const MAX_CENTS = 100_000_000_000
 
@@ -168,6 +170,17 @@ function sanitizeItem(kind, i) {
     if (!newFreq || (newFreq.type === 'once') !== (freq.type === 'once')) return null
     return { ...out, newFreq, goal: str(i.goal, 60), newGoal: str(i.newGoal, 60) }
   }
+  if (kind === 'delete_fixed') {
+    const name = str(i.name, 60)
+    if (typeof i.id !== 'string' || !i.id || !name || !isCents(i.amount) || !Number.isInteger(i.day) || i.day < 1 || i.day > 31) return null
+    return { key: base.key, include: base.include, id: i.id.slice(0, 80), name, amount: i.amount, day: i.day, active: i.active !== false, category: str(i.category, 80), currency: currencyOf(i.currency) }
+  }
+  if (kind === 'expense') {
+    const item = sanitizeItem('income', i)
+    if (!item) return null
+    const { loan: _l, ...rest } = item
+    return { ...rest, description: str(i.description, 60) || 'Gasto', categoryId: str(i.categoryId, 80), category: str(i.category, 40), ...(typeof i.suggested === 'string' && i.suggested ? { suggested: str(i.suggested, 200) } : {}) }
+  }
   if (kind === 'income') {
     if (!isCents(i.amount) || typeof i.date !== 'string' || !DATE_RE.test(i.date)) return null
     const { color: _c, ...rest } = base
@@ -229,7 +242,7 @@ export function sanitizeDipas(data) {
 const STATUS_TEXT = { pending: 'pendiente de confirmar', confirmed: 'confirmada por el usuario', cancelled: 'cancelada por el usuario' }
 
 const freqText = (f) => (f.type === 'daily' ? 'diario' : f.type === 'once' ? `evento ${f.date}` : `días ${f.days.join(',')}`)
-const VERB_TEXT = { events: 'agendar', habits: 'crear hábitos', rename: 'renombrar', move: 'mover', delete: 'eliminar', income: 'registrar ingreso adicional', finance: 'cambios en Finanzas o el Calendario', folders: 'crear carpetas', timer: 'poner temporizador' }
+const VERB_TEXT = { events: 'agendar', habits: 'crear hábitos', rename: 'renombrar', move: 'mover', delete: 'eliminar', income: 'registrar ingreso adicional', expense: 'registrar gasto', delete_fixed: 'eliminar gasto fijo', finance: 'cambios en Finanzas o el Calendario', folders: 'crear carpetas', timer: 'poner temporizador' }
 const amountText = (i) => `${(i.amount / 100).toFixed(2)} ${i.currency || ''}`
 const FINANCE_TEXT = {
   fixed: (i) => `ingreso fijo «${i.name}» ${i.id ? `día ${i.prevDay} → ${i.day}` : `nuevo, día ${i.day}`}, ${amountText(i)}`,
@@ -246,6 +259,10 @@ export function summarizeProposal(p) {
       ? p.items.map((i) => `${i.name}: ${freqText(i.freq)} → ${freqText(i.newFreq)}`).join('; ')
       : p.kind === 'income'
       ? p.items.map((i) => `${amountText(i)} · ${i.description} (${i.date})`).join('; ')
+      : p.kind === 'expense'
+      ? p.items.map((i) => `${amountText(i)}${i.suggested ? ' [monto sugerido]' : ''} · ${i.description} · ${i.category || 'categoría por elegir'} (${i.date})`).join('; ')
+      : p.kind === 'delete_fixed'
+      ? p.items.map((i) => `«${i.name}», ${amountText(i)}, día ${i.day}${i.include ? '' : ' [desmarcado]'}`).join('; ')
       : p.kind === 'finance'
       ? p.items.map((i) => `${FINANCE_TEXT[i.type](i)}${i.include ? '' : ' [desmarcado]'}`).join('; ')
       : p.kind === 'folders'

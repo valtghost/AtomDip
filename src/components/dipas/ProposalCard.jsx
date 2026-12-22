@@ -1,10 +1,11 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import { CalendarClock, CalendarPlus, Check, Clock, FolderPlus, ListPlus, Pencil, PencilLine, Trash2, Wallet, X } from 'lucide-react'
+import { CalendarClock, CalendarPlus, Check, Clock, FolderPlus, ListPlus, Pencil, PencilLine, Receipt, Trash2, Wallet, X } from 'lucide-react'
 import { colorOf, fmtOnceLong, freqLabel } from '../../lib/habits.js'
-import { centsToInput, formatMoney, parseAmount } from '../../lib/finance.js'
+import { BLOCKS, centsToInput, formatMoney, parseAmount } from '../../lib/finance.js'
 import { toKey } from '../../lib/dates.js'
 import { fmtDuration } from '../../lib/timers.js'
 import { paydayText } from '../../lib/dipas/fixedIncome.js'
+import { selectCls } from '../finance/Modal.jsx'
 
 const MAX_CONCEPT = 60
 const MAX_NAME = 60
@@ -17,12 +18,15 @@ const NAME_FIELD = { events: 'title', habits: 'name', rename: 'newName', folders
 //  - rename: nombre actual → nuevo nombre. move: fecha o días actuales → nuevos.
 //  - delete: eliminar hábitos o eventos (estilo destructivo; avisa del historial que se pierde).
 //  - income: registrar un ingreso adicional (editable; muestra el efecto previsto en Finanzas).
+//  - expense: registrar un gasto (monto, concepto y categoría editables; avisa si no alcanza).
+//  - delete_fixed: eliminar gastos fijos (destructiva; lo ya registrado se conserva).
 //  - folders: carpetas con sus subtareas, cada una con su casilla. timer: temporizador de una actividad.
 //  - finance: ingreso fijo nuevo o cambiado, y préstamo con su recordatorio (elementos independientes).
 // Lo que se edita en la tarjeta (casillas, nombres, monto) se guarda en el mensaje con onEdit, así una
 // corrección escrita en el chat («pásalo para mañana») parte de lo que se ve.
-// preview(item): efecto previsto de un ingreso extra o fijo (calculado en código con los datos actuales).
-export default function ProposalCard({ msg, onResolve, onEdit, preview }) {
+// preview(item, kind): efecto previsto en Finanzas (calculado en código con los datos actuales).
+// categories: las de Finanzas, para elegir la de un gasto.
+export default function ProposalCard({ msg, onResolve, onEdit, preview, categories = [] }) {
   const items = msg.items
   const setItems = (fn) => onEdit(msg.id, fn(items))
   const [error, setError] = useState('')
@@ -32,7 +36,7 @@ export default function ProposalCard({ msg, onResolve, onEdit, preview }) {
   const cancelRef = useRef(null)
   const pending = msg.status === 'pending'
   const kind = msg.kind
-  const destructive = kind === 'delete'
+  const destructive = kind === 'delete' || kind === 'delete_fixed'
   const batch = items.length > 1
   const chosen = items.filter((i) => i.include).length
 
@@ -49,7 +53,7 @@ export default function ProposalCard({ msg, onResolve, onEdit, preview }) {
   }
 
   const shown = items
-  const Icon = kind === 'events' ? CalendarPlus : kind === 'habits' ? ListPlus : kind === 'rename' ? PencilLine : kind === 'move' ? CalendarClock : kind === 'delete' ? Trash2 : kind === 'folders' ? FolderPlus : kind === 'timer' ? Clock : Wallet
+  const Icon = kind === 'events' ? CalendarPlus : kind === 'habits' ? ListPlus : kind === 'rename' ? PencilLine : kind === 'move' ? CalendarClock : destructive ? Trash2 : kind === 'expense' ? Receipt : kind === 'folders' ? FolderPlus : kind === 'timer' ? Clock : Wallet
   const title = {
     events: batch ? `Agendar ${items.length} actividades` : 'Agendar',
     habits: `Agregar a Hábitos${batch ? ` (${items.length})` : ''}`,
@@ -59,6 +63,8 @@ export default function ProposalCard({ msg, onResolve, onEdit, preview }) {
     move: batch ? `Mover ${items.length} elementos` : items[0]?.freq?.type === 'once' ? 'Mover evento' : 'Cambiar días del hábito',
     delete: batch ? `Eliminar ${items.length} elementos` : items[0]?.freq?.type === 'once' && !items[0].folder ? 'Eliminar evento' : items[0]?.folder ? 'Eliminar carpeta' : 'Eliminar hábito',
     income: items[0]?.loan ? 'Agregar dinero prestado' : 'Registrar ingreso adicional',
+    expense: 'Registrar gasto',
+    delete_fixed: batch ? `Eliminar ${items.length} gastos fijos` : 'Eliminar gasto fijo',
     finance: financeTitle(items),
   }[kind]
   const tone = destructive ? 'border-rose-500/40 bg-rose-500/5' : 'border-emerald-500/40 bg-emerald-500/5'
@@ -74,6 +80,13 @@ export default function ProposalCard({ msg, onResolve, onEdit, preview }) {
       {kind === 'income' ? (
         <IncomeBody item={shown[0]} pending={pending} editing={editing} setEditing={setEditing} preview={preview}
           onChange={(patch) => { setError(''); setItems((list) => [{ ...list[0], ...patch }, ...list.slice(1)]) }} />
+      ) : kind === 'expense' ? (
+        <ExpenseBody item={shown[0]} pending={pending} editing={editing} setEditing={setEditing} preview={preview} categories={categories}
+          onChange={(patch) => { setError(''); setItems((list) => [{ ...list[0], ...patch }, ...list.slice(1)]) }} />
+      ) : kind === 'delete_fixed' ? (
+        <ul className="space-y-1.5">
+          {items.map((i) => <FixedExpenseRow key={i.key} item={i} pending={pending} batch={batch} preview={preview} onToggle={() => toggle(i.key)} />)}
+        </ul>
       ) : kind === 'finance' ? (
         <ul className="space-y-1.5">
           {items.map((i) => (
@@ -299,41 +312,41 @@ function IncomeEffect({ p, item, money }) {
 
 const dateText = (k) => (k === toKey(new Date()) ? `hoy, ${fmtOnceLong(k)}` : fmtOnceLong(k))
 
-function IncomeBody({ item, pending, editing, setEditing, preview, onChange }) {
+// Monto y concepto editables de un ingreso o un gasto.
+function MoneyEditor({ item, example, onApply, onCancel }) {
   const [amount, setAmount] = useState(centsToInput(item.amount))
   const [concept, setConcept] = useState(item.description)
   const [err, setErr] = useState('')
-  const money = (c) => formatMoney(c, item.currency)
-  const p = pending && preview ? preview(item) : null
   const apply = () => {
     const cents = parseAmount(amount)
     if (cents == null || cents <= 0) return setErr('Escribe un monto mayor a 0 (ej. 150 o 150.50).')
     const text = concept.replace(/\s+/g, ' ').trim().slice(0, MAX_CONCEPT)
-    if (!text) return setErr('Escribe un concepto, p. ej. «Venta».')
-    setErr('')
-    onChange({ amount: cents, description: text })
-    setEditing(false)
+    if (!text) return setErr(`Escribe un concepto, p. ej. «${example}».`)
+    onApply({ amount: cents, description: text })
   }
   const input = 'w-full rounded-lg border border-stone-300 bg-transparent px-2.5 py-1.5 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/60 dark:border-ink-600'
 
-  if (editing) {
-    return (
-      <div className="space-y-2">
-        <label className="block text-xs muted">Monto
-          <input className={`${input} mt-1 tabular-nums`} inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} autoFocus />
-        </label>
-        <label className="block text-xs muted">Concepto
-          <input className={`${input} mt-1`} maxLength={MAX_CONCEPT} value={concept} onChange={(e) => setConcept(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); apply() } }} />
-        </label>
-        {err && <p className="text-xs text-rose-500" role="alert">{err}</p>}
-        <div className="flex justify-end gap-2">
-          <button type="button" className="rounded-lg px-2.5 py-1 text-xs muted hover:bg-stone-100 dark:hover:bg-ink-700"
-            onClick={() => { setAmount(centsToInput(item.amount)); setConcept(item.description); setErr(''); setEditing(false) }}>Descartar cambios</button>
-          <button type="button" className="rounded-lg border border-emerald-500/50 px-2.5 py-1 text-xs font-medium hover:bg-emerald-500/10" onClick={apply}>Aplicar</button>
-        </div>
+  return (
+    <div className="space-y-2">
+      <label className="block text-xs muted">Monto
+        <input className={`${input} mt-1 tabular-nums`} inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} autoFocus />
+      </label>
+      <label className="block text-xs muted">Concepto
+        <input className={`${input} mt-1`} maxLength={MAX_CONCEPT} value={concept} onChange={(e) => setConcept(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); apply() } }} />
+      </label>
+      {err && <p className="text-xs text-rose-500" role="alert">{err}</p>}
+      <div className="flex justify-end gap-2">
+        <button type="button" className="rounded-lg px-2.5 py-1 text-xs muted hover:bg-stone-100 dark:hover:bg-ink-700" onClick={onCancel}>Descartar cambios</button>
+        <button type="button" className="rounded-lg border border-emerald-500/50 px-2.5 py-1 text-xs font-medium hover:bg-emerald-500/10" onClick={apply}>Aplicar</button>
       </div>
-    )
-  }
+    </div>
+  )
+}
+
+function IncomeBody({ item, pending, editing, setEditing, preview, onChange }) {
+  const money = (c) => formatMoney(c, item.currency)
+  const p = pending && preview ? preview(item) : null
+  if (editing) return <MoneyEditor item={item} example="Venta" onCancel={() => setEditing(false)} onApply={(v) => { onChange(v); setEditing(false) }} />
 
   return (
     <div className="space-y-1.5">
@@ -351,5 +364,86 @@ function IncomeBody({ item, pending, editing, setEditing, preview, onChange }) {
       </div>
       {p && <IncomeEffect p={p} item={{ loan: item.loan }} money={money} />}
     </div>
+  )
+}
+
+const amber = 'text-amber-600 dark:text-amber-400'
+
+function ExpenseBody({ item, pending, editing, setEditing, preview, categories, onChange }) {
+  const money = (c) => formatMoney(c, item.currency)
+  const p = pending && preview ? preview(item, 'expense') : null
+  const category = categories.find((c) => c.id === item.categoryId)
+  // Lo que toca el usuario deja de ser una sugerencia.
+  const apply = (v) => {
+    const { suggested, ...rest } = item
+    onChange({ ...rest, ...v, suggested: v.amount === item.amount ? suggested : undefined })
+    setEditing(false)
+  }
+  if (editing) return <MoneyEditor item={item} example="Taxi" onCancel={() => setEditing(false)} onApply={apply} />
+  return (
+    <div className="space-y-2">
+      <div className="flex items-start gap-2.5 px-1">
+        <span className="min-w-0 flex-1">
+          <span className="block text-base font-semibold tabular-nums">−{money(item.amount)}</span>
+          <span className="block break-words font-medium">{item.description}</span>
+          <span className="block text-xs muted">Gasto · {dateText(item.date)}{!pending && item.category ? ` · ${item.category}` : ''}</span>
+          {item.suggested && pending && <span className={`block text-xs ${amber}`}>{item.suggested} Edítalo si no fue eso.</span>}
+        </span>
+        {pending && (
+          <button type="button" onClick={() => setEditing(true)} className="icon-btn !h-8 !w-8" aria-label="Editar monto y concepto" title="Editar monto y concepto">
+            <Pencil size={14} />
+          </button>
+        )}
+      </div>
+      {pending && (
+        <label className="block space-y-1 px-1">
+          <span className="text-xs muted">Categoría</span>
+          <select className={selectCls} value={category ? item.categoryId : ''}
+            onChange={(e) => onChange({ categoryId: e.target.value, category: categories.find((c) => c.id === e.target.value)?.name || '', warning: undefined })}>
+            <option value="" disabled>Elige una categoría</option>
+            {BLOCKS.map((b) => {
+              const list = categories.filter((c) => c.block === b.id)
+              return list.length ? <optgroup key={b.id} label={b.label}>{list.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</optgroup> : null
+            })}
+          </select>
+          {item.warning && <span className={`block text-xs ${amber}`}>{item.warning}</span>}
+        </label>
+      )}
+      {p && (
+        <div className="space-y-0.5 rounded-lg bg-stone-100 px-2.5 py-2 text-xs dark:bg-ink-800">
+          <p className="tabular-nums">{p.current_period ? 'Disponible' : `Disponible de ${p.period_label}`}: {money(p.available_before)} → <span className="font-medium">{money(p.available_after)}</span></p>
+          {p.block && <p className="tabular-nums muted">{p.block.label} ({p.block.pct} %), libre: {money(p.block.free_before)} → {money(p.block.free_after)}</p>}
+          {p.warnings.map((w) => <p key={w} className={amber}>{w}</p>)}
+        </div>
+      )}
+    </div>
+  )
+}
+
+function FixedExpenseRow({ item: i, pending, batch, preview, onToggle }) {
+  const p = pending && preview ? preview(i, 'delete_fixed') : null
+  const text = (
+    <span className="min-w-0 flex-1">
+      <span className={`block break-words font-medium ${i.include ? '' : 'line-through opacity-60'}`}>{i.name}</span>
+      <span className="block text-xs muted">{formatMoney(i.amount, i.currency)} · {paydayText(i.day)}{i.category ? ` · ${i.category}` : ''}{i.active ? '' : ' · pausado'}</span>
+      {p?.missing && <span className={`block text-xs ${amber}`}>Ya no existe: no se borrará nada.</span>}
+      {p?.changed && <span className={`block text-xs ${amber}`}>Cambió desde la propuesta (ahora: {p.changed}): no se borrará.</span>}
+      {p && !p.missing && !p.changed && (
+        <span className="block text-xs">
+          {p.next ? `El próximo cargo (${fmtOnceLong(p.next)}) y los siguientes ya no se harán.` : 'No tiene próximos cargos.'}
+          {p.registered > 0 && ` ${p.registered === 1 ? 'El cargo ya registrado se conserva' : `Los ${p.registered} cargos ya registrados se conservan`} en el historial.`}
+        </span>
+      )}
+    </span>
+  )
+  return (
+    <li>
+      {pending && batch ? (
+        <label className="flex cursor-pointer items-start gap-2.5 rounded-lg px-1 py-1 hover:bg-stone-100 dark:hover:bg-ink-800">
+          <input type="checkbox" className="mt-1 h-4 w-4 shrink-0 accent-rose-500" checked={i.include} onChange={onToggle} aria-label={`Eliminar ${i.name}`} />
+          {text}
+        </label>
+      ) : <div className="flex items-start px-1 py-1">{text}</div>}
+    </li>
   )
 }

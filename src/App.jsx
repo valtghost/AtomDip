@@ -40,9 +40,9 @@ export default function App() {
   const saveHabit = (h) => saveHabits([h])
   const deleteHabit = (id) => { timers.clear([id]); removeHabit(id) }
   // Dipas: asistente (modo Local o IA con la clave del propio usuario). Solo PROPONE: crear o
-  // borrar hábitos/eventos y añadir un ingreso extra (con las mismas funciones de la app, así
+  // borrar hábitos/eventos, añadir ingresos y gastos o eliminar un gasto fijo (con las mismas funciones de la app, así
   // Hábitos, Calendario y Finanzas se actualizan solos). Todo pasa por Confirmar / Cancelar.
-  const dipas = useDipas({ habits, completions, isDone, saveHabits, deleteHabit, finance: fin.finance, saveExtra: fin.saveExtra, saveFixedIncome: fin.saveFixedIncome, startTimer: timers.start })
+  const dipas = useDipas({ habits, completions, isDone, saveHabits, deleteHabit, finance: fin.finance, saveExtra: fin.saveExtra, saveExpense: fin.saveExpense, deleteFixedExpense: fin.deleteFixedExpense, saveFixedIncome: fin.saveFixedIncome, startTimer: timers.start })
   const [dipasOpen, setDipasOpen] = useState(false)
   const launcherRef = useRef(null)
   const closeDipas = useCallback(() => {

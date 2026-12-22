@@ -2,27 +2,33 @@
 //
 // - Lectura (se ejecutan al momento): get_schedule, get_finance_snapshot, check_purchase, find_items.
 // - Escritura (SOLO PROPONEN): propose_events, propose_habits, rename_habit, propose_move,
-//   propose_delete, propose_folders, propose_timer, propose_extra_income, propose_fixed_income y
-//   propose_loan. Devuelven una "propuesta" que la UI muestra en una tarjeta con
+//   propose_delete, propose_folders, propose_timer, propose_extra_income, propose_expense,
+//   propose_delete_fixed_expense, propose_fixed_income y propose_loan. Devuelven una "propuesta" que la UI muestra en una tarjeta con
 //   Confirmar / Cancelar; nada se escribe ni se borra hasta que el usuario confirma.
 //   propose_delete solo puede borrar hábitos y eventos de un día (ids reales del store);
 //   rename_habit y propose_move solo cambian el nombre o la fecha/días (id, historial y color siguen);
 //   propose_extra_income solo AÑADE un ingreso extra; propose_fixed_income crea un ingreso fijo o cambia
-//   su día o monto; propose_loan propone SOLO lo que el usuario eligió (dinero y/o recordatorio). Nada
-//   puede borrar ingresos fijos ni tocar movimientos, gastos fijos, categorías o porcentajes.
+//   su día o monto; propose_loan propone SOLO lo que el usuario eligió (dinero y/o recordatorio);
+//   propose_expense AÑADE un gasto puntual y propose_delete_fixed_expense elimina gastos fijos, sin tocar
+//   lo ya registrado. Nada puede borrar ingresos fijos ni movimientos, ni cambiar categorías o porcentajes.
 import { addDays, DAY_NAMES, fromKey, toKey, weekdayIndex } from '../dates.js'
 import { fmtOnceLong, freqLabel, isScheduled, uid } from '../habits.js'
 import { allocate, isDefaultSplit, splitOf, splitText } from '../budgetSplit.js'
 import { BLOCKS, blockOf, formatMoney, periodLabel, periodOf, periodSummary, shiftPeriod } from '../finance.js'
 import { expenseRule, incomeRule, nextKey, nextOccurrence, projectedBetween } from '../recurrence.js'
-import { COLOR_NAMES, MAX_CONCEPT, MAX_DELETE, MAX_FOLDERS, MAX_ITEMS, MAX_NOTE, MAX_QUERY, MAX_TITLE, normName, validateDelete, validateEvents, validateExtraIncome, validateFind, validateFixedIncome, validateFolders, validateHabits, validateLoan, validateMove, validatePurchase, validateRange, validateRename, validateTimer } from './schemas.js'
+import { COLOR_NAMES, MAX_CONCEPT, MAX_DELETE, MAX_FOLDERS, MAX_ITEMS, MAX_NOTE, MAX_QUERY, MAX_TITLE, normName, validateDelete, validateDeleteFixed, validateEvents, validateExpense, validateExtraIncome, validateFind, validateFixedIncome, validateFolders, validateHabits, validateLoan, validateMove, validatePurchase, validateRange, validateRename, validateTimer } from './schemas.js'
 import { fixedPreview } from './fixedIncome.js'
+import { fixedDeletePreview, isDuplicateExpense, matchFixedExpenses, pickCategory } from './spending.js'
 import { describeItem, findMatches } from './local/match.js'
 import { loanChoice, parseLoan } from './local/loan.js'
 import { isInstructionTitle, quotedTexts } from './local/titles.js'
 import { nameTokens, words } from './local/match.js'
 import { parseReply } from './local/duration.js'
 import { parseTimer } from './local/timer.js'
+import { digitize, parseExpense } from './local/spend.js'
+import { parseDropFixed } from './local/dropFixed.js'
+import { parseIncome } from './local/income.js'
+import { findAmounts } from './local/purchase.js'
 import { wantsRoutine } from './local/routine.js'
 import { isFolder, kindOf, MAX_SUBTASK_NAME, MAX_SUBTASKS } from '../folders.js'
 import { fmtDuration } from '../timers.js'
@@ -151,7 +157,7 @@ export const TOOL_DEFS = [
   {
     name: 'get_finance_snapshot',
     description:
-      'Lee Finanzas del periodo actual (solo lectura): moneda, disponible actual y proyectado, el método de presupuesto del usuario (budget_method, porcentajes editables) y cada bloque (porcentaje, asignado, gastado, por cargar, libre), próximos abonos de ingresos fijos y gastos fijos aún por cargar, con fechas.',
+      'Lee Finanzas del periodo actual (solo lectura): moneda, disponible actual y proyectado, el método de presupuesto del usuario (budget_method, porcentajes editables) y cada bloque (porcentaje, asignado, gastado, por cargar, libre), próximos abonos de ingresos fijos y gastos fijos aún por cargar, con fechas; también los ingresos y gastos fijos con su id y las categorías con su bloque.',
     input_schema: { type: 'object', properties: {} },
   },
   {
@@ -233,7 +239,7 @@ export const TOOL_DEFS = [
     name: 'propose_delete',
     description:
       'Propone ELIMINAR hábitos o eventos de un solo día ya existentes, por su id (de find_items). NO borra nada: el usuario verá una tarjeta y decidirá si confirma. ' +
-      'Borrar un hábito borra también su historial de días completados. Solo hábitos y eventos: no puede borrar nada de Finanzas ni la conversación. ' +
+      'Borrar un hábito borra también su historial de días completados. Solo hábitos y eventos: un gasto fijo se elimina con propose_delete_fixed_expense. ' +
       `Máximo ${MAX_DELETE} elementos; nunca propongas borrar todo sin que el usuario haya elegido cada elemento.`,
     input_schema: {
       type: 'object',
@@ -253,7 +259,7 @@ export const TOOL_DEFS = [
     name: 'propose_extra_income',
     description:
       'Propone registrar un INGRESO ADICIONAL (extra) en Finanzas: una venta, un cachuelo, una propina, una comisión… NO guarda nada: el usuario confirma en una tarjeta que muestra el efecto en su disponible. ' +
-      'Solo si el usuario dio el monto: si no lo dijo, pregúntale de cuánto fue antes de llamar a esta herramienta. No lo uses para gastos, para el sueldo u otros ingresos fijos (esos se registran solos) ni para dinero prestado (propose_loan). ' +
+      'Solo si el usuario dio el monto: si no lo dijo, pregúntale de cuánto fue antes de llamar a esta herramienta. No lo uses para gastos (propose_expense), para el sueldo u otros ingresos fijos (esos se registran solos) ni para dinero prestado (propose_loan). ' +
       'Monto en unidades normales de la moneda (150, no centavos).',
     input_schema: {
       type: 'object',
@@ -263,6 +269,36 @@ export const TOOL_DEFS = [
         date: { ...dateProp, description: 'Fecha YYYY-MM-DD del ingreso; por defecto hoy. Nunca futura.' },
       },
       required: ['amount'],
+    },
+  },
+  {
+    name: 'propose_expense',
+    description:
+      'Propone registrar un GASTO PUNTUAL ya hecho ("gasté 20 en cerveza", "tuve un accidente y gasté 300"). NO guarda nada: el usuario confirma en una tarjeta donde puede cambiar monto, concepto y categoría. Una llamada por gasto. ' +
+      'Monto: el que dijo, en unidades normales (300, no centavos). Si no lo dijo pero acaba de confirmar un ingreso extra en este chat, omite amount y usa use_recent_income: el sistema calcula el monto y lo marca como sugerido; si no, pregunta cuánto gastó. Nunca lo inventes ni uses el disponible total. ' +
+      'Categoría: ocio, alcohol, antojos y extras van en Gustos; salud, emergencias, vivienda, transporte y comida básica en Necesidades. Si es ambiguo, omite category y block: el usuario la elige en la tarjeta. No sirve para gastos fijos ni para dinero que el usuario prestó.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        amount: { type: 'number', exclusiveMinimum: 0, description: 'Monto que dijo el usuario. Omítelo si no lo dijo.' },
+        use_recent_income: { type: 'string', enum: ['all', 'half'], description: 'Solo si no dijo el monto: todo ("lo gasté") o la mitad del ingreso extra que acaba de confirmar.' },
+        description: { type: 'string', maxLength: MAX_CONCEPT, description: 'En qué lo gastó, con sus palabras: "Cerveza", "Accidente".' },
+        category: { type: 'string', description: 'Nombre exacto de una categoría de categories en get_finance_snapshot.' },
+        block: { type: 'string', enum: BLOCKS.map((b) => b.id), description: 'Si no sabes la categoría pero sí el bloque.' },
+        date: { ...dateProp, description: 'Fecha YYYY-MM-DD del gasto; por defecto hoy. Nunca futura.' },
+      },
+      required: ['description'],
+    },
+  },
+  {
+    name: 'propose_delete_fixed_expense',
+    description:
+      'Propone ELIMINAR gastos fijos de Finanzas ("me salí del gym, elimina ese gasto fijo", "cancelé Netflix"). NO borra nada: el usuario confirma en una tarjeta. Los cargos ya registrados se conservan; los próximos dejan de cargarse. ' +
+      'Usa los ids de fixed_expenses en get_finance_snapshot (míralo SIEMPRE antes). Si coincide más de uno, pregunta cuál y no elijas tú; si ninguno, dilo y lista los que hay. Nunca todos de golpe.',
+    input_schema: {
+      type: 'object',
+      properties: { ids: { type: 'array', minItems: 1, maxItems: MAX_DELETE, items: { type: 'string' }, description: 'ids exactos de fixed_expenses.' } },
+      required: ['ids'],
     },
   },
   {
@@ -361,6 +397,8 @@ export function financeSnapshot(finance, todayKey) {
     upcoming_fixed_incomes_next_62_days: upcomingIncomes.slice(0, 20),
     pending_fixed_expenses_this_period: pendingFixedExpenses.slice(0, 30),
     fixed_incomes: finance.fixedIncomes.slice(0, 30).map((r) => ({ id: r.id, name: r.name, day: r.day, amount: units(r.amount), amount_text: money(r.amount), active: r.active, next_date: nextOccurrence(incomeRule(r), todayKey)?.date || null })),
+    fixed_expenses: finance.fixedExpenses.slice(0, 40).map((r) => ({ id: r.id, name: r.name, day: r.day, amount: units(r.amount), amount_text: money(r.amount), category: finance.categories.find((c) => c.id === r.categoryId)?.name || '', active: r.active })),
+    categories: finance.categories.slice(0, 40).map((c) => ({ name: c.name, block: c.block })),
     has_fixed_incomes: finance.fixedIncomes.some((r) => r.active),
     notes: 'free = asignado − gastado − gastos fijos por cargar. Cada periodo es independiente (lo que sobra no pasa al siguiente). Montos en unidades de la moneda.',
   }
@@ -884,6 +922,88 @@ export function incomeOps(proposal, finance, todayKey) {
   return { extra, summary: { registrado: { amount: units(extra.amount), amount_text: formatMoney(extra.amount, finance.currency), description: extra.description, date: extra.date } } }
 }
 
+// ---------- Gasto puntual ----------
+
+// v: de validateExpense. suggested: el monto no lo dijo el usuario, sale de `income` (ver recentIncome).
+export function buildExpenseProposal(v, finance, { text = '', suggested = null } = {}) {
+  const { category, note } = pickCategory({ description: v.description, text, suggested: v.category, block: v.block }, finance.categories)
+  return {
+    kind: 'expense',
+    items: [{
+      key: itemKey(), amount: v.amount, description: v.description, date: v.date, currency: finance.currency, categoryId: category?.id || '', category: category?.name || '', include: true,
+      ...(suggested ? { suggested: `Monto sugerido: ${suggested.amount === suggested.total && v.amount === suggested.total ? 'es' : 'sale de'} tu ingreso «${suggested.description}» de ${formatMoney(suggested.total, finance.currency)}.` } : {}),
+      ...(note ? { warning: note } : {}),
+    }],
+  }
+}
+
+// Al confirmar: revalida monto, fecha y que la categoría siga existiendo. -> { expense, summary } o Error.
+export function expenseOps(proposal, finance, todayKey) {
+  const item = proposal.items.find((i) => i.include)
+  if (!item) return { expense: null, summary: null }
+  const v = validateExpense({ amount: item.amount / 100, description: item.description, date: item.date }, todayKey)
+  if (!v.ok) throw new Error(v.error.replace(/ Si el usuario no lo dijo.*$/, ''))
+  if (!item.categoryId) throw new Error('Elige una categoría para el gasto.')
+  const category = finance.categories.find((c) => c.id === item.categoryId)
+  if (!category) throw new Error(`La categoría «${item.category}» ya no existe: elige otra.`)
+  const { amount, date, description } = v.value
+  return {
+    expense: { amount, date, description, categoryId: category.id },
+    summary: { gasto: { amount: units(amount), amount_text: formatMoney(amount, finance.currency), description, date, category: category.name, block: blockOf(category.block).label }, duplicado: isDuplicateExpense(finance, v.value) },
+  }
+}
+
+// ---------- Eliminar gastos fijos ----------
+
+export function buildDeleteFixedProposal(rules, finance) {
+  return {
+    kind: 'delete_fixed',
+    items: rules.map((r) => {
+      const c = finance.categories.find((x) => x.id === r.categoryId)
+      return { key: itemKey(), id: r.id, name: r.name, amount: r.amount, day: r.day, active: r.active, category: c ? `${c.name} (${blockOf(c.block).label})` : '', currency: finance.currency, include: true }
+    }),
+  }
+}
+
+// Al confirmar: solo se borra lo que sigue existiendo TAL COMO lo mostró la tarjeta.
+export function deleteFixedOps(proposal, finance, todayKey) {
+  const ids = []
+  const out = { fijos_eliminados: [], ya_no_existian: [], cambiaron: [] }
+  for (const i of proposal.items.filter((x) => x.include)) {
+    const now = fixedDeletePreview(finance, todayKey, i)
+    if (now.missing) out.ya_no_existian.push(i.name)
+    else if (now.changed) out.cambiaron.push(now.changed)
+    else { ids.push(i.id); out.fijos_eliminados.push(i.name) }
+  }
+  return { ids, summary: out }
+}
+
+// Salvaguarda en código frente a los modelos: el monto sale del usuario (o de su último ingreso, que se
+// calcula aquí), un gasto no es un ingreso y nunca se elige por él entre varios gastos fijos.
+export function spendGuard(name, input, { turnText = '', userText = '', today, finance }) {
+  const day = fromKey(today)
+  if (name === 'propose_extra_income') return parseExpense(turnText, day)?.items && !parseIncome(turnText, day) ? 'El usuario cuenta un gasto, no un ingreso: usa propose_expense.' : ''
+  const drop = parseDropFixed(turnText, day)
+  if (name === 'propose_delete_fixed_expense') {
+    if (drop?.mass) return 'No se borran todos los gastos fijos de golpe: lístalos y pregunta cuáles exactamente.'
+    const hits = drop ? matchFixedExpenses(turnText, finance.fixedExpenses, drop.explicit ? finance.categories : []) : []
+    const ids = Array.isArray(input?.ids) ? input.ids : []
+    if (hits.length > 1 && ids.length < hits.length) return `Coinciden varios gastos fijos (${hits.map((r) => `${r.name}, día ${r.day}`).join('; ')}): pregunta cuál, no elijas tú.`
+    return ''
+  }
+  if (name !== 'propose_expense') return ''
+  if (drop?.explicit) return 'El usuario quiere eliminar un gasto fijo, no registrar un gasto: usa propose_delete_fixed_expense.'
+  const told = parseExpense(turnText, day)
+  if (told?.line) return told.line
+  if (!told && parseIncome(turnText, day)?.confidence === 'high') return 'El usuario cuenta un ingreso, no un gasto: usa propose_extra_income.'
+  if (input?.amount == null) return ''
+  // Montos dichos en los últimos mensajes. Si hay varios sin separar, se acepta cualquiera de ellos.
+  const said = findAmounts(digitize(userText).split('\n').slice(-6).join(' ; '), null).map((a) => a.cents)
+  const cents = Math.round(Number(input.amount) * 100)
+  if (said.includes(cents)) return told?.total ? 'Hay varios montos o cantidades: pregunta cuánto gastó en total.' : ''
+  return 'El usuario no dijo ese monto. Si acaba de confirmar un ingreso extra, usa use_recent_income sin amount; si no, pregúntale cuánto gastó.'
+}
+
 // ---------- Ingresos fijos y préstamos: tarjeta 'finance' ----------
 //
 // Una tarjeta con uno o dos elementos independientes (se pueden desmarcar), cada uno con su `type`:
@@ -949,12 +1069,12 @@ export function financeOps(proposal, finance, habits, todayKey) {
 
 // Salvaguarda en código frente a los modelos: ante un préstamo no se propone nada hasta que el usuario
 // elija, y solo lo que eligió. turnText: último mensaje del usuario; userText: los últimos.
-const WRITES_LOAN = new Set(['propose_loan', 'propose_extra_income', 'propose_events'])
+const WRITES_LOAN = new Set(['propose_loan', 'propose_extra_income', 'propose_expense', 'propose_events'])
 export function loanGuard(name, input, { turnText = '', userText = '', today }) {
   if (!WRITES_LOAN.has(name)) return ''
   const day = fromKey(today)
   const told = parseLoan(turnText, day)
-  if (told?.dir === 'out') return name === 'propose_events' ? '' : 'El usuario prestó dinero (es una salida): no lo registres como ingreso. Dilo y ofrece agendar un recordatorio para cobrarlo.'
+  if (told?.dir === 'out') return name === 'propose_events' ? '' : 'El usuario prestó dinero (es una salida que le devolverán): no lo registres como ingreso ni como gasto. Dilo y ofrece agendar un recordatorio para cobrarlo.'
   if (told?.future) return 'El usuario aún no recibió ese préstamo: no registres nada. Dile que te avise cuando lo reciba.'
   const recent = told || userText.split('\n').some((l) => parseLoan(l, day)?.dir === 'in')
   const choice = told ? told.choice : recent ? loanChoice(turnText, day) : null
@@ -968,7 +1088,7 @@ export function loanGuard(name, input, { turnText = '', userText = '', today }) 
 }
 
 // ---------- Ejecutor ----------
-// ctx: { getTurnText() (opcional: mensaje del usuario de este turno), getUserText() (opcional: últimos mensajes del usuario, para respetar títulos entre comillas), getHabits(), getCompletions(), isDone(id, date), getFinance(), getToday() } — se leen en cada llamada (datos actuales).
+// ctx: { getRecentIncome() (opcional: ver recentIncome en spending.js), getTurnText() (opcional: mensaje del usuario de este turno), getUserText() (opcional: últimos mensajes del usuario, para respetar títulos entre comillas), getHabits(), getCompletions(), isDone(id, date), getFinance(), getToday() } — se leen en cada llamada (datos actuales).
 // Devuelve { type: 'result', content, isError } o { type: 'proposal', proposal }.
 export function createToolRunner(ctx) {
   const err = (message) => ({ type: 'result', content: { error: message }, isError: true })
@@ -979,6 +1099,8 @@ export function createToolRunner(ctx) {
       if (loan) return err(loan)
       const flow = flowGuard(name, input, { turnText: ctx.getTurnText?.(), userText: ctx.getUserText?.(), today })
       if (flow) return err(flow)
+      const spend = spendGuard(name, input, { turnText: ctx.getTurnText?.(), userText: ctx.getUserText?.(), today, finance: ctx.getFinance() })
+      if (spend) return err(spend)
       switch (name) {
         case 'get_schedule': {
           const v = validateRange(input, today)
@@ -1036,6 +1158,23 @@ export function createToolRunner(ctx) {
         case 'propose_extra_income': {
           const v = validateExtraIncome(input, today)
           return v.ok ? { type: 'proposal', proposal: buildIncomeProposal(v.value, ctx.getFinance()) } : err(v.error)
+        }
+        case 'propose_expense': {
+          const finance = ctx.getFinance()
+          let suggested = null
+          let amount = input?.amount
+          if (amount == null && input?.use_recent_income) {
+            suggested = ctx.getRecentIncome?.() || null
+            if (!suggested) return err('No hay ningún ingreso extra reciente confirmado en este chat: pregunta al usuario cuánto gastó.')
+            amount = (input.use_recent_income === 'half' ? Math.round(suggested.amount / 2) : suggested.amount) / 100
+          }
+          const v = validateExpense({ ...input, amount }, today, finance.categories)
+          return v.ok ? { type: 'proposal', proposal: buildExpenseProposal(v.value, finance, { text: ctx.getTurnText?.() || '', suggested }) } : err(v.error)
+        }
+        case 'propose_delete_fixed_expense': {
+          const finance = ctx.getFinance()
+          const v = validateDeleteFixed(input, finance.fixedExpenses)
+          return v.ok ? { type: 'proposal', proposal: buildDeleteFixedProposal(v.value, finance) } : err(v.error)
         }
         case 'propose_fixed_income': {
           const finance = ctx.getFinance()

@@ -16,6 +16,8 @@ const CHIPS = [
   { label: 'Rutina de gym en carpetas', send: 'Dame una rutina de gym de lunes a viernes' },
   { label: 'Poner un temporizador', template: 'Temporizador de  para leer', caret: 16 },
   { label: 'Registrar un ingreso extra', template: 'Hoy gané  de una venta', caret: 9 },
+  { label: 'Registrar un gasto', template: 'Gasté  en ', caret: 6 },
+  { label: 'Eliminar un gasto fijo', template: 'Elimina el gasto fijo de ' },
   { label: 'Cambiar el día de mi sueldo', template: 'Cambia mi sueldo a los  de cada mes', caret: 23 },
   { label: 'Eliminar un hábito', template: 'Elimina el hábito de ' },
   { label: 'Cómo voy este mes', send: 'Cómo voy este mes' },
@@ -31,8 +33,8 @@ function Welcome({ dipas }) {
     : `Motor: ${p.label}${dipas.viaProxy ? ' (compartido)' : ''}.${dipas.web.ok ? ' Busca en la web si activas Web o pides una rutina.' : dipas.viaProxy ? ' No busca en la web.' : ' Este modelo no busca en la web.'}`
   return (
     <div className="space-y-1.5 text-sm">
-      <p>Soy Dipas. Agendo actividades de un día, convierto tu horario en hábitos, creo carpetas con subtareas, pongo temporizadores, reviso tu agenda y tus finanzas, renombro, muevo o borro hábitos y eventos, registro ingresos extra y préstamos, y creo ingresos fijos o les cambio el día.</p>
-      <p className="muted">Nada se guarda ni se borra sin tu confirmación. No borro ingresos fijos ni toco movimientos, gastos fijos o categorías, y solo busco en la web si me lo pides o quieres una rutina.</p>
+      <p>Soy Dipas. Agendo actividades de un día, convierto tu horario en hábitos, creo carpetas con subtareas, pongo temporizadores, reviso tu agenda y tus finanzas, renombro, muevo o borro hábitos y eventos, registro gastos, ingresos extra y préstamos, elimino gastos fijos, y creo ingresos fijos o les cambio el día.</p>
+      <p className="muted">Nada se guarda ni se borra sin tu confirmación. No borro ingresos fijos ni movimientos, ni cambio categorías o porcentajes, y solo busco en la web si me lo pides o quieres una rutina.</p>
       <p className="text-xs muted">{engine}</p>
     </div>
   )
@@ -101,7 +103,7 @@ export default function DipasPanel({ dipas, onClose }) {
   }, [onClose])
 
   const blocked = dipas.hasPending && !dipas.busy
-  const amendable = !dipas.messages.some((m) => m.status === 'pending' && ['finance', 'folders', 'timer'].includes(m.kind))
+  const amendable = !dipas.messages.some((m) => m.status === 'pending' && !['events', 'habits', 'rename', 'move'].includes(m.kind))
 
   // Auto-scroll inteligente: baja con cada mensaje o trozo nuevo solo si ya estabas al final (no te
   // arrastra si subiste a leer). Enviar un mensaje vuelve a anclar abajo.
@@ -214,7 +216,7 @@ export default function DipasPanel({ dipas, onClose }) {
                 </div>
               )}
               {dipas.messages.map((m) => (m.role === 'proposal'
-                ? <ProposalCard key={m.id} msg={m} onResolve={dipas.resolveProposal} onEdit={dipas.editProposal} preview={dipas.previewIncome} />
+                ? <ProposalCard key={m.id} msg={m} onResolve={dipas.resolveProposal} onEdit={dipas.editProposal} preview={dipas.preview} categories={dipas.categories} />
                 : <Message key={m.id} msg={m} onRetryLocal={dipas.busy || dipas.hasPending ? null : dipas.retryLocal} />))}
               {dipas.needsNotice && <ProxyNotice dipas={dipas} />}
               {dipas.busy && !dipas.streaming && (

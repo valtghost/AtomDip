@@ -75,12 +75,21 @@ export function formatPurchase(r, meta = {}) {
 }
 
 export function formatProposalResult(c) {
-  if (c?.estado === 'cancelado') return c.tipo === 'delete' ? 'De acuerdo, no borré nada.' : c.tipo === 'rename' || c.tipo === 'move' ? 'De acuerdo, no cambié nada.' : 'De acuerdo, no guardé nada.'
+  if (c?.estado === 'cancelado') return c.tipo === 'delete' || c.tipo === 'delete_fixed' ? 'De acuerdo, no borré nada.' : c.tipo === 'rename' || c.tipo === 'move' ? 'De acuerdo, no cambié nada.' : 'De acuerdo, no guardé nada.'
   if (c?.deleted) {
     const parts = []
     if (c.deleted.length) parts.push(c.deleted.length === 1 ? `Listo: eliminé «${c.deleted[0].name}».` : `Listo: eliminé ${c.deleted.length} elementos.`)
     if (c.missing?.length) parts.push(`Ya no existía: ${c.missing.map((n) => `«${n}»`).join(', ')}.`)
     return parts.join(' ') || 'No había nada que eliminar.'
+  }
+  if (c?.gasto) return `Listo: registré ${c.gasto.amount_text} en ${c.gasto.category} (${c.gasto.block}) por «${c.gasto.description}». Ya se refleja en Finanzas.`
+  if (c?.fijos_eliminados) {
+    const q = (list) => list.map((n) => `«${n}»`).join(', ')
+    return [
+      c.fijos_eliminados.length && `Listo: eliminé ${c.fijos_eliminados.length === 1 ? 'el gasto fijo' : 'los gastos fijos'} ${q(c.fijos_eliminados)}. Los cargos ya registrados siguen en el historial.`,
+      c.ya_no_existian.length && `No borré ${q(c.ya_no_existian)}: ya no existía.`,
+      c.cambiaron.length && `No borré lo que cambió desde la propuesta; ahora es ${q(c.cambiaron)}. Pídemelo de nuevo si aún quieres eliminarlo.`,
+    ].filter(Boolean).join(' ')
   }
   if (c?.carpetas_creadas) {
     const bits = [c.carpetas_creadas.length && `${c.carpetas_creadas.length} carpeta(s) creada(s)`, c.carpetas_ampliadas.length && `${c.carpetas_ampliadas.length} ampliada(s)`].filter(Boolean)

@@ -200,7 +200,7 @@ const collect = (p, env) => tool('propose_events', { events: [{ title: `Cobrar p
 export function handleLoan(loan, env) {
   const p = { kind: 'loan', ...loan }
   if (loan.dir === 'out') {
-    const why = 'Prestar dinero es una salida, no un ingreso: no lo sumo. Si quieres descontarlo, anótalo como gasto en Finanzas.'
+    const why = 'Prestar dinero es una salida, no un ingreso: no lo sumo. Si quieres descontarlo, dime después, p. ej., «registra un gasto de 100 en préstamo».'
     return ask(p, 'collect', loan.due ? `${why} ¿Agendo un recordatorio para cobrarlo ${whenLabel(loan.due, env.today)}?` : `${why} ${LOAN_LINES.collect}`)
   }
   return loan.future ? reply(LOAN_LINES.future) : next(p, env)

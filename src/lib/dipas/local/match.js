@@ -36,7 +36,7 @@ export const nameTokens = (n) => words(n).filter((w) => !STOP.has(w))
 
 const root = (t) => (t.length > 4 ? t.replace(/(?:ando|iendo|ar|er|ir|os|as|es|o|a|s)$/, '') : t)
 
-function tokenScore(q, n) {
+export function tokenScore(q, n) {
   if (q === n) return 1
   if (q.length >= 3 && n.startsWith(q)) return 0.85
   if (n.length >= 3 && q.startsWith(n)) return 0.75

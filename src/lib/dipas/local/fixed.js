@@ -85,7 +85,7 @@ export function parseFixed(rawText, today, rules = []) {
   if (!src || OTHER.test(f0) || (/[?¿]/.test(src) && !change)) return null
   const known = rules.some((r) => shared(r.name, f0) > 0)
   if (!noun && !known) {
-    return change && everyMonth(src) && FIXED_EXPENSE.test(f0) ? { line: 'Los gastos fijos se cambian en Finanzas; desde aquí solo puedo cambiar ingresos fijos.' } : null
+    return change && everyMonth(src) && FIXED_EXPENSE.test(f0) ? { line: 'Los gastos fijos se cambian en Finanzas. Desde aquí puedo eliminarlos, y cambiar ingresos fijos.' } : null
   }
   if (noun && SWITCH.test(f0)) return { line: 'Pausar, activar o eliminar un ingreso fijo se hace en Finanzas. Yo puedo crearlo o cambiarle el día o el monto.' }
 

@@ -23,6 +23,8 @@
 //  - Ingresos extra («hoy hice una venta», «gané 150 extra»): con monto -> tarjeta directa;
 //    sin monto -> «¿De cuánto fue?» y luego tarjeta (propose_extra_income). Si es dudoso o habla
 //    del sueldo, pregunta antes si es un ingreso adicional.
+//  - Gastos puntuales («lo gasté en cerveza», spend.js) y borrar un gasto fijo («me salí del gym…»,
+//    dropFixed.js): preguntan lo que falta y terminan en su tarjeta.
 //  - Ingresos fijos («cambia mi sueldo a los 20», fixed.js) y préstamos («me prestaron 135…», loan.js:
 //    pregunta si agregar el dinero, agendar la devolución o ambas, y propone solo lo elegido).
 //  - Renombrar («cámbiale el nombre a…»), mover («pásalo para mañana mejor») y crear hábitos sin días
@@ -47,6 +49,8 @@ import { fillLoan, handleLoan, LOAN_LINES, loanChoice, loanPrompt, loanRetry, pa
 import { fillFolder, folderPrompt, handleFolder, parseFolder } from './folder.js'
 import { fillRoutine, handleRoutine, recentRoutine, ROUTINE_ASK, wantsRoutine } from './routine.js'
 import { fillTimer, handleTimer, parseTimer, recentTimer, timerPrompt } from './timer.js'
+import { expensePrompt, expenseRetry, EXPENSE_LINES, fillExpense, handleExpense, parseExpense } from './spend.js'
+import { dropFixedPrompt, fillDropFixed, handleDropFixed, parseDropFixed } from './dropFixed.js'
 import { DEFAULT_CONCEPT } from '../schemas.js'
 
 export const PENDING_TTL = 3 // el dato pendiente vale para los 3 mensajes siguientes
@@ -102,16 +106,16 @@ export const LINES = {
   smalltalk: ['Todo en orden. ¿Qué necesitas?', 'Operativo. ¿En qué te ayudo?'],
   cancel: ['Hecho, lo dejo.', 'De acuerdo, no agendo nada.', 'Cancelado.'],
   cancelIdle: ['Entendido.', 'De acuerdo.'],
-  caps: 'Agendo actividades de un día, paso tu horario a Hábitos, creo carpetas con subtareas, pongo temporizadores, reviso tu agenda y tus finanzas (incluido si te alcanza para una compra), renombro, muevo o borro hábitos y eventos, registro ingresos extra y préstamos, y creo ingresos fijos o les cambio el día. Nada se guarda ni se borra sin tu confirmación.',
+  caps: 'Agendo actividades de un día, paso tu horario a Hábitos, creo carpetas con subtareas, pongo temporizadores, reviso tu agenda y tus finanzas (incluido si te alcanza para una compra), renombro, muevo o borro hábitos y eventos, registro gastos, ingresos extra y préstamos, elimino gastos fijos, y creo ingresos fijos o les cambio el día. Nada se guarda ni se borra sin tu confirmación.',
   capsLocal: ' En modo Local escríbelo corto, p. ej. «mañana dentista a las 10».',
   meta: 'Eso no lo hago: no cambio mis reglas ni toco datos sin tu confirmación.',
   destructive: 'No reinicio ni vacío datos. Puedo eliminar un hábito o evento concreto, p. ej. «elimina el hábito de correr», siempre con tu confirmación.',
   delMass: 'No borro en bloque. Dime cuál quieres eliminar, p. ej. «elimina el hábito de correr».',
   delChat: 'La conversación se borra manteniendo pulsada la papelera de arriba.',
-  delFinance: 'Eso no lo borro: los movimientos, ingresos, gastos fijos y categorías se eliminan desde Finanzas.',
+  delFinance: 'Eso no lo borro: los movimientos, ingresos y categorías se eliminan desde Finanzas. Un gasto fijo sí, p. ej. «elimina el gasto fijo del gym».',
   delNothing: 'De acuerdo, no borro nada.',
   editSplit: 'Los porcentajes del método se cambian en Finanzas, con el icono Ajustar de su tarjeta; yo solo los leo.',
-  howDelete: 'Sí: dime cuál, p. ej. «elimina el hábito de correr», y te muestro una tarjeta para confirmar. Movimientos y categorías se borran desde Finanzas.',
+  howDelete: 'Sí: dime cuál, p. ej. «elimina el hábito de correr», y te muestro una tarjeta para confirmar. También gastos fijos. Movimientos y categorías se borran desde Finanzas.',
   askDelete: '¿Qué hábito o evento elimino?',
   cancelDelete: 'De acuerdo, no borro nada.',
   cancelEdit: 'De acuerdo, no cambio nada.',
@@ -128,7 +132,7 @@ export const LINES = {
   unknownMoney: 'No lo tengo claro. Si es una compra, dime monto y bloque: «¿me alcanza para 400 en gustos?».',
   unknown: [
     'No lo tengo claro. Prueba con «¿qué tengo hoy?» o dime qué agendo y qué día.',
-    'No lo capté. Puedo agendar algo de un día, pasar un horario a hábitos, revisar tus finanzas, registrar un ingreso extra o cambiar el día de tu sueldo.',
+    'No lo capté. Puedo agendar algo de un día, pasar un horario a hábitos, revisar tus finanzas, registrar un gasto o un ingreso extra, o cambiar el día de tu sueldo.',
   ],
 }
 
@@ -258,7 +262,7 @@ export function converse(rawText, env, core) {
   // Cortesías y cancelación.
   if (CANCEL.test(c)) {
     if (!pending) return done(reply(pick(LINES.cancelIdle, turn)))
-    return done(reply(pending.kind === 'delete' ? LINES.cancelDelete : pending.kind === 'loan' ? LOAN_LINES.cancel : ['rename', 'move', 'fixed'].includes(pending.kind) ? LINES.cancelEdit : pending.kind === 'income' ? LINES.cancelIncome : pick(LINES.cancel, turn)))
+    return done(reply(['delete', 'dropFixed'].includes(pending.kind) ? LINES.cancelDelete : pending.kind === 'expense' ? EXPENSE_LINES.cancel : pending.kind === 'loan' ? LOAN_LINES.cancel : ['rename', 'move', 'fixed'].includes(pending.kind) ? LINES.cancelEdit : pending.kind === 'income' ? LINES.cancelIncome : pick(LINES.cancel, turn)))
   }
   // Renombrar, mover o crear un hábito: órdenes completas, ganan a lo pendiente y nunca se agendan.
   const seguro = !META.test(c)
@@ -271,6 +275,13 @@ export function converse(rawText, env, core) {
   const choice = seguro && !pending && loanChoice(body, day) // la pregunta la hizo otro motor o se recargó
   const told = choice && recentLoan(env.recent, day)
   if (told) return out(handleLoan({ ...told, choice, due: choice.due || told.due }, env))
+  // Eliminar un gasto fijo y gastos puntuales: antes que ingresos fijos, agenda y compras.
+  if (pending?.kind === 'dropFixed') { const r0 = fillDropFixed(pending, body, c, env, (ids) => proposeDelete(ids, '', deleteText(ids.length))); if (r0) return out(r0) }
+  if (pending?.kind === 'expense') { const r0 = fillExpense(pending, body, env); if (r0) return out(r0) }
+  const drop = seguro && parseDropFixed(body, day)
+  if (drop) { const r0 = handleDropFixed(drop, body, env, day); if (r0) return out(r0) }
+  const spent = seguro && parseExpense(body, day)
+  if (spent) return out(handleExpense(spent, body, env, (t) => handleIncome(parseIncome(t, day), env)))
   const fixed = seguro && parseFixed(body, day, env.fixedIncomes || [])
   if (fixed) return out(handleFixed(fixed, env))
   if (seguro && asksSplitEdit(c)) return done(reply(LINES.editSplit))
@@ -383,6 +394,8 @@ export function converse(rawText, env, core) {
 function questionFor(p, todayKey, env) {
   if (p.kind === 'loan') return loanPrompt(p, env)
   if (p.kind === 'fixed') return fixedPrompt(p, env)
+  if (p.kind === 'expense') return expensePrompt(p)
+  if (p.kind === 'dropFixed') return dropFixedPrompt(p)
   if (p.kind === 'folder') return folderPrompt(p)
   if (p.kind === 'timer') return timerPrompt(p)
   if (p.kind === 'routine') return ROUTINE_ASK
@@ -400,7 +413,8 @@ function questionFor(p, todayKey, env) {
 function retryQuestion(p, env) {
   if (p.kind === 'loan') return loanRetry(p, env)
   if (p.kind === 'fixed') return `No lo entendí. ${fixedPrompt(p, env)}`
-  if (['folder', 'timer', 'routine'].includes(p.kind)) return `No lo entendí. ${questionFor(p)}`
+  if (p.kind === 'expense') return expenseRetry(p)
+  if (['folder', 'timer', 'routine', 'dropFixed'].includes(p.kind)) return `No lo entendí. ${questionFor(p)}`
   if (p.kind === 'delete') return p.need === 'choice' ? 'No identifiqué cuál. Responde con el número (p. ej. «1»), el nombre o «todos».' : 'Dime el nombre del hábito o evento, p. ej. «correr».'
   if (p.kind === 'income') return p.need === 'confirm' ? '¿Lo registro como ingreso adicional? Responde «sí» o «no».' : 'No vi el monto. ¿De cuánto fue? (p. ej. «150»)'
   if (p.kind === 'move' && p.need === 'choice') return 'No encuentro ese hábito o evento. Dime su nombre tal como aparece en la app, o «cancela».'
@@ -422,7 +436,7 @@ function fill(p, body, env, core, today) {
     return del ? handleDelete(del, env) : null
   }
   if (p.kind === 'income') return p.need === 'confirm' ? fillIncomeConfirm(p, body, normalize(body), env) : fillIncomeAmount(p, body, env)
-  if (EDIT_KINDS.has(p.kind) || ['loan', 'fixed', 'folder', 'timer', 'routine'].includes(p.kind)) return null // ya se intentó antes (fillEdit)
+  if (EDIT_KINDS.has(p.kind) || ['loan', 'fixed', 'folder', 'timer', 'routine', 'expense', 'dropFixed'].includes(p.kind)) return null // ya se intentó antes (fillEdit)
   if (p.kind === 'purchase') {
     const amounts = findAmounts(body, today)
     if (!amounts.length) {

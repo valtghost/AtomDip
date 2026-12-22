@@ -14,6 +14,10 @@ export function NewFolderButton({ onClick }) {
   )
 }
 
+const HINT = 'max-[374px]:placeholder:text-xs' // para que quepan enteros en móviles de 320 px
+// Una por campo, en orden; desde el cuarto se repiten.
+const SUBTASK_HINTS = ['¿Qué pasos pequeños te acercan hoy?', '¿Siguiente ficha del dominó?', '¿Primer movimiento de hoy?']
+
 let seq = 0
 const row = (item) => ({ key: `r${seq++}`, id: item?.id, name: item?.name || '' })
 
@@ -59,7 +63,7 @@ export default function FolderModal({ folder, onSave, onClose }) {
     <Modal title={<span style={folder ? undefined : shared}>{folder ? 'Editar carpeta' : 'Nueva carpeta'}</span>} onClose={onClose} onSubmit={submit} footer={<ModalFooter onClose={onClose} />}>
       <label className="block space-y-1.5">
         <span className="text-xs muted">Nombre</span>
-        <input autoFocus className={fieldInput} style={folder ? shared : undefined} value={name} onChange={(e) => change(() => setName(e.target.value))} placeholder="Ej. Brazo" maxLength={60} />
+        <input autoFocus className={`${fieldInput} ${HINT}`} style={folder ? shared : undefined} value={name} onChange={(e) => change(() => setName(e.target.value))} placeholder="¿Qué bloque de progreso armamos hoy?" maxLength={60} />
       </label>
       <ColorField value={color} onChange={setColor} />
       <FreqField value={freq} onChange={(f) => change(() => setFreq(f))} />
@@ -71,7 +75,7 @@ export default function FolderModal({ folder, onSave, onClose }) {
             const remove = () => change(() => setRows((list) => list.filter((x) => x.key !== r.key)))
             return (
               <li key={r.key} className="flex items-center gap-1">
-                <input className={fieldInput} aria-label={`Subtarea ${i + 1}`} value={r.name} maxLength={MAX_SUBTASK_NAME} placeholder={folder ? 'Subtarea' : ['Ej. Curl con barra', 'Ej. Press francés', 'Ej. Fondos'][i] || 'Subtarea'}
+                <input className={`${fieldInput} ${HINT}`} aria-label={`Subtarea ${i + 1}`} value={r.name} maxLength={MAX_SUBTASK_NAME} placeholder={SUBTASK_HINTS[i % SUBTASK_HINTS.length]}
                   onChange={(e) => change(() => setRows(rows.map((x) => (x.key === r.key ? { ...x, name: e.target.value } : x))))}
                   onPaste={(e) => onPaste(e, i)}
                   onKeyDown={(e) => { if (e.key === 'Enter' && r.name.trim() && !e.nativeEvent.isComposing) { e.preventDefault(); if (rows[i + 1]) focusRow(i + 1); else insert(i + 1) } }} />

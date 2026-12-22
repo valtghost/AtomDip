@@ -260,6 +260,47 @@ export function validateExtraIncome(input, todayKey) {
   return ok({ amount, description, date })
 }
 
+// ---------- propose_expense ----------
+
+export const DEFAULT_EXPENSE = 'Gasto'
+
+// value: { amount (centavos), description, date, category (nombre propuesto), block }. La categoría
+// definitiva la elige pickCategory (spending.js).
+export function validateExpense(input, todayKey, categories = []) {
+  if (!isObj(input)) return fail('Faltan "amount" y "description".')
+  const amount = toCents(input.amount)
+  if (!amount) return fail('"amount" debe ser un monto positivo en unidades de la moneda. Si el usuario no lo dijo, pregúntale cuánto gastó.')
+  if (amount > MAX_CENTS) return fail('"amount" es demasiado grande.')
+  let date = todayKey
+  if (input.date != null && input.date !== '') {
+    const err = checkDate(input.date, todayKey, 'La fecha del gasto')
+    if (err) return fail(err)
+    if (input.date > todayKey) return fail('No se registran gastos con fecha futura: ofrece un recordatorio con propose_events.')
+    date = input.date
+  }
+  const v = validatePurchase({ amount: input.amount, block: input.block, category: input.category }, categories)
+  if (!v.ok) return fail(v.error)
+  return ok({ amount, description: cleanText(input.description, MAX_CONCEPT) || DEFAULT_EXPENSE, date, category: v.value.category?.name || '', block: v.value.block || '' })
+}
+
+// ---------- propose_delete_fixed_expense ----------
+
+// value: [regla de gasto fijo]
+export function validateDeleteFixed(input, rules) {
+  const ids = isObj(input) && Array.isArray(input.ids) ? input.ids : []
+  if (!ids.length) return fail('Falta "ids": los de fixed_expenses en get_finance_snapshot.')
+  if (ids.length > MAX_DELETE) return fail(`Máximo ${MAX_DELETE} gastos fijos por propuesta: pregunta al usuario cuáles exactamente.`)
+  const out = []
+  for (const x of ids) {
+    const id = typeof x === 'string' ? x.trim().slice(0, 80) : ''
+    const rule = rules.find((r) => r.id === id)
+    if (!rule) return fail(`No existe ningún gasto fijo con id "${id}". Usa los ids de fixed_expenses en get_finance_snapshot; no los inventes.`)
+    if (out.includes(rule)) return fail(`El id "${id}" está repetido.`)
+    out.push(rule)
+  }
+  return ok(out)
+}
+
 // ---------- propose_fixed_income ----------
 
 // Crear (name + amount + day) o cambiar (id + day y/o amount) un ingreso fijo. Nada retroactivo:

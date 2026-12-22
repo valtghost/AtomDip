@@ -9,7 +9,7 @@ Guía personal de hábitos con calendario. Muestra exactamente qué te toca hace
 - **Temporizador por hábito** con alarma al terminar (ver *Temporizador*).
 - **Finanzas**: varios ingresos fijos (sueldo, alquileres…) que se abonan solos, gastos fijos recurrentes, ingresos extra, gastos por categoría, método 50/30/20 con porcentajes editables y periodo quincenal o mensual (ver abajo).
 - Modo oscuro por defecto con opción a modo claro, diseño responsivo.
-- **Dipas**: asistente básico (modo Local gratis sin IA, o IA con tu clave gratuita de Gemini o Groq; Anthropic opcional) que agenda actividades, convierte un horario en hábitos, crea carpetas con subtareas, pone temporizadores, responde si te alcanza para una compra, renombra, mueve o elimina hábitos y eventos, registra ingresos extra y préstamos y crea ingresos fijos o les cambia el día, siempre con tu confirmación (ver abajo).
+- **Dipas**: asistente básico (modo Local gratis sin IA, o IA con tu clave gratuita de Gemini o Groq; Anthropic opcional) que agenda actividades, convierte un horario en hábitos, crea carpetas con subtareas, pone temporizadores, responde si te alcanza para una compra, renombra, mueve o elimina hábitos y eventos, registra gastos, ingresos extra y préstamos, elimina gastos fijos y crea ingresos fijos o les cambia el día, siempre con tu confirmación (ver abajo).
 - **PWA**: se puede instalar en el celular o el escritorio y funciona sin conexión.
 - **Respaldo**: exporta e importa tus datos (hábitos, carpetas y finanzas) como JSON desde la pestaña *Hábitos*.
 
@@ -93,14 +93,16 @@ Botón flotante **Dipas** (abajo a la derecha). En el móvil abre una hoja casi 
 - **Mover o reprogramar**: «pásalo para mañana mejor», «mueve el dentista al viernes».
 - **Eliminar hábitos y eventos de un día**: «elimina el hábito de correr», «borra el dentista del lunes 21», «quita la clase de inglés» (ver *Eliminar desde el chat*).
 - **Registrar ingresos extra**: «hoy hice una venta», «me pagaron 80 por un cachuelo», «gané 150 extra» (ver *Ingresos extra desde el chat*).
+- **Gastos**: «gasté 20 en taxi», «lo gasté en cerveza», «tuve un accidente y gasté 300» (ver *Gastos desde el chat*).
+- **Eliminar un gasto fijo**: «me salí del gym, elimina ese gasto fijo» (ver *Eliminar un gasto fijo desde el chat*).
 - **Ingresos fijos**: «cambia mi sueldo a los días 2 de cada mes», «el lunes me pagan mi sueldo, me van a empezar a pagar los 20» (ver *Ingresos fijos desde el chat*).
 - **Préstamos**: «me han prestado 135 y los tengo que devolver el 22 de enero» (ver *Préstamos desde el chat*).
 - **Carpetas y rutinas**: «crea una carpeta Brazo los lunes con curl, press y fondos», «dame una rutina de gym» (ver *Carpetas, rutinas y temporizadores desde el chat*).
 - **Temporizadores**: «voy a leer un libro hoy», «establece un temporizador de una hora, voy a leer».
 
-**Nunca cambia nada por su cuenta**: agendar, crear hábitos, renombrar, mover, eliminar y registrar un ingreso se muestran en una tarjeta con **Confirmar / Cancelar** (en lotes puedes desmarcar elementos; el lápiz edita el nombre). Con una tarjeta pendiente también puedes escribir una corrección («pásalo para mañana», «que se llame 'Trotar'»): cambia la tarjeta, que sigue sin guardarse; cualquier otro mensaje espera a que confirmes o canceles. Solo al confirmar se guarda o se borra, y antes se vuelve a validar. En Finanzas añade ingresos extra y crea ingresos fijos o les cambia el día o el monto; no los borra ni los pausa, ni toca movimientos, gastos fijos, categorías o porcentajes (eso se hace en Finanzas). Esto es igual con cualquier motor.
+**Nunca cambia nada por su cuenta**: agendar, crear hábitos, renombrar, mover, eliminar y registrar un ingreso o un gasto se muestran en una tarjeta con **Confirmar / Cancelar** (en lotes puedes desmarcar elementos; el lápiz edita el nombre). Con una tarjeta pendiente también puedes escribir una corrección («pásalo para mañana», «que se llame 'Trotar'»): cambia la tarjeta, que sigue sin guardarse; cualquier otro mensaje espera a que confirmes o canceles. Solo al confirmar se guarda o se borra, y antes se vuelve a validar. En Finanzas añade gastos e ingresos extra, elimina gastos fijos y crea ingresos fijos o les cambia el día o el monto. No crea, cambia ni pausa gastos fijos, no borra ni pausa ingresos fijos, y no edita ni borra movimientos, categorías o porcentajes (eso se hace en Finanzas). Esto es igual con cualquier motor.
 
-**Pantalla inicial**: una presentación de tres líneas (qué resuelve, qué no hace y el motor en uso) y sugerencias rápidas: *¿Qué tengo hoy?*, *Cómo voy este mes* y *Rutina de gym en carpetas* se envían al pulsarlas; *Agenda algo para mañana*, *¿Me alcanza para una compra?*, *Convertir mi horario en hábitos*, *Poner un temporizador*, *Registrar un ingreso extra*, *Cambiar el día de mi sueldo* y *Eliminar un hábito* dejan una plantilla editable en el campo.
+**Pantalla inicial**: una presentación de tres líneas (qué resuelve, qué no hace y el motor en uso) y sugerencias rápidas: *¿Qué tengo hoy?*, *Cómo voy este mes* y *Rutina de gym en carpetas* se envían al pulsarlas; *Agenda algo para mañana*, *¿Me alcanza para una compra?*, *Convertir mi horario en hábitos*, *Poner un temporizador*, *Registrar un ingreso extra*, *Registrar un gasto*, *Eliminar un gasto fijo*, *Cambiar el día de mi sueldo* y *Eliminar un hábito* dejan una plantilla editable en el campo.
 
 ### Títulos y varias tareas
 
@@ -119,11 +121,26 @@ Botón flotante **Dipas** (abajo a la derecha). En el móvil abre una hoja casi 
 
 ### Eliminar desde el chat
 
-- **Qué puede borrar**: solo hábitos y eventos de un solo día. **No** borra movimientos, ingresos, gastos fijos ni categorías de Finanzas (lo dice en una línea) ni la conversación (eso es la papelera del chat).
+- **Qué puede borrar**: hábitos, eventos de un solo día y gastos fijos (estos, en su propia sección abajo). **No** borra movimientos, ingresos ni categorías de Finanzas (lo dice en una línea) ni la conversación (eso es la papelera del chat).
 - **Búsqueda** (`src/lib/dipas/local/match.js`, determinista y la misma para todos los motores): sin tildes ni mayúsculas, ignora artículos y palabras genéricas («el hábito de», «la clase de»), compara por palabras, prefijos y raíz («correr» encuentra «Salir a correr»; «dibujo», «Dibujar» y «Dibujo libre»). Si dices una fecha («del lunes 21», «de mañana») busca eventos de ese día y hábitos que caen ese día.
 - **Si hay varias coincidencias** pregunta cuál con una lista numerada (`1. Dibujo libre (hábito · Sáb)`, `2. Dibujar (hábito · Vie)`) y acepta el número, «el segundo», parte del nombre o «todos»/«los dos» (solo entre los listados). Si no hay ninguna lo dice en una línea y, si hay un nombre parecido, pregunta «¿Te refieres a…?». «borra todo», «elimina mis hábitos» y similares se rechazan: no hay borrado en bloque.
 - **Tarjeta** (roja): nombre, tipo y días o fecha, meta y, si lo tiene, «También se borrará su historial: N días completados» (como al borrar desde la app). Si mencionaste una fecha y es un hábito semanal, avisa de que se borra entero, no solo ese día. *Esta acción no se puede deshacer*. Al confirmar se comprueba que siga existiendo y se usa el mismo borrado de la app; si ya no existe, lo dice.
 - Con IA, el modelo usa `find_items` (lectura: devuelve todos los candidatos con su id) y `propose_delete` (máx. 10; ids inexistentes o repetidos se rechazan y el modelo recibe el error). Debe preguntar si hay más de un candidato.
+
+### Gastos desde el chat
+
+- **Detecta** gastos ya hechos: «gasté», «pagué», «compré», «me cobraron», «registra un gasto de 50 en taxi». «20 en cerveza y 15 en taxi» son dos tarjetas. No los confunde con préstamos («le presté 50»), pagos que se repiten («pago el gym cada mes»: es un gasto fijo), borrados ni preguntas.
+- **Monto**: el que digas (también «veinte soles» o «2 mil»). Si no lo dices y acabas de confirmar un ingreso extra en el chat, lo **sugiere** («lo gasté», o la mitad): la tarjeta lo marca como sugerido y se puede cambiar. Solo vale un ingreso de las últimas 24 h y de los últimos mensajes, que siga en Finanzas, menos lo que ya gastaste después. Nunca usa el disponible total: si no hay ingreso, pregunta. «3 cervezas a 5» pregunta el total.
+- **Fecha**: hoy, o la pasada que digas («ayer», «hace 3 días», «el viernes»). Una futura no se registra.
+- **Categoría** (`src/lib/dipas/spending.js`): se elige entre **tus** categorías. Ocio, alcohol y antojos van a Gustos, nunca a Necesidades; salud, emergencias, vivienda, transporte y comida básica, a Necesidades. Si no hay una específica pone una del mismo bloque y lo avisa. Si no está claro («ropa», «gym»), la eliges en la tarjeta: sin categoría no se guarda.
+- **Tarjeta**: monto y concepto editables, selector de categoría, *Disponible* antes → después y lo libre del bloque con tu porcentaje. Avisa sin bloquear si superas el disponible o el bloque, si ya registraste uno igual o si ya existe un gasto fijo con ese nombre.
+- Con IA: herramienta `propose_expense`. El código rechaza un monto que no dijiste y corrige la categoría en los casos claros.
+
+### Eliminar un gasto fijo desde el chat
+
+- «Elimina el gasto fijo de Netflix», «me salí del gym», «cancelé internet», «ya no pago la luz». Busca por nombre (*gym* encuentra *Gimnasio*) y, si no, por categoría. Si coinciden varios, no encuentra ninguno o también hay un hábito con ese nombre, pregunta con una lista numerada. «Elimina todos mis gastos fijos» no se hace de golpe: pide elegir.
+- **Tarjeta** (roja): monto, día, categoría, el próximo cargo que ya no se hará y cuántos cargos registrados **se conservan** en el historial. Es la misma acción que la papelera de *Gastos fijos*: desaparecen los cargos programados del calendario y del disponible proyectado. Si el gasto fijo se borró o cambió antes de confirmar, no se borra y lo dice.
+- Con IA: herramienta `propose_delete_fixed_expense`, con los ids de `fixed_expenses` (en `get_finance_snapshot`). Si hay varios que coinciden, el código impide que el modelo elija por ti.
 
 ### Ingresos extra desde el chat
 
@@ -349,10 +366,10 @@ AtomDip/
 │   └── lib/
 │       ├── dipas/                 # Dipas: client.js (bucle de herramientas común, con streaming), tools.js (herramientas y check_purchase),
 │       │   │                      # schemas.js (validación), prompt.js (prompt del sistema y de búsqueda web), history.js (historial, claves, migración),
-│       │   │                      # fixedIncome.js (efecto de crear o cambiar un ingreso fijo), engine.js (motor inicial y respaldo a Local), useDipas.js
+│       │   │                      # fixedIncome.js (efecto de crear o cambiar un ingreso fijo), spending.js (clasificar gastos, monto sugerido, gastos fijos), engine.js (motor inicial y respaldo a Local), useDipas.js
 │       │   │                      # providers/ (adaptadores, stream.js: SSE y fuentes web), local/ (modo Local: dialog.js + reglas)
 │       │   ├── providers/         # config.js (proveedores y modelos), gemini.js, groq.js, anthropic.js, local.js, errors.js
-│       │   └── local/             # Modo Local: text.js, dates.js, events.js, schedule.js, purchase.js, format.js, router.js, match.js (búsqueda difusa), delete.js (borrar), income.js (ingresos extra), fixed.js (ingresos fijos), loan.js (préstamos), folder.js (carpetas), routine.js (rutinas), timer.js y duration.js (temporizadores),
+│       │   └── local/             # Modo Local: text.js, dates.js, events.js, schedule.js, purchase.js, format.js, router.js, match.js (búsqueda difusa), delete.js (borrar), income.js (ingresos extra), spend.js (gastos), dropFixed.js (eliminar un gasto fijo), fixed.js (ingresos fijos), loan.js (préstamos), folder.js (carpetas), routine.js (rutinas), timer.js y duration.js (temporizadores),
 │       │                          # titles.js (títulos), tasks.js (separar tareas), habit.js, rename.js, move.js, edit.js (diálogo), context.js (lo último mencionado), amend.js (corregir la tarjeta pendiente)
 │       ├── useStore.js            # Estado, persistencia en localStorage, validación y respaldo
 │       ├── folders.js             # Carpetas: subtareas, marcado por fecha

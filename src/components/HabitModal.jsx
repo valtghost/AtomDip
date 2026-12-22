@@ -60,12 +60,12 @@ export default function HabitModal({ habit, onSave, onClose }) {
 
         <label className="block space-y-1.5">
           <span className="text-xs muted">Nombre</span>
-          <input autoFocus className={field} style={habit ? shared : undefined} value={name} onChange={(e) => { setName(e.target.value); setError('') }} placeholder="Ej. Dibujar" maxLength={60} />
+          <input autoFocus className={field} style={habit ? shared : undefined} value={name} onChange={(e) => { setName(e.target.value); setError('') }} placeholder="¿Qué vas a construir hoy?" maxLength={60} />
         </label>
 
         <label className="block space-y-1.5">
           <span className="text-xs muted">Meta o nota (opcional)</span>
-          <input className={field} value={goal} onChange={(e) => setGoal(e.target.value)} placeholder="Ej. 1 hora" maxLength={40} />
+          <input className={field} value={goal} onChange={(e) => setGoal(e.target.value)} placeholder="¿Cuál es tu estándar mínimo hoy?" maxLength={40} />
         </label>
 
         <ColorField value={color} onChange={setColor} />
