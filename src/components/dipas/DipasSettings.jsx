@@ -1,6 +1,6 @@
 import { useEffect, useId, useState } from 'react'
 import { Eye, EyeOff, KeyRound } from 'lucide-react'
-import { PROVIDER_IDS, PROVIDERS, WEB_NOTE } from '../../lib/dipas/providers/config.js'
+import { PROVIDER_IDS, PROVIDERS, proxyModel, WEB_NOTE } from '../../lib/dipas/providers/config.js'
 import { fieldCls, selectCls } from '../finance/Modal.jsx'
 
 const CUSTOM = '__custom__'
@@ -33,10 +33,11 @@ function KeySteps({ p }) {
   )
 }
 
-function Privacy({ id }) {
+function Privacy({ id, viaProxy }) {
   if (id === 'local') return <p><strong className={strong}>Privacidad.</strong> El modo Local no envía nada a ninguna parte: todo se interpreta en este navegador, también sin conexión.</p>
   if (id === 'gemini') return (
     <>
+      {viaProxy && <p><strong className={strong}>Gemini compartido.</strong> Las peticiones pasan por el servidor del autor de AtomDip (Cloudflare), que añade la clave y las reenvía a Google. No guarda ni registra tus mensajes.</p>}
       <p><strong className={strong}>Privacidad.</strong> Se envían a Google tus mensajes (los últimos ~20 como contexto) y los datos de hábitos y finanzas que Dipas consulte para responder.</p>
       <p>En la <strong className={strong}>capa gratuita</strong>, según los términos de la API de Gemini, Google puede usar lo que envías y las respuestas para mejorar sus productos, y revisores humanos pueden leerlo; Google pide no enviar información sensible, confidencial o personal. Con facturación activada (de pago), Google no lo usa para mejorar sus productos.</p>
     </>
@@ -88,9 +89,10 @@ function KeyForm({ dipas, p, onSaved }) {
 
 function ModelPicker({ dipas, p }) {
   const id = useId()
-  const current = dipas.models[p.id]
+  const current = dipas.viaProxy ? proxyModel(dipas.models[p.id]) : dipas.models[p.id]
   const inList = p.models.some((m) => m.id === current)
-  const [custom, setCustom] = useState(!inList)
+  const [customOn, setCustom] = useState(!inList)
+  const custom = customOn && !dipas.viaProxy
   const [draft, setDraft] = useState(inList ? '' : current)
   const [err, setErr] = useState('')
   useEffect(() => { const listed = p.models.some((m) => m.id === dipas.models[p.id]); setCustom(!listed); setDraft(listed ? '' : dipas.models[p.id]); setErr('') }, [p.id]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -111,7 +113,7 @@ function ModelPicker({ dipas, p }) {
       <label htmlFor={id} className="block text-xs muted">Modelo</label>
       <select id={id} className={selectCls} value={custom ? CUSTOM : current} onChange={(e) => onSelect(e.target.value)}>
         {p.models.map((m) => <option key={m.id} value={m.id}>{m.label} · {m.note}</option>)}
-        <option value={CUSTOM}>Otro (escribir el nombre)…</option>
+        {!dipas.viaProxy && <option value={CUSTOM}>Otro (escribir el nombre)…</option>}
       </select>
       {custom && (
         <form onSubmit={saveCustom} className="flex gap-2">
@@ -147,6 +149,9 @@ export default function DipasSettings({ dipas, onDone }) {
             )
           })}
         </div>
+        {dipas.auto
+          ? <p className="text-xs muted">Selección automática: Gemini si hay clave guardada o servicio compartido; si no, Local.</p>
+          : <button type="button" disabled={dipas.busy} onClick={() => dipas.setProvider(null)} className={`text-xs disabled:opacity-50 ${link}`}>Volver a la selección automática (Gemini si está disponible)</button>}
       </fieldset>
 
       {p.id === 'local' ? (
@@ -157,6 +162,13 @@ export default function DipasSettings({ dipas, onDone }) {
         </div>
       ) : (
         <>
+          {dipas.viaProxy && (
+            <div className="space-y-2 rounded-xl border border-stone-200 p-3.5 dark:border-ink-700">
+              <p className="font-medium">Gemini compartido: funciona sin clave</p>
+              <p className="muted">Tiene un tope diario entre todos los visitantes y no busca en la web. Si guardas tu propia clave, Dipas la usa y habla directo con Google.</p>
+              {onDone && <button type="button" onClick={onDone} className="mt-1 rounded-lg bg-emerald-500 px-3 py-1.5 text-sm font-medium text-ink-950 hover:bg-emerald-400">Ir al chat</button>}
+            </div>
+          )}
           {!dipas.hasKeyFor(p.id) && (
             <div className="space-y-2 rounded-xl border border-stone-200 p-3.5 dark:border-ink-700">
               <p className="flex items-center gap-2 font-medium"><KeyRound size={16} className="text-emerald-500" />Consigue tu clave de {p.label}{p.id === 'anthropic' ? '' : ' (gratis)'}</p>
@@ -166,14 +178,14 @@ export default function DipasSettings({ dipas, onDone }) {
           )}
           <KeyForm dipas={dipas} p={p} onSaved={onDone} />
           <ModelPicker dipas={dipas} p={p} />
-          {p.id === 'gemini' && <p className="text-xs muted">Límites gratuitos: Google los fija por proyecto y modelo (peticiones por minuto y por día); los ves en AI Studio. Si se agotan, Dipas te avisa y puedes reintentar en modo Local.</p>}
-          {WEB_NOTE[p.id] && <p className="text-xs muted"><strong className={strong}>Web.</strong> {WEB_NOTE[p.id]} Se activa por mensaje con el botón del globo; solo se envía el texto de ese mensaje.</p>}
+          {p.id === 'gemini' && <p className="text-xs muted">Límites gratuitos: Google los fija por proyecto y modelo (peticiones por minuto y por día); los ves en AI Studio. Si se agotan o falla la red, Dipas responde ese mensaje en modo Local y te avisa.</p>}
+          {WEB_NOTE[p.id] && !dipas.viaProxy && <p className="text-xs muted"><strong className={strong}>Web.</strong> {WEB_NOTE[p.id]} Se activa por mensaje con el botón del globo; solo se envía el texto de ese mensaje.</p>}
           {p.id === 'groq' && <p className="text-xs muted">Límites del plan gratuito (GPT-OSS 120B, aprox.): unas 10 peticiones por minuto y 100 al día; otros modelos tienen otros límites. Una pregunta puede usar 2–3 peticiones. Si se agotan, Dipas te avisa y puedes reintentar en modo Local.</p>}
         </>
       )}
 
       <div className="space-y-1.5 border-t border-stone-200 pt-4 text-xs muted dark:border-ink-700">
-        <Privacy id={p.id} />
+        <Privacy id={p.id} viaProxy={dipas.viaProxy} />
         <p>Las claves se guardan solo en este navegador (una por proveedor), se envían únicamente a su proveedor y no se incluyen en <em>Exportar respaldo</em> ni en la conversación. Cualquiera con acceso a este navegador podría usarlas: no las guardes en equipos compartidos.</p>
       </div>
     </div>

@@ -2,12 +2,17 @@
 // los proveedores y utilidades de las claves. Todo se guarda bajo 'atomdip:dipas:v1', separado de
 // hábitos y finanzas (y por tanto fuera de Exportar/Importar respaldo).
 //
-// Ajustes (versión 2):
-//   { v: 2, provider: 'local'|'gemini'|'groq'|'anthropic',
+// Ajustes (versión 3):
+//   { v: 3, provider: null|'local'|'gemini'|'groq'|'anthropic',   // null = sin elección: automático (engine.js)
+//     proxyOk: true si aceptó el aviso de privacidad del Gemini compartido (proxy)
 //     keys:   { gemini, groq, anthropic },   // una clave por proveedor, solo en este navegador
 //     models: { gemini, groq, anthropic } }  // modelo elegido por proveedor (de la lista o personalizado)
+// Versión 2: `provider: 'local'` podía ser el valor por defecto o una elección, sin distinguirlos. Otro
+// motor siempre fue una elección. 'local' se toma como elección si hay rastro de que probó otro motor
+// y volvió (una clave guardada, un modelo cambiado o mensajes de otro motor: todo eso exigía elegirlo
+// antes); sin rastro, pasa a automático. Nada se envía por ello: antes sale el aviso de privacidad.
 // Versión 1 (solo Anthropic): { apiKey, model }. Se migra sin perder la clave ni el modelo: si había
-// clave, el proveedor queda en Anthropic para que siga funcionando igual; si no, Local.
+// clave, el proveedor queda en Anthropic para que siga funcionando igual; si no, automático.
 // Mensajes: campos opcionales (los antiguos no los tienen y siguen valiendo):
 //   interrupted: true          respuesta cortada (Detener o error a mitad de stream)
 //   web: true, sources: [{ title, url }], searchHtml   respuesta con búsqueda web y sus fuentes
@@ -16,7 +21,7 @@
 //   | 'rename' (items: { id, name, newName, freq }) | 'move' (items: { id, name, freq, newFreq, goal, newGoal })
 //   | 'income' (items: { amount en centavos, description, date, currency }). Las de tipos
 //   desconocidos o con elementos inválidos se descartan al leer.
-import { AI_PROVIDERS, DEFAULT_PROVIDER, defaultModel, hasKeyPrefix, isProvider, PROVIDERS, redactKeys, validateModel } from './providers/config.js'
+import { AI_PROVIDERS, defaultModel, hasKeyPrefix, isProvider, PROVIDERS, redactKeys, validateModel } from './providers/config.js'
 import { cleanSources } from './providers/stream.js'
 
 export const DIPAS_KEY = 'atomdip:dipas:v1'
@@ -33,7 +38,7 @@ const str = (x, max) => (typeof x === 'string' ? redactKeys(x).slice(0, max) : '
 
 export const emptyKeys = () => Object.fromEntries(AI_PROVIDERS.map((p) => [p, '']))
 export const defaultModels = () => Object.fromEntries(AI_PROVIDERS.map((p) => [p, defaultModel(p)]))
-export const defaultSettings = () => ({ v: 2, provider: DEFAULT_PROVIDER, keys: emptyKeys(), models: defaultModels() })
+export const defaultSettings = () => ({ v: 3, provider: null, proxyOk: false, keys: emptyKeys(), models: defaultModels() })
 export const defaultDipas = () => ({ settings: defaultSettings(), messages: [] })
 
 // ---------- Claves ----------
@@ -59,17 +64,23 @@ export { looksLikeKey } from './providers/config.js'
 
 // ---------- Ajustes ----------
 
-export function sanitizeSettings(s) {
+// messages: historial ya validado (solo se usa como rastro al migrar desde la versión 2).
+export function sanitizeSettings(s, messages = []) {
   const src = s && typeof s === 'object' ? s : {}
   const out = defaultSettings()
-  if (src.v === 2 || src.keys || src.provider) {
+  if (src.v >= 2 || src.keys || src.provider) {
     for (const p of AI_PROVIDERS) {
       const k = validateApiKey(src.keys?.[p], p)
       out.keys[p] = k.ok ? k.value : ''
       const m = validateModel(p, src.models?.[p])
       out.models[p] = m.ok ? m.value : defaultModel(p)
     }
-    out.provider = isProvider(src.provider) ? src.provider : DEFAULT_PROVIDER
+    out.provider = isProvider(src.provider) ? src.provider : null
+    out.proxyOk = src.proxyOk === true
+    if (src.v !== 3 && out.provider === 'local') {
+      const triedOther = AI_PROVIDERS.some((p) => out.keys[p] || out.models[p] !== defaultModel(p)) || messages.some((m) => AI_PROVIDERS.includes(m.provider))
+      if (!triedOther) out.provider = null
+    }
     return out
   }
   // Migración desde la versión 1 (solo Anthropic).
@@ -170,8 +181,8 @@ function sanitizeMessage(m) {
 // Lanza Error si la estructura no sirve; descarta mensajes inválidos.
 export function sanitizeDipas(data) {
   if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('Datos de Dipas inválidos.')
-  const settings = sanitizeSettings(data.settings)
   const messages = (Array.isArray(data.messages) ? data.messages : []).map(sanitizeMessage).filter(Boolean).slice(-MAX_MESSAGES)
+  const settings = sanitizeSettings(data.settings, messages)
   return { settings, messages }
 }
 

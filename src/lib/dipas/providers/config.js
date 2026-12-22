@@ -9,7 +9,21 @@
 //  - Anthropic: https://platform.claude.com/docs/en/models/overview (de pago).
 
 export const PROVIDER_IDS = ['local', 'gemini', 'groq', 'anthropic']
-export const DEFAULT_PROVIDER = 'local' // primer uso: funciona al instante, sin clave ni red
+export const DEFAULT_PROVIDER = 'local' // sin elección, sin proxy y sin clave de Gemini (ver ../engine.js)
+
+// URL del proxy de Gemini (carpeta proxy/), fijada al compilar con VITE_DIPAS_PROXY_URL. No es secreta.
+// Solo https (http únicamente en desarrollo y hacia esta máquina). '' = sin proxy.
+export function cleanProxyUrl(raw, { dev = false } = {}) {
+  if (looksLikeKey(String(raw || ''))) return ''
+  let u
+  try { u = new URL(String(raw || '').trim()) } catch { return '' }
+  const local = dev && u.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(u.hostname)
+  if ((u.protocol !== 'https:' && !local) || u.username || u.password || u.search || u.hash) return ''
+  return u.href.replace(/\/+$/, '')
+}
+
+// El proxy solo admite los modelos de la lista: uno personalizado se sustituye por el predeterminado.
+export const proxyModel = (id) => (PROVIDERS.gemini.models.some((m) => m.id === id) ? id : defaultModel('gemini'))
 
 export const PROVIDERS = {
   local: {
@@ -119,13 +133,17 @@ export function validateModel(provider, raw) {
 //    gratuita (requiere facturación; 5.000 búsquedas/mes sin costo en Gemini 3+, luego de pago).
 //  - Groq: browser_search solo en openai/gpt-oss-120b y openai/gpt-oss-20b.
 //  - Anthropic: herramienta web_search (de pago).
+//  - Gemini a través del proxy: no (el proxy rechaza la búsqueda, que es de pago).
 // -> { ok: true } | { ok: false, line }   line = aviso de una línea.
-export function webSupport(provider, model) {
+export function webSupport(provider, model, via = 'key') {
+  if (via === 'proxy') return { ok: false, line: 'Búsqueda web no disponible con el Gemini compartido. Guarda tu propia clave en Ajustes para usarla.' }
   if (provider === 'local') return { ok: false, line: 'Búsqueda web no disponible con Local. Elige Gemini, Groq (GPT-OSS) o Claude en Ajustes.' }
   if (provider === 'groq' && !/^openai\/gpt-oss-(?:120b|20b)$/.test(String(model || ''))) return { ok: false, line: 'Búsqueda web no disponible con este modelo de Groq. Elige GPT-OSS 120B o 20B en Ajustes.' }
   if (!PROVIDERS[provider]) return { ok: false, line: 'Búsqueda web no disponible.' }
   return { ok: true }
 }
+
+export const PROXY_URL = cleanProxyUrl(import.meta.env?.VITE_DIPAS_PROXY_URL, { dev: !!import.meta.env?.DEV })
 
 export const WEB_NOTE = {
   gemini: 'Búsqueda web con Google: requiere facturación activa en tu proyecto (no está en la capa gratuita; Google incluye 5.000 búsquedas al mes sin costo y luego cobra).',

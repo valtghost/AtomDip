@@ -25,7 +25,7 @@ function Welcome({ dipas }) {
   const p = dipas.providerInfo
   const engine = p.id === 'local'
     ? 'Modo Local: respuesta inmediata y sin conexión. Entiendo frases cortas y te pregunto lo que falte.'
-    : `Motor: ${p.label}.${dipas.web.ok ? ' Busco en la web solo si activas Web.' : ' Este modelo no busca en la web.'}`
+    : `Motor: ${p.label}${dipas.viaProxy ? ' (compartido)' : ''}.${dipas.web.ok ? ' Busco en la web solo si activas Web.' : dipas.viaProxy ? ' No busca en la web.' : ' Este modelo no busca en la web.'}`
   return (
     <div className="space-y-1.5 text-sm">
       <p>Soy Dipas. Agendo actividades de un día, convierto tu horario en hábitos, reviso tu agenda y tus finanzas, renombro, muevo o borro hábitos y eventos, y registro ingresos extra.</p>
@@ -35,13 +35,29 @@ function Welcome({ dipas }) {
   )
 }
 
+// Aviso de privacidad del Gemini compartido: sale antes del primer envío y hasta elegir. No se envía
+// nada mientras tanto.
+function ProxyNotice({ dipas }) {
+  return (
+    <div role="region" aria-label="Aviso de privacidad" className="space-y-2.5 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3.5 text-sm">
+      <p className="font-medium">Antes de empezar: ¿Gemini o Local?</p>
+      <p>Con Gemini, tus mensajes y los datos de hábitos y finanzas que Dipas consulte van a Google, a través del servidor del autor de AtomDip. En la capa gratuita, Google puede usarlos para mejorar sus productos y personas pueden revisarlos: no escribas nada sensible.</p>
+      <p className="muted">Con Local, nada sale de tu navegador. Puedes cambiar en Ajustes.</p>
+      <div className="flex flex-wrap gap-2">
+        <button type="button" onClick={dipas.acceptProxy} className="rounded-lg bg-emerald-500 px-3 py-2 text-sm font-medium text-ink-950 hover:bg-emerald-400">Usar Gemini</button>
+        <button type="button" onClick={() => dipas.setProvider('local')} className="rounded-lg border border-stone-300 px-3 py-2 text-sm font-medium hover:bg-stone-100 dark:border-ink-600 dark:hover:bg-ink-700">Usar Local</button>
+      </div>
+    </div>
+  )
+}
+
 // Aviso bajo el campo de texto: qué sale del navegador con el proveedor elegido.
-function footerText(p, web, webOk) {
+function footerText(p, web, webOk, viaProxy) {
   if (web) {
-    if (!webOk) return p.id === 'local' ? 'Búsqueda web no disponible con Local.' : 'Búsqueda web no disponible con este modelo.'
+    if (!webOk) return viaProxy ? 'Búsqueda web no disponible con el Gemini compartido.' : p.id === 'local' ? 'Búsqueda web no disponible con Local.' : 'Búsqueda web no disponible con este modelo.'
     return `Web: solo este mensaje se envía a ${vendor(p.id)} para buscar; no incluye tus datos de la app.`
   }
-  return p.id === 'local' ? 'Modo Local: nada sale de tu navegador.' : `Se envían a ${vendor(p.id)} tus mensajes y los datos que Dipas consulte.`
+  return p.id === 'local' ? 'Modo Local: nada sale de tu navegador.' : `Se envían a ${vendor(p.id)}${viaProxy ? ' (vía el servidor del autor)' : ''} tus mensajes y los datos que Dipas consulte.`
 }
 
 const useIsMobile = () => {
@@ -92,7 +108,10 @@ export default function DipasPanel({ dipas, onClose }) {
   useLayoutEffect(() => {
     const el = listRef.current
     if (el && stickRef.current) el.scrollTop = el.scrollHeight
-  }, [dipas.messages, dipas.busy, showSettings, error, blocked])
+  }, [dipas.messages, dipas.busy, dipas.needsNotice, showSettings, error, blocked])
+
+  // Al elegir motor en el aviso, el «elige antes de enviar» ya no aplica.
+  useEffect(() => { if (!dipas.needsNotice) setError('') }, [dipas.needsNotice])
 
   useEffect(() => {
     if (!showSettings && !mobile) inputRef.current?.focus()
@@ -193,6 +212,7 @@ export default function DipasPanel({ dipas, onClose }) {
               {dipas.messages.map((m) => (m.role === 'proposal'
                 ? <ProposalCard key={m.id} msg={m} onResolve={dipas.resolveProposal} onEdit={dipas.editProposal} preview={dipas.previewIncome} />
                 : <Message key={m.id} msg={m} onRetryLocal={dipas.busy || dipas.hasPending ? null : dipas.retryLocal} />))}
+              {dipas.needsNotice && <ProxyNotice dipas={dipas} />}
               {dipas.busy && !dipas.streaming && (
                 <p className="flex items-center gap-2 text-sm muted" role="status">
                   <span className="flex gap-1" aria-hidden="true">
@@ -234,7 +254,7 @@ export default function DipasPanel({ dipas, onClose }) {
                   </button>
                 )}
               </div>
-              <p className="mt-1.5 px-1 text-[11px] muted lg:text-[.6875rem]">{footerText(dipas.providerInfo, web, dipas.web.ok)}{web ? '' : ' Shift+Enter: nueva línea.'}</p>
+              <p className="mt-1.5 px-1 text-[11px] muted lg:text-[.6875rem]">{footerText(dipas.providerInfo, web, dipas.web.ok, dipas.viaProxy)}{web ? '' : ' Shift+Enter: nueva línea.'}</p>
             </div>
           </>
         )}

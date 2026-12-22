@@ -30,3 +30,7 @@ Thumbs.db
 .claude/
 .cache/
 coverage/
+
+# Proxy (Cloudflare): secretos y estado locales
+.dev.vars*
+.wrangler/

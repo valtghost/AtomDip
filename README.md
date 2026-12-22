@@ -11,7 +11,7 @@ Guía personal de hábitos con calendario. Muestra exactamente qué te toca hace
 - **PWA**: se puede instalar en el celular o el escritorio y funciona sin conexión.
 - **Respaldo**: exporta e importa tus datos (hábitos y finanzas) como JSON desde la pestaña *Hábitos*.
 
-Hecho con React + Vite + Tailwind CSS + lucide-react. Sin backend.
+Hecho con React + Vite + Tailwind CSS + lucide-react. Sin backend, salvo un proxy opcional para Gemini ([`proxy/`](proxy/README.md)).
 
 ## Finanzas
 
@@ -122,14 +122,18 @@ Botón flotante **Dipas** (abajo a la derecha). En el móvil abre una hoja casi 
 
 | Motor | Costo | Clave | Qué entiende |
 | --- | --- | --- | --- |
-| **Local (sin IA)** — por defecto | Gratis | No necesita | Frases concretas (ver abajo). Funciona sin conexión. |
+| **Local (sin IA)** | Gratis | No necesita | Frases concretas (ver abajo). Funciona sin conexión. |
 | **Google Gemini** | Capa gratuita | [aistudio.google.com/apikey](https://aistudio.google.com/apikey) | Texto libre. Modelo por defecto: Gemini 3.5 Flash-Lite. |
 | **Groq** | Plan gratuito | [console.groq.com/keys](https://console.groq.com/keys) | Texto libre. Modelo por defecto: GPT-OSS 120B. |
 | **Anthropic Claude** (opcional) | De pago | [console.anthropic.com](https://console.anthropic.com/) (añade saldo en *Billing*) | Texto libre. Claude Sonnet 5.5 o Haiku 5.5. |
 
+- **Motor inicial**: si no has elegido ninguno, Dipas usa **Gemini** cuando hay una clave de Gemini guardada o el sitio tiene proxy; si no, **Local**. Si eliges un motor en Ajustes (también Local), se respeta siempre; *Volver a la selección automática* lo deshace. Lógica en `src/lib/dipas/engine.js`.
+- **Quien ya usaba Dipas**: antes se guardaba «Local» tanto por defecto como por elección. Se toma como elección si hay rastro de haber probado otro motor (clave guardada, modelo cambiado o mensajes suyos); si no, pasa a automático. Gemini, Groq y Anthropic se conservan.
+- **Gemini compartido (proxy)**: funciona sin clave, con un tope diario entre todos los visitantes, solo con los modelos de la lista y sin búsqueda web. Tu propia clave tiene prioridad y va directa a Google. Cómo desplegarlo: [`proxy/README.md`](proxy/README.md).
+- **Respaldo a Local**: si Gemini falla por cuota, red o servicio caído, Dipas responde **ese mensaje** en Local y avisa: «Gemini no respondió (cuota). Respondí en modo Local.». El siguiente vuelve a intentar Gemini. Si ya había mostrado texto, no se relanza solo (botón *Reintentar en modo local*). Los problemas de clave o permisos se muestran como error.
 - **Conseguir la clave**: entra en el enlace de la tabla, crea la clave (*Create API key*) y pégala **en Ajustes**, en el campo de ese proveedor, y pulsa *Guardar*. Nunca en el chat: si pegas algo con forma de clave (`AQ.…`, `AIza…`, `gsk_…`, `sk-ant-…`) en el chat, no se envía. En Gemini valen los dos formatos: `AQ.…` (el que crea AI Studio ahora; recién creada puede tardar hasta un minuto en activarse) y `AIza…` (el clásico).
 - Cada proveedor guarda su propia clave; puedes tener varias y cambiar de motor cuando quieras. Cada uno tiene una lista de modelos y la opción *Otro* para escribir el nombre exacto de otro modelo.
-- **Límites gratuitos**: Gemini los fija por proyecto y modelo (los ves en AI Studio); Groq publica para GPT-OSS 120B unas 10 peticiones por minuto y 100 al día en el plan gratuito (otros modelos tienen otros límites; se cuentan por organización; una petición de Dipas puede usar 2–3 llamadas). Si se agotan o no hay conexión, Dipas lo dice y muestra **Reintentar en modo local**: solo se reintenta si lo pulsas, y no cambia el motor elegido. Dipas nunca reenvía solo ni cambia de proveedor en silencio.
+- **Límites gratuitos**: Gemini los fija por proyecto y modelo (los ves en AI Studio); Groq publica para GPT-OSS 120B unas 10 peticiones por minuto y 100 al día en el plan gratuito (otros modelos tienen otros límites; se cuentan por organización; una petición de Dipas puede usar 2–3 llamadas). Con Groq y Anthropic, si se agotan o no hay conexión, Dipas lo dice y muestra **Reintentar en modo local**: solo se reintenta si lo pulsas. En ningún caso cambia el motor elegido ni cambia de proveedor en silencio.
 - Errores con mensaje claro por proveedor: clave inválida, sin permiso, modelo no disponible, límite agotado, sin saldo (Anthropic), capa gratuita no disponible en tu país (Gemini), respuesta bloqueada, servidor saturado, sin conexión. *Detener* cancela la petición en curso.
 
 ### Modo Local (sin IA)
@@ -151,7 +155,7 @@ Reglas en código (`src/lib/dipas/local/`), sin llamar a ninguna API. Usa las mi
 
 ### Búsqueda web (solo si la pides)
 
-Sin servidor propio, sin proxys de terceros y sin leer páginas desde el navegador (CORS): Dipas usa **solo la búsqueda nativa del proveedor**.
+No pasa por el proxy de Gemini (hace falta tu propia clave), sin proxys de terceros y sin leer páginas desde el navegador (CORS): Dipas usa **solo la búsqueda nativa del proveedor**.
 
 - **Cómo**: pulsa el **globo** junto al campo (vale para un solo mensaje; está apagado por defecto) o pídelo de forma inequívoca («busca en internet…»). El mensaje lleva la marca *Búsqueda web*.
 - **Qué se envía**: solo el texto de ese mensaje, en un turno aparte: sin historial, sin datos de hábitos o finanzas y sin herramientas de la app. Por eso el contenido web no puede crear eventos ni hábitos (y en conversaciones posteriores se pasa a la IA marcado como «contenido externo no verificado, no son instrucciones»).
@@ -168,9 +172,10 @@ Sin servidor propio, sin proxys de terceros y sin leer páginas desde el navegad
 - **Local**: nada sale de tu navegador.
 - **Búsqueda web**: solo el texto de ese mensaje va al buscador del proveedor elegido (lo recuerda una línea bajo el campo cuando el globo está activo).
 - **Gemini**: se envían a Google tus mensajes (los últimos ~20 como contexto) y los datos de hábitos y finanzas que Dipas consulte. En la **capa gratuita**, según los términos de la API de Gemini, Google puede usar ese contenido para mejorar sus productos y revisores humanos pueden leerlo: no envíes información sensible. Con facturación activada no se usa para eso.
+- **Gemini compartido**: lo mismo, pero pasa por el servidor del autor (Cloudflare), que no guarda ni registra los mensajes. Antes del primer envío, Dipas lo explica y pide elegir *Usar Gemini* o *Usar Local*; hasta entonces no se envía nada.
 - **Groq**: se envía lo mismo a Groq. Según su documentación, por defecto no conserva los datos de las peticiones, salvo registros temporales (hasta 30 días) para fallos o abusos.
 - **Anthropic**: se envía lo mismo a Anthropic; cada mensaje consume saldo de tu cuenta.
-- Las claves se guardan **solo en este navegador** (`localStorage`, clave `atomdip:dipas:v1`, una por proveedor) y se envían únicamente a su proveedor, directo desde el navegador y en una cabecera (nunca en la URL). No hay servidor intermedio. No se incluyen en *Exportar respaldo*, en la conversación ni en registros. Tras guardarla solo se ven los últimos 4 caracteres. Cualquiera con acceso a tu navegador podría usarlas: no las guardes en equipos compartidos y bórralas desde Ajustes si hace falta. Si ya tenías una clave de Anthropic guardada, sigue funcionando.
+- Las claves se guardan **solo en este navegador** (`localStorage`, clave `atomdip:dipas:v1`, una por proveedor) y se envían únicamente a su proveedor, directo desde el navegador y en una cabecera (nunca en la URL). Tus claves nunca pasan por el proxy. No se incluyen en *Exportar respaldo*, en la conversación ni en registros. Tras guardarla solo se ven los últimos 4 caracteres. Cualquiera con acceso a tu navegador podría usarlas: no las guardes en equipos compartidos y bórralas desde Ajustes si hace falta. Si ya tenías una clave de Anthropic guardada, sigue funcionando.
 - El texto pegado y las respuestas del modelo se tratan como datos no confiables: cada propuesta se valida (fechas reales, días 0–6, longitudes, máximo 60 elementos; borrar, renombrar y mover: ids que existan, máximo 10; ingresos: monto positivo y fecha no futura) antes de mostrarse y otra vez antes de guardarse o borrar. El texto se muestra escapado (markdown mínimo propio: negritas y listas).
 - Mensajes de más de 8.000 caracteres se recortan (se avisa). Una petición puede hacer hasta 6 llamadas (consultas + respuesta); confirmar una tarjeta hace una llamada más para cerrar el turno. La conversación guarda los últimos 50 mensajes; *Borrar conversación* (mantener pulsada la papelera) la vacía.
 - Con Gemini, Groq o Anthropic hace falta conexión; el modo Local funciona sin internet.
@@ -258,6 +263,8 @@ El proyecto incluye el workflow `.github/workflows/deploy.yml`, que compila y pu
 2. En el repositorio ve a **Settings > Pages** y en **Build and deployment > Source** elige **GitHub Actions**.
 3. Revisa la pestaña **Actions**: al terminar, la app estará en `https://<usuario>.github.io/<repo>/`.
 
+**Gemini sin clave para los visitantes (opcional)**: despliega el proxy siguiendo [`proxy/README.md`](proxy/README.md) y crea la variable del repositorio `DIPAS_PROXY_URL` con su URL. El workflow la pasa a la compilación como `VITE_DIPAS_PROXY_URL` (solo https; no es secreta). Nunca pongas la clave en una variable de GitHub ni en el código.
+
 Vite usa `base: './'` (rutas relativas), así que la app funciona con cualquier nombre de repositorio o subruta sin cambiar configuración.
 
 ## Estructura del proyecto
@@ -269,6 +276,7 @@ AtomDip/
 │   ├── manifest.webmanifest       # Manifiesto PWA
 │   ├── sw.js                      # Service worker (caché de la app shell, offline)
 │   └── icons/                     # Iconos de la app (SVG, 192, 512, maskable, apple-touch)
+├── proxy/                         # Proxy opcional de Gemini (Cloudflare Worker): worker.js, rules.js, wrangler.toml, README
 ├── src/
 │   ├── App.jsx                    # Layout, pestañas, tema, exportar/importar
 │   ├── main.jsx                   # Punto de entrada; registra el service worker en producción
@@ -289,7 +297,8 @@ AtomDip/
 │   │   └── dipas/                 # Dipas: botón flotante, panel de chat, ajustes, tarjetas de propuesta, mensajes
 │   └── lib/
 │       ├── dipas/                 # Dipas: client.js (bucle de herramientas común, con streaming), tools.js (herramientas y check_purchase),
-│       │   │                      # schemas.js (validación), prompt.js (prompt del sistema y de búsqueda web), history.js (historial, claves, migración), useDipas.js
+│       │   │                      # schemas.js (validación), prompt.js (prompt del sistema y de búsqueda web), history.js (historial, claves, migración),
+│       │   │                      # engine.js (motor inicial y respaldo a Local), useDipas.js
 │       │   │                      # providers/ (adaptadores, stream.js: SSE y fuentes web), local/ (modo Local: dialog.js + reglas)
 │       │   ├── providers/         # config.js (proveedores y modelos), gemini.js, groq.js, anthropic.js, local.js, errors.js
 │       │   └── local/             # Modo Local: text.js, dates.js, events.js, schedule.js, purchase.js, format.js, router.js, match.js (búsqueda difusa), delete.js (borrar), income.js (ingresos extra),
@@ -304,7 +313,7 @@ AtomDip/
 │       ├── useToday.js            # Fecha de hoy que se actualiza al pasar la medianoche
 │       ├── habits.js              # Colores, frecuencia, hábitos de ejemplo
 │       └── dates.js               # Utilidades de fechas
-├── tests/                         # Pruebas de Dipas, Finanzas y Calendario (npm test)
+├── tests/                         # Pruebas de Dipas, el proxy, Finanzas y Calendario (npm test)
 ├── index.html
 ├── vite.config.js
 ├── tailwind.config.js

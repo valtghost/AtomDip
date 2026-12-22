@@ -32,6 +32,9 @@ jobs:
 
       - name: Build
         run: npm run build
+        env:
+          # URL del proxy de Gemini (no es secreta). Sin la variable, la app funciona sin proxy.
+          VITE_DIPAS_PROXY_URL: ${{ vars.DIPAS_PROXY_URL }}
 
       - name: Configure Pages
         uses: actions/configure-pages@v5

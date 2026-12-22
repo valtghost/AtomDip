@@ -1,5 +1,5 @@
 // Registro de proveedores: todos implementan
-//   call({ apiKey, model, system, messages, tools, signal, fetchImpl, env })
+//   call({ apiKey, proxyUrl (solo Gemini), model, system, messages, tools, signal, fetchImpl, env })
 //     -> { text, toolCalls: [{ id, name, input }], stop: 'end'|'tool_use'|'max_tokens'|'refusal', raw }
 // y los de red además:
 //   stream({ ...lo mismo, onToken })  -> igual que call, emitiendo el texto en tiempo real
@@ -14,5 +14,5 @@ import * as local from './local.js'
 
 export const ADAPTERS = { local, gemini, groq, anthropic }
 export const adapterFor = (provider) => ADAPTERS[provider] || null
-export { PROVIDERS, PROVIDER_IDS, AI_PROVIDERS, DEFAULT_PROVIDER, defaultModel, validateModel, isProvider, webSupport, WEB_NOTE } from './config.js'
+export { PROVIDERS, PROVIDER_IDS, AI_PROVIDERS, DEFAULT_PROVIDER, defaultModel, proxyModel, PROXY_URL, validateModel, isProvider, webSupport, WEB_NOTE } from './config.js'
 export { DipasError, RETRY_LOCAL_KINDS, webFailLine } from './errors.js'

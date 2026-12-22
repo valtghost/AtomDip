@@ -8,7 +8,8 @@ import { formatMoney } from '../finance.js'
 import { splitOf } from '../budgetSplit.js'
 import { fmtOnceLong } from '../habits.js'
 import { buildContext, defaultDipas, DIPAS_KEY, keyHint, looksLikeKey, MAX_INPUT, MAX_MESSAGES, sanitizeDipas, validateApiKey } from './history.js'
-import { adapterFor, AI_PROVIDERS, DipasError, isProvider, PROVIDERS, RETRY_LOCAL_KINDS, validateModel, webFailLine, webSupport } from './providers/index.js'
+import { afterFailure, fallbackLine, resolveEngine, routeFor } from './engine.js'
+import { adapterFor, AI_PROVIDERS, DipasError, isProvider, PROVIDERS, validateModel, webFailLine, webSupport } from './providers/index.js'
 import { fold } from './local/text.js'
 import { lastMentioned } from './local/context.js'
 import { amendProposal } from './local/amend.js'
@@ -64,6 +65,7 @@ export function useDipas(store) {
   const resolvedRef = useRef(new Set())
   const dialogRef = useRef({ state: null }) // memoria del modo Local (dato pendiente); solo en la sesión
   const streamStateRef = useRef({ disabled: false }) // tras un fallo de streaming del navegador
+  const runRef = useRef(null) // `run`, para relanzarlo en Local desde sí mismo
   const liveRef = useRef(null) // { id, buf, frame } mensaje que se está recibiendo
 
   useEffect(() => {
@@ -144,17 +146,20 @@ export function useDipas(store) {
     push(newMsg('notice', { tone: 'error', text: err.message, provider, ...extra }))
   }, [endLive, push])
 
-  // Ejecuta (o reanuda) el bucle con un proveedor concreto. job: { provider, userText, userMsgId, history }
+  // Ejecuta (o reanuda) el bucle con un proveedor concreto.
+  // job: { provider, via, userText, userMsgId, history, resumed }
+  // via: 'key' | 'proxy' (fijo todo el turno). resumed: sigue tras resolver una tarjeta.
   // (history: mensajes anteriores a este, para saber a qué se refiere «pásalo…» en modo Local).
   const run = useCallback(async (state, job) => {
     const controller = new AbortController()
     controllerRef.current = controller
     setBusy(true)
     const { provider, userText, userMsgId } = job
+    let sawText = false // el usuario ya vio texto de este turno
+    let fallback = null
     const adapter = adapterFor(provider)
     const s = settingsRef.current
-    const apiKey = provider === 'local' ? '' : s.keys[provider]
-    const model = provider === 'local' ? '' : s.models[provider]
+    const route = routeFor(s, job)
     let gotText = false
     let liveIteration = null
     const onNotice = (text) => push(newMsg('notice', { tone: 'info', text, provider }))
@@ -166,7 +171,7 @@ export function useDipas(store) {
           streamState: streamStateRef.current,
           onNotice,
           opts: {
-            apiKey, model, system: buildSystemPrompt(new Date(), splitOf(storeRef.current.finance)), messages: msgs, tools: TOOL_DEFS, signal: controller.signal, onToken: hooks.onToken,
+            ...route, system: buildSystemPrompt(new Date(), splitOf(storeRef.current.finance)), messages: msgs, tools: TOOL_DEFS, signal: controller.signal, onToken: hooks.onToken,
             // env solo lo usa el modo Local (no sale del navegador; los proveedores de red lo ignoran).
             env: {
               userText, today: toKey(new Date()), dialog: dialogRef.current,
@@ -180,10 +185,11 @@ export function useDipas(store) {
         onToken: (delta, iteration) => {
           if (liveIteration !== null && liveIteration !== iteration) endLive()
           liveIteration = iteration
+          if (delta.trim()) sawText = true
           liveToken(delta, { provider })
         },
         onText: (text, { streamed }) => {
-          if (text.trim()) gotText = true
+          if (text.trim()) gotText = sawText = true
           if (streamed) endLive({ text })
           else if (text) push(newMsg('assistant', { text, provider }))
           liveIteration = null
@@ -205,13 +211,20 @@ export function useDipas(store) {
     } catch (e) {
       loopRef.current = null
       const err = e instanceof DipasError ? e : new DipasError('bad_response', 'Ocurrió un error inesperado con Dipas.')
-      const offerLocal = provider !== 'local' && RETRY_LOCAL_KINDS.has(err.kind) && userMsgId
-      failLive(err, provider, offerLocal ? { retryOf: userMsgId } : {})
+      const next = controller.signal.aborted ? 'none' : afterFailure({ provider, kind: err.kind, sawText, resumed: job.resumed })
+      if (next === 'local') {
+        endLive({}, true)
+        push(newMsg('notice', { tone: 'info', text: fallbackLine(err.kind), provider }))
+        fallback = { ...job, provider: 'local', via: null, userMsgId: null }
+      } else failLive(err, provider, next === 'offer' && userMsgId ? { retryOf: userMsgId } : {})
     } finally {
       if (controllerRef.current === controller) controllerRef.current = null
       setBusy(false)
     }
+    // Respaldo solo para este turno: no cambia el motor elegido.
+    if (fallback) return runRef.current({ messages: [{ role: 'user', text: userText }], iterations: 0 }, fallback)
   }, [push, runner, liveToken, endLive, failLive])
+  runRef.current = run
 
   // Turno de búsqueda web: SOLO la pregunta del usuario va al proveedor, sin historial, sin datos de
   // la app y sin herramientas de escritura (el contenido web no puede disparar acciones).
@@ -253,7 +266,7 @@ export function useDipas(store) {
   }, [push, liveToken, endLive, failLive])
 
   const hasPending = messages.some((m) => m.role === 'proposal' && m.status === 'pending')
-  const ready = settings.provider === 'local' || !!settings.keys[settings.provider]
+  const engine = resolveEngine(settings)
 
   const send = useCallback((raw, opts = {}) => {
     const text = typeof raw === 'string' ? raw.trim() : ''
@@ -261,7 +274,8 @@ export function useDipas(store) {
     const s = settingsRef.current
     if (controllerRef.current) return { ok: false }
     if (looksLikeKey(text)) return { ok: false, error: 'Eso parece una clave API: no la envíes en el chat. Guárdala en Ajustes de Dipas.' }
-    if (s.provider !== 'local' && !s.keys[s.provider]) return { ok: false, error: `Primero guarda tu clave de ${PROVIDERS[s.provider].label} en Ajustes o elige el modo Local.` }
+    const { provider, via, ready, needsNotice } = resolveEngine(s)
+    if (!ready) return { ok: false, error: `Primero guarda tu clave de ${PROVIDERS[provider].label} en Ajustes o elige el modo Local.` }
     const history = messagesRef.current
     const pendingMsg = history.findLast((m) => m.role === 'proposal' && m.status === 'pending')
     if (pendingMsg) {
@@ -270,9 +284,10 @@ export function useDipas(store) {
       const fix = opts.web || text.length > 300 ? null : amendProposal(pendingMsg, text, { today: toKey(new Date()), habits: storeRef.current.habits || [] })
       if (!fix) return { ok: false, error: PENDING_ERROR }
       const card = { ...pendingMsg, ...(fix.items ? { items: fix.items } : {}) }
-      setMessages((list) => [...list.filter((m) => m.id !== card.id), newMsg('user', { text }), newMsg('assistant', { text: fix.text, provider: s.provider }), card].slice(-MAX_MESSAGES))
+      setMessages((list) => [...list.filter((m) => m.id !== card.id), newMsg('user', { text }), newMsg('assistant', { text: fix.text, provider }), card].slice(-MAX_MESSAGES))
       return { ok: true }
     }
+    if (needsNotice) return { ok: false, error: 'Antes de enviar, elige arriba: usar Gemini o usar Local.' }
     const truncated = text.length > MAX_INPUT
     const clean = text.slice(0, MAX_INPUT)
     const web = !!opts.web || wantsWeb(clean)
@@ -280,13 +295,13 @@ export function useDipas(store) {
     push(userMsg)
     loopRef.current = null
     if (web) {
-      const sup = webSupport(s.provider, s.models[s.provider])
-      if (!sup.ok) push(newMsg('notice', { tone: 'info', text: sup.line, provider: s.provider }))
-      else runWeb({ provider: s.provider, userText: clean })
+      const sup = webSupport(provider, s.models[provider], via)
+      if (!sup.ok) push(newMsg('notice', { tone: 'info', text: sup.line, provider }))
+      else runWeb({ provider, userText: clean })
       return { ok: true, truncated }
     }
     const context = buildContext(history, clean)
-    run({ messages: context, iterations: 0 }, { provider: s.provider, userText: clean, userMsgId: userMsg.id, history })
+    run({ messages: context, iterations: 0 }, { provider, via, userText: clean, userMsgId: userMsg.id, history })
     return { ok: true, truncated }
   }, [push, run, runWeb])
 
@@ -397,7 +412,9 @@ export function useDipas(store) {
       if ([...loop.results.values()].every((v) => v !== null)) {
         loopRef.current = null
         const results = [...loop.results.entries()].map(([toolUseId, c]) => ({ toolUseId, content: c }))
-        run(resumeState(loop.awaiting, results), loop.job)
+        // Si mientras tanto eligió otro motor, no se envía nada más al anterior: la tarjeta ya quedó resuelta.
+        const now = resolveEngine(settingsRef.current).provider
+        if (loop.job.provider === 'local' || loop.job.provider === now) run(resumeState(loop.awaiting, results), { ...loop.job, resumed: true })
       }
     }
     return { ok: true }
@@ -421,13 +438,16 @@ export function useDipas(store) {
   }, [])
   const clearKey = useCallback((provider) => {
     if (!AI_PROVIDERS.includes(provider)) return
-    if (settingsRef.current.provider === provider) controllerRef.current?.abort()
+    if (resolveEngine(settingsRef.current).provider === provider) controllerRef.current?.abort()
     setSettings((s) => ({ ...s, keys: { ...s.keys, [provider]: '' } }))
   }, [])
+  // Elección explícita del usuario; null vuelve a la selección automática.
   const setProvider = useCallback((provider) => {
-    if (!isProvider(provider) || controllerRef.current) return
+    if ((provider !== null && !isProvider(provider)) || controllerRef.current) return
     setSettings((s) => ({ ...s, provider }))
   }, [])
+  // Aceptó el aviso de privacidad del Gemini compartido (proxy).
+  const acceptProxy = useCallback(() => setSettings((s) => ({ ...s, proxyOk: true })), [])
   const setModel = useCallback((provider, model) => {
     const v = validateModel(provider, model)
     if (!v.ok) return v
@@ -436,11 +456,14 @@ export function useDipas(store) {
   }, [])
 
   return {
-    provider: settings.provider,
-    providerInfo: PROVIDERS[settings.provider],
-    web: webSupport(settings.provider, settings.models[settings.provider]),
+    provider: engine.provider,
+    auto: engine.auto, // sin elección explícita
+    viaProxy: engine.via === 'proxy',
+    needsNotice: engine.needsNotice, // falta aceptar el aviso de privacidad: no se envía nada
+    providerInfo: PROVIDERS[engine.provider],
+    web: webSupport(engine.provider, settings.models[engine.provider], engine.via),
     streaming: messages.some((m) => m.streaming),
-    ready,
+    ready: engine.ready,
     models: settings.models,
     hasKeyFor: (p) => !!settings.keys[p],
     keyHints: Object.fromEntries(AI_PROVIDERS.map((p) => [p, keyHint(settings.keys[p])])), // nunca la clave completa
@@ -458,6 +481,7 @@ export function useDipas(store) {
     saveKey,
     clearKey,
     setProvider,
+    acceptProxy,
     setModel,
     storageError,
     dismissStorageError: () => setStorageError(null),

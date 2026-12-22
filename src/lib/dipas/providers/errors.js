@@ -16,7 +16,7 @@ export class DipasError extends Error {
 }
 
 // Errores tras los que se ofrece «Reintentar en modo local» (cuota/límite, red, servicio caído,
-// sin saldo o región no disponible). Nunca se reintenta solo: el usuario pulsa el botón.
+// sin saldo o región no disponible). Con Gemini, algunos pasan solos a Local: ver ../engine.js.
 export const RETRY_LOCAL_KINDS = new Set(['rate', 'network', 'overloaded', 'billing', 'region'])
 
 export const clip = (s, n) => (typeof s === 'string' ? redactKeys(s).slice(0, n) : '')

@@ -19,6 +19,8 @@
 //  `{ google_search: {} }`. Combinarla con functionDeclarations es Preview (exige
 //  includeServerSideToolInvocations y modo VALIDATED), así que Dipas hace un turno SEPARADO solo de
 //  búsqueda, sin herramientas de la app. En la capa gratuita figura como "Not available".
+//  Proxy (carpeta proxy/): sin clave propia y con `proxyUrl`, la misma petición va al proxy del autor,
+//  que añade la clave en el servidor. Aquí no se envía ninguna clave.
 import { clip, DipasError, portableSchema, postJson } from './errors.js'
 import { cleanSources, eventJson, postStream } from './stream.js'
 
@@ -45,6 +47,24 @@ export function errorFromResponse(status, body, model) {
   if (status >= 500) return new DipasError('overloaded', 'El servicio de Gemini está saturado o tuvo un error. Inténtalo de nuevo en unos minutos.', status)
   if (status === 400 && /model/i.test(msg) && /not found|not supported|unknown/i.test(msg)) return new DipasError('model', `El modelo «${clip(model, 60)}» no está disponible en Gemini. Elige otro en Ajustes.`, status)
   return new DipasError('invalid', `Gemini rechazó la solicitud${msg ? `: ${msg}` : '.'}`, status)
+}
+
+// Errores del proxy: la clave no es del usuario, así que los mensajes no le piden revisarla.
+export function errorFromProxy(status, body, model) {
+  const st = body?.error?.status || ''
+  if (['PROXY_AUTH', 'PROXY_CONFIG', 'PROXY_ORIGIN'].includes(st) || status === 401 || status === 403) return new DipasError('permission', 'El Gemini compartido de AtomDip no está bien configurado. Guarda tu propia clave en Ajustes o usa el modo Local.', status)
+  if (st === 'FAILED_PRECONDITION') return new DipasError('region', 'El Gemini compartido no está disponible en este momento (región o facturación). Guarda tu propia clave en Ajustes o usa el modo Local.', status)
+  if (st === 'PROXY_DAILY') return new DipasError('rate', 'El Gemini compartido llegó a su tope de hoy. Vuelve mañana, guarda tu propia clave en Ajustes o usa el modo Local.', status)
+  if (status === 429 || st === 'RESOURCE_EXHAUSTED') return new DipasError('rate', 'Se agotó la cuota del Gemini compartido. Espera un poco, guarda tu propia clave en Ajustes o usa el modo Local.', status)
+  if (status === 404) return new DipasError('model', `El Gemini compartido no ofrece el modelo «${clip(model, 60)}». Elige otro en Ajustes.`, status)
+  if (status === 413) return new DipasError('too_large', 'La conversación es demasiado larga para el Gemini compartido. Bórrala o envía un mensaje más corto.', status)
+  if (status >= 500) return new DipasError('overloaded', 'El Gemini compartido está saturado o tuvo un error. Inténtalo de nuevo en unos minutos.', status)
+  return new DipasError('invalid', 'El Gemini compartido rechazó la solicitud.', status)
+}
+
+const errorFor = ({ apiKey, proxyUrl }) => (!apiKey && proxyUrl ? errorFromProxy : errorFromResponse)
+const requireRoute = ({ apiKey, proxyUrl }) => {
+  if (!apiKey && !proxyUrl) throw new DipasError('no_key', 'Falta la clave de Gemini. Añádela en Ajustes de Dipas.')
 }
 
 export const toolsToNative = (tools) => [{
@@ -75,10 +95,11 @@ export function toNative(messages) {
   return out
 }
 
-export function buildRequest({ apiKey, model, system, messages, tools, stream = false }) {
+export function buildRequest({ apiKey, proxyUrl, model, system, messages, tools, stream = false }) {
+  const viaProxy = !apiKey && proxyUrl
   return {
-    url: `${API_BASE}${encodeURIComponent(model)}:${stream ? 'streamGenerateContent?alt=sse' : 'generateContent'}`,
-    headers: { 'content-type': 'application/json', 'x-goog-api-key': apiKey },
+    url: `${viaProxy ? `${proxyUrl}/v1beta/models/` : API_BASE}${encodeURIComponent(model)}:${stream ? 'streamGenerateContent?alt=sse' : 'generateContent'}`,
+    headers: { 'content-type': 'application/json', ...(viaProxy ? {} : { 'x-goog-api-key': apiKey }) },
     body: {
       systemInstruction: { parts: [{ text: system }] },
       contents: toNative(messages),
@@ -111,11 +132,11 @@ export function parseResponse(json) {
   return { text, toolCalls, stop, raw: { provider: 'gemini', parts } }
 }
 
-export async function call({ apiKey, model, system, messages, tools, signal, fetchImpl }) {
-  if (!apiKey) throw new DipasError('no_key', 'Falta la clave de Gemini. Añádela en Ajustes de Dipas.')
-  const req = buildRequest({ apiKey, model, system, messages, tools })
+export async function call({ apiKey, proxyUrl, model, system, messages, tools, signal, fetchImpl }) {
+  requireRoute({ apiKey, proxyUrl })
+  const req = buildRequest({ apiKey, proxyUrl, model, system, messages, tools })
   const { res, json } = await postJson({ ...req, signal, fetchImpl, providerName: NAME })
-  if (!res.ok) throw errorFromResponse(res.status, json, model)
+  if (!res.ok) throw errorFor({ apiKey, proxyUrl })(res.status, json, model)
   return parseResponse(json)
 }
 
@@ -125,7 +146,7 @@ const plainText = (p) => p && typeof p.text === 'string' && Object.keys(p).lengt
 
 // Acumula los eventos de streamGenerateContent. onToken(delta) recibe solo texto visible (no
 // pensamientos). finish() devuelve lo mismo que parseResponse.
-export function createStreamAccumulator({ onToken = () => {}, model = '' } = {}) {
+export function createStreamAccumulator({ onToken = () => {}, model = '', toError = errorFromResponse } = {}) {
   const parts = []
   let finishReason = ''
   let blockReason = ''
@@ -133,7 +154,7 @@ export function createStreamAccumulator({ onToken = () => {}, model = '' } = {})
   return {
     push(json) {
       if (!json) return
-      if (json.error) throw errorFromResponse(Number(json.error.code) || 500, json, model)
+      if (json.error) throw toError(Number(json.error.code) || 500, json, model)
       if (json.promptFeedback?.blockReason) blockReason = json.promptFeedback.blockReason
       const cand = Array.isArray(json.candidates) ? json.candidates[0] : null
       if (!cand) return
@@ -157,11 +178,12 @@ export function createStreamAccumulator({ onToken = () => {}, model = '' } = {})
   }
 }
 
-export async function stream({ apiKey, model, system, messages, tools, signal, fetchImpl, onToken }) {
-  if (!apiKey) throw new DipasError('no_key', 'Falta la clave de Gemini. Añádela en Ajustes de Dipas.')
-  const req = buildRequest({ apiKey, model, system, messages, tools, stream: true })
-  const acc = createStreamAccumulator({ onToken, model })
-  const r = await postStream({ ...req, signal, fetchImpl, providerName: NAME, errorFromResponse, model, onEvent: (ev) => acc.push(eventJson(ev.data, NAME)) })
+export async function stream({ apiKey, proxyUrl, model, system, messages, tools, signal, fetchImpl, onToken }) {
+  requireRoute({ apiKey, proxyUrl })
+  const req = buildRequest({ apiKey, proxyUrl, model, system, messages, tools, stream: true })
+  const toError = errorFor({ apiKey, proxyUrl })
+  const acc = createStreamAccumulator({ onToken, model, toError })
+  const r = await postStream({ ...req, signal, fetchImpl, providerName: NAME, errorFromResponse: toError, model, onEvent: (ev) => acc.push(eventJson(ev.data, NAME)) })
   if (r.mode === 'json') return parseResponse(Array.isArray(r.json) ? r.json[r.json.length - 1] : r.json)
   return acc.finish()
 }
