@@ -1,0 +1,75 @@
+import { useState } from 'react'
+import { checkCredentials, MIN_PASSWORD } from '../../lib/cloud/auth.js'
+import { fieldCls, Segmented } from '../finance/Modal.jsx'
+import PasswordField from './PasswordField.jsx'
+import { linkBtn, primaryBtn } from './status.js'
+
+const SUBMIT = { signin: 'Iniciar sesión', signup: 'Crear cuenta', reset: 'Enviar enlace' }
+
+// Iniciar sesión, crear cuenta y recuperar contraseña. Las contraseñas solo viven en este formulario.
+export default function AuthForm({ cloud }) {
+  const [mode, setMode] = useState('signin')
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [repeat, setRepeat] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState(null) // { tone, text, resend }
+
+  const go = (m) => { setMode(m); setMsg(null); setPassword(''); setRepeat('') }
+  const act = async (fn) => {
+    setBusy(true)
+    setMsg(null)
+    try { setMsg(await fn()) } finally { setBusy(false) }
+  }
+  const submit = (e) => {
+    e.preventDefault()
+    if (busy) return
+    const bad = checkCredentials({ email, password, repeat }, mode)
+    if (bad) return setMsg({ tone: 'error', text: bad })
+    const to = email.trim()
+    act(async () => {
+      if (mode === 'reset') {
+        const r = await cloud.resetPassword(to)
+        return r.ok ? { tone: 'ok', text: 'Si ese correo tiene una cuenta, te llegará un enlace para elegir otra contraseña. Mira también en spam.' } : { tone: 'error', text: r.error }
+      }
+      const r = mode === 'signup' ? await cloud.signUp(to, password) : await cloud.signIn(to, password)
+      if (!r.ok) return { tone: 'error', text: r.error, resend: r.code === 'email_not_confirmed' }
+      setPassword('')
+      setRepeat('')
+      return r.confirm ? { tone: 'ok', text: 'Revisa tu correo y abre el enlace para confirmar la cuenta (mira también en spam). Si ya tenías una, no llegará nada: inicia sesión o recupera la contraseña.', resend: true } : null
+    })
+  }
+  const resend = () => act(async () => {
+    const r = await cloud.resend(email.trim())
+    return r.ok ? { tone: 'ok', text: 'Si la cuenta está pendiente de confirmar, te enviamos otro enlace.' } : { tone: 'error', text: r.error }
+  })
+
+  return (
+    <form onSubmit={submit} noValidate className="space-y-4">
+      {mode === 'reset'
+        ? <p className="text-sm muted">Te enviaremos un enlace para elegir otra contraseña.</p>
+        : <Segmented label="Cuenta" value={mode} onChange={go} options={[['signin', 'Iniciar sesión'], ['signup', 'Crear cuenta']]} />}
+      <label className="block space-y-1.5">
+        <span className="text-xs muted">Correo</span>
+        <input type="email" className={fieldCls} value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" autoCapitalize="off" spellCheck={false} />
+      </label>
+      {mode !== 'reset' && <PasswordField key={mode} label={mode === 'signup' ? `Contraseña (mínimo ${MIN_PASSWORD} caracteres)` : 'Contraseña'} value={password} onChange={setPassword} autoComplete={mode === 'signup' ? 'new-password' : 'current-password'} />}
+      {mode === 'signup' && (
+        <>
+          <PasswordField label="Repite la contraseña" value={repeat} onChange={setRepeat} autoComplete="new-password" />
+          <p className="text-xs muted"><strong className="font-medium text-stone-700 dark:text-stone-300">Privacidad.</strong> Tus hábitos, finanzas y conversaciones con Dipas se guardarán en la base de datos (Supabase) del autor de AtomDip. Otros usuarios no pueden verlos, pero quien administra el proyecto sí. Tus claves de IA no se suben nunca. Puedes borrar tus datos de la nube cuando quieras.</p>
+        </>
+      )}
+      {msg && (
+        <p className={`text-sm ${msg.tone === 'error' ? 'text-rose-500' : 'text-emerald-600 dark:text-emerald-400'}`} role={msg.tone === 'error' ? 'alert' : 'status'}>
+          {msg.text} {msg.resend && <button type="button" disabled={busy} onClick={resend} className="underline underline-offset-2">Reenviar enlace</button>}
+        </p>
+      )}
+      <div className="flex items-center justify-between gap-3">
+        {mode === 'signin' ? <button type="button" className={linkBtn} onClick={() => go('reset')}>¿Olvidaste tu contraseña?</button>
+          : mode === 'reset' ? <button type="button" className={linkBtn} onClick={() => go('signin')}>Volver</button> : <span />}
+        <button type="submit" disabled={busy} className={primaryBtn}>{busy ? 'Un momento…' : SUBMIT[mode]}</button>
+      </div>
+    </form>
+  )
+}

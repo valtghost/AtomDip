@@ -12,7 +12,6 @@
 //    clave única: aunque lastProcessed se pierda (respaldo antiguo, dos pestañas) no se duplica.
 //  - Una regla nunca genera ocurrencias antes de su `startDate`.
 import { addDays, fromKey, toKey } from './dates.js'
-import { uid } from './habits.js'
 
 export const isDay = (d) => Number.isInteger(d) && d >= 1 && d <= 31
 export const lastDayOfMonth = (y, m) => new Date(y, m + 1, 0).getDate()
@@ -23,6 +22,8 @@ export const prevKey = (k) => toKey(addDays(fromKey(k), -1))
 const maxKey = (...keys) => keys.filter(Boolean).reduce((a, b) => (a > b ? a : b), '')
 
 export const occurrenceKey = (ruleId, date) => `${ruleId}@${date}`
+// El id también sale de la clave: dos dispositivos que registran el mismo movimiento crean el mismo.
+const movementId = (ruleId, date) => `auto-${occurrenceKey(ruleId, date)}`
 
 // Reparte un total (centavos) en n partes sin perder centavos: el último pago absorbe el resto.
 export function splitAmount(total, n) {
@@ -99,7 +100,7 @@ export function nextOccurrence(rule, today) {
 
 // Registra todas las ocurrencias pendientes hasta `today` (inclusive). Idempotente: si no hay nada
 // nuevo devuelve el MISMO objeto `state` (útil para evitar renders y escrituras innecesarias).
-export function processRecurring(state, today, { now = Date.now(), makeId = uid } = {}) {
+export function processRecurring(state, today, { now = Date.now() } = {}) {
   const existing = new Set()
   for (const x of [...state.incomes, ...state.expenses]) if (x.ruleId && x.occurrence) existing.add(occurrenceKey(x.ruleId, x.occurrence))
 
@@ -113,7 +114,7 @@ export function processRecurring(state, today, { now = Date.now(), makeId = uid 
       const key = occurrenceKey(rule.id, o.date)
       if (o.amount <= 0 || existing.has(key)) continue
       existing.add(key)
-      const base = { id: makeId(), amount: o.amount, date: o.date, ruleId: rule.id, occurrence: o.date, createdAt: now }
+      const base = { id: movementId(rule.id, o.date), amount: o.amount, date: o.date, ruleId: rule.id, occurrence: o.date, createdAt: now }
       if (rule.kind === 'income') newIncomes.push({ ...base, description: rule.src.name || 'Ingreso fijo' })
       else newExpenses.push({ ...base, description: rule.src.name, categoryId: rule.src.categoryId })
     }

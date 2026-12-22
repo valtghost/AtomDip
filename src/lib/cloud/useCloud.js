@@ -1,0 +1,258 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { appUrl, authError, readAuthLink } from './auth.js'
+import { loadClient } from './client.js'
+import { CLOUD } from './config.js'
+import { emptyDoc } from './document.js'
+import { createEngine } from './engine.js'
+import { AUTH_KEY, createLocal, META_KEY } from './local.js'
+import { createRemote } from './remote.js'
+
+const FOCUS_EVERY = 10000 // al volver a la pestaña, como mucho una consulta cada 10 s
+const link = CLOUD && typeof location !== 'undefined' ? readAuthLink(location.href) : null
+const lock = (fn) => (navigator.locks ? navigator.locks.request(META_KEY, fn) : fn())
+
+// Los datos de la app no se cambian con Dipas respondiendo ni con un formulario abierto (los modales de
+// la propia sincronización llevan data-cloud).
+const formOpen = () => !!document.querySelector('[data-overlay]:not([data-cloud] *):not([data-dipas-overlay])')
+
+// Cuenta y sincronización. `data`: valores cuyo cambio indica que hay algo que subir.
+// dipas: { busy, stop }. clearTimers: descarta las cuentas en curso.
+export function useCloud({ data, dipas, clearTimers }) {
+  const [user, setUser] = useState(null) // { id, email }
+  const [sync, setSync] = useState({ phase: 'off', choice: null, error: '', at: 0 })
+  const [recovery, setRecovery] = useState(false)
+  const [notice, setNotice] = useState(null) // { tone, text }
+  const [backups, setBackups] = useState([])
+  const live = useRef({})
+  live.current = { dipas, clearTimers, user }
+  const mine = useRef(false) // el cierre de sesión en curso lo pidió esta pestaña
+
+  // Una sola vez. Sin variables de Supabase no se crea nada.
+  const core = useMemo(() => {
+    if (!CLOUD) return null
+    const local = createLocal()
+    let ready = null
+    let engine = null
+    const ensure = () => {
+      ready ??= loadClient(CLOUD).then((client) => {
+        engine = createEngine({ remote: createRemote(client), local, lock, canApply: () => !live.current.dipas.busy && !formOpen(), onState: setSync })
+        core.engine = engine
+        client.auth.onAuthStateChange((event, session) => setTimeout(() => onAuth(event, session), 0))
+        return client
+      }).catch((e) => { ready = null; throw e })
+      return ready
+    }
+    let recovering = link?.type === 'recovery' && !link.error
+    const enter = (u) => {
+      if (live.current.user?.id !== u.id) setUser({ id: u.id, email: u.email || '' })
+      if (recovering) setRecovery(true)
+      else engine.setUser(u.id)
+    }
+    const onAuth = (event, session) => {
+      // Primer aviso: el SDK ya leyó el enlace. Se quitan de la dirección sus restos (errores, # vacío).
+      if (event === 'INITIAL_SESSION' && link) history.replaceState(history.state, '', appUrl(location.href))
+      if (event === 'SIGNED_OUT') {
+        recovering = false
+        setRecovery(false)
+        engine.setUser(null)
+        if (live.current.user && !mine.current) setNotice({ tone: 'warn', text: 'La sesión se cerró. Tus datos siguen en este navegador, sin sincronizar.' })
+        setUser(null)
+        return
+      }
+      if (session?.user) {
+        enter(session.user)
+        if (event === 'TOKEN_REFRESHED' && engine.state.error === 'auth') engine.sync()
+        return
+      }
+      // Sin conexión y con el acceso vencido, el SDK no entrega la sesión, pero sigue guardada.
+      const saved = local.sessionUser()
+      if (saved) return enter(saved)
+      if (live.current.user) setNotice({ tone: 'warn', text: 'Tu sesión venció. Inicia sesión de nuevo; tus datos siguen en este navegador.' })
+      setUser(null)
+    }
+    return { local, ensure, engine: null, endRecovery: () => { recovering = false } }
+  }, [])
+
+  const refreshBackups = useCallback(() => {
+    const owner = core && (live.current.user?.id || core.local.meta()?.owner)
+    setBackups(owner ? core.local.backups(owner) : [])
+  }, [core])
+  useEffect(refreshBackups, [refreshBackups, user, sync.phase])
+
+  // Arranque: sesión guardada o vuelta de un enlace. Si el SDK no se pudo descargar, al volver la conexión.
+  useEffect(() => {
+    if (!core) return
+    const { local } = core
+    const start = () => {
+      const saved = local.sessionUser()
+      if (!saved && !link) return
+      if (saved) setUser((u) => u || saved)
+      // Sin red, el SDK puede tardar en rendirse: mientras, se dice que está pendiente.
+      setTimeout(() => setSync((s) => (s.phase === 'off' && local.sessionUser() ? { ...s, phase: 'pending', error: 'network' } : s)), 5000)
+      return core.ensure().then(() => {
+        if (!link) return
+        if (link.error) setNotice({ tone: 'error', text: authError({ code: link.error, status: 400 }) })
+        else if (link.type === 'signup') setNotice({ tone: 'ok', text: 'Correo confirmado: ya iniciaste sesión.' })
+      }).catch(() => setSync((s) => ({ ...s, phase: 'pending', error: 'network' })))
+    }
+    start()
+    let last = Date.now()
+    const onBack = () => {
+      if (document.visibilityState !== 'visible' || Date.now() - last < FOCUS_EVERY) return
+      last = Date.now()
+      core.engine?.sync()
+    }
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') { if (core.engine?.state.phase !== 'off' && core.engine?.unsynced()) core.engine.flush() }
+      else onBack()
+    }
+    const onOnline = () => { if (core.engine) core.engine.sync(); else start() }
+    // Otra pestaña respondió una pregunta, sincronizó o inició sesión.
+    const onStorage = (e) => {
+      if (e.key === AUTH_KEY && e.newValue && !core.engine) start()
+      if (e.key === META_KEY && core.engine?.state.choice) core.engine.sync()
+      refreshBackups()
+    }
+    window.addEventListener('focus', onBack)
+    window.addEventListener('online', onOnline)
+    window.addEventListener('storage', onStorage)
+    document.addEventListener('visibilitychange', onVisibility)
+    return () => {
+      window.removeEventListener('focus', onBack)
+      window.removeEventListener('online', onOnline)
+      window.removeEventListener('storage', onStorage)
+      document.removeEventListener('visibilitychange', onVisibility)
+    }
+  }, [core, refreshBackups])
+
+  useEffect(() => { core?.engine?.changed() }, data) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // -> { ok, error?, data? }
+  const auth = useCallback(async (fn) => {
+    try {
+      const client = await core.ensure()
+      const { data: out, error } = await fn(client.auth)
+      return error ? { ok: false, code: error.code, error: authError(error) } : { ok: true, data: out }
+    } catch (e) {
+      return { ok: false, error: authError(e) }
+    }
+  }, [core])
+
+  const signIn = useCallback((email, password) => auth((a) => a.signInWithPassword({ email, password })), [auth])
+  const signUp = useCallback(async (email, password) => {
+    const r = await auth((a) => a.signUp({ email, password, options: { emailRedirectTo: appUrl(location.href) } }))
+    return r.ok ? { ok: true, confirm: !r.data.session } : r
+  }, [auth])
+  const resend = useCallback((email) => auth((a) => a.resend({ type: 'signup', email, options: { emailRedirectTo: appUrl(location.href) } })), [auth])
+  const resetPassword = useCallback((email) => auth((a) => a.resetPasswordForEmail(email, { redirectTo: appUrl(location.href) })), [auth])
+
+  // Contraseña nueva tras el enlace de recuperación. Las demás sesiones de la cuenta se cierran.
+  const setPassword = useCallback(async (password) => {
+    const r = await auth((a) => a.updateUser({ password }))
+    if (!r.ok) return r
+    await auth((a) => a.signOut({ scope: 'others' }))
+    core.endRecovery()
+    setRecovery(false)
+    setNotice({ tone: 'ok', text: 'Contraseña cambiada.' })
+    core.engine.setUser(live.current.user.id)
+    return r
+  }, [auth, core])
+
+  const quiet = useCallback(async () => {
+    live.current.dipas.stop()
+    for (let i = 0; i < 60 && live.current.dipas.busy; i++) await new Promise((r) => setTimeout(r, 50))
+  }, [])
+
+  const leave = useCallback(async () => {
+    mine.current = true
+    core.engine?.setUser(null)
+    try { await auth((a) => a.signOut({ scope: 'local' })) } finally { mine.current = false }
+    core.endRecovery()
+    setRecovery(false)
+    setUser(null)
+  }, [auth, core])
+
+  // Intenta subir lo pendiente antes de preguntar cómo cerrar. -> { unsynced }
+  const prepareSignOut = useCallback(async () => {
+    await core.engine?.flush()
+    return { unsynced: core.engine ? core.engine.unsynced() : true }
+  }, [core])
+
+  // wipe: quita los datos de este navegador. wipeKeys: también las claves de IA.
+  const signOut = useCallback(async ({ wipe = false, wipeKeys = false } = {}) => {
+    const owner = live.current.user?.id
+    if (wipe) await quiet()
+    await leave()
+    if (!wipe) return { ok: true }
+    try {
+      await lock(() => {
+        core.local.write(emptyDoc(), { wipeKeys })
+        core.local.forget(owner)
+      })
+      live.current.clearTimers()
+      return { ok: true }
+    } catch {
+      return { ok: false, error: 'La sesión se cerró, pero no se pudieron quitar los datos de este navegador.' }
+    }
+  }, [core, leave, quiet])
+
+  // Borra la fila de la nube y cierra la sesión (si no, se volvería a ofrecer subirla).
+  const deleteCloud = useCallback(async () => {
+    try {
+      const client = await core.ensure()
+      const { id } = live.current.user
+      core.engine.setUser(null)
+      await lock(async () => {
+        await createRemote(client).remove(id)
+        core.local.setMeta(null)
+      })
+      await leave()
+      setNotice({ tone: 'ok', text: 'Tus datos se borraron de la nube. Los de este navegador siguen aquí.' })
+      return { ok: true }
+    } catch {
+      if (live.current.user) core.engine?.setUser(live.current.user.id)
+      return { ok: false, error: 'No se pudieron borrar los datos de la nube. Revisa tu conexión y prueba de nuevo.' }
+    }
+  }, [core, leave])
+
+  const resolve = useCallback(async (pick, opts) => {
+    const foreign = core.engine.state.choice?.kind === 'foreign'
+    await quiet()
+    const r = await core.engine.resolve(pick, opts)
+    if (foreign && r === 'done') live.current.clearTimers()
+    refreshBackups()
+    return r
+  }, [core, quiet, refreshBackups])
+
+  // Volver a una copia. Lo actual se guarda antes como otra copia; después se sincroniza como un cambio.
+  const restoreBackup = useCallback(async (b) => {
+    await quiet()
+    try {
+      await lock(() => {
+        const now = core.local.read()
+        core.local.addBackup(b.owner, 'restore', now)
+        core.local.write(b.doc)
+      })
+      live.current.clearTimers()
+      refreshBackups()
+      return { ok: true }
+    } catch {
+      refreshBackups()
+      return { ok: false, error: 'No se pudo restaurar: no hay espacio en este navegador. No se cambió nada.' }
+    }
+  }, [core, quiet, refreshBackups])
+  const removeBackup = useCallback((id) => { core.local.removeBackup(id); refreshBackups() }, [core, refreshBackups])
+
+  return {
+    available: !!CLOUD,
+    user, sync, recovery, notice, backups,
+    clearNotice: useCallback(() => setNotice(null), []),
+    signIn, signUp, resend, resetPassword, setPassword,
+    prepareSignOut, signOut, deleteCloud,
+    syncNow: useCallback(() => core.engine?.sync(), [core]),
+    resolve,
+    dismissChoice: useCallback(() => core.engine.dismiss(), [core]),
+    reopenChoice: useCallback(() => core.engine.reopen(), [core]),
+    restoreBackup, removeBackup,
+  }
+}

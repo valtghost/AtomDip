@@ -33,8 +33,8 @@ function KeySteps({ p }) {
   )
 }
 
-function Privacy({ id, viaProxy }) {
-  if (id === 'local') return <p><strong className={strong}>Privacidad.</strong> El modo Local no envía nada a ninguna parte: todo se interpreta en este navegador, también sin conexión.</p>
+function Privacy({ id, viaProxy, synced }) {
+  if (id === 'local') return <p><strong className={strong}>Privacidad.</strong> {synced ? 'El modo Local interpreta todo en este navegador, también sin conexión. Como iniciaste sesión, la conversación se copia en tu cuenta.' : 'El modo Local no envía nada a ninguna parte: todo se interpreta en este navegador, también sin conexión.'}</p>
   if (id === 'gemini') return (
     <>
       {viaProxy && <p><strong className={strong}>Gemini compartido.</strong> Las peticiones pasan por el servidor del autor de AtomDip (Cloudflare), que añade la clave y las reenvía a Google. No guarda ni registra tus mensajes.</p>}
@@ -129,7 +129,7 @@ function ModelPicker({ dipas, p }) {
 }
 
 // Ajustes de Dipas: motor (Local / Gemini / Groq / Anthropic), modelo, clave por proveedor y avisos.
-export default function DipasSettings({ dipas, onDone }) {
+export default function DipasSettings({ dipas, synced = false, onDone }) {
   const p = PROVIDERS[dipas.provider]
   const groupId = useId()
   return (
@@ -185,8 +185,8 @@ export default function DipasSettings({ dipas, onDone }) {
       )}
 
       <div className="space-y-1.5 border-t border-stone-200 pt-4 text-xs muted dark:border-ink-700">
-        <Privacy id={p.id} viaProxy={dipas.viaProxy} />
-        <p>Las claves se guardan solo en este navegador (una por proveedor), se envían únicamente a su proveedor y no se incluyen en <em>Exportar respaldo</em> ni en la conversación. Cualquiera con acceso a este navegador podría usarlas: no las guardes en equipos compartidos.</p>
+        <Privacy id={p.id} viaProxy={dipas.viaProxy} synced={synced} />
+        <p>Las claves se guardan solo en este navegador (una por proveedor), se envían únicamente a su proveedor y no se incluyen en <em>Exportar respaldo</em>, en tu cuenta en la nube ni en la conversación. Cualquiera con acceso a este navegador podría usarlas: no las guardes en equipos compartidos.</p>
       </div>
     </div>
   )

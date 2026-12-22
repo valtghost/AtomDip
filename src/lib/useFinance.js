@@ -5,6 +5,7 @@ import { isValidSplit, normalizeSplit } from './budgetSplit.js'
 import { editRule, processRecurring } from './recurrence.js'
 import { toKey } from './dates.js'
 import { useToday } from './useToday.js'
+import { markSuspect } from './cloud/suspect.js'
 
 // Clave independiente de la de hábitos ('atomdip:v1'): un problema aquí no afecta a los hábitos.
 export const FINANCE_KEY = 'atomdip:finance:v1'
@@ -20,6 +21,7 @@ function readStorage() {
     try {
       return { state: validateFinance(JSON.parse(raw)), error: null }
     } catch {
+      markSuspect()
       try { localStorage.setItem(`${FINANCE_KEY}:corrupt-${Date.now()}`, raw) } catch {}
       return { state: defaultFinance(), error: 'Los datos de finanzas estaban dañados; se guardó una copia y se empezó de cero.' }
     }
@@ -59,8 +61,18 @@ export function useFinance() {
         setState(next)
       } catch {}
     }
+    const onReload = () => {
+      const incoming = readStorage().state
+      const next = processRecurring(incoming, todayRef.current)
+      skipWrite.current = next === incoming
+      setState(next)
+    }
     window.addEventListener('storage', onStorage)
-    return () => window.removeEventListener('storage', onStorage)
+    window.addEventListener('atomdip:reload', onReload)
+    return () => {
+      window.removeEventListener('storage', onStorage)
+      window.removeEventListener('atomdip:reload', onReload)
+    }
   }, [])
 
   // Movimientos recurrentes: al abrir, al volver a la pestaña, al pasar la medianoche (useToday)

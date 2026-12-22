@@ -12,8 +12,9 @@ Guía personal de hábitos con calendario. Muestra exactamente qué te toca hace
 - **Dipas**: asistente básico (modo Local gratis sin IA, o IA con tu clave gratuita de Gemini o Groq; Anthropic opcional) que agenda actividades, convierte un horario en hábitos, crea carpetas con subtareas, pone temporizadores, responde si te alcanza para una compra, renombra, mueve o elimina hábitos y eventos, registra gastos, ingresos extra y préstamos, elimina gastos fijos y crea ingresos fijos o les cambia el día, siempre con tu confirmación (ver abajo).
 - **PWA**: se puede instalar en el celular o el escritorio y funciona sin conexión.
 - **Respaldo**: exporta e importa tus datos (hábitos, carpetas y finanzas) como JSON desde la pestaña *Hábitos*.
+- **Cuenta y sincronización (opcional)**: con correo y contraseña, tus datos se copian en la nube y en tus otros dispositivos. Sin cuenta, todo funciona igual (ver *Cuenta y sincronización*).
 
-Hecho con React + Vite + Tailwind CSS + lucide-react. Sin backend, salvo un proxy opcional para Gemini ([`proxy/`](proxy/README.md)).
+Hecho con React + Vite + Tailwind CSS + lucide-react. Sin backend propio: opcionalmente, un proxy para Gemini ([`proxy/`](proxy/README.md)) y Supabase para las cuentas ([`supabase/`](supabase/schema.sql)).
 
 ## Carpetas
 
@@ -233,13 +234,13 @@ No pasa por el proxy de Gemini (hace falta tu propia clave), sin proxys de terce
 
 ### Privacidad y seguridad
 
-- **Local**: nada sale de tu navegador.
+- **Local**: nada sale de tu navegador (si inicias sesión, la conversación se copia en tu cuenta, con cualquier motor).
 - **Búsqueda web**: solo el texto de ese mensaje va al buscador del proveedor elegido (lo recuerda una línea bajo el campo cuando el globo está activo).
 - **Gemini**: se envían a Google tus mensajes (los últimos ~20 como contexto) y los datos de hábitos y finanzas que Dipas consulte. En la **capa gratuita**, según los términos de la API de Gemini, Google puede usar ese contenido para mejorar sus productos y revisores humanos pueden leerlo: no envíes información sensible. Con facturación activada no se usa para eso.
 - **Gemini compartido**: lo mismo, pero pasa por el servidor del autor (Cloudflare), que no guarda ni registra los mensajes. Antes del primer envío, Dipas lo explica y pide elegir *Usar Gemini* o *Usar Local*; hasta entonces no se envía nada.
 - **Groq**: se envía lo mismo a Groq. Según su documentación, por defecto no conserva los datos de las peticiones, salvo registros temporales (hasta 30 días) para fallos o abusos.
 - **Anthropic**: se envía lo mismo a Anthropic; cada mensaje consume saldo de tu cuenta.
-- Las claves se guardan **solo en este navegador** (`localStorage`, clave `atomdip:dipas:v1`, una por proveedor) y se envían únicamente a su proveedor, directo desde el navegador y en una cabecera (nunca en la URL). Tus claves nunca pasan por el proxy. No se incluyen en *Exportar respaldo*, en la conversación ni en registros. Tras guardarla solo se ven los últimos 4 caracteres. Cualquiera con acceso a tu navegador podría usarlas: no las guardes en equipos compartidos y bórralas desde Ajustes si hace falta. Si ya tenías una clave de Anthropic guardada, sigue funcionando.
+- Las claves se guardan **solo en este navegador** (`localStorage`, clave `atomdip:dipas:v1`, una por proveedor) y se envían únicamente a su proveedor, directo desde el navegador y en una cabecera (nunca en la URL). Tus claves nunca pasan por el proxy. No se incluyen en *Exportar respaldo*, en la sincronización, en la conversación ni en registros. Tras guardarla solo se ven los últimos 4 caracteres. Cualquiera con acceso a tu navegador podría usarlas: no las guardes en equipos compartidos y bórralas desde Ajustes si hace falta. Si ya tenías una clave de Anthropic guardada, sigue funcionando.
 - El texto pegado y las respuestas del modelo se tratan como datos no confiables: cada propuesta se valida (fechas reales, días 0–6, longitudes, máximo 60 elementos; borrar, renombrar y mover: ids que existan, máximo 10; ingresos: monto positivo y fecha no futura) antes de mostrarse y otra vez antes de guardarse o borrar. El texto se muestra escapado (markdown mínimo propio: negritas y listas).
 - Mensajes de más de 8.000 caracteres se recortan (se avisa). Una petición puede hacer hasta 6 llamadas (consultas + respuesta); confirmar una tarjeta hace una llamada más para cerrar el turno. La conversación guarda los últimos 50 mensajes; *Borrar conversación* (mantener pulsada la papelera) la vacía.
 - Con Gemini, Groq o Anthropic hace falta conexión; el modo Local funciona sin internet.
@@ -286,12 +287,44 @@ Los modales mantienen su ancho (en rem, así que crecen en proporción con la es
 
 ## Tus datos viven en tu navegador
 
-Todo se guarda en `localStorage` del navegador y del dispositivo que uses. No hay servidor ni cuentas:
+Todo se guarda en `localStorage` del navegador y del dispositivo que uses. Si además inicias sesión, se copia en tu cuenta (sección siguiente). Sin cuenta:
 
 - Si borras los datos del sitio o usas otro navegador/dispositivo, no verás tus hábitos.
 - Hábitos, finanzas y Dipas se guardan en claves separadas (`atomdip:v1`, `atomdip:finance:v1` y `atomdip:dipas:v1`). Las carpetas (`items`) y la duración de los temporizadores (`timer`, en segundos) van dentro de los hábitos y entran en los respaldos; la cuenta en curso (`atomdip:timers:v1`) no, e importar un respaldo la detiene. Dipas (claves API, ajustes y conversación) no entra en los respaldos.
 - Los eventos de un solo día se guardan como hábitos con frecuencia `{ type: 'once', date }`. Los respaldos antiguos importan sin cambios; una versión antigua de la app no entendería un respaldo con eventos de un día.
 - Usa **Exportar respaldo** (pestaña *Hábitos*) para guardar un archivo `.json` y **Importar respaldo** para restaurarlo o pasarlo a otro dispositivo. El archivo se valida antes de aplicarse. Los respaldos antiguos (solo hábitos) siguen importando y no tocan tus finanzas; los respaldos de finanzas de versiones anteriores (con el ingreso fijo único, con o sin días de pago) también importan y se migran a ingresos fijos como se explica arriba.
+
+## Cuenta y sincronización
+
+Botón de ajustes (engranaje) de la cabecera. El punto de color indica el estado: verde, sincronizado; azul, sincronizando; ámbar, pendiente o esperando tu respuesta; rojo, detenido (Ajustes dice por qué).
+
+- **Qué se sube**: hábitos, carpetas, completados, finanzas (con los porcentajes), conversación de Dipas, motor y modelos elegidos. **Qué no**: claves de IA, la aceptación del Gemini compartido, la cuenta en curso de los temporizadores, el tema y la sesión. Es una lista blanca: `src/lib/cloud/document.js`.
+- **Cuándo**: siempre se guarda antes en el navegador; a los 2,5 s se sube en segundo plano, y también al ocultar la pestaña. Se baja al abrir, al volver a la pestaña y al recuperar la conexión. Sin red, los cambios esperan y se reintentan.
+- **Primer inicio de sesión**: si hay datos en este navegador, pregunta entre *Subir datos de este navegador a mi cuenta* y *Cargar los datos de la nube*. Con *Ahora no* no cambia nada en ningún lado.
+- **Cambios en dos dispositivos**: si cambiaron secciones distintas (Hábitos, Finanzas, Dipas), se unen. Si cambió la misma, pregunta. Lo que se reemplaza queda en *Ajustes › Copias de seguridad* (las 3 últimas por cuenta, en ese navegador).
+- **Cerrar sesión**: eliges dejar los datos en el navegador o quitarlos (recomendado en equipos compartidos). Avisa si hay cambios sin subir.
+- **Otra cuenta en el mismo navegador**: los datos de la primera nunca se suben a la segunda. Para pasarlos a propósito, usa *Exportar* e *Importar respaldo*.
+- **Borrar**: *Ajustes › Borrar mis datos de la nube* elimina la fila y cierra la sesión. Para eliminar también la cuenta (el correo), quien administra el proyecto la borra en Supabase › Authentication › Users; eso borra sus datos en cascada.
+- **Privacidad**: los datos están en el proyecto de Supabase del autor. Las políticas RLS impiden que otros usuarios los lean, pero quien administra el proyecto puede verlos: no están cifrados de extremo a extremo.
+
+### Activarla (una vez)
+
+1. Crea una cuenta y un proyecto en [supabase.com/dashboard](https://supabase.com/dashboard) (el plan gratuito sirve).
+2. **SQL Editor** › pega el contenido de [`supabase/schema.sql`](supabase/schema.sql) › **Run**. Se puede repetir sin perder datos.
+3. **Authentication › URL Configuration**:
+   - *Site URL*: `https://valtghost.github.io/AtomDip/`
+   - *Redirect URLs*: `https://valtghost.github.io/AtomDip/` y, para desarrollo, `http://localhost:5173/`
+4. **Authentication › Providers › Email**: deja activada la confirmación de correo. Se recomienda un mínimo de 8 caracteres en la contraseña, como pide la app.
+5. **Correo**: el servicio integrado de Supabase solo envía a los miembros del equipo del proyecto y unos 2 mensajes por hora, así que **otras personas no recibirán la confirmación ni el enlace de recuperación**. Para abrir el registro, configura un SMTP propio en **Authentication › Emails › SMTP Settings** ([guía](https://supabase.com/docs/guides/auth/auth-smtp)).
+6. Copia la **Project URL** y la clave **publicable** (`sb_publishable_…`) desde **Connect** o **Settings › API Keys**. Sirve también la `anon` antigua, que Supabase retirará. Nunca la secreta (`sb_secret_…`) ni `service_role`: la compilación las rechaza.
+7. GitHub › repositorio › **Settings › Secrets and variables › Actions › Variables › New repository variable**: crea `VITE_SUPABASE_URL` y `VITE_SUPABASE_ANON_KEY`. Las dos son públicas por diseño: lo que protege los datos es RLS.
+8. **Actions › Deploy to GitHub Pages › Run workflow** (los valores se incluyen al compilar).
+
+Para desarrollo, copia `.env.example` como `.env.local` (git lo ignora) y completa los dos valores. Sin variables, Ajustes indica que la sincronización no está disponible.
+
+**Plan gratuito**: un proyecto con poca actividad durante unos 7 días se pausa; se reactiva desde el panel ([detalles](https://supabase.com/docs/guides/platform/free-project-pausing)). Mientras tanto la app sigue con los datos del navegador y los cambios quedan pendientes.
+
+**Al cambiar el formato de los datos**, sube `SCHEMA` en `src/lib/cloud/document.js`: así una app antigua deja de sincronizar en vez de borrar campos que no conoce.
 
 ## Correr en local
 
@@ -341,6 +374,8 @@ AtomDip/
 │   ├── sw.js                      # Service worker (caché de la app shell, offline)
 │   └── icons/                     # Iconos de la app (SVG, 192, 512, maskable, apple-touch)
 ├── proxy/                         # Proxy opcional de Gemini (Cloudflare Worker): worker.js, rules.js, wrangler.toml, README
+├── supabase/schema.sql            # Tabla user_data y políticas RLS
+├── .env.example                   # Variables de Supabase (sin valores)
 ├── src/
 │   ├── App.jsx                    # Layout, pestañas, tema, exportar/importar
 │   ├── main.jsx                   # Punto de entrada; registra el service worker en producción
@@ -362,8 +397,10 @@ AtomDip/
 │   │   ├── HabitFields.jsx        # Color y frecuencia (comunes a ambos)
 │   │   ├── TimerPicker.jsx        # Selector de horas, minutos y segundos
 │   │   ├── HabitTimer.jsx         # Contador junto al hábito y avisos al terminar
+│   │   ├── cloud/                 # Ajustes, formulario de cuenta, elección de datos y contraseña nueva
 │   │   └── dipas/                 # Dipas: botón flotante, panel de chat, ajustes, tarjetas de propuesta, mensajes
 │   └── lib/
+│       ├── cloud/                 # Cuenta y sincronización: document.js (qué se sube y huellas), engine.js (reglas), local.js (navegador y copias), remote.js (tabla), auth.js, client.js, config.js, useCloud.js
 │       ├── dipas/                 # Dipas: client.js (bucle de herramientas común, con streaming), tools.js (herramientas y check_purchase),
 │       │   │                      # schemas.js (validación), prompt.js (prompt del sistema y de búsqueda web), history.js (historial, claves, migración),
 │       │   │                      # fixedIncome.js (efecto de crear o cambiar un ingreso fijo), spending.js (clasificar gastos, monto sugerido, gastos fijos), engine.js (motor inicial y respaldo a Local), useDipas.js
@@ -383,7 +420,7 @@ AtomDip/
 │       ├── useToday.js            # Fecha de hoy que se actualiza al pasar la medianoche
 │       ├── habits.js              # Colores, frecuencia, texto de lista vacía
 │       └── dates.js               # Utilidades de fechas
-├── tests/                         # Pruebas de Dipas, carpetas, temporizadores, el proxy, Finanzas y Calendario (npm test)
+├── tests/                         # Pruebas de Dipas, carpetas, temporizadores, el proxy, Finanzas, Calendario y sincronización (npm test)
 ├── index.html
 ├── vite.config.js
 ├── tailwind.config.js

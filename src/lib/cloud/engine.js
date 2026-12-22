@@ -1,0 +1,265 @@
+// Motor de sincronización (sin React ni red propia: todo llega por parámetros, ver tests/cloud-sync).
+//
+// - localStorage manda: aquí solo se copia a la nube en segundo plano, o de la nube a localStorage.
+// - La ficha `meta` recuerda de qué cuenta son los datos locales y cuál fue la última versión común
+//   (huella por sección). Con ella se sabe quién cambió: solo local -> subir; solo la nube -> bajar;
+//   secciones distintas -> unir; la misma sección en ambos -> preguntar.
+// - Toda escritura en la nube exige que siga en la versión conocida. Sin ficha (primer inicio de sesión)
+//   no se sube nada sin haber descargado antes, y si hay datos en los dos lados se pregunta.
+// - Cada versión la genera quien escribe y se apunta en `sending` antes de enviarla: si la respuesta se
+//   pierde, la próxima vez se reconoce como propia y no como un conflicto.
+//
+// Preguntas (state.choice.kind): 'first' primer inicio de sesión con datos · 'conflict' cambió lo mismo en
+// los dos lados · 'foreign' los datos locales son de otra cuenta · 'gone' los datos de la nube se borraron ·
+// 'emptied' lo local quedó vacío o dañado y la nube tiene datos.
+import { baseOf, changedSections, differing, emptyDoc, isEmptyDoc, parseRow, SCHEMA, SECTIONS, summarize } from './document.js'
+
+export const DEBOUNCE = 2500
+const RETRY = [5000, 15000, 60000, 300000]
+const BLOCKED_RETRY = 3000
+const randomVersion = () => {
+  if (globalThis.crypto?.randomUUID) return crypto.randomUUID()
+  const h = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('')
+  return h.replace(/^(.{8})(.{4})(.{4})(.{4})/, '$1-$2-$3-$4-')
+}
+
+// remote: createRemote() · local: createLocal() · lock(fn): exclusión entre pestañas
+// canApply(): ¿se pueden cambiar ya los datos de la pantalla? · onState(state)
+export function createEngine({ remote, local, lock = (fn) => fn(), canApply = () => true, onState = () => {}, timers = globalThis }) {
+  let user = null
+  let state = { phase: 'off', choice: null, error: '', at: 0 }
+  let running = null
+  let again = false
+  let timer = 0
+  let fails = 0
+
+  const set = (patch) => { state = { ...state, ...patch }; onState(state) }
+  const current = (uid) => user === uid && local.sessionUser()?.id === uid
+  const later = (ms) => { timers.clearTimeout(timer); timer = timers.setTimeout(() => sync(), ms) }
+
+  // Hay datos por bajar pero la pantalla está ocupada (un formulario abierto, Dipas respondiendo).
+  const waitToApply = () => { timers.clearTimeout(timer); timer = timers.setTimeout(() => (canApply() ? sync() : waitToApply()), BLOCKED_RETRY) }
+
+  const adopt = (uid, version, base, empty) => {
+    local.setMeta({ owner: uid, version, ...base, empty, at: Date.now() })
+    local.clearSuspect()
+  }
+  const adoptDoc = (uid, version, doc) => adopt(uid, version, baseOf(doc), isEmptyDoc(doc))
+
+  // -> false si la nube cambió entre medias.
+  async function push(uid, doc, prev) {
+    const version = randomVersion()
+    const sent = { version, ...baseOf(doc), empty: isEmptyDoc(doc) }
+    const meta = local.meta()
+    if (meta?.owner === uid) local.setMeta({ ...meta, sending: [sent, ...(meta.sending || [])].slice(0, 5) })
+    set({ phase: 'syncing' })
+    if (!(await remote.write(uid, doc, version, prev))) return false
+    if (current(uid)) adopt(uid, version, sent, sent.empty)
+    return true
+  }
+
+  const ask = (kind, doc, row, cloud, extra = {}) => {
+    const version = row?.version ?? null
+    const same = state.choice?.kind === kind && state.choice.version === version
+    set({ phase: 'choice', error: '', choice: { kind, version, local: summarize(doc), cloud: summarize(cloud), cloudEmpty: isEmptyDoc(cloud), cloudAt: row?.updated_at || null, sections: SECTIONS, dismissed: same && state.choice.dismissed, ...extra } })
+    return 'choice'
+  }
+
+  const merge = (sections, a, b) => Object.fromEntries(SECTIONS.map((s) => [s, sections.includes(s) ? a[s] : b[s]]))
+
+  // Un intento. -> 'done' | 'choice' | 'again' | 'blocked' | 'stop'
+  async function step(uid, decision) {
+    if (!current(uid)) return 'stop'
+    let meta = local.meta()
+    let doc = local.read()
+    const linked = meta?.owner === uid
+    let emptied = false
+    if (linked && !decision) {
+      const dirty = changedSections(doc, meta)
+      emptied = dirty.length > 0 && ((isEmptyDoc(doc) && !meta.empty) || local.suspect())
+      if (!dirty.length) {
+        local.clearSuspect()
+        const head = await remote.head(uid)
+        if ((head?.version ?? null) === meta.version) return 'done'
+      } else if (!emptied && await push(uid, doc, meta.version)) return 'done'
+    }
+
+    const row = await remote.fetch(uid)
+    if (!current(uid)) return 'stop'
+    if (row && row.schema_version > SCHEMA) throw Object.assign(new Error('sync'), { kind: 'outdated' })
+    let cloud
+    try { cloud = row ? parseRow(row.data) : emptyDoc() } catch { throw Object.assign(new Error('sync'), { kind: 'invalid' }) }
+    const version = row?.version ?? null
+    // Desde aquí hasta escribir en localStorage no hay esperas: lo leído sigue vigente.
+    meta = local.meta()
+    doc = local.read()
+    if ((meta?.owner === uid) !== linked) return 'again'
+
+    if (linked) {
+      const mine = meta.sending?.find((s) => s.version === version)
+      if (mine && version !== meta.version) {
+        adopt(uid, version, { prints: mine.prints, processed: mine.processed }, mine.empty)
+        return 'again'
+      }
+    }
+    const same = !differing(doc, cloud).length
+    if (row && same) { adoptDoc(uid, version, cloud); return 'done' }
+
+    const pick = decision && decision.version === version ? decision.pick : null
+    const load = (target, opts) => {
+      if (!canApply()) return false
+      local.write(target, opts)
+      return true
+    }
+
+    if (!linked) {
+      const foreign = !!meta && !isEmptyDoc(doc)
+      if (foreign) {
+        const unsynced = !!meta.sending?.length || changedSections(doc, meta).length > 0
+        if (pick !== 'cloud') return ask('foreign', doc, row, cloud, { unsynced })
+        if (!canApply()) return 'blocked'
+        if (unsynced) local.addBackup(meta.owner, 'account', doc)
+        local.write(cloud, { wipeKeys: !!decision.wipeKeys })
+        adoptDoc(uid, version, cloud)
+        return 'done'
+      }
+      if (isEmptyDoc(doc)) {
+        if (isEmptyDoc(cloud)) { adoptDoc(uid, version, doc); return 'done' }
+        if (!load(cloud)) return 'blocked'
+        adoptDoc(uid, version, cloud)
+        return 'done'
+      }
+      if (!pick || (pick === 'cloud' && isEmptyDoc(cloud))) return ask('first', doc, row, cloud)
+      if (pick === 'cloud') {
+        if (!canApply()) return 'blocked'
+        local.addBackup(uid, 'local', doc)
+        load(cloud)
+        adoptDoc(uid, version, cloud)
+        return 'done'
+      }
+      local.addBackup(uid, 'cloud', cloud)
+      return (await push(uid, doc, version)) ? 'done' : 'again'
+    }
+
+    if (!row && meta.version !== null) {
+      if (pick !== 'local') return ask('gone', doc, row, cloud)
+      return (await push(uid, doc, null)) ? 'done' : 'again'
+    }
+
+    const dirty = changedSections(doc, meta)
+    const theirs = changedSections(cloud, meta)
+    const differ = differing(doc, cloud)
+    if (!pick && dirty.length && ((isEmptyDoc(doc) && !meta.empty) || local.suspect())) return ask('emptied', doc, row, cloud)
+    if (state.choice?.kind === 'emptied' && pick) {
+      if (pick === 'local') {
+        local.addBackup(uid, 'cloud', cloud)
+        return (await push(uid, doc, version)) ? 'done' : 'again'
+      }
+      if (!canApply()) return 'blocked'
+      local.addBackup(uid, 'local', doc)
+      load(cloud)
+      adoptDoc(uid, version, cloud)
+      return 'done'
+    }
+    const both = dirty.filter((s) => theirs.includes(s) && differ.includes(s))
+    if (both.length && !pick) return ask('conflict', doc, row, cloud, { sections: both })
+    if (!canApply()) return 'blocked'
+    if (both.length) local.addBackup(uid, pick === 'local' ? 'cloud' : 'local', pick === 'local' ? cloud : doc)
+    else if (isEmptyDoc(cloud)) local.addBackup(uid, 'local', doc)
+    // Secciones que se quedan como están aquí; el resto viene de la nube.
+    const keep = dirty.filter((s) => !both.includes(s) || pick === 'local')
+    load(merge(keep, doc, cloud))
+    adoptDoc(uid, version, cloud)
+    return keep.length ? 'again' : 'done'
+  }
+
+  async function pass(uid, decision) {
+    let r = 'again'
+    // La decisión solo vale para el primer intento: si algo cambió, se vuelve a preguntar.
+    for (let i = 0; i < 5 && r === 'again'; i++) r = await step(uid, i ? null : decision)
+    return r
+  }
+
+  async function run(decision) {
+    const uid = user
+    if (!uid) return
+    timers.clearTimeout(timer)
+    if (state.phase !== 'choice') set({ phase: 'syncing' })
+    try {
+      const r = await lock(() => pass(uid, decision))
+      if (user !== uid) return
+      fails = 0
+      if (r === 'done') set({ phase: 'synced', choice: null, error: '', at: Date.now() })
+      else if (r === 'again' || r === 'blocked') {
+        set({ phase: state.choice ? 'choice' : 'pending', error: '' })
+        if (r === 'blocked') waitToApply()
+        else later(BLOCKED_RETRY)
+      } else if (r === 'stop') set({ phase: 'pending' })
+      return r
+    } catch (e) {
+      if (user !== uid) return
+      const kind = e?.kind || 'server'
+      set({ phase: state.choice ? 'choice' : kind === 'network' ? 'pending' : 'error', error: kind })
+      if (kind === 'network' || kind === 'server') later(RETRY[Math.min(fails++, RETRY.length - 1)])
+      return 'error'
+    }
+  }
+
+  // Una pasada cada vez; si se pide otra mientras tanto, se encadena.
+  function sync() {
+    if (!user) return Promise.resolve()
+    if (running) { again = true; return running }
+    return start()
+  }
+
+  function start(decision) {
+    running = (async () => {
+      let r
+      try {
+        do {
+          again = false
+          r = await run(decision)
+          decision = null
+        } while (again && user && state.phase !== 'choice' && r !== 'error' && r !== 'blocked')
+        return r
+      } finally { running = null }
+    })()
+    return running
+  }
+
+  return {
+    get state() { return state },
+    setUser(uid) {
+      if (uid === user) return
+      user = uid
+      fails = 0
+      timers.clearTimeout(timer)
+      set({ phase: uid ? 'syncing' : 'off', choice: null, error: '', at: 0 })
+      if (!uid) return
+      sync() // si aún termina una pasada de la cuenta anterior, esta va detrás
+    },
+    // Los datos locales cambiaron.
+    changed() { if (user && state.phase !== 'choice') later(DEBOUNCE) },
+    sync,
+    // Sube ya lo pendiente (ocultar la pestaña, cerrar sesión). Con una pregunta abierta no hace nada.
+    async flush() { if (state.phase !== 'choice') await sync() },
+    // pick: 'local' | 'cloud'. wipeKeys: también borra las claves de IA (cambio de cuenta).
+    async resolve(pick, { wipeKeys = false } = {}) {
+      if (!state.choice) return 'stop'
+      if (running) await running
+      if (!state.choice) return 'done'
+      return start({ pick, wipeKeys, version: state.choice.version })
+    },
+    dismiss() { if (state.choice) set({ choice: { ...state.choice, dismissed: true } }) },
+    reopen() { if (state.choice) set({ choice: { ...state.choice, dismissed: false } }) },
+    // ¿Hay algo aquí que la nube no tenga?
+    unsynced() {
+      const meta = local.meta()
+      let doc
+      try { doc = local.read() } catch { return true }
+      if (!meta || meta.owner !== user) return !isEmptyDoc(doc)
+      return changedSections(doc, meta).length > 0
+    },
+  }
+}
+

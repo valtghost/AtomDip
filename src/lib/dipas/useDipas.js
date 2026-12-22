@@ -16,6 +16,7 @@ import { fold } from './local/text.js'
 import { wantsRoutine } from './local/routine.js'
 import { lastMentioned } from './local/context.js'
 import { amendProposal } from './local/amend.js'
+import { markSuspect } from '../cloud/suspect.js'
 
 // Petición inequívoca de buscar en la web dentro del propio mensaje (además del botón Web).
 export const WEB_REQUEST = /\b(?:busca(?:me)?|buscar|investiga|consulta)\s+(?:en\s+)?(?:internet|la\s+web|google)\b|\b(?:en|de)\s+internet\b/
@@ -36,6 +37,7 @@ function readStorage() {
   try {
     return { state: sanitizeDipas(JSON.parse(raw)), error: null }
   } catch {
+    markSuspect()
     // Datos dañados: se empieza de cero (no se guarda copia: podría contener claves).
     return { state: defaultDipas(), error: 'Los datos de Dipas estaban dañados y se reiniciaron (vuelve a guardar tus claves si usabas un proveedor de IA).' }
   }
@@ -97,8 +99,22 @@ export function useDipas(store) {
         setMessages(next.messages)
       } catch {}
     }
+    // La sincronización cambió lo guardado (nunca con Dipas respondiendo). Como al recargar la página,
+    // una tarjeta pendiente se puede resolver, pero el turno que la creó ya no continúa.
+    const onReload = () => {
+      loopRef.current = null
+      dialogRef.current = { state: null }
+      const next = readStorage().state
+      skipWrite.current = true
+      setSettings(next.settings)
+      setMessages(next.messages)
+    }
     window.addEventListener('storage', onStorage)
-    return () => window.removeEventListener('storage', onStorage)
+    window.addEventListener('atomdip:reload', onReload)
+    return () => {
+      window.removeEventListener('storage', onStorage)
+      window.removeEventListener('atomdip:reload', onReload)
+    }
   }, [])
 
   useEffect(() => () => controllerRef.current?.abort(), [])

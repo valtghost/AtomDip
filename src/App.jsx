@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { CalendarDays, Download, ListChecks, Moon, Plus, Sun, SunMedium, Upload, Wallet, X } from 'lucide-react'
+import { CalendarDays, Download, ListChecks, Moon, Plus, Settings, Sun, SunMedium, Upload, Wallet, X } from 'lucide-react'
 import { useStore } from './lib/useStore.js'
 import { useFinance } from './lib/useFinance.js'
 import { validateFinance } from './lib/finance.js'
@@ -17,6 +17,11 @@ import { useDipas } from './lib/dipas/useDipas.js'
 import { NO_HABITS } from './lib/habits.js'
 import { isFolder } from './lib/folders.js'
 import { useTimers } from './lib/useTimers.js'
+import { useCloud } from './lib/cloud/useCloud.js'
+import SettingsModal from './components/cloud/SettingsModal.jsx'
+import ChoiceModal from './components/cloud/ChoiceModal.jsx'
+import RecoveryModal from './components/cloud/RecoveryModal.jsx'
+import { syncLook } from './components/cloud/status.js'
 import { Pill, useSlidingPill } from './components/SlidingPill.jsx'
 import { closeShared, openShared, useMagnet, useMagnification } from './lib/motion.js'
 
@@ -43,6 +48,10 @@ export default function App() {
   // borrar hábitos/eventos, añadir ingresos y gastos o eliminar un gasto fijo (con las mismas funciones de la app, así
   // Hábitos, Calendario y Finanzas se actualizan solos). Todo pasa por Confirmar / Cancelar.
   const dipas = useDipas({ habits, completions, isDone, saveHabits, deleteHabit, finance: fin.finance, saveExtra: fin.saveExtra, saveExpense: fin.saveExpense, deleteFixedExpense: fin.deleteFixedExpense, saveFixedIncome: fin.saveFixedIncome, startTimer: timers.start })
+  // Cuenta y copia en la nube (opcional). Los datos se guardan siempre antes en este navegador.
+  const cloud = useCloud({ data: [habits, completions, fin.finance, dipas.streaming ? null : dipas.messages, dipas.models, dipas.auto, dipas.provider], dipas, clearTimers: timers.clearAll })
+  const look = syncLook(cloud)
+  const [settingsOpen, setSettingsOpen] = useState(false)
   const [dipasOpen, setDipasOpen] = useState(false)
   const launcherRef = useRef(null)
   const closeDipas = useCallback(() => {
@@ -135,6 +144,10 @@ export default function App() {
 
         <div className="flex items-center gap-1">
           <button className="icon-btn" onClick={() => setDark((d) => !d)} aria-label="Cambiar tema">{dark ? <Sun size={18} /> : <Moon size={18} />}</button>
+          <button className="icon-btn relative" onClick={() => setSettingsOpen(true)} aria-label={look ? `Ajustes. ${look.label}` : 'Ajustes'} title={look ? `Ajustes · ${look.label}` : 'Ajustes'}>
+            <Settings size={18} />
+            {look && <span aria-hidden="true" className={`absolute right-1.5 top-1.5 h-2 w-2 rounded-full ${look.dot}`} />}
+          </button>
           {/* imán: data-magnet; el <span> interior es el contenido que se desplaza más */}
           {tab !== 'finance' && <button data-magnet onClick={(e) => openModal({}, e.currentTarget)} className="flex items-center gap-1.5 rounded-lg bg-emerald-500 px-3 py-2 text-sm font-medium text-ink-950 hover:bg-emerald-400">
             <span className="flex items-center gap-1.5"><Plus size={16} strokeWidth={2.5} /><span className="hidden sm:inline">Nuevo hábito</span></span>
@@ -148,6 +161,13 @@ export default function App() {
           <button className="shrink-0 opacity-70 hover:opacity-100" onClick={dismiss} aria-label="Cerrar aviso"><X size={16} /></button>
         </div>
       ))}
+
+      {cloud.notice && (
+        <div role={cloud.notice.tone === 'ok' ? 'status' : 'alert'} className={`mb-6 flex items-start justify-between gap-3 rounded-xl border px-4 py-3 text-sm ${cloud.notice.tone === 'ok' ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300' : 'border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300'}`}>
+          <span>{cloud.notice.text}</span>
+          <button className="shrink-0 opacity-70 hover:opacity-100" onClick={cloud.clearNotice} aria-label="Cerrar aviso"><X size={16} /></button>
+        </div>
+      )}
 
       <main className="flex-1">
         {/* crossfade: los paneles de pestaña se funden entre sí (ver CrossfadePanels) */}
@@ -164,7 +184,7 @@ export default function App() {
                 </div>
                 <HabitList habits={habits} mode="manage" onEdit={(h, e) => openModal({ habit: h, folder: isFolder(h) }, e?.currentTarget.closest('li')?.querySelector('[data-habit-title]'))} onDelete={askDelete} empty={NO_HABITS} />
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-2 pt-4 text-xs muted">
-                  <span>Tus datos (hábitos y finanzas) viven en este navegador.</span>
+                  <span>Tus datos (hábitos y finanzas) viven en este navegador{cloud.user ? ' y se copian en tu cuenta' : ''}.</span>
                   <button onClick={() => exportData({ finance: fin.finance })} className="inline-flex items-center gap-1.5 hover:text-stone-900 dark:hover:text-stone-100"><Download size={14} />Exportar respaldo</button>
                   <button onClick={() => fileRef.current?.click()} className="inline-flex items-center gap-1.5 hover:text-stone-900 dark:hover:text-stone-100"><Upload size={14} />Importar respaldo</button>
                   <input ref={fileRef} type="file" accept="application/json,.json" className="hidden" onChange={onImportFile} />
@@ -185,12 +205,15 @@ export default function App() {
 
       {/* Dipas: botón flotante (abajo a la derecha) y panel de chat */}
       <DipasLauncher ref={launcherRef} onOpen={() => setDipasOpen(true)} hidden={dipasOpen} raised={tab === 'finance'} attention={!dipasOpen && (dipas.busy || dipas.hasPending)} />
-      {dipasOpen && <DipasPanel dipas={dipas} onClose={closeDipas} />}
+      {dipasOpen && <DipasPanel dipas={dipas} synced={!!cloud.user} onClose={closeDipas} />}
 
       <TimerAlerts timers={timers} isDone={isDone} onToggle={toggle} />
 
       {modal?.folder && <FolderModal folder={modal.habit} onSave={saveHabit} onClose={closeModal} />}
       {modal && !modal.folder && <HabitModal habit={modal.habit} onSave={saveHabit} onClose={closeModal} />}
+
+      {settingsOpen && !cloud.recovery && (!cloud.sync.choice || cloud.sync.choice.dismissed) && <SettingsModal cloud={cloud} onExport={() => exportData({ finance: fin.finance })} onClose={() => setSettingsOpen(false)} />}
+      {cloud.recovery ? <RecoveryModal cloud={cloud} /> : cloud.sync.choice && !cloud.sync.choice.dismissed && <ChoiceModal key={cloud.sync.choice.kind} cloud={cloud} onExport={() => exportData({ finance: fin.finance })} />}
     </div>
   )
 }

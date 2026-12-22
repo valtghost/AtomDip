@@ -3,8 +3,10 @@ import { uid } from './habits.js'
 import { isValidKey, toKey } from './dates.js'
 import { isFolder, normalizeItems, syncFolders, toggleDone } from './folders.js'
 import { isDuration } from './timers.js'
+import { markSuspect } from './cloud/suspect.js'
 
-const KEY = 'atomdip:v1'
+export const HABITS_KEY = 'atomdip:v1'
+const KEY = HABITS_KEY
 const EXPORT_APP = 'atomdip'
 const EXPORT_VERSION = 1
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
@@ -113,6 +115,7 @@ export function readStorage() {
     } catch {
       // Datos dañados: se guarda una copia antes de reemplazarlos, para no perderlos.
       let copied = true
+      markSuspect()
       try { localStorage.setItem(`${KEY}:corrupt-${Date.now()}`, raw) } catch { copied = false }
       return { state: empty(), error: `Los datos guardados estaban dañados; ${copied ? 'se guardó una copia en este navegador y' : 'no se pudo guardar una copia y'} la lista de hábitos empieza vacía. Si tienes un respaldo, impórtalo desde Hábitos.` }
     }
@@ -148,8 +151,14 @@ export function useStore() {
         setState(next)
       } catch {}
     }
+    // La sincronización cambió lo guardado: se vuelve a leer sin recargar la página.
+    const onReload = () => { skipWrite.current = true; setState(readStorage().state) }
     window.addEventListener('storage', onStorage)
-    return () => window.removeEventListener('storage', onStorage)
+    window.addEventListener('atomdip:reload', onReload)
+    return () => {
+      window.removeEventListener('storage', onStorage)
+      window.removeEventListener('atomdip:reload', onReload)
+    }
   }, [])
 
   const isDone = useCallback((habitId, date) => (state.completions[toKey(date)] || []).includes(habitId), [state.completions])
