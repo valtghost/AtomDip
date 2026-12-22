@@ -11,7 +11,8 @@
 //                             | null                           no reconoce nada
 // route(text, env)  -> { text, toolCalls, stop }        primer paso de un turno (diálogo + parser)
 // finish(messages)  -> { text, toolCalls: [], stop }     tras recibir los resultados de herramientas
-// env: { today:'YYYY-MM-DD', categories:[{ name, block }], habits:[hábitos del store], currency, dialog }
+// env: { today:'YYYY-MM-DD', categories:[{ name, block }], habits:[hábitos del store], currency, dialog,
+//        last:[lo último mencionado en el chat, ver context.js] }
 import { addDays, fromKey, startOfWeek, toKey, weekdayIndex, DAY_NAMES } from '../../dates.js'
 import { validateEvents, validateHabits } from '../schemas.js'
 import { findDate } from './dates.js'
@@ -20,6 +21,8 @@ import { parseSchedule } from './schedule.js'
 import { parsePurchase } from './purchase.js'
 import { formatProposalResult, formatPurchase, formatSchedule, formatSnapshot } from './format.js'
 import { fold } from './text.js'
+import { isInstructionTitle, quotedTexts } from './titles.js'
+import { findTime, findDayPart } from './dates.js'
 import { converse } from './dialog.js'
 
 let seq = 0
@@ -78,6 +81,12 @@ export function routeCore(rawText, env, opts = {}) {
   const f = fold(text)
   const today = fromKey(env.today)
 
+  // 0) Respuesta a «¿para qué día?»: los títulos ya se conocen, aquí solo llega la fecha.
+  if (opts.tasks) {
+    const note = [findTime(text)?.time, findDayPart(text)?.label].filter(Boolean).join(' · ')
+    return proposeEvents({ events: opts.tasks.map((t) => ({ title: t.title, date: opts.date.date, note: t.note || note, ...(opts.date.statedWeekday != null ? { stated_weekday: opts.date.statedWeekday } : {}) })), errors: [], ignored: [] }, env)
+  }
+
   // 1) Dinero
   const money = parsePurchase(text, { categories: env.categories || [], today })
   if (money?.kind === 'check') {
@@ -117,6 +126,8 @@ export function routeCore(rawText, env, opts = {}) {
 
   // 4) Agendar eventos de un día
   const ev = parseEvents(text, today)
+  // Red de seguridad: una orden («Pásalo para mejor») nunca se agenda como si fuera un título.
+  if (ev.events.some((e) => isInstructionTitle(e.title) && !quotedTexts(text).includes(e.title))) return null
   // Títulos genéricos ("algo") cuentan como "falta qué agendar".
   for (const e of [...ev.events]) {
     if (GENERIC_TITLE.test(fold(e.title))) { ev.events.splice(ev.events.indexOf(e), 1); ev.missing.push({ date: e.date, note: e.note }); ev.errors.push('generic') }
@@ -125,25 +136,29 @@ export function routeCore(rawText, env, opts = {}) {
   ev.errors = ev.errors.filter((x) => x !== 'generic')
   if (ev.events.length || ev.errors.length) {
     if (ev.errors.length && !ev.events.length) return reply(`${ev.errors.join(' ')} Escribe la fecha de nuevo, p. ej. «jueves 21 de enero dentista».`)
-    // Comprobación del día de la semana dicho: la misma validación que con el modelo.
-    for (const e of ev.events) {
-      const one = validateEvents({ events: [e] }, env.today)
-      if (!one.ok) {
-        if (e.stated_weekday != null) {
-          const real = weekdayIndex(fromKey(e.date))
-          const when = fromKey(e.date).toLocaleDateString('es', { day: 'numeric', month: 'long', year: 'numeric' })
-          return reply(`El ${when} cae en ${weekdayWord(real)}, no en ${weekdayWord(e.stated_weekday)}. ¿Qué fecha quieres? Escríbela de nuevo, p. ej. «${weekdayWord(real)} ${fromKey(e.date).getDate()} de ${fromKey(e.date).toLocaleDateString('es', { month: 'long' })} ${e.title.toLowerCase()}».`)
-        }
-        return reply(`No pude agendar «${e.title}»: ${one.error.replace(/^Evento \d+: /, '')}`)
-      }
-    }
-    const lines = [ev.events.length === 1 ? 'Revisa la tarjeta y confirma para agendarlo.' : `Revisa las ${ev.events.length} actividades y confirma.`]
-    if (ev.errors.length) lines.push(`No agregué: ${ev.errors.join(' ')}`)
-    if (ev.ignored.length && ev.events.length) lines.push(`Sin fecha (no agregué): ${ev.ignored.slice(0, 5).map((l) => `«${l.slice(0, 60)}»`).join(', ')}`)
-    return { text: lines.join('\n'), toolCalls: [tool('propose_events', { events: ev.events })], stop: 'tool_use' }
+    return proposeEvents(ev, env)
   }
 
   return null
+}
+
+function proposeEvents(ev, env) {
+  // Comprobación del día de la semana dicho: la misma validación que con el modelo.
+  for (const e of ev.events) {
+    const one = validateEvents({ events: [e] }, env.today)
+    if (!one.ok) {
+      if (e.stated_weekday != null) {
+        const real = weekdayIndex(fromKey(e.date))
+        const when = fromKey(e.date).toLocaleDateString('es', { day: 'numeric', month: 'long', year: 'numeric' })
+        return reply(`El ${when} cae en ${weekdayWord(real)}, no en ${weekdayWord(e.stated_weekday)}. ¿Qué fecha quieres? Escríbela de nuevo, p. ej. «${weekdayWord(real)} ${fromKey(e.date).getDate()} de ${fromKey(e.date).toLocaleDateString('es', { month: 'long' })} ${e.title.toLowerCase()}».`)
+      }
+      return reply(`No pude agendar «${e.title}»: ${one.error.replace(/^Evento \d+: /, '')}`)
+    }
+  }
+  const lines = [ev.events.length === 1 ? 'Revisa la tarjeta y confirma para agendarlo.' : `Separé ${ev.events.length} actividades: desmarca o edita las que quieras y confirma.`]
+  if (ev.errors.length) lines.push(`No agregué: ${ev.errors.join(' ')}`)
+  if (ev.ignored.length) lines.push(`Sin fecha (no agregué): ${ev.ignored.slice(0, 5).map((l) => `«${l.slice(0, 60)}»`).join(', ')}`)
+  return { text: lines.join('\n'), toolCalls: [tool('propose_events', { events: ev.events })], stop: 'tool_use' }
 }
 
 // Tras los resultados: texto a partir de lo calculado (nunca cifras propias).
@@ -163,7 +178,7 @@ export function finish(messages) {
     if (r.name === 'get_schedule') out.push(formatSchedule(r.content, meta))
     else if (r.name === 'get_finance_snapshot') out.push(formatSnapshot(r.content, meta))
     else if (r.name === 'check_purchase') out.push(formatPurchase(r.content, meta))
-    else if (/^propose_/.test(r.name)) out.push(formatProposalResult(r.content))
+    else if (/^(?:propose_|rename_)/.test(r.name)) out.push(formatProposalResult(r.content))
   }
   return { text: out.join('\n\n') || 'Listo.', toolCalls: [], stop: 'end' }
 }

@@ -3,12 +3,14 @@ import { toKey } from '../dates.js'
 import { uid } from '../habits.js'
 import { callStreaming, resumeState, runToolLoop, webStreaming } from './client.js'
 import { buildSystemPrompt, buildWebPrompt } from './prompt.js'
-import { createToolRunner, deleteOps, incomeOps, incomePreview, proposalOps, TOOL_DEFS } from './tools.js'
+import { createToolRunner, deleteOps, incomeOps, incomePreview, moveOps, proposalOps, renameOps, TOOL_DEFS } from './tools.js'
 import { formatMoney } from '../finance.js'
 import { fmtOnceLong } from '../habits.js'
 import { buildContext, defaultDipas, DIPAS_KEY, keyHint, looksLikeKey, MAX_INPUT, MAX_MESSAGES, sanitizeDipas, validateApiKey } from './history.js'
 import { adapterFor, AI_PROVIDERS, DipasError, isProvider, PROVIDERS, RETRY_LOCAL_KINDS, validateModel, webFailLine, webSupport } from './providers/index.js'
 import { fold } from './local/text.js'
+import { lastMentioned } from './local/context.js'
+import { amendProposal } from './local/amend.js'
 
 // Petición inequívoca de buscar en la web dentro del propio mensaje (además del botón Web).
 export const WEB_REQUEST = /\b(?:busca(?:me)?|buscar|investiga|consulta)\s+(?:en\s+)?(?:internet|la\s+web|google)\b|\b(?:en|de)\s+internet\b/
@@ -33,6 +35,8 @@ function readStorage() {
     return { state: defaultDipas(), error: 'Los datos de Dipas estaban dañados y se reiniciaron (vuelve a guardar tus claves si usabas un proveedor de IA).' }
   }
 }
+
+const PENDING_ERROR = 'Confirma o cancela la propuesta antes de seguir (o corrígela, p. ej. «pásalo para mañana»).'
 
 const newMsg = (role, fields) => ({ id: uid(), role, ts: Date.now(), ...fields })
 
@@ -97,6 +101,8 @@ export function useDipas(store) {
     isDone: (id, date) => storeRef.current.isDone(id, date),
     getFinance: () => storeRef.current.finance,
     getToday: () => toKey(new Date()),
+    // Para respetar los títulos que el usuario puso entre comillas (los demás no pueden ser órdenes).
+    getUserText: () => messagesRef.current.filter((m) => m.role === 'user').slice(-10).map((m) => m.text).join('\n'),
   }), [])
 
   // ---------- Mensaje en vivo (streaming) ----------
@@ -137,7 +143,8 @@ export function useDipas(store) {
     push(newMsg('notice', { tone: 'error', text: err.message, provider, ...extra }))
   }, [endLive, push])
 
-  // Ejecuta (o reanuda) el bucle con un proveedor concreto. job: { provider, userText, userMsgId }.
+  // Ejecuta (o reanuda) el bucle con un proveedor concreto. job: { provider, userText, userMsgId, history }
+  // (history: mensajes anteriores a este, para saber a qué se refiere «pásalo…» en modo Local).
   const run = useCallback(async (state, job) => {
     const controller = new AbortController()
     controllerRef.current = controller
@@ -164,6 +171,7 @@ export function useDipas(store) {
               userText, today: toKey(new Date()), dialog: dialogRef.current,
               categories: (storeRef.current.finance?.categories || []).map((c) => ({ name: c.name, block: c.block })),
               habits: storeRef.current.habits || [], currency: storeRef.current.finance?.currency || 'MXN',
+              last: provider === 'local' ? lastMentioned(job.history || [], storeRef.current.habits || []) : [],
             },
           },
         }),
@@ -254,7 +262,16 @@ export function useDipas(store) {
     if (looksLikeKey(text)) return { ok: false, error: 'Eso parece una clave API: no la envíes en el chat. Guárdala en Ajustes de Dipas.' }
     if (s.provider !== 'local' && !s.keys[s.provider]) return { ok: false, error: `Primero guarda tu clave de ${PROVIDERS[s.provider].label} en Ajustes o elige el modo Local.` }
     const history = messagesRef.current
-    if (history.some((m) => m.role === 'proposal' && m.status === 'pending')) return { ok: false, error: 'Confirma o cancela la propuesta antes de seguir.' }
+    const pendingMsg = history.findLast((m) => m.role === 'proposal' && m.status === 'pending')
+    if (pendingMsg) {
+      // Con una tarjeta pendiente solo se aceptan correcciones de ESA tarjeta («pásalo para mañana»):
+      // se interpretan aquí, sin red, y no guardan nada. La tarjeta corregida baja al final del chat.
+      const fix = opts.web || text.length > 300 ? null : amendProposal(pendingMsg, text, { today: toKey(new Date()), habits: storeRef.current.habits || [] })
+      if (!fix) return { ok: false, error: PENDING_ERROR }
+      const card = { ...pendingMsg, ...(fix.items ? { items: fix.items } : {}) }
+      setMessages((list) => [...list.filter((m) => m.id !== card.id), newMsg('user', { text }), newMsg('assistant', { text: fix.text, provider: s.provider }), card].slice(-MAX_MESSAGES))
+      return { ok: true }
+    }
     const truncated = text.length > MAX_INPUT
     const clean = text.slice(0, MAX_INPUT)
     const web = !!opts.web || wantsWeb(clean)
@@ -268,7 +285,7 @@ export function useDipas(store) {
       return { ok: true, truncated }
     }
     const context = buildContext(history, clean)
-    run({ messages: context, iterations: 0 }, { provider: s.provider, userText: clean, userMsgId: userMsg.id })
+    run({ messages: context, iterations: 0 }, { provider: s.provider, userText: clean, userMsgId: userMsg.id, history })
     return { ok: true, truncated }
   }, [push, run, runWeb])
 
@@ -276,13 +293,13 @@ export function useDipas(store) {
   const retryLocal = useCallback((noticeId) => {
     if (controllerRef.current) return { ok: false }
     const list = messagesRef.current
-    if (list.some((m) => m.role === 'proposal' && m.status === 'pending')) return { ok: false, error: 'Confirma o cancela la propuesta antes de seguir.' }
+    if (list.some((m) => m.role === 'proposal' && m.status === 'pending')) return { ok: false, error: PENDING_ERROR }
     const notice = list.find((m) => m.id === noticeId)
     const user = notice?.retryOf && list.find((m) => m.id === notice.retryOf && m.role === 'user')
     if (!notice || notice.retryUsed || !user) return { ok: false }
     patchMsg(noticeId, { retryUsed: true })
     loopRef.current = null
-    run({ messages: [{ role: 'user', text: user.text }], iterations: 0 }, { provider: 'local', userText: user.text, userMsgId: null })
+    run({ messages: [{ role: 'user', text: user.text }], iterations: 0 }, { provider: 'local', userText: user.text, userMsgId: null, history: list.slice(0, list.indexOf(user)) })
     return { ok: true }
   }, [patchMsg, run])
 
@@ -299,6 +316,11 @@ export function useDipas(store) {
     }
   }, [])
   const money = useCallback((cents, currency) => formatMoney(cents, currency || storeRef.current.finance?.currency), [])
+
+  // Cambios hechos en la propia tarjeta (casillas, nombre, monto): solo mientras está pendiente.
+  const editProposal = useCallback((id, items) => {
+    setMessages((list) => list.map((m) => (m.id === id && m.role === 'proposal' && m.status === 'pending' ? { ...m, items } : m)))
+  }, [])
 
   const resolveProposal = useCallback((id, confirm, items) => {
     const msg = messagesRef.current.find((m) => m.id === id)
@@ -331,6 +353,19 @@ export function useDipas(store) {
         const r = res.summary.registrado
         resultText = `Registrado: +${r.amount_text} · ${r.description} · ${r.date === today ? 'hoy' : fmtOnceLong(r.date)}.`
         content = { estado: 'confirmado', tipo: 'income', ...res.summary }
+      } else if (msg.kind === 'rename' || msg.kind === 'move') {
+        // saveHabits con id: cambia solo el nombre, o la fecha/días; historial y color se conservan.
+        let res
+        try {
+          res = msg.kind === 'rename' ? renameOps(proposal, storeRef.current.habits) : moveOps(proposal, storeRef.current.habits, today)
+        } catch (e) {
+          return { ok: false, error: `No se pudo aplicar: ${e.message}` }
+        }
+        resolvedRef.current.add(id)
+        storeRef.current.saveHabits(res.ops)
+        const { renombrado, movido } = res.summary
+        resultText = renombrado ? `Renombrado: «${renombrado.antes}» → «${renombrado.ahora}».` : `Movido: ${movido.map((m) => `«${m.nombre}» → ${m.ahora}`).join('; ')}.`
+        content = { estado: 'confirmado', tipo: msg.kind, ...res.summary }
       } else {
         let res
         try {
@@ -350,7 +385,7 @@ export function useDipas(store) {
       patchMsg(id, { status: 'confirmed', items: proposal.items, resultText })
     } else {
       resolvedRef.current.add(id)
-      const what = msg.kind === 'delete' ? 'no se borró nada' : 'no se guardó nada'
+      const what = msg.kind === 'delete' ? 'no se borró nada' : msg.kind === 'rename' || msg.kind === 'move' ? 'no se cambió nada' : 'no se guardó nada'
       resultText = `Cancelado: ${what}.`
       content = { estado: 'cancelado', tipo: msg.kind, mensaje: `El usuario canceló la propuesta; ${what}.` }
       patchMsg(id, { status: 'cancelled', resultText })
@@ -415,6 +450,7 @@ export function useDipas(store) {
     retryLocal,
     stop,
     resolveProposal,
+    editProposal,
     previewIncome,
     money,
     clear,

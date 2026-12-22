@@ -7,7 +7,7 @@ Guía personal de hábitos con calendario. Muestra exactamente qué te toca hace
 - **Hábitos**: crear, editar y eliminar (nombre, meta opcional, color y frecuencia diaria, por días de la semana o **un solo día** con su fecha, para citas y tareas puntuales: aparecen solo ese día en *Hoy* y *Calendario*). Para eliminar, en toda la app, mantén pulsada la papelera 1,5 s.
 - **Finanzas**: varios ingresos fijos (sueldo, alquileres…) que se abonan solos, gastos fijos recurrentes, ingresos extra, gastos por categoría, método 50/30/20 y periodo quincenal o mensual (ver abajo).
 - Modo oscuro por defecto con opción a modo claro, diseño responsivo.
-- **Dipas**: asistente básico (modo Local gratis sin IA, o IA con tu clave gratuita de Gemini o Groq; Anthropic opcional) que agenda actividades, convierte un horario en hábitos, responde si te alcanza para una compra, elimina hábitos o eventos y registra ingresos extra, siempre con tu confirmación (ver abajo).
+- **Dipas**: asistente básico (modo Local gratis sin IA, o IA con tu clave gratuita de Gemini o Groq; Anthropic opcional) que agenda actividades, convierte un horario en hábitos, responde si te alcanza para una compra, renombra, mueve o elimina hábitos y eventos y registra ingresos extra, siempre con tu confirmación (ver abajo).
 - **PWA**: se puede instalar en el celular o el escritorio y funciona sin conexión.
 - **Respaldo**: exporta e importa tus datos (hábitos y finanzas) como JSON desde la pestaña *Hábitos*.
 
@@ -54,12 +54,30 @@ Botón flotante **Dipas** (abajo a la derecha). En el móvil abre una hoja casi 
 - **Horario de estudio → Hábitos**: pega tu horario y Dipas propone un hábito semanal por tema con sus días (y la hora en la nota). Si ya existe un hábito con el mismo nombre, propone actualizar sus días u omitirlo (no duplica).
 - **¿Me alcanza?**: «me quedan 200 en Gustos y quiero algo de 400». El cálculo lo hace la app (ver abajo) y Dipas explica el resultado: cuánto falta y desde qué fecha podrías comprarlo.
 - Consultar tu agenda («¿qué tengo el viernes?») y un resumen de Finanzas.
+- **Varias tareas en un mensaje**: «hoy tengo que actualizar mi cv y hacer videos de publicidad sobre esta app» → dos eventos, *Actualizar CV* y *Videos de publicidad de AtomDip* (ver *Títulos y varias tareas*).
+- **Renombrar**: «cámbiale el nombre a 'correr' al hábito 'Crea un hábito para salir a…'» (ver *Renombrar y mover desde el chat*).
+- **Mover o reprogramar**: «pásalo para mañana mejor», «mueve el dentista al viernes».
 - **Eliminar hábitos y eventos de un día**: «elimina el hábito de correr», «borra el dentista del lunes 21», «quita la clase de inglés» (ver *Eliminar desde el chat*).
 - **Registrar ingresos extra**: «hoy hice una venta», «me pagaron 80 por un cachuelo», «gané 150 extra» (ver *Ingresos extra desde el chat*).
 
-**Nunca cambia nada por su cuenta**: agendar, crear hábitos, eliminar y registrar un ingreso se muestran en una tarjeta con **Confirmar / Cancelar** (en lotes puedes desmarcar elementos). Solo al confirmar se guarda o se borra, y antes se vuelve a validar. En Finanzas solo **añade** ingresos extra: no edita ni borra movimientos, ingresos o gastos fijos ni categorías (eso se hace en Finanzas). Esto es igual con cualquier motor.
+**Nunca cambia nada por su cuenta**: agendar, crear hábitos, renombrar, mover, eliminar y registrar un ingreso se muestran en una tarjeta con **Confirmar / Cancelar** (en lotes puedes desmarcar elementos; el lápiz edita el nombre). Con una tarjeta pendiente también puedes escribir una corrección («pásalo para mañana», «que se llame 'Trotar'»): cambia la tarjeta, que sigue sin guardarse; cualquier otro mensaje espera a que confirmes o canceles. Solo al confirmar se guarda o se borra, y antes se vuelve a validar. En Finanzas solo **añade** ingresos extra: no edita ni borra movimientos, ingresos o gastos fijos ni categorías (eso se hace en Finanzas). Esto es igual con cualquier motor.
 
 **Pantalla inicial**: una presentación de tres líneas (qué resuelve, qué no hace y el motor en uso) y sugerencias rápidas: *¿Qué tengo hoy?* y *Cómo voy este mes* se envían al pulsarlas; *Agenda algo para mañana*, *¿Me alcanza para una compra?*, *Convertir mi horario en hábitos*, *Registrar un ingreso extra* y *Eliminar un hábito* dejan una plantilla editable en el campo.
+
+### Títulos y varias tareas
+
+- **Títulos** (`src/lib/dipas/local/titles.js`): se quitan las frases de instrucción y el relleno («crea un hábito para», «hoy tengo que», «pásalo para», «mi», «por favor»); los momentos («durante las mañanas», «a las 7») van a la nota; las siglas quedan en mayúsculas (CV, PDF, UI) y «esta app» es AtomDip. Lo que pongas **entre comillas** se conserva tal cual.
+- **Separar** (`local/tasks.js`): «y», comas, «;» y saltos de línea separan solo si lo que sigue es una tarea propia (empieza por un verbo, es una cita como «dentista y gimnasio» o trae su fecha). «Jugar básquet con Juan y Pedro» y «comprar pan y leche» son una sola. La fecha del principio vale para todas; si una trae la suya, manda la suya. Sin fecha, pregunta una vez para todas.
+- **Crear hábitos** (`local/habit.js`): «crea un hábito para salir a correr los lunes por las mañanas» → *Salir a correr*. Si no dices los días, los pregunta.
+- **Defensa en código**: si un modelo propone un título que en realidad es una orden («Pásalo para mejor», «Crea un hábito para…»), se rechaza y recibe el error. Excepción: lo escribiste entre comillas.
+
+### Renombrar y mover desde el chat
+
+- **Renombrar**: encuentra el nombre parcial, con una errata o cortado («…»). Varias coincidencias: pregunta cuál; ninguna: lo dice. La tarjeta muestra *nombre actual → nuevo nombre* y solo cambia el nombre: se conservan historial, días, color y meta.
+- **Mover**: «pásalo…», «muévelo…», «cámbialo al 28» o «mejor el sábado» se refieren al **último hábito o evento mencionado** (se deduce de las tarjetas y mensajes del chat, así que funciona tras recargar). Si no hay uno claro, o eran varios, pregunta cuál. Nunca se agenda la frase. Si lo último fue una propuesta cancelada, se vuelve a proponer con el cambio.
+- **Evento de un día**: tarjeta con fecha actual → nueva; también vale solo la hora («pásalo a las 5 pm»). Una fecha pasada lleva un aviso.
+- **Hábito semanal**: «muévelo al viernes» cambia su día si solo tenía uno (o el que digas: «del lunes al viernes»); con varios, pregunta los días. «Para mañana» pregunta si es **solo esta vez** (agenda un evento aparte) o cambia sus días. Un hábito diario no se mueve: lo explica en una línea.
+- Con IA: herramientas `rename_habit` y `propose_move`, con ids de `find_items` y validación en código (id existente, nombre de 1 a 60 caracteres, fecha real; un hábito recurrente no acepta una fecha suelta).
 
 ### Eliminar desde el chat
 
@@ -109,7 +127,7 @@ Reglas en código (`src/lib/dipas/local/`), sin llamar a ninguna API. Usa las mi
 - **Compras sin bloque**: «¿me alcanza para 400?» se calcula con **Gustos** y Dipas lo dice; «en total» o «disponible» mira el dinero libre general.
 - La memoria del diálogo dura lo que la pestaña (no se guarda); *Borrar conversación* la reinicia.
 
-- **Fechas**: hoy, mañana, pasado mañana, «el viernes», «este viernes» (incluye hoy), «el próximo martes», «el lunes de la próxima semana», «el 21», «21 de enero», «lunes 21 de enero de 2027», «21/01», «21/01/2027», «en 3 días», «en dos semanas», «dentro de un mes». Hora en la nota («a las 4pm», «10:30», «7 de la tarde», «por la tarde»). Varios eventos con «;», saltos de línea o «y» cuando cada parte tiene su fecha.
+- **Fechas**: hoy, mañana, pasado mañana, «el viernes», «este viernes» (incluye hoy), «el próximo martes», «el lunes de la próxima semana», «el 21», «21 de enero», «lunes 21 de enero de 2027», «21/01», «21/01/2027», «en 3 días», «en dos semanas», «dentro de un mes». Hora en la nota («a las 4pm», «10:30», «7 de la tarde», «por la tarde»). Varias tareas con «;», comas, saltos de línea o «y» (ver *Títulos y varias tareas*).
 - **Horarios**: «Lunes: Matemáticas 18:00-20:00», «Física: martes y jueves 16-18», «Lun/Mié/Vie - Inglés», «L-V: Lectura», bloques (día y luego temas con viñetas), tablas copiadas de una hoja de cálculo (tabuladores, «|», comas o espacios) con o sin columna de horas. Las líneas que no entiende se listan y no se agregan.
 - **Compras**: «¿me alcanza para 400 en gustos?», «puedo gastar 350 en salidas», «quiero comprar algo de S/ 1,200.50», «2 mil». Bloques (gustos/deseos, necesidades, ahorro/inversión) o tus categorías. Siempre usa los datos reales de Finanzas, no la cifra que menciones.
 - **Consultas**: «¿qué tengo mañana?», «qué hay esta semana», «la próxima semana», «el fin de semana», «cómo voy este mes», «cuánto me queda en gustos», «resumen de finanzas».
@@ -138,7 +156,7 @@ Sin servidor propio, sin proxys de terceros y sin leer páginas desde el navegad
 - **Groq**: se envía lo mismo a Groq. Según su documentación, por defecto no conserva los datos de las peticiones, salvo registros temporales (hasta 30 días) para fallos o abusos.
 - **Anthropic**: se envía lo mismo a Anthropic; cada mensaje consume saldo de tu cuenta.
 - Las claves se guardan **solo en este navegador** (`localStorage`, clave `atomdip:dipas:v1`, una por proveedor) y se envían únicamente a su proveedor, directo desde el navegador y en una cabecera (nunca en la URL). No hay servidor intermedio. No se incluyen en *Exportar respaldo*, en la conversación ni en registros. Tras guardarla solo se ven los últimos 4 caracteres. Cualquiera con acceso a tu navegador podría usarlas: no las guardes en equipos compartidos y bórralas desde Ajustes si hace falta. Si ya tenías una clave de Anthropic guardada, sigue funcionando.
-- El texto pegado y las respuestas del modelo se tratan como datos no confiables: cada propuesta se valida (fechas reales, días 0–6, longitudes, máximo 60 elementos; borrados: ids que existan, máximo 10; ingresos: monto positivo y fecha no futura) antes de mostrarse y otra vez antes de guardarse o borrar. El texto se muestra escapado (markdown mínimo propio: negritas y listas).
+- El texto pegado y las respuestas del modelo se tratan como datos no confiables: cada propuesta se valida (fechas reales, días 0–6, longitudes, máximo 60 elementos; borrar, renombrar y mover: ids que existan, máximo 10; ingresos: monto positivo y fecha no futura) antes de mostrarse y otra vez antes de guardarse o borrar. El texto se muestra escapado (markdown mínimo propio: negritas y listas).
 - Mensajes de más de 8.000 caracteres se recortan (se avisa). Una petición puede hacer hasta 6 llamadas (consultas + respuesta); confirmar una tarjeta hace una llamada más para cerrar el turno. La conversación guarda los últimos 50 mensajes; *Borrar conversación* (mantener pulsada la papelera) la vacía.
 - Con Gemini, Groq o Anthropic hace falta conexión; el modo Local funciona sin internet.
 
@@ -206,6 +224,12 @@ npm run build      # genera dist/
 npm run preview    # sirve dist/ en http://localhost:4173
 ```
 
+Pruebas (runner nativo de Node, sin dependencias; carpeta `tests/`):
+
+```bash
+npm test
+```
+
 ## Desplegar en GitHub Pages
 
 El proyecto incluye el workflow `.github/workflows/deploy.yml`, que compila y publica automáticamente en cada push a `main`.
@@ -251,7 +275,8 @@ AtomDip/
 │       │   │                      # schemas.js (validación), prompt.js (prompt del sistema y de búsqueda web), history.js (historial, claves, migración), useDipas.js
 │       │   │                      # providers/ (adaptadores, stream.js: SSE y fuentes web), local/ (modo Local: dialog.js + reglas)
 │       │   ├── providers/         # config.js (proveedores y modelos), gemini.js, groq.js, anthropic.js, local.js, errors.js
-│       │   └── local/             # Modo Local: text.js, dates.js, events.js, schedule.js, purchase.js, format.js, router.js, match.js (búsqueda difusa), delete.js (borrar), income.js (ingresos extra)
+│       │   └── local/             # Modo Local: text.js, dates.js, events.js, schedule.js, purchase.js, format.js, router.js, match.js (búsqueda difusa), delete.js (borrar), income.js (ingresos extra),
+│       │                          # titles.js (títulos), tasks.js (separar tareas), habit.js, rename.js, move.js, edit.js (diálogo), context.js (lo último mencionado), amend.js (corregir la tarjeta pendiente)
 │       ├── useStore.js            # Estado, persistencia en localStorage, validación y respaldo
 │       ├── useFinance.js          # Estado y persistencia de Finanzas
 │       ├── finance.js             # Cálculos puros: dinero, periodos, 50/30/20, filtros, validación
@@ -260,6 +285,7 @@ AtomDip/
 │       ├── useToday.js            # Fecha de hoy que se actualiza al pasar la medianoche
 │       ├── habits.js              # Colores, frecuencia, hábitos de ejemplo
 │       └── dates.js               # Utilidades de fechas
+├── tests/                         # Pruebas de Dipas (npm test)
 ├── index.html
 ├── vite.config.js
 ├── tailwind.config.js

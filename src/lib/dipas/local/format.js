@@ -75,13 +75,15 @@ export function formatPurchase(r, meta = {}) {
 }
 
 export function formatProposalResult(c) {
-  if (c?.estado === 'cancelado') return c.tipo === 'delete' ? 'De acuerdo, no borré nada.' : 'De acuerdo, no guardé nada.'
+  if (c?.estado === 'cancelado') return c.tipo === 'delete' ? 'De acuerdo, no borré nada.' : c.tipo === 'rename' || c.tipo === 'move' ? 'De acuerdo, no cambié nada.' : 'De acuerdo, no guardé nada.'
   if (c?.deleted) {
     const parts = []
     if (c.deleted.length) parts.push(c.deleted.length === 1 ? `Listo: eliminé «${c.deleted[0].name}».` : `Listo: eliminé ${c.deleted.length} elementos.`)
     if (c.missing?.length) parts.push(`Ya no existía: ${c.missing.map((n) => `«${n}»`).join(', ')}.`)
     return parts.join(' ') || 'No había nada que eliminar.'
   }
+  if (c?.renombrado) return `Listo: «${c.renombrado.antes}» ahora se llama «${c.renombrado.ahora}».`
+  if (c?.movido) return `Listo: ${c.movido.map((m) => `«${m.nombre}» queda para ${m.ahora}`).join('; ')}.`
   if (c?.registrado) return `Listo: registré ${c.registrado.amount_text} como ingreso adicional (${c.registrado.description}). Ya se refleja en Finanzas.`
   if (c?.scheduled) return `Listo: ${c.scheduled.length === 1 ? 'quedó agendado 1 evento' : `quedaron agendados ${c.scheduled.length} eventos`}. Lo verás en Hoy y en Calendario ese día.`
   if (c?.created) {

@@ -1,21 +1,28 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import { CalendarPlus, Check, ListPlus, Pencil, Trash2, Wallet, X } from 'lucide-react'
+import { CalendarClock, CalendarPlus, Check, ListPlus, Pencil, PencilLine, Trash2, Wallet, X } from 'lucide-react'
 import { colorOf, fmtOnceLong, freqLabel } from '../../lib/habits.js'
 import { centsToInput, formatMoney, parseAmount } from '../../lib/finance.js'
 import { toKey } from '../../lib/dates.js'
 
 const MAX_CONCEPT = 60
+const MAX_NAME = 60
+// Campo con el nombre editable de cada tipo de tarjeta (las de mover y borrar no cambian nombres).
+const NAME_FIELD = { events: 'title', habits: 'name', rename: 'newName' }
 
 // Tarjeta de confirmación de una propuesta de Dipas. Nada se guarda ni se borra hasta pulsar
 // Confirmar. En lotes (2+ elementos) cada fila tiene una casilla para quitarla antes de confirmar.
 //  - events / habits: agendar o crear hábitos.
+//  - rename: nombre actual → nuevo nombre. move: fecha o días actuales → nuevos.
 //  - delete: eliminar hábitos o eventos (estilo destructivo; avisa del historial que se pierde).
 //  - income: registrar un ingreso adicional (editable; muestra el efecto previsto en Finanzas).
+// Lo que se edita en la tarjeta (casillas, nombres, monto) se guarda en el mensaje con onEdit, así una
+// corrección escrita en el chat («pásalo para mañana») parte de lo que se ve.
 // preview(item): efecto previsto de un ingreso (calculado en código con los datos actuales).
-export default function ProposalCard({ msg, onResolve, preview }) {
-  const [items, setItems] = useState(msg.items)
+export default function ProposalCard({ msg, onResolve, onEdit, preview }) {
+  const items = msg.items
+  const setItems = (fn) => onEdit(msg.id, fn(items))
   const [error, setError] = useState('')
-  const [editing, setEditing] = useState(false)
+  const [editing, setEditing] = useState(false) // true (ingreso) o la clave de la fila en edición
   const titleId = useId()
   const noteId = useId()
   const cancelRef = useRef(null)
@@ -36,11 +43,13 @@ export default function ProposalCard({ msg, onResolve, preview }) {
     if (r && !r.ok && r.error) setError(r.error)
   }
 
-  const shown = pending ? items : msg.items
-  const Icon = kind === 'events' ? CalendarPlus : kind === 'habits' ? ListPlus : kind === 'delete' ? Trash2 : Wallet
+  const shown = items
+  const Icon = kind === 'events' ? CalendarPlus : kind === 'habits' ? ListPlus : kind === 'rename' ? PencilLine : kind === 'move' ? CalendarClock : kind === 'delete' ? Trash2 : Wallet
   const title = {
     events: batch ? `Agendar ${items.length} actividades` : 'Agendar',
     habits: `Agregar a Hábitos${batch ? ` (${items.length})` : ''}`,
+    rename: items[0]?.freq?.type === 'once' ? 'Renombrar evento' : 'Renombrar hábito',
+    move: batch ? `Mover ${items.length} elementos` : items[0]?.freq?.type === 'once' ? 'Mover evento' : 'Cambiar días del hábito',
     delete: batch ? `Eliminar ${items.length} elementos` : items[0]?.freq?.type === 'once' ? 'Eliminar evento' : 'Eliminar hábito',
     income: 'Registrar ingreso adicional',
   }[kind]
@@ -62,26 +71,42 @@ export default function ProposalCard({ msg, onResolve, preview }) {
           {shown.map((i) => {
             const off = !i.include
             const name = kind === 'events' ? i.title : i.name
+            const field = NAME_FIELD[kind]
+            if (pending && editing === i.key) {
+              return (
+                <li key={i.key}>
+                  <NameEditor value={i[field]} onCancel={() => setEditing(false)}
+                    onApply={(v) => { setError(''); setItems((list) => list.map((x) => (x.key === i.key ? { ...x, [field]: v } : x))); setEditing(false) }} />
+                </li>
+              )
+            }
             const body = (
               <>
                 <span className="mt-1 h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: colorOf(i.color) }} />
                 <span className="min-w-0 flex-1">
-                  <span className={`block break-words font-medium ${off ? 'line-through opacity-60' : ''}`}>{name}</span>
+                  <span className={`block break-words font-medium ${off ? 'line-through opacity-60' : ''} ${kind === 'rename' ? 'muted !font-normal' : ''}`}>{name}</span>
+                  {kind === 'rename' && <Change to={i.newName} strong />}
                   <span className="block text-xs muted">{rowDetail(kind, i)}</span>
+                  {kind === 'move' && <Change to={moveTarget(i)} />}
                   {i.warning && pending && <span className="block text-xs text-amber-600 dark:text-amber-400">{i.warning}</span>}
                 </span>
               </>
             )
             return (
-              <li key={i.key}>
+              <li key={i.key} className="flex items-start gap-1">
                 {pending && batch ? (
-                  <label className="flex cursor-pointer items-start gap-2.5 rounded-lg px-1 py-1 hover:bg-stone-100 dark:hover:bg-ink-800">
+                  <label className="flex min-w-0 flex-1 cursor-pointer items-start gap-2.5 rounded-lg px-1 py-1 hover:bg-stone-100 dark:hover:bg-ink-800">
                     <input type="checkbox" className={`mt-1 h-4 w-4 shrink-0 ${destructive ? 'accent-rose-500' : 'accent-emerald-500'}`} checked={i.include} onChange={() => toggle(i.key)}
                       aria-label={`${destructive ? 'Eliminar' : 'Incluir'} ${name}`} />
                     {body}
                   </label>
                 ) : (
-                  <div className="flex items-start gap-2.5 px-1 py-1">{body}</div>
+                  <div className="flex min-w-0 flex-1 items-start gap-2.5 px-1 py-1">{body}</div>
+                )}
+                {pending && field && (
+                  <button type="button" onClick={() => setEditing(i.key)} className="icon-btn !h-8 !w-8 shrink-0" aria-label={`Editar nombre: ${i[field]}`} title="Editar nombre">
+                    <Pencil size={14} />
+                  </button>
                 )}
               </li>
             )
@@ -97,7 +122,7 @@ export default function ProposalCard({ msg, onResolve, preview }) {
           <button ref={cancelRef} type="button" onClick={() => resolve(false)} className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm muted hover:bg-stone-100 dark:hover:bg-ink-700">
             <X size={14} />Cancelar
           </button>
-          <button type="button" onClick={() => resolve(true)} disabled={!chosen || editing}
+          <button type="button" onClick={() => resolve(true)} disabled={!chosen || !!editing}
             aria-label={destructive ? `Confirmar eliminación${batch ? ` de ${chosen}` : ''}` : undefined}
             className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium disabled:opacity-40 ${destructive ? 'bg-rose-500 text-white hover:bg-rose-400' : 'bg-emerald-500 text-ink-950 hover:bg-emerald-400'}`}>
             {destructive ? <Trash2 size={14} strokeWidth={2.25} /> : <Check size={14} strokeWidth={2.5} />}
@@ -116,9 +141,47 @@ export default function ProposalCard({ msg, onResolve, preview }) {
 function rowDetail(kind, i) {
   if (kind === 'events') return `${fmtOnceLong(i.date)}${i.note ? ` · ${i.note}` : ''}`
   if (kind === 'habits') return `${freqLabel(i.freq)}${i.goal ? ` · ${i.goal}` : ''}`
-  // delete
+  if (kind === 'move') return `Ahora: ${whenText(i.freq)}${i.newGoal !== i.goal && i.goal ? ` · ${i.goal}` : ''}`
+  // rename y delete
   const what = i.freq.type === 'once' ? `Evento · ${fmtOnceLong(i.freq.date)}` : `Hábito · ${freqLabel(i.freq)}`
   return `${what}${i.goal ? ` · ${i.goal}` : ''}`
+}
+
+const whenText = (freq) => (freq.type === 'once' ? fmtOnceLong(freq.date) : freqLabel(freq))
+const moveTarget = (i) => `${whenText(i.newFreq)}${i.newGoal && i.newGoal !== i.goal ? ` · ${i.newGoal}` : ''}`
+
+// «→ nuevo valor» de las tarjetas de renombrar y mover.
+function Change({ to, strong = false }) {
+  return (
+    <span className={`block break-words text-emerald-600 dark:text-emerald-400 ${strong ? 'font-medium' : 'text-xs font-medium'}`}>
+      <span aria-hidden="true">→ </span><span className="sr-only">Nuevo: </span>{to}
+    </span>
+  )
+}
+
+function NameEditor({ value, onApply, onCancel }) {
+  const [name, setName] = useState(value)
+  const [err, setErr] = useState('')
+  const apply = () => {
+    const text = name.replace(/\s+/g, ' ').trim().slice(0, MAX_NAME)
+    if (!text) return setErr('Escribe un nombre.')
+    onApply(text)
+  }
+  return (
+    <div className="space-y-2 px-1 py-1">
+      <input aria-label="Nombre" autoFocus maxLength={MAX_NAME} value={name} onChange={(e) => setName(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') { e.preventDefault(); apply() }
+          if (e.key === 'Escape') { e.stopPropagation(); e.nativeEvent.stopImmediatePropagation(); onCancel() }
+        }}
+        className="w-full rounded-lg border border-stone-300 bg-transparent px-2.5 py-1.5 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/60 dark:border-ink-600" />
+      {err && <p className="text-xs text-rose-500" role="alert">{err}</p>}
+      <div className="flex justify-end gap-2">
+        <button type="button" className="rounded-lg px-2.5 py-1 text-xs muted hover:bg-stone-100 dark:hover:bg-ink-700" onClick={onCancel}>Descartar</button>
+        <button type="button" className="rounded-lg border border-emerald-500/50 px-2.5 py-1 text-xs font-medium hover:bg-emerald-500/10" onClick={apply}>Aplicar</button>
+      </div>
+    </div>
+  )
 }
 
 const dateText = (k) => (k === toKey(new Date()) ? `hoy, ${fmtOnceLong(k)}` : fmtOnceLong(k))

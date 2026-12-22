@@ -6,6 +6,9 @@
 //   (hábito, evento, cita, clase…): «la clase de inglés» busca «inglés».
 // - Cada palabra buscada se compara con las del nombre: igual (1), prefijo (0,85 / 0,75) o misma
 //   raíz (0,7: «dibujo» ~ «dibujar», «correr» ~ «corriendo» no, pero «corre» sí).
+// - Una errata de una letra en palabras de 6 o más cuenta como parecida (0,65).
+// - Nombre citado cortado («Crea un hábito para salir a…»): si lo escrito es el principio del nombre
+//   (12 caracteres o más) suma 0,8, para que gane a otros que solo comparten palabras.
 // - Un elemento es candidato si la media de sus palabras buscadas llega a 0,6. Puntuación final =
 //   media + 0,2 × parte del nombre cubierta (+1 si el nombre coincide entero). Se quedan los que
 //   están a menos de 0,35 del mejor: si queda uno (o una coincidencia exacta única) es una
@@ -38,7 +41,22 @@ function tokenScore(q, n) {
   const rq = root(q)
   const rn = root(n)
   if (rq.length >= 4 && rn.length >= 4 && (rq === rn || rq.startsWith(rn) || rn.startsWith(rq))) return 0.7
+  if (q.length >= 6 && n.length >= 6 && oneTypo(q, n)) return 0.65
   return 0
+}
+
+// ¿Difieren en una sola letra (cambiada, de más o de menos)?
+function oneTypo(a, b) {
+  if (Math.abs(a.length - b.length) > 1) return false
+  let i = 0
+  while (i < a.length && i < b.length && a[i] === b[i]) i++
+  if (a.length === b.length) return a.slice(i + 1) === b.slice(i + 1)
+  return a.length > b.length ? a.slice(i + 1) === b.slice(i) : a.slice(i) === b.slice(i + 1)
+}
+
+const isPrefix = (query, name) => {
+  const q = words(query).join(' ')
+  return q.length >= 12 && words(name).join(' ').startsWith(q)
 }
 
 export function scoreName(query, name) {
@@ -57,7 +75,7 @@ export function scoreName(query, name) {
   const mean = sum / Q.length
   if (mean < 0.6) return 0
   const exact = Q.join(' ') === N.join(' ') || words(query).filter((w) => !STOP.has(w)).join(' ') === N.join(' ')
-  return mean + 0.2 * (used.size / N.length) + (exact ? 1 : 0)
+  return mean + 0.2 * (used.size / N.length) + (exact ? 1 : isPrefix(query, name) ? 0.8 : 0)
 }
 
 // Similitud por bigramas (Dice), para sugerir el nombre más parecido cuando no hay candidatos.

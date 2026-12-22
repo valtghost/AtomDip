@@ -170,6 +170,65 @@ export function validateDelete(input, habits, todayKey) {
   return ok({ habits: out, date })
 }
 
+// ---------- rename_habit ----------
+
+const findById = (input, habits, n = '') => {
+  const id = isObj(input) && typeof input.id === 'string' ? input.id.trim().slice(0, 80) : ''
+  if (!id) return { error: `${n}Falta "id" (el que devolvió find_items).` }
+  const habit = habits.find((x) => x.id === id)
+  return habit ? { habit } : { error: `${n}No existe ningún hábito o evento con id "${id}". Usa find_items para obtener los ids reales; no los inventes.` }
+}
+
+export function validateRename(input, habits) {
+  const { habit, error } = findById(input, habits)
+  if (error) return fail(error)
+  const raw = cleanText(input.new_name, 400)
+  if (!raw) return fail('Falta "new_name": pregunta al usuario qué nombre quiere.')
+  if (raw.length > MAX_TITLE) return fail(`"new_name" es demasiado largo (máximo ${MAX_TITLE} caracteres): propón uno corto.`)
+  if (raw === habit.name) return fail(`«${habit.name}» ya se llama así: no hay nada que cambiar.`)
+  return ok({ habit, newName: raw })
+}
+
+// ---------- propose_move ----------
+
+// Evento de un día: "date". Hábito recurrente: "days" o "daily" (una fecha suelta se rechaza para no
+// destruir su frecuencia). "note" (p. ej. la hora nueva) sirve en los dos.
+export function validateMove(input, habits, todayKey) {
+  if (!isObj(input) || !Array.isArray(input.items) || !input.items.length) return fail('Falta la lista "items".')
+  if (input.items.length > MAX_DELETE) return fail(`Máximo ${MAX_DELETE} elementos por propuesta.`)
+  const out = []
+  for (const [i, it] of input.items.entries()) {
+    const { habit, error } = findById(it, habits, `Elemento ${i + 1}: `)
+    if (error) return fail(error)
+    if (out.some((x) => x.habit.id === habit.id)) return fail(`Elemento ${i + 1}: «${habit.name}» está repetido.`)
+    const hasDays = it.daily === true || (Array.isArray(it.days) && it.days.length > 0)
+    const hasDate = it.date != null && it.date !== ''
+    const hasNote = typeof it.note === 'string'
+    if (!hasDays && !hasDate && !hasNote) return fail(`«${habit.name}»: indica la nueva "date" (evento) o los nuevos "days" (hábito).`)
+    let freq = habit.freq
+    if (habit.freq.type === 'once') {
+      if (hasDays) return fail(`«${habit.name}» es un evento de un solo día: usa "date", no "days".`)
+      if (hasDate) {
+        const err = checkDate(it.date, todayKey, `«${habit.name}»: la fecha`)
+        if (err) return fail(err)
+        if (it.stated_weekday != null && weekdayIndex(fromKey(it.date)) !== it.stated_weekday) return fail(`${it.date} cae en ${DAY_NAMES[weekdayIndex(fromKey(it.date))].toLowerCase()}, no en el día que dijo el usuario. No propongas nada: pregunta qué fecha quiere.`)
+        freq = { type: 'once', date: it.date }
+      }
+    } else {
+      if (hasDate) return fail(`«${habit.name}» es un hábito que se repite, no un evento: no se mueve a una fecha. Pregunta al usuario si quiere cambiar sus días de la semana ("days") o agendarlo solo esa vez (propose_events, sin tocar el hábito).`)
+      if (hasDays) {
+        const v = validateHabits({ habits: [{ name: habit.name, ...(it.daily === true ? { daily: true } : { days: it.days }) }] })
+        if (!v.ok) return fail(v.error)
+        freq = v.value[0].freq
+      }
+    }
+    const goal = hasNote ? cleanText(it.note, MAX_NOTE) : habit.goal || ''
+    if (JSON.stringify(freq) === JSON.stringify(habit.freq) && goal === (habit.goal || '')) return fail(`«${habit.name}» ya está así: no hay nada que mover.`)
+    out.push({ habit, freq, goal })
+  }
+  return ok(out)
+}
+
 // ---------- propose_extra_income ----------
 
 export const MAX_CONCEPT = 60

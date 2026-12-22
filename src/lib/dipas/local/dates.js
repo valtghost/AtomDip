@@ -1,7 +1,7 @@
 // Fechas y horas en español para el modo Local (lógica pura, determinista).
 //
 // Reglas (documentadas también en el README):
-//  - "hoy", "mañana", "pasado mañana"; "en 3 días", "en dos semanas", "dentro de un mes".
+//  - "hoy" (también "esta tarde", "esta noche"), "mañana", "pasado mañana"; "en 3 días", "en dos semanas", "dentro de un mes".
 //  - "el lunes" / "lunes" / "el próximo lunes" / "el lunes que viene": el siguiente lunes DESPUÉS de
 //    hoy (si hoy es lunes, el de la semana que viene). "este lunes": hoy si hoy es lunes, si no el
 //    siguiente. "el lunes de la próxima semana": el lunes de la semana siguiente (lun–dom).
@@ -64,7 +64,7 @@ const RES = {
   numeric: new RegExp(`\\b(?:(?:para\\s+el|el)\\s+)?(?:${W}\\s+)?(\\d{1,2})(?:\\/(\\d{1,2})(?:\\/(\\d{4}|\\d{2}))?|-(\\d{1,2})-(\\d{4}|\\d{2}))(?![\\d/:-])`),
   pasado: /\bpasado\s+manana\b/,
   manana: /\bmanana\b/,
-  hoy: /\bhoy\b/,
+  hoy: /\b(?:hoy|esta\s+(?:manana|tarde|noche))\b/,
   offset: new RegExp(`\\b(?:en|dentro\\s+de)\\s+(\\d{1,3}|${NUM_WORD_RE})\\s+(dias?|semanas?|mes(?:es)?)\\b`),
   weekdayNum: new RegExp(`\\b(?:(?:para\\s+el|el|este)\\s+)?${W}\\s+(\\d{1,2})\\b(?!\\s*(?::|\\.\\d|h\\b|hrs?\\b|horas|am\\b|pm\\b|de\\s+la|\\/|[-–—]\\s*\\d|a\\s+\\d))`),
   weekday: new RegExp(`\\b(?:(el\\s+proximo|la\\s+proxima|el\\s+siguiente|este\\s+proximo|proximo|este|esta|el)\\s+)?${W}(\\s+(?:que\\s+viene|proximo|de\\s+la\\s+(?:proxima|otra|siguiente)\\s+semana))?\\b`),
@@ -111,11 +111,11 @@ export function findDate(text, today) {
   }
 
   if ((m = RES.pasado.exec(f))) return { date: toKey(addDays(today, 2)), start: m.index, end: m.index + m[0].length, kind: 'relative' }
-  // "mañana" como fecha, no "por/en/de la mañana" (la mañana = parte del día).
+  // "mañana" como fecha, no "por/en/de la mañana", "esta mañana" ni "cada mañana" (parte del día).
   {
     const re = new RegExp(RES.manana.source, 'g')
     while ((m = re.exec(f))) {
-      if (/\bla\s+$/.test(f.slice(Math.max(0, m.index - 4), m.index))) continue
+      if (/\b(?:la|esta|cada|una)\s+$/.test(f.slice(Math.max(0, m.index - 6), m.index))) continue
       return { date: toKey(addDays(today, 1)), start: m.index, end: m.index + m[0].length, kind: 'relative' }
     }
   }
@@ -201,10 +201,11 @@ export function findTime(text) {
   return null
 }
 
-// "por la tarde", "en la mañana", "de noche": parte del día (se guarda en la nota, sin hora).
+// "por la tarde", "en la mañana", "durante las mañanas", "de noche": parte del día (se guarda en la
+// nota, sin hora).
 export function findDayPart(text) {
-  const m = /\b(?:por|en|de)\s+la\s+(manana|tarde|noche)\b|\bde\s+(noche)\b/.exec(fold(text))
+  const m = /\b(?:por|en|de|durante|todas)\s+las?\s+(manana|tarde|noche|madrugada)(s?)\b|\bcada\s+(manana|tarde|noche)\b|\b(?:de|esta)\s+(noche)\b|\besta\s+(manana|tarde)\b/.exec(fold(text))
   if (!m) return null
-  const word = m[1] || m[2]
-  return { label: word === 'manana' ? 'por la mañana' : `por la ${word}`, start: m.index, end: m.index + m[0].length }
+  const word = (m[1] || m[3] || m[4] || m[5]).replace('manana', 'mañana')
+  return { label: m[2] || m[3] ? `por las ${word}s` : `por la ${word}`, start: m.index, end: m.index + m[0].length }
 }

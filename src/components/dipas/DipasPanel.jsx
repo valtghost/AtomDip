@@ -28,7 +28,7 @@ function Welcome({ dipas }) {
     : `Motor: ${p.label}.${dipas.web.ok ? ' Busco en la web solo si activas Web.' : ' Este modelo no busca en la web.'}`
   return (
     <div className="space-y-1.5 text-sm">
-      <p>Soy Dipas. Agendo actividades de un día, convierto tu horario en hábitos, reviso tu agenda y tus finanzas, borro hábitos o eventos y registro ingresos extra.</p>
+      <p>Soy Dipas. Agendo actividades de un día, convierto tu horario en hábitos, reviso tu agenda y tus finanzas, renombro, muevo o borro hábitos y eventos, y registro ingresos extra.</p>
       <p className="muted">Nada se guarda ni se borra sin tu confirmación. No edito movimientos, ingresos o gastos fijos ni categorías, y no busco en la web salvo que me lo pidas.</p>
       <p className="text-xs muted">{engine}</p>
     </div>
@@ -107,7 +107,7 @@ export default function DipasPanel({ dipas, onClose }) {
   }, [text, showSettings])
 
   const sendText = (value) => {
-    if (dipas.busy || dipas.hasPending) return false
+    if (dipas.busy) return false // con una tarjeta pendiente, send() solo acepta correcciones de esa tarjeta
     stickRef.current = true
     const r = dipas.send(value, { web })
     if (r.ok) { setWeb(false); setError(r.truncated ? 'Tu mensaje era muy largo y se recortó.' : ''); return true }
@@ -191,7 +191,7 @@ export default function DipasPanel({ dipas, onClose }) {
                 </div>
               )}
               {dipas.messages.map((m) => (m.role === 'proposal'
-                ? <ProposalCard key={m.id} msg={m} onResolve={dipas.resolveProposal} preview={dipas.previewIncome} />
+                ? <ProposalCard key={m.id} msg={m} onResolve={dipas.resolveProposal} onEdit={dipas.editProposal} preview={dipas.previewIncome} />
                 : <Message key={m.id} msg={m} onRetryLocal={dipas.busy || dipas.hasPending ? null : dipas.retryLocal} />))}
               {dipas.busy && !dipas.streaming && (
                 <p className="flex items-center gap-2 text-sm muted" role="status">
@@ -204,7 +204,7 @@ export default function DipasPanel({ dipas, onClose }) {
             </div>
 
             <div className="border-t border-stone-200 px-3 pb-[calc(.75rem+env(safe-area-inset-bottom))] pt-2.5 dark:border-ink-700 sm:pb-3">
-              {(error || blocked) && <p className={`mb-2 px-1 text-xs ${error ? 'text-rose-500' : 'muted'}`} role={error ? 'alert' : undefined}>{error || 'Confirma o cancela la propuesta para continuar.'}</p>}
+              {(error || blocked) && <p className={`mb-2 px-1 text-xs ${error ? 'text-rose-500' : 'muted'}`} role={error ? 'alert' : undefined}>{error || 'Confirma o cancela la propuesta. También puedes corregirla: «pásalo para mañana».'}</p>}
               <div className="flex items-end gap-2">
                 <button type="button" onClick={() => setWeb((w) => !w)} aria-pressed={web} disabled={dipas.busy}
                   aria-label="Buscar en la web (solo el próximo mensaje)" title="Buscar en la web (solo el próximo mensaje)"
@@ -228,7 +228,7 @@ export default function DipasPanel({ dipas, onClose }) {
                     <Square size={14} fill="currentColor" />
                   </button>
                 ) : (
-                  <button type="button" onClick={submit} disabled={!text.trim() || blocked} aria-label="Enviar" title="Enviar (Enter)"
+                  <button type="button" onClick={submit} disabled={!text.trim()} aria-label="Enviar" title="Enviar (Enter)"
                     className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-500 text-ink-950 hover:bg-emerald-400 disabled:opacity-40">
                     <ArrowUp size={18} strokeWidth={2.5} />
                   </button>

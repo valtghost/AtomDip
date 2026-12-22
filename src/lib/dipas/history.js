@@ -13,6 +13,7 @@
 //   web: true, sources: [{ title, url }], searchHtml   respuesta con búsqueda web y sus fuentes
 //   (`streaming` es solo de la sesión: no se guarda).
 // Propuestas: kind 'events' | 'habits' | 'delete' (items: { id, name, freq, goal, doneCount })
+//   | 'rename' (items: { id, name, newName, freq }) | 'move' (items: { id, name, freq, newFreq, goal, newGoal })
 //   | 'income' (items: { amount en centavos, description, date, currency }). Las de tipos
 //   desconocidos o con elementos inválidos se descartan al leer.
 import { AI_PROVIDERS, DEFAULT_PROVIDER, defaultModel, isProvider, PROVIDERS, validateModel } from './providers/config.js'
@@ -83,7 +84,7 @@ export function sanitizeSettings(s) {
 
 // ---------- Validación de mensajes guardados ----------
 
-const KINDS = new Set(['events', 'habits', 'delete', 'income'])
+const KINDS = new Set(['events', 'habits', 'rename', 'move', 'delete', 'income'])
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 const MAX_CENTS = 100_000_000_000
 
@@ -104,6 +105,18 @@ function sanitizeItem(kind, i) {
     const freq = sanitizeFreq(i.freq)
     if (typeof i.id !== 'string' || typeof i.name !== 'string' || !freq) return null
     return { ...base, id: i.id.slice(0, 80), name: str(i.name, 120), goal: str(i.goal, 60), freq, doneCount: Number.isSafeInteger(i.doneCount) && i.doneCount > 0 ? i.doneCount : 0 }
+  }
+  if (kind === 'rename' || kind === 'move') {
+    const freq = sanitizeFreq(i.freq)
+    if (typeof i.id !== 'string' || typeof i.name !== 'string' || !freq) return null
+    const out = { ...base, id: i.id.slice(0, 80), name: str(i.name, 120), freq }
+    if (kind === 'rename') {
+      const newName = str(i.newName, 60).trim()
+      return newName ? { ...out, newName } : null
+    }
+    const newFreq = sanitizeFreq(i.newFreq)
+    if (!newFreq || (newFreq.type === 'once') !== (freq.type === 'once')) return null
+    return { ...out, newFreq, goal: str(i.goal, 60), newGoal: str(i.newGoal, 60) }
   }
   if (kind === 'income') {
     if (!Number.isSafeInteger(i.amount) || i.amount <= 0 || i.amount > MAX_CENTS || typeof i.date !== 'string' || !DATE_RE.test(i.date)) return null
@@ -166,12 +179,16 @@ export function sanitizeDipas(data) {
 const STATUS_TEXT = { pending: 'pendiente de confirmar', confirmed: 'confirmada por el usuario', cancelled: 'cancelada por el usuario' }
 
 const freqText = (f) => (f.type === 'daily' ? 'diario' : f.type === 'once' ? `evento ${f.date}` : `días ${f.days.join(',')}`)
-const VERB_TEXT = { events: 'agendar', habits: 'crear hábitos', delete: 'eliminar', income: 'registrar ingreso adicional' }
+const VERB_TEXT = { events: 'agendar', habits: 'crear hábitos', rename: 'renombrar', move: 'mover', delete: 'eliminar', income: 'registrar ingreso adicional' }
 
 export function summarizeProposal(p) {
   const what = p.kind === 'events'
     ? p.items.map((i) => `${i.title} (${i.date})`).join('; ')
-    : p.kind === 'income'
+    : p.kind === 'rename'
+      ? p.items.map((i) => `«${i.name}» → «${i.newName}»`).join('; ')
+      : p.kind === 'move'
+      ? p.items.map((i) => `${i.name}: ${freqText(i.freq)} → ${freqText(i.newFreq)}`).join('; ')
+      : p.kind === 'income'
       ? p.items.map((i) => `${(i.amount / 100).toFixed(2)} ${i.currency || ''} · ${i.description} (${i.date})`).join('; ')
       : p.items.map((i) => `${i.name} (${freqText(i.freq)})`).join('; ')
   return `[Dipas propuso ${VERB_TEXT[p.kind] || p.kind}: ${what.slice(0, 1500)} → ${STATUS_TEXT[p.status] || p.status}${p.resultText ? `. ${p.resultText}` : ''}]`

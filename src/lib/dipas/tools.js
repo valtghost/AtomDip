@@ -1,18 +1,20 @@
 // Herramientas de Dipas (lógica pura, sin React ni red).
 //
 // - Lectura (se ejecutan al momento): get_schedule, get_finance_snapshot, check_purchase, find_items.
-// - Escritura (SOLO PROPONEN): propose_events, propose_habits, propose_delete y
-//   propose_extra_income. Devuelven una "propuesta" que la UI muestra en una tarjeta con
+// - Escritura (SOLO PROPONEN): propose_events, propose_habits, rename_habit, propose_move,
+//   propose_delete y propose_extra_income. Devuelven una "propuesta" que la UI muestra en una tarjeta con
 //   Confirmar / Cancelar; nada se escribe ni se borra hasta que el usuario confirma.
 //   propose_delete solo puede borrar hábitos y eventos de un día (ids reales del store);
+//   rename_habit y propose_move solo cambian el nombre o la fecha/días (id, historial y color siguen);
 //   propose_extra_income solo AÑADE un ingreso extra. Nada puede editar ni borrar movimientos,
 //   ingresos o gastos fijos ni categorías de Finanzas.
 import { addDays, DAY_NAMES, fromKey, toKey, weekdayIndex } from '../dates.js'
 import { fmtOnceLong, freqLabel, isScheduled } from '../habits.js'
 import { allocate, BLOCKS, blockOf, formatMoney, periodLabel, periodOf, periodSummary, shiftPeriod } from '../finance.js'
 import { expenseRule, incomeRule, nextKey, projectedBetween } from '../recurrence.js'
-import { COLOR_NAMES, MAX_CONCEPT, MAX_DELETE, MAX_ITEMS, MAX_NOTE, MAX_QUERY, MAX_TITLE, normName, validateDelete, validateEvents, validateExtraIncome, validateFind, validateHabits, validatePurchase, validateRange } from './schemas.js'
+import { COLOR_NAMES, MAX_CONCEPT, MAX_DELETE, MAX_ITEMS, MAX_NOTE, MAX_QUERY, MAX_TITLE, normName, validateDelete, validateEvents, validateExtraIncome, validateFind, validateHabits, validateMove, validatePurchase, validateRange, validateRename } from './schemas.js'
 import { describeItem, findMatches } from './local/match.js'
+import { isInstructionTitle, quotedTexts } from './local/titles.js'
 
 // ---------- Definiciones para la API (tools) ----------
 
@@ -24,7 +26,7 @@ export const TOOL_DEFS = [
     description:
       'Propone agendar tareas o actividades de UN SOLO DÍA (citas, entregas, cumpleaños...). NO guarda nada: el usuario verá una tarjeta y decidirá si confirma. ' +
       'Resuelve tú las fechas relativas usando la fecha de hoy del prompt. Si el usuario dijo un día de la semana junto a la fecha ("el lunes 21 de enero"), pon ese día en stated_weekday: el sistema comprobará que coincide. ' +
-      `Máximo ${MAX_ITEMS} eventos.`,
+      `UNA entrada por tarea: "actualizar mi CV y hacer videos" son dos eventos, no uno. NUNCA lo uses para una orden de mover algo ("pásalo para mañana"): eso es propose_move. Máximo ${MAX_ITEMS} eventos.`,
     input_schema: {
       type: 'object',
       properties: {
@@ -35,7 +37,7 @@ export const TOOL_DEFS = [
           items: {
             type: 'object',
             properties: {
-              title: { type: 'string', maxLength: MAX_TITLE, description: 'Título breve, p. ej. "Dentista".' },
+              title: { type: 'string', maxLength: MAX_TITLE, description: 'Título corto y limpio, sin la frase del usuario: "Dentista", "Actualizar CV". Nada de "hoy tengo que…".' },
               date: dateProp,
               note: { type: 'string', maxLength: MAX_NOTE, description: 'Nota corta opcional, p. ej. la hora "10:30".' },
               color: { type: 'string', enum: COLOR_NAMES },
@@ -64,7 +66,7 @@ export const TOOL_DEFS = [
           items: {
             type: 'object',
             properties: {
-              name: { type: 'string', maxLength: MAX_TITLE },
+              name: { type: 'string', maxLength: MAX_TITLE, description: 'Nombre corto y limpio, p. ej. "Salir a correr" (no "Crea un hábito para salir a correr por las mañanas"; el momento va en goal).' },
               goal: { type: 'string', maxLength: MAX_NOTE, description: 'Meta o nota corta opcional (hora, duración).' },
               color: { type: 'string', enum: COLOR_NAMES },
               days: { type: 'array', items: { type: 'integer', minimum: 0, maximum: 6 }, description: 'Días: 0 = lunes, 1 = martes, … 6 = domingo.' },
@@ -113,7 +115,7 @@ export const TOOL_DEFS = [
     name: 'find_items',
     description:
       'Busca hábitos y eventos de un solo día por nombre (búsqueda aproximada: "correr" encuentra "Salir a correr") y, opcionalmente, por fecha (eventos de ese día y hábitos que caen ese día). ' +
-      'Devuelve TODOS los candidatos plausibles con su id, tipo, días o fecha, meta y días completados. Úsalo SIEMPRE antes de propose_delete: los ids solo salen de aquí. ' +
+      'Devuelve TODOS los candidatos plausibles con su id, tipo, días o fecha, meta y días completados. Úsalo SIEMPRE antes de propose_delete, rename_habit y propose_move: los ids solo salen de aquí. ' +
       'Si devuelve más de un candidato plausible, pregunta al usuario cuál (o cuáles) antes de proponer nada; no elijas tú.',
     input_schema: {
       type: 'object',
@@ -121,6 +123,50 @@ export const TOOL_DEFS = [
         query: { type: 'string', maxLength: MAX_QUERY, description: 'Nombre o parte del nombre, p. ej. "correr" o "dentista".' },
         date: { ...dateProp, description: 'Fecha YYYY-MM-DD opcional si el usuario la mencionó ("el dentista del lunes 21").' },
       },
+    },
+  },
+  {
+    name: 'rename_habit',
+    description:
+      'Propone cambiar el NOMBRE de un hábito o evento existente, por su id (de find_items; busca también con el nombre cortado o parcial que dijo el usuario). NO guarda nada: el usuario confirma en una tarjeta "nombre actual → nuevo nombre". ' +
+      'Conserva historial, días, color y meta. No crees un hábito nuevo para renombrar.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        id: { type: 'string', description: 'id exacto devuelto por find_items.' },
+        new_name: { type: 'string', maxLength: MAX_TITLE, description: 'Nombre nuevo, corto y limpio. Si el usuario lo puso entre comillas, exactamente ese texto.' },
+      },
+      required: ['id', 'new_name'],
+    },
+  },
+  {
+    name: 'propose_move',
+    description:
+      'Propone MOVER o reprogramar hábitos o eventos existentes, por su id (de find_items): "pásalo para mañana", "muévelo al viernes", "mejor el sábado". NO guarda nada: el usuario confirma en una tarjeta. ' +
+      'Evento de un solo día: indica "date". Hábito recurrente: indica "days" (o "daily") con TODOS los días que le tocarán; si el usuario dio una fecha suelta ("para mañana"), pregunta antes si cambia sus días o se agenda solo esa vez. ' +
+      `Máximo ${MAX_DELETE} elementos.`,
+    input_schema: {
+      type: 'object',
+      properties: {
+        items: {
+          type: 'array',
+          minItems: 1,
+          maxItems: MAX_DELETE,
+          items: {
+            type: 'object',
+            properties: {
+              id: { type: 'string', description: 'id exacto devuelto por find_items.' },
+              date: { ...dateProp, description: 'Nueva fecha YYYY-MM-DD (solo eventos de un día).' },
+              stated_weekday: { type: 'integer', minimum: 0, maximum: 6, description: 'Día de la semana que mencionó el usuario: 0 = lunes … 6 = domingo. Omítelo si no lo mencionó.' },
+              days: { type: 'array', items: { type: 'integer', minimum: 0, maximum: 6 }, description: 'Nuevos días (solo hábitos recurrentes): 0 = lunes … 6 = domingo.' },
+              daily: { type: 'boolean', description: 'true si pasa a ser todos los días.' },
+              note: { type: 'string', maxLength: MAX_NOTE, description: 'Nota completa nueva, solo si cambia (p. ej. otra hora). Omítela para conservar la actual.' },
+            },
+            required: ['id'],
+          },
+        },
+      },
+      required: ['items'],
     },
   },
   {
@@ -376,13 +422,17 @@ export function checkPurchase(finance, todayKey, { amount, block, category, desc
 let seq = 0
 const itemKey = () => `i${Date.now().toString(36)}${(seq++).toString(36)}`
 
+// Aviso de un evento propuesto: ya agendado (mismo nombre y fecha) o con fecha pasada.
+const isDupEvent = (e, habits) => habits.some((h) => h.freq.type === 'once' && h.freq.date === e.date && normName(h.name) === normName(e.title))
+export const eventWarning = (e, habits, todayKey) => (isDupEvent(e, habits) ? 'Ya está agendado ese día.' : todayKey && e.date < todayKey ? PAST_WARNING : '')
+
 // Eventos: marca los que ya existen idénticos (mismo nombre y fecha) para que no se dupliquen.
-export function buildEventsProposal(items, habits) {
+export function buildEventsProposal(items, habits, todayKey = '') {
   return {
     kind: 'events',
     items: items.map((e) => {
-      const dup = habits.some((h) => h.freq.type === 'once' && h.freq.date === e.date && normName(h.name) === normName(e.title))
-      return { key: itemKey(), ...e, include: !dup, ...(dup ? { warning: 'Ya está agendado ese día.' } : {}) }
+      const warning = eventWarning(e, habits, todayKey)
+      return { key: itemKey(), ...e, include: !isDupEvent(e, habits), ...(warning ? { warning } : {}) }
     }),
   }
 }
@@ -448,6 +498,76 @@ export function proposalOps(proposal, habits, todayKey) {
   return { ops, summary: { created, updated, skipped: proposal.items.filter((i) => !i.include).map((i) => i.name) } }
 }
 
+// ---------- Renombrar / mover ----------
+
+export function buildRenameProposal({ habit, newName }, habits) {
+  const dup = habits.some((h) => h.id !== habit.id && normName(h.name) === normName(newName) && (h.freq.type === 'once') === (habit.freq.type === 'once'))
+  return {
+    kind: 'rename',
+    items: [{ key: itemKey(), id: habit.id, name: habit.name, newName, freq: habit.freq, color: habit.color, include: true, ...(dup ? { warning: 'Ya tienes otro con ese nombre.' } : {}) }],
+  }
+}
+
+export const PAST_WARNING = 'Ojo: esa fecha ya pasó.'
+export const moveWarning = (freq, todayKey) => (freq.type === 'once' && freq.date < todayKey ? PAST_WARNING : '')
+
+// list: [{ habit, freq, goal }] ya validada.
+export function buildMoveProposal(list, todayKey) {
+  return {
+    kind: 'move',
+    items: list.map(({ habit, freq, goal }) => {
+      const warning = JSON.stringify(freq) !== JSON.stringify(habit.freq) ? moveWarning(freq, todayKey) : ''
+      return { key: itemKey(), id: habit.id, name: habit.name, color: habit.color, freq: habit.freq, newFreq: freq, goal: habit.goal || '', newGoal: goal, include: true, ...(warning ? { warning } : {}) }
+    }),
+  }
+}
+
+export const whenOf = (freq) => (freq.type === 'once' ? fmtOnceLong(freq.date) : freqLabel(freq))
+
+// Al confirmar: revalidan contra los datos actuales. saveHabits({ id, name }) o ({ id, freq, goal })
+// solo cambia esos campos: el id, el historial, el color y lo demás se conservan.
+export function renameOps(proposal, habits) {
+  const item = proposal.items.find((i) => i.include)
+  if (!item) return { ops: [], summary: null }
+  const v = validateRename({ id: item.id, new_name: item.newName }, habits)
+  if (!v.ok) throw new Error(habits.some((h) => h.id === item.id) ? v.error : `«${item.name}» ya no existe.`)
+  return { ops: [{ id: v.value.habit.id, name: v.value.newName }], summary: { renombrado: { antes: v.value.habit.name, ahora: v.value.newName } } }
+}
+
+export function moveOps(proposal, habits, todayKey) {
+  const chosen = proposal.items.filter((i) => i.include)
+  if (!chosen.length) return { ops: [], summary: null }
+  const gone = chosen.find((i) => !habits.some((h) => h.id === i.id))
+  if (gone) throw new Error(`«${gone.name}» ya no existe${chosen.length > 1 ? ': desmárcalo para seguir' : ''}.`)
+  const v = validateMove({
+    items: chosen.map((i) => ({
+      id: i.id,
+      ...(i.newFreq.type === 'once' ? { date: i.newFreq.date } : i.newFreq.type === 'daily' ? { daily: true } : { days: i.newFreq.days }),
+      ...(i.newGoal !== i.goal ? { note: i.newGoal } : {}),
+    })),
+  }, habits, todayKey)
+  if (!v.ok) throw new Error(v.error)
+  return {
+    ops: v.value.map(({ habit, freq, goal }) => ({ id: habit.id, freq, goal })),
+    summary: { movido: v.value.map(({ habit, freq, goal }) => ({ nombre: habit.name, antes: whenOf(habit.freq), ahora: `${whenOf(freq)}${goal && goal !== (habit.goal || '') ? ` · ${goal}` : ''}` })) },
+  }
+}
+
+// Defensa en código (también frente a los modelos): un título que en realidad es una orden («Pásalo
+// para mejor», «Crea un hábito para…») se rechaza. Excepciones: el usuario lo escribió entre comillas,
+// o es el nombre de un hábito que ya existe (p. ej. para actualizar sus días).
+export function instructionTitleError(titles, { userText = '', habits = [] } = {}) {
+  const literal = quotedTexts(userText).map(normName)
+  for (const t of titles) {
+    const why = isInstructionTitle(t)
+    if (!why || literal.includes(normName(t)) || habits.some((h) => normName(h.name) === normName(t))) continue
+    return why === 'reschedule'
+      ? `«${t}» es una orden de mover algo, no un título: no crees nada. Busca con find_items el último hábito o evento mencionado y usa propose_move; si no está claro cuál es, pregunta al usuario.`
+      : `«${t}» copia la instrucción del usuario. Usa un título corto y limpio con lo que hay que hacer, p. ej. «Salir a correr» o «Actualizar CV», una entrada por tarea.`
+  }
+  return ''
+}
+
 // ---------- Borrar hábitos / eventos ----------
 
 // Días completados de un hábito (su historial, que deleteHabit también borra).
@@ -469,8 +589,8 @@ export function findItems(habits, completions, { query, date }) {
     ...(r.dateMiss ? { note_date: 'Ese día no hay coincidencias; estos son de otros días.' } : {}),
     ...(!candidates.length && r.closest ? { closest: describeItem(r.closest, countDone(completions, r.closest.id)) } : {}),
     instructions: candidates.length > 1
-      ? 'Hay varios candidatos: pregunta al usuario cuál (o cuáles) antes de proponer el borrado.'
-      : candidates.length === 1 ? 'Un candidato: puedes proponer el borrado con propose_delete.' : 'Sin coincidencias: dilo en una línea (sugiere "closest" si existe).',
+      ? 'Hay varios candidatos: pregunta al usuario cuál (o cuáles) antes de proponer nada.'
+      : candidates.length === 1 ? 'Un candidato: puedes proponer el cambio que pidió (propose_delete, rename_habit o propose_move).' : 'Sin coincidencias: dilo en una línea (sugiere "closest" si existe).',
   }
 }
 
@@ -551,7 +671,7 @@ export function incomeOps(proposal, finance, todayKey) {
 }
 
 // ---------- Ejecutor ----------
-// ctx: { getHabits(), getCompletions(), isDone(id, date), getFinance(), getToday() } — se leen en cada llamada (datos actuales).
+// ctx: { getUserText() (opcional: últimos mensajes del usuario, para respetar títulos entre comillas), getHabits(), getCompletions(), isDone(id, date), getFinance(), getToday() } — se leen en cada llamada (datos actuales).
 // Devuelve { type: 'result', content, isError } o { type: 'proposal', proposal }.
 export function createToolRunner(ctx) {
   const err = (message) => ({ type: 'result', content: { error: message }, isError: true })
@@ -572,15 +692,29 @@ export function createToolRunner(ctx) {
         }
         case 'propose_events': {
           const v = validateEvents(input, today)
-          return v.ok ? { type: 'proposal', proposal: buildEventsProposal(v.value, ctx.getHabits()) } : err(v.error)
+          const bad = v.ok && instructionTitleError(v.value.map((e) => e.title), { userText: ctx.getUserText?.() })
+          if (bad) return err(bad)
+          return v.ok ? { type: 'proposal', proposal: buildEventsProposal(v.value, ctx.getHabits(), today) } : err(v.error)
         }
         case 'propose_habits': {
           const v = validateHabits(input)
+          const bad = v.ok && instructionTitleError(v.value.map((h) => h.name), { userText: ctx.getUserText?.(), habits: ctx.getHabits() })
+          if (bad) return err(bad)
           return v.ok ? { type: 'proposal', proposal: buildHabitsProposal(v.value, ctx.getHabits()) } : err(v.error)
         }
         case 'find_items': {
           const v = validateFind(input, today)
           return v.ok ? { type: 'result', content: findItems(ctx.getHabits(), ctx.getCompletions?.() || {}, v.value) } : err(v.error)
+        }
+        case 'rename_habit': {
+          const v = validateRename(input, ctx.getHabits())
+          const bad = v.ok && instructionTitleError([v.value.newName], { userText: ctx.getUserText?.() })
+          if (bad) return err(bad)
+          return v.ok ? { type: 'proposal', proposal: buildRenameProposal(v.value, ctx.getHabits()) } : err(v.error)
+        }
+        case 'propose_move': {
+          const v = validateMove(input, ctx.getHabits(), today)
+          return v.ok ? { type: 'proposal', proposal: buildMoveProposal(v.value, today) } : err(v.error)
         }
         case 'propose_delete': {
           const v = validateDelete(input, ctx.getHabits(), today)

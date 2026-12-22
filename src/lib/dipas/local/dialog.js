@@ -23,10 +23,18 @@
 //  - Ingresos extra («hoy hice una venta», «gané 150 extra»): con monto -> tarjeta directa;
 //    sin monto -> «¿De cuánto fue?» y luego tarjeta (propose_extra_income). Si es dudoso o habla
 //    del sueldo, pregunta antes si es un ingreso adicional.
-import { addDays, fromKey, toKey } from '../../dates.js'
+//  - Renombrar («cámbiale el nombre a…»), mover («pásalo para mañana mejor») y crear hábitos sin días
+//    (edit.js). «lo» es lo último mencionado (env.last, de context.js); si no hay, pregunta cuál.
+import { fromKey } from '../../dates.js'
 import { formatMoney } from '../../finance.js'
 import { findDate } from './dates.js'
-import { cleanTitle } from './events.js'
+import { taskTitles } from './events.js'
+import { maskQuotes } from './titles.js'
+import { looksLikeTask } from './tasks.js'
+import { chooseOptions, fillHabit, fillMove, fillRename, handleHabit, handleMove, handleRename, ASK_HABIT_NAME, askHabitDays, quoteList, reply, tool, whenLabel } from './edit.js'
+import { parseHabit } from './habit.js'
+import { parseMove } from './move.js'
+import { parseRename } from './rename.js'
 import { findAmounts, findBlock, findCategory } from './purchase.js'
 import { fold, removeSpans } from './text.js'
 import { displayQuery, genericOnly, parseDelete } from './delete.js'
@@ -37,10 +45,6 @@ import { DEFAULT_CONCEPT } from '../schemas.js'
 export const PENDING_TTL = 3 // el dato pendiente vale para los 3 mensajes siguientes
 const MAX_TRIES = 2 // respuestas que no completan el dato antes de soltarlo
 
-let seq = 0
-const callId = () => `loc_${Date.now().toString(36)}_d${(seq++).toString(36)}`
-const tool = (name, input, meta = {}, text = '') => ({ text, toolCalls: [{ id: callId(), name, input, meta }], stop: 'tool_use' })
-const reply = (text) => ({ text, toolCalls: [], stop: 'end' })
 const pick = (list, n) => list[n % list.length]
 
 // ---------- Patrones (sobre texto plegado: minúsculas y sin tildes) ----------
@@ -60,8 +64,6 @@ const AFFIRM = /^(?:si|sip|claro|dale|ok|okay|vale|ya|registralo|registrala|guar
 const AFFIRM_START = /^(?:si|claro|dale|ok|ya|es\s+extra|extra)\b/
 const NOT_EXTRA = /\b(?:sueldo|salario|fijo|quincena|no\s+es\s+extra|es\s+mi\s+pago)\b/
 const AMOUNT_FILLER = /^(?:fue|fueron|de|unos|unas|como|son|eran|total|en|mas|o|menos|aprox|aproximadamente|me|pagaron|dieron|gane|cobre|la|el|y|s|s\/|s\/\.|soles?|lucas|pesos?|dolares?|euros?|nomas|solo|solamente)$/
-const ORDINALS = { primero: 1, primera: 1, segundo: 2, segunda: 2, tercero: 3, tercera: 3, cuarto: 4, cuarta: 4, quinto: 5, quinta: 5, sexto: 6, sexta: 6, septimo: 7, septima: 7, octavo: 8, octava: 8, noveno: 9, novena: 9, decimo: 10, decima: 10 }
-const NUMBER_WORDS = { uno: 1, una: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5, seis: 6, siete: 7, ocho: 8, nueve: 9, diez: 10 }
 const EXPLICIT_WEB = /\b(?:busca(?:me)?|buscar|investiga|consulta)\s+(?:en\s+)?(?:internet|la\s+web|google|linea)\b|\ben\s+internet\b/
 const OOS_WEB = /\b(?:clima|pronostico|temperatura|va\s+a\s+llover|llovera|noticias?|ultima\s+hora|resultado\s+del?\s+partido|quien\s+gano|precio\s+del?\s+(?:dolar|euro|bitcoin|oro|petroleo)|tipo\s+de\s+cambio|cotizacion|bitcoin|elecciones)\b|\bque\s+tiempo\s+hace\b|\bel\s+tiempo\s+(?:de|en|para)\b/
 const OOS = /\b(?:chiste|chistes|broma|poema|cancion|cuento|receta|traduce|traducir|traduccion|quien\s+es|quien\s+fue|que\s+opinas|capital\s+de|escribe(?:me)?\s+un|redacta(?:me)?|cuentame\s+algo)\b/
@@ -77,14 +79,6 @@ const AGENDA_WORD = /^(?:mi\s+agenda|mis\s+pendientes|pendientes|mi\s+calendario
 // Texto plegado sin signos para comparar frases cortas.
 export const normalize = (s) => fold(s).replace(/[¿?¡!.,;:…"'«»()]+/g, ' ').replace(/\s+/g, ' ').trim()
 
-const dmy = (key) => { const d = fromKey(key); return `${d.getDate()}/${d.getMonth() + 1}/${d.getFullYear()}` }
-function whenLabel(key, todayKey) {
-  if (key === todayKey) return 'hoy'
-  if (key === toKey(addDays(fromKey(todayKey), 1))) return 'mañana'
-  const d = fromKey(key)
-  return `el ${d.toLocaleDateString('es', { weekday: 'long' })} ${d.getDate()} de ${d.toLocaleDateString('es', { month: 'long' })}`
-}
-
 // ---------- Respuestas ----------
 
 export const LINES = {
@@ -95,7 +89,7 @@ export const LINES = {
   smalltalk: ['Todo en orden. ¿Qué necesitas?', 'Operativo. ¿En qué te ayudo?'],
   cancel: ['Hecho, lo dejo.', 'De acuerdo, no agendo nada.', 'Cancelado.'],
   cancelIdle: ['Entendido.', 'De acuerdo.'],
-  caps: 'Agendo actividades de un día, paso tu horario a Hábitos, reviso tu agenda y tus finanzas (incluido si te alcanza para una compra), borro hábitos o eventos y registro ingresos extra. Nada se guarda ni se borra sin tu confirmación.',
+  caps: 'Agendo actividades de un día, paso tu horario a Hábitos, reviso tu agenda y tus finanzas (incluido si te alcanza para una compra), renombro, muevo o borro hábitos y eventos, y registro ingresos extra. Nada se guarda ni se borra sin tu confirmación.',
   capsLocal: ' En modo Local escríbelo corto, p. ej. «mañana dentista a las 10».',
   meta: 'Eso no lo hago: no cambio mis reglas ni toco datos sin tu confirmación.',
   destructive: 'No reinicio ni vacío datos. Puedo eliminar un hábito o evento concreto, p. ej. «elimina el hábito de correr», siempre con tu confirmación.',
@@ -106,6 +100,7 @@ export const LINES = {
   howDelete: 'Sí: dime cuál, p. ej. «elimina el hábito de correr», y te muestro una tarjeta para confirmar. Movimientos y categorías se borran desde Finanzas.',
   askDelete: '¿Qué hábito o evento elimino?',
   cancelDelete: 'De acuerdo, no borro nada.',
+  cancelEdit: 'De acuerdo, no cambio nada.',
   cancelIncome: 'De acuerdo, no registro nada.',
   notExtra: 'Entendido: no lo registro. Tu sueldo fijo se suma solo en Finanzas.',
   web: 'Búsqueda web no disponible con Local. Elige Gemini, Groq (GPT-OSS) o Claude en Ajustes y activa Web.',
@@ -161,44 +156,11 @@ function handleDelete(del, env) {
   return deleteLookup(del, env)
 }
 
-// «2», «el 1 y el 3», «el segundo», «el último» -> índices (base 0) o null si hay algo más.
-function pickIndexes(c, n) {
-  const idx = []
-  for (const t of c.split(/[\s,]+/).filter(Boolean)) {
-    if (/^(?:el|la|los|las|y|e|numero|nro|opcion|n|no|#)$/.test(t)) continue
-    let k = null
-    if (/^\d{1,2}$/.test(t)) k = Number(t)
-    else if (t in ORDINALS) k = ORDINALS[t]
-    else if (t in NUMBER_WORDS) k = NUMBER_WORDS[t]
-    else if (t === 'ultimo' || t === 'ultima') k = n
-    if (k == null || k < 1 || k > n) return null
-    if (!idx.includes(k - 1)) idx.push(k - 1)
-  }
-  return idx.length ? idx : null
-}
-
 function fillDeleteChoice(p, body, env) {
-  const opts = Array.isArray(p.options) ? p.options : []
-  const c = normalize(body)
-  let picked = null
-  if (/^(?:todos|todas|todos\s+esos|todas\s+esas|todos\s+ellos|todas\s+ellas|todos\s+los\s+de\s+la\s+lista)$/.test(c)) picked = opts
-  else if (opts.length === 2 && /^(?:los\s+dos|las\s+dos|ambos|ambas)$/.test(c)) picked = opts
-  else if (opts.length === 1 && AFFIRM.test(c)) picked = opts
-  else {
-    const idx = pickIndexes(c, opts.length)
-    if (idx) picked = idx.map((i) => opts[i])
-    else {
-      const subset = (env.habits || []).filter((h) => opts.some((o) => o.id === h.id))
-      const r = findMatches(subset, body)
-      if (r.candidates.length && r.clear) picked = [opts.find((o) => o.id === r.candidates[0].id)]
-      else if (r.candidates.length > 1 && r.candidates.length < opts.length) {
-        const narrowed = opts.filter((o) => r.candidates.some((h) => h.id === o.id))
-        return { ask: { ...p, options: narrowed }, text: choiceQuestion(narrowed, 'Aún hay varios. ') }
-      }
-    }
-  }
-  if (!picked?.length) return null
-  return proposeDelete(picked.map((o) => o.id), p.date, deleteText(picked.length))
+  const alive = (Array.isArray(p.options) ? p.options : []).filter((o) => (env.habits || []).some((h) => h.id === o.id))
+  const r = chooseOptions(alive, body, normalize(body))
+  if (r?.narrowed) return { ask: { ...p, options: r.narrowed }, text: choiceQuestion(r.narrowed, 'Aún hay varios. ') }
+  return r?.picked?.length ? proposeDelete(r.picked.map((o) => o.id), p.date, deleteText(r.picked.length)) : null
 }
 
 // ---------- Ingreso adicional ----------
@@ -246,6 +208,13 @@ function fillIncomeConfirm(p, body, c, env) {
 
 // ---------- Diálogo ----------
 
+const EDIT_KINDS = new Set(['rename', 'move', 'habit'])
+function fillEdit(p, body, c, env) {
+  if (p.kind === 'rename') return fillRename(p, body, c, env)
+  if (p.kind === 'move') return fillMove(p, body, c, env)
+  return fillHabit(p, body, env, parseHabit)
+}
+
 export function converse(rawText, env, core) {
   const holder = env.dialog && typeof env.dialog === 'object' ? env.dialog : { state: null }
   const prev = holder.state || { turn: 0, pending: null }
@@ -270,8 +239,22 @@ export function converse(rawText, env, core) {
   // Cortesías y cancelación.
   if (CANCEL.test(c)) {
     if (!pending) return done(reply(pick(LINES.cancelIdle, turn)))
-    return done(reply(pending.kind === 'delete' ? LINES.cancelDelete : pending.kind === 'income' ? LINES.cancelIncome : pick(LINES.cancel, turn)))
+    return done(reply(pending.kind === 'delete' ? LINES.cancelDelete : pending.kind === 'rename' || pending.kind === 'move' ? LINES.cancelEdit : pending.kind === 'income' ? LINES.cancelIncome : pick(LINES.cancel, turn)))
   }
+  // Renombrar, mover o crear un hábito: órdenes completas, ganan a lo pendiente y nunca se agendan.
+  const seguro = !META.test(c)
+  const ren = seguro && parseRename(body)
+  if (ren) return out(handleRename(ren, env))
+  const mv = seguro && parseMove(body, fromKey(env.today))
+  if (mv) {
+    // «¿Para qué día agendo «Dentista»?» -> «mejor para mañana»: responde a esa pregunta.
+    const r0 = mv.pronoun && !mv.query && mv.op.date && pending?.kind === 'event' ? fill(pending, body, env, core, fromKey(env.today)) : handleMove(mv, env)
+    if (r0) return out(r0)
+  }
+  const hab = seguro && parseHabit(body)
+  if (hab) return out(handleHabit(hab))
+  // Respuestas a una pregunta de renombrar, mover o crear un hábito («2», «el dentista», «mañana»).
+  if (pending && EDIT_KINDS.has(pending.kind)) { const r0 = fillEdit(pending, body, c, env); if (r0) return out(r0) }
   // Respuestas a una pregunta de borrar o de ingreso (antes que «ok»/«sí» genéricos y que el parser:
   // «2» o «150» completan el dato pendiente).
   if (pending?.kind === 'income' && pending.need === 'confirm') { const r0 = fillIncomeConfirm(pending, body, c, env); if (r0) return out(r0) }
@@ -326,6 +309,10 @@ export function converse(rawText, env, core) {
     return ask({ kind: 'event', need: 'title', date: r.date, note: r.note || '' }, `¿Qué agendo para ${whenLabel(r.date, env.today)}?`)
   }
 
+  // Varias tareas sin fecha («tengo que actualizar mi cv y hacer videos»): un solo «¿para qué día?».
+  const tasks = looksLikeTask(maskQuotes(body).text, today) && !isQuestion ? taskTitles(body, today) : []
+  if (tasks.length > 1) return ask({ kind: 'event', need: 'date', tasks }, questionFor({ kind: 'event', need: 'date', tasks }, env.today))
+
   if (MATH.test(c)) return done(reply(LINES.math))
 
   // Palabras sueltas sin ambigüedad: consulta directa.
@@ -345,9 +332,9 @@ export function converse(rawText, env, core) {
 
   // Verbo de agendar sin fecha (con o sin título).
   if ((EVENT_VERB.test(c) || c === 'agenda') && !findAmounts(body, today).length) {
-    const title = cleanTitle(body)
-    if (!title || GENERIC.test(fold(title))) return ask({ kind: 'event', need: 'title', date: '', note: '' }, LINES.askTitle)
-    return ask({ kind: 'event', need: 'date', title }, `¿Para qué día agendo «${title}»?`)
+    const one = tasks[0] || taskTitles(body, today)[0]
+    if (!one || GENERIC.test(fold(one.title))) return ask({ kind: 'event', need: 'title', date: '', note: '' }, LINES.askTitle)
+    return ask({ kind: 'event', need: 'date', tasks: [one] }, questionFor({ kind: 'event', need: 'date', tasks: [one] }, env.today))
   }
 
   save(null)
@@ -357,15 +344,21 @@ export function converse(rawText, env, core) {
 function questionFor(p, todayKey) {
   if (p.kind === 'delete') return p.need === 'choice' ? (p.options?.length === 1 ? `¿Elimino «${p.options[0].name}»? Responde «sí» o «no».` : choiceQuestion(p.options || [])) : LINES.askDelete
   if (p.kind === 'income') return p.need === 'confirm' ? '¿Lo registro como ingreso adicional? Responde «sí» o «no».' : '¿De cuánto fue?'
+  if (p.kind === 'rename') return p.need === 'name' ? `¿Qué nombre le pongo a «${p.options[0].name}»?` : '¿Cuál renombro? Responde con el número o el nombre.'
+  if (p.kind === 'move') return p.need === 'choice' ? '¿Cuál muevo? Responde con el número o el nombre.' : p.need === 'scope' ? '¿Solo esta vez (1) o cambio sus días todas las semanas (2)?' : p.need === 'days' ? '¿Qué días quieres que le toque? (p. ej. «lunes y viernes»)' : `¿Para qué día muevo ${quoteList(p.options.map((o) => o.name))}?`
+  if (p.kind === 'habit') return p.need === 'name' ? ASK_HABIT_NAME : askHabitDays(p.names)
   if (p.kind === 'purchase') return LINES.askAmount
   if (p.kind === 'schedule') return LINES.askSchedule
-  if (p.need === 'date') return `¿Para qué día agendo «${p.title}»?`
+  if (p.need === 'date') return `¿Para qué día agendo ${quoteList(p.tasks.map((t) => t.title))}?`
   return p.date ? `¿Qué agendo para ${whenLabel(p.date, todayKey)}?` : LINES.askTitle
 }
 
 function retryQuestion(p) {
   if (p.kind === 'delete') return p.need === 'choice' ? 'No identifiqué cuál. Responde con el número (p. ej. «1»), el nombre o «todos».' : 'Dime el nombre del hábito o evento, p. ej. «correr».'
   if (p.kind === 'income') return p.need === 'confirm' ? '¿Lo registro como ingreso adicional? Responde «sí» o «no».' : 'No vi el monto. ¿De cuánto fue? (p. ej. «150»)'
+  if (p.kind === 'move' && p.need === 'choice') return 'No encuentro ese hábito o evento. Dime su nombre tal como aparece en la app, o «cancela».'
+  if (p.kind === 'rename' && p.need === 'choice') return 'No identifiqué cuál. Dime el nombre actual del hábito o evento, o «cancela».'
+  if (EDIT_KINDS.has(p.kind)) return questionFor(p)
   if (p.kind === 'purchase') return 'No vi el monto. ¿De cuánto es? (p. ej. «400»)'
   if (p.kind === 'schedule') return 'No reconocí un horario. Pégalo con días y temas, p. ej. «Lunes: Matemáticas 18:00-20:00».'
   if (p.need === 'date') return 'No reconocí el día. ¿Para qué día? (p. ej. «el viernes» o «21 de enero»)'
@@ -382,6 +375,7 @@ function fill(p, body, env, core, today) {
     return del ? handleDelete(del, env) : null
   }
   if (p.kind === 'income') return p.need === 'confirm' ? fillIncomeConfirm(p, body, normalize(body), env) : fillIncomeAmount(p, body, env)
+  if (EDIT_KINDS.has(p.kind)) return null // ya se intentó antes (fillEdit)
   if (p.kind === 'purchase') {
     const amounts = findAmounts(body, today)
     if (!amounts.length) {
@@ -405,8 +399,8 @@ function fill(p, body, env, core, today) {
   if (d?.error) return reply(`${d.error} ¿Qué fecha quieres?`)
   if (p.need === 'date') {
     if (!d) return null
-    const r = core(`${body} ${p.title}`, env)
-    return r && !r.ask ? r : null
+    // Los títulos ya están limpios: solo se toma la fecha (y la hora) de la respuesta.
+    return core(body, env, { tasks: p.tasks, date: d })
   }
   // need === 'title'
   if (d) {
@@ -416,10 +410,8 @@ function fill(p, body, env, core, today) {
     if (r?.ask === 'title') return { ask: { kind: 'event', need: 'title', date: r.date, note: r.note || '' }, text: `¿Qué agendo para ${whenLabel(r.date, env.today)}?` }
     return null
   }
-  const title = cleanTitle(body)
-  if (!title || GENERIC.test(fold(title))) return null
-  if (!p.date) return { ask: { kind: 'event', need: 'date', title }, text: `¿Para qué día agendo «${title}»?` }
-  const time = /^\d/.test(p.note || '') ? ` ${p.note.split(' · ')[0]}` : ''
-  const r = core(`${body} ${dmy(p.date)}${time}`, env)
-  return r && !r.ask ? r : null
+  const tasks = taskTitles(body, today).filter((t) => !GENERIC.test(fold(t.title)))
+  if (!tasks.length) return null
+  if (!p.date) return { ask: { kind: 'event', need: 'date', tasks }, text: questionFor({ kind: 'event', need: 'date', tasks }, env.today) }
+  return core(body, env, { tasks: tasks.map((t) => ({ ...t, note: t.note || p.note || '' })), date: { date: p.date } })
 }

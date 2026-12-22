@@ -13,7 +13,9 @@
 //  6. Texto libre por línea: "Inglés de lunes a viernes a las 7", "Química los martes 2 h".
 import { capFirst, collapse, DAYWORD_RE, dayIndex, fold, removeSpans } from './text.js'
 import { cleanText, MAX_NOTE, MAX_TITLE, normName } from '../schemas.js'
-import { fmtTime, to24 } from './dates.js'
+import { findDayPart, fmtTime, to24 } from './dates.js'
+import { cleanTitle, maskQuotes } from './titles.js'
+import { splitTasks } from './tasks.js'
 
 const ALL = [0, 1, 2, 3, 4, 5, 6]
 const WEEKDAYS = [0, 1, 2, 3, 4]
@@ -255,6 +257,17 @@ function goalOf(h) {
   return cleanText(per.length <= MAX_NOTE ? per : `${labels[0]} (varía según el día)`, MAX_NOTE)
 }
 
+// Texto libre («tengo que correr y estirar los lunes») -> temas con título limpio, uno por tarea. El
+// momento («por las mañanas») va a la nota; lo que esté entre comillas se conserva tal cual.
+export function freeSubjects(raw) {
+  const q = maskQuotes(raw)
+  return splitTasks(q.text, null).map((s) => {
+    const part = findDayPart(s)
+    const name = q.title(cleanTitle((part ? removeSpans(s, [[part.start, part.end]]) : s).replace(/[()[\]]/g, ' ')))
+    return { name, note: part?.label || '' }
+  }).filter((x) => cleanSubject(x.name))
+}
+
 // Texto -> { habits: [{ name, goal, color, days }], ignored: [líneas], stats }
 export function parseSchedule(text) {
   const out = { map: new Map(), order: [], ignored: [] }
@@ -316,11 +329,11 @@ export function parseSchedule(text) {
     const fd = findDays(stripped)
     const t = extractTime(stripped)
     if (fd.days.length) {
-      const subject = cleanSubject(removeSpans(stripped, [...fd.spans, ...t.spans]))
-      if (subject) {
+      const subjects = freeSubjects(removeSpans(stripped, [...fd.spans, ...t.spans]))
+      if (subjects.length) {
         if (/–/.test(t.label)) stats.timeRange = true
         if (fd.days.length > 1) stats.multiDay = true
-        add(out, subject, fd.days, t.label)
+        for (const s of subjects) add(out, s.name, fd.days, t.label || s.note)
         stats.parsedLines++
         continue
       }

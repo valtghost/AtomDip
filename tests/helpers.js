@@ -1,0 +1,42 @@
+// Utilidades de los tests: fecha fija, hábitos de ejemplo y un «chat» Local de varios turnos que usa
+// el mismo camino que la app (parser -> herramienta validada -> propuesta).
+import { route } from '../src/lib/dipas/local/router.js'
+import { lastMentioned } from '../src/lib/dipas/local/context.js'
+import { createToolRunner } from '../src/lib/dipas/tools.js'
+
+export const TODAY = '2026-12-21' // lunes
+export const LONG_NAME = 'Crea un hábito para salir a correr durante las mañanas'
+
+export const habit = (id, name, freq, goal = '') => ({ id, name, goal, color: 'sky', freq, createdAt: '2026-01-01' })
+export const once = (date) => ({ type: 'once', date })
+export const weekly = (...days) => ({ type: 'weekly', days })
+export const daily = { type: 'daily' }
+export const finance = { currency: 'PEN', extras: [], categories: [], fixedIncomes: [], fixedExpenses: [], period: 'monthly' }
+
+export const runner = (habits, userText = '') => createToolRunner({
+  getHabits: () => habits, getCompletions: () => ({}), isDone: () => false, getFinance: () => finance, getToday: () => TODAY, getUserText: () => userText,
+})
+
+export function chat(habits = [], messages = []) {
+  const dialog = { state: null }
+  const log = [...messages]
+  return {
+    log,
+    // -> { text, call: { name, input } | undefined, proposal | undefined }
+    say(text) {
+      const out = route(text, { today: TODAY, habits, dialog, categories: [], currency: 'PEN', last: lastMentioned(log, habits) })
+      const call = out.toolCalls[0]
+      log.push({ role: 'user', text })
+      if (out.text) log.push({ role: 'assistant', text: out.text })
+      let proposal
+      if (call && /^(?:propose|rename)_/.test(call.name)) {
+        const r = runner(habits, text)(call.name, call.input)
+        if (r.type !== 'proposal') throw new Error(`Rechazado: ${r.content.error}`)
+        proposal = r.proposal
+        log.push({ role: 'proposal', id: 'p', status: 'pending', ...proposal })
+      }
+      return { text: out.text, call, proposal }
+    },
+    settle(status) { log.findLast((m) => m.role === 'proposal').status = status },
+  }
+}
