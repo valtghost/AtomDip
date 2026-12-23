@@ -38,12 +38,12 @@ function Privacy({ id, viaProxy, synced }) {
   if (id === 'gemini') return (
     <>
       {viaProxy && <p><strong className={strong}>Gemini compartido.</strong> Las peticiones pasan por el servidor del autor de AtomDip (Cloudflare), que añade la clave y las reenvía a Google. No guarda ni registra tus mensajes.</p>}
-      <p><strong className={strong}>Privacidad.</strong> Se envían a Google tus mensajes (los últimos ~20 como contexto) y los datos de hábitos y finanzas que Dipas consulte para responder.</p>
+      <p><strong className={strong}>Privacidad.</strong> Se envían a Google tus mensajes (los últimos ~20 como contexto), el resumen de tu mes (nota, racha y hábitos más flojos, con su nombre) y los datos de hábitos y finanzas que Dipas consulte para responder.</p>
       <p>En la <strong className={strong}>capa gratuita</strong>, según los términos de la API de Gemini, Google puede usar lo que envías y las respuestas para mejorar sus productos, y revisores humanos pueden leerlo; Google pide no enviar información sensible, confidencial o personal. Con facturación activada (de pago), Google no lo usa para mejorar sus productos.</p>
     </>
   )
-  if (id === 'groq') return <p><strong className={strong}>Privacidad.</strong> Se envían a Groq tus mensajes (los últimos ~20 como contexto) y los datos de hábitos y finanzas que Dipas consulte. Según su documentación, por defecto Groq no conserva los datos de las peticiones, salvo registros temporales (hasta 30 días) para resolver problemas o investigar abusos.</p>
-  return <p><strong className={strong}>Privacidad.</strong> Se envían a Anthropic tus mensajes (los últimos ~20 como contexto) y los datos de hábitos y finanzas que Dipas consulte. Cada mensaje consume saldo de tu cuenta de Anthropic.</p>
+  if (id === 'groq') return <p><strong className={strong}>Privacidad.</strong> Se envían a Groq tus mensajes (los últimos ~20 como contexto), el resumen de tu mes (nota, racha y hábitos más flojos, con su nombre) y los datos de hábitos y finanzas que Dipas consulte. Según su documentación, por defecto Groq no conserva los datos de las peticiones, salvo registros temporales (hasta 30 días) para resolver problemas o investigar abusos.</p>
+  return <p><strong className={strong}>Privacidad.</strong> Se envían a Anthropic tus mensajes (los últimos ~20 como contexto), el resumen de tu mes (nota, racha y hábitos más flojos, con su nombre) y los datos de hábitos y finanzas que Dipas consulte. Cada mensaje consume saldo de tu cuenta de Anthropic.</p>
 }
 
 function KeyForm({ dipas, p, onSaved }) {

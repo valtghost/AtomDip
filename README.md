@@ -8,10 +8,11 @@ Guía personal de hábitos con calendario. Muestra exactamente qué te toca hace
 - **Carpetas**: con días y subtareas marcables, p. ej. *Brazo* los lunes con sus ejercicios, o los ingredientes de una receta para un solo día (ver *Carpetas*).
 - **Temporizador por hábito** con alarma al terminar (ver *Temporizador*).
 - **Finanzas**: varios ingresos fijos (sueldo, alquileres…) que se abonan solos, gastos fijos recurrentes, ingresos extra, gastos por bloque con etiquetas libres, método 50/30/20 con porcentajes editables y periodo quincenal o mensual (ver abajo).
+- **Estadísticas**: tu nota del mes (0-100 %), racha, lo que más te cuesta con un ancla concreta para cada caso, y cierre mensual con historial (ver *Estadísticas*).
 - Modo oscuro por defecto con opción a modo claro, diseño responsivo.
 - **Dipas**: asistente básico (modo Local gratis sin IA, o IA con tu clave gratuita de Gemini o Groq; Anthropic opcional) que agenda actividades, convierte un horario en hábitos, crea carpetas con subtareas, pone temporizadores, responde si te alcanza para una compra, renombra, mueve o elimina hábitos y eventos, registra gastos, ingresos extra y préstamos, elimina gastos fijos y crea ingresos fijos o les cambia el día, siempre con tu confirmación (ver abajo).
 - **PWA**: se puede instalar en el celular o el escritorio y funciona sin conexión.
-- **Respaldo**: exporta e importa tus datos (hábitos, carpetas y finanzas) como JSON desde la pestaña *Hábitos*.
+- **Respaldo**: exporta e importa tus datos (hábitos, carpetas, estadísticas y finanzas) como JSON desde la pestaña *Hábitos*.
 - **Cuenta y sincronización (opcional)**: con correo y contraseña, tus datos se copian en la nube y en tus otros dispositivos. Sin cuenta, todo funciona igual (ver *Cuenta y sincronización*).
 
 Hecho con React + Vite + Tailwind CSS + lucide-react. Sin backend propio: opcionalmente, un proxy para Gemini ([`proxy/`](proxy/README.md)) y Supabase para las cuentas ([`supabase/`](supabase/schema.sql)).
@@ -80,6 +81,18 @@ El *Calendario* muestra los ingresos y gastos junto a los hábitos, con el nombr
 - **Detalle del día**: secciones *Hábitos* y *Finanzas*, con monto, estado y balance del día si hay más de un movimiento. Al pulsar un movimiento se abre *Finanzas* en el periodo de esa fecha con su fila resaltada (si está programado, la del ingreso o gasto fijo).
 - **Filtro** *Todo / Hábitos / Finanzas*: afecta a las celdas y al detalle; se recuerda en `atomdip:calendar-filter` (no entra en los respaldos).
 
+## Estadísticas
+
+Botón de barras en la cabecera; un punto ámbar avisa de que hay un mes por cerrar. La lógica está en `src/lib/stats.js` y las frases en `src/lib/advice.js`.
+
+- **Nota**: cumplido ÷ programado, en porcentaje entero. Cada actividad programada un día cuenta como una; una carpeta cuenta como una y se cumple al completar todas sus subtareas, igual que en *Hoy*. Solo cuentan los días transcurridos desde que se creó cada hábito (si es antiguo y no se sabe, desde tu primera marca). Hoy suma lo que marques y no resta lo pendiente. Sin nada programado no hay nota, que no es 0 %.
+- **Rangos**, siempre sobre el número que se ve: 0-59 «Deuda abierta con tu palabra.», 60-84 «Buen pulso, pero aún dejas margen al azar.», 85-100 «Estándar sostenido; ahora toca defenderlo.» El 100 solo sale si está todo.
+- **Racha**: días con todo lo programado cumplido. Los días libres ni suman ni rompen, y hoy a medias tampoco rompe. La máxima se guarda y no baja al borrar hábitos.
+- **Día de cierre**: del 1 al 28 o el último día del mes (por defecto). Cada periodo lleva el nombre del mes en que termina: con cierre el 15, «enero» va del 16 de diciembre al 15 de enero. Cambiarlo mueve solo los periodos sin cerrar, sin dejar huecos ni repetir días; por eso el periodo contiguo a uno cerrado puede quedar más corto o más largo.
+- **Cerrar mes**: desde el día siguiente al de cierre, una vez por mes. Guarda una copia (nota, racha y detalle por hábito) que ya no cambia. *Recalcular* pide confirmación, usa los hábitos de ahora y deja anotada la nota original. También se pueden cerrar los meses atrasados del último año. Se guardan 120 cierres.
+- **Mientras un mes no se cierra**, borrar o editar un hábito cambia su nota, porque se calcula con los hábitos actuales.
+- **Frases**: salen de los hábitos por debajo de 85 %. Rotan solas, con botones y pausa; no avanzan solas si el sistema pide menos movimiento.
+
 ## Dipas (asistente)
 
 Botón flotante **Dipas** (abajo a la derecha). En el móvil abre una hoja casi a pantalla completa; desde tablet/PC, un panel anclado abajo a la derecha que deja seguir usando la app. Se cierra con Escape o con la X.
@@ -90,6 +103,7 @@ Botón flotante **Dipas** (abajo a la derecha). En el móvil abre una hoja casi 
 - **Horario de estudio → Hábitos**: pega tu horario y Dipas propone un hábito semanal por tema con sus días (y la hora en la nota). Si ya existe un hábito con el mismo nombre, propone actualizar sus días u omitirlo (no duplica).
 - **¿Me alcanza?**: «me quedan 200 en Gustos y quiero algo de 400». El cálculo lo hace la app (ver abajo) y Dipas explica el resultado: cuánto falta y desde qué fecha podrías comprarlo.
 - Consultar tu agenda («¿qué tengo el viernes?») y un resumen de Finanzas.
+- **Estadísticas**: «¿en qué me fue mal este mes?», «mi nota de noviembre», «mi racha» (responde con las cifras de la app y un plan breve), «cierra el mes», «recalcula noviembre» y «cambia el día de cierre al 15», estas tres con tarjeta para confirmar.
 - **Varias tareas en un mensaje**: «hoy tengo que actualizar mi cv y hacer videos de publicidad sobre esta app» → dos eventos, *Actualizar CV* y *Videos de publicidad de AtomDip* (ver *Títulos y varias tareas*).
 - **Renombrar**: «cámbiale el nombre a 'correr' al hábito 'Crea un hábito para salir a…'» (ver *Renombrar y mover desde el chat*).
 - **Mover o reprogramar**: «pásalo para mañana mejor», «mueve el dentista al viernes».
@@ -237,6 +251,7 @@ No pasa por el proxy de Gemini (hace falta tu propia clave), sin proxys de terce
 
 - **Local**: nada sale de tu navegador (si inicias sesión, la conversación se copia en tu cuenta, con cualquier motor).
 - **Búsqueda web**: solo el texto de ese mensaje va al buscador del proveedor elegido (lo recuerda una línea bajo el campo cuando el globo está activo).
+- **Resumen del mes**: con cualquier IA, cada mensaje incluye tu nota, racha, día de cierre, último cierre y los nombres y porcentajes de hasta 4 hábitos flojos. Las búsquedas web y el modo Local no lo envían.
 - **Gemini**: se envían a Google tus mensajes (los últimos ~20 como contexto) y los datos de hábitos y finanzas que Dipas consulte. En la **capa gratuita**, según los términos de la API de Gemini, Google puede usar ese contenido para mejorar sus productos y revisores humanos pueden leerlo: no envíes información sensible. Con facturación activada no se usa para eso.
 - **Gemini compartido**: lo mismo, pero pasa por el servidor del autor (Cloudflare), que no guarda ni registra los mensajes. Antes del primer envío, Dipas lo explica y pide elegir *Usar Gemini* o *Usar Local*; hasta entonces no se envía nada.
 - **Groq**: se envía lo mismo a Groq. Según su documentación, por defecto no conserva los datos de las peticiones, salvo registros temporales (hasta 30 días) para fallos o abusos.
@@ -298,7 +313,7 @@ Los modales mantienen su ancho (en rem, así que crecen en proporción con la es
 Todo se guarda en `localStorage` del navegador y del dispositivo que uses. Si además inicias sesión, se copia en tu cuenta (sección siguiente). Sin cuenta:
 
 - Si borras los datos del sitio o usas otro navegador/dispositivo, no verás tus hábitos.
-- Hábitos, finanzas y Dipas se guardan en claves separadas (`atomdip:v1`, `atomdip:finance:v2` y `atomdip:dipas:v1`). Las carpetas (`items`) y la duración de los temporizadores (`timer`, en segundos) van dentro de los hábitos y entran en los respaldos; la cuenta en curso (`atomdip:timers:v1`) no, e importar un respaldo la detiene. Dipas (claves API, ajustes y conversación) no entra en los respaldos.
+- Hábitos, finanzas, estadísticas y Dipas se guardan en claves separadas (`atomdip:v1`, `atomdip:finance:v2`, `atomdip:stats:v1` y `atomdip:dipas:v1`). Un respaldo sin estadísticas conserva las que tengas. Las carpetas (`items`) y la duración de los temporizadores (`timer`, en segundos) van dentro de los hábitos y entran en los respaldos; la cuenta en curso (`atomdip:timers:v1`) no, e importar un respaldo la detiene. Dipas (claves API, ajustes y conversación) no entra en los respaldos.
 - Los eventos de un solo día se guardan como hábitos con frecuencia `{ type: 'once', date }`. Los respaldos antiguos importan sin cambios; una versión antigua de la app no entendería un respaldo con eventos de un día.
 - Usa **Exportar respaldo** (pestaña *Hábitos*) para guardar un archivo `.json` y **Importar respaldo** para restaurarlo o pasarlo a otro dispositivo. El archivo se valida antes de aplicarse. Los respaldos antiguos (solo hábitos) siguen importando y no tocan tus finanzas; los respaldos de finanzas de versiones anteriores (con el ingreso fijo único, con o sin días de pago) también importan y se migran a ingresos fijos como se explica arriba.
 
@@ -306,10 +321,10 @@ Todo se guarda en `localStorage` del navegador y del dispositivo que uses. Si ad
 
 Botón de ajustes (engranaje) de la cabecera. El punto de color indica el estado: verde, sincronizado; azul, sincronizando; ámbar, pendiente o esperando tu respuesta; rojo, detenido (Ajustes dice por qué).
 
-- **Qué se sube**: hábitos, carpetas, completados, finanzas (con los porcentajes), conversación de Dipas, motor y modelos elegidos. **Qué no**: claves de IA, la aceptación del Gemini compartido, la cuenta en curso de los temporizadores, el tema y la sesión. Es una lista blanca: `src/lib/cloud/document.js`.
+- **Qué se sube**: hábitos, carpetas, completados, finanzas (con los porcentajes), estadísticas (cierres, día de cierre y racha máxima), conversación de Dipas, motor y modelos elegidos. **Qué no**: claves de IA, la aceptación del Gemini compartido, la cuenta en curso de los temporizadores, el tema y la sesión. Es una lista blanca: `src/lib/cloud/document.js`.
 - **Cuándo**: siempre se guarda antes en el navegador; a los 2,5 s se sube en segundo plano, y también al ocultar la pestaña. Se baja al abrir, al volver a la pestaña y al recuperar la conexión. Sin red, los cambios esperan y se reintentan.
 - **Primer inicio de sesión**: si hay datos en este navegador, pregunta entre *Subir datos de este navegador a mi cuenta* y *Cargar los datos de la nube*. Con *Ahora no* no cambia nada en ningún lado.
-- **Cambios en dos dispositivos**: si cambiaron secciones distintas (Hábitos, Finanzas, Dipas), se unen. Si cambió la misma, pregunta. Lo que se reemplaza queda en *Ajustes › Copias de seguridad* (las 3 últimas por cuenta, en ese navegador).
+- **Cambios en dos dispositivos**: si cambiaron secciones distintas (Hábitos, Finanzas, Dipas), se unen. Si cambió la misma, pregunta; los cierres mensuales se unen solos (si los dos cerraron el mismo mes, queda el recálculo más reciente o, si no hay, el primer cierre). Lo que se reemplaza queda en *Ajustes › Copias de seguridad* (las 3 últimas por cuenta, en ese navegador).
 - **Cerrar sesión**: eliges dejar los datos en el navegador o quitarlos (recomendado en equipos compartidos). Avisa si hay cambios sin subir.
 - **Otra cuenta en el mismo navegador**: los datos de la primera nunca se suben a la segunda. Para pasarlos a propósito, usa *Exportar* e *Importar respaldo*.
 - **Borrar**: *Ajustes › Borrar mis datos de la nube* elimina la fila y cierra la sesión. Para eliminar también la cuenta (el correo), quien administra el proyecto la borra en Supabase › Authentication › Users; eso borra sus datos en cascada.
@@ -332,7 +347,7 @@ Para desarrollo, copia `.env.example` como `.env.local` (git lo ignora) y comple
 
 **Plan gratuito**: un proyecto con poca actividad durante unos 7 días se pausa; se reactiva desde el panel ([detalles](https://supabase.com/docs/guides/platform/free-project-pausing)). Mientras tanto la app sigue con los datos del navegador y los cambios quedan pendientes.
 
-**Al cambiar el formato de los datos**, sube `SCHEMA` en `src/lib/cloud/document.js`: así una app antigua deja de sincronizar en vez de borrar campos que no conoce. Ahora es la 2 (bloques y etiquetas); los documentos de la versión 1 se convierten al leerlos y **no hace falta volver a ejecutar el SQL**. Un dispositivo con la app antigua abierta avisará de que hay que recargarla.
+**Al cambiar el formato de los datos**, sube `SCHEMA` en `src/lib/cloud/document.js`: así una app antigua deja de sincronizar en vez de borrar campos que no conoce. Ahora es la 3 (estadísticas; la 2 trajo bloques y etiquetas); los documentos anteriores se convierten al leerlos y **no hace falta volver a ejecutar el SQL**. Un dispositivo con la app antigua abierta avisará de que hay que recargarla.
 
 ## Correr en local
 
@@ -395,6 +410,7 @@ AtomDip/
 │   │   ├── HoldToDeleteButton.jsx # Botón "mantener para eliminar"
 │   │   ├── ExpandingSearch.jsx    # Búsqueda expandible (Historial de Finanzas)
 │   │   ├── TodayView.jsx          # Vista "Hoy"
+│   │   ├── StatsView.jsx          # Vista "Estadísticas" (nota, racha, frases, cierre mensual)
 │   │   ├── FinanceView.jsx        # Vista "Finanzas" (resumen, periodo, historial)
 │   │   ├── finance/               # Modales y bloques de Finanzas (50/30/20, gastos, ingresos y gastos fijos, moneda, etiquetas, historial)
 │   │   ├── CalendarView.jsx       # Calendario mensual/semanal y detalle del día
@@ -411,12 +427,14 @@ AtomDip/
 │       ├── cloud/                 # Cuenta y sincronización: document.js (qué se sube y huellas), engine.js (reglas), local.js (navegador y copias), remote.js (tabla), auth.js, client.js, config.js, useCloud.js
 │       ├── dipas/                 # Dipas: client.js (bucle de herramientas común, con streaming), tools.js (herramientas y check_purchase),
 │       │   │                      # schemas.js (validación), prompt.js (prompt del sistema y de búsqueda web), history.js (historial, claves, migración),
-│       │   │                      # fixedIncome.js (efecto de crear o cambiar un ingreso fijo), spending.js (clasificar gastos, monto sugerido, gastos fijos), engine.js (motor inicial y respaldo a Local), useDipas.js
+│       │   │                      # fixedIncome.js (efecto de crear o cambiar un ingreso fijo), spending.js (clasificar gastos, monto sugerido, gastos fijos), monthly.js (estadísticas y tarjetas de cierre), engine.js (motor inicial y respaldo a Local), useDipas.js
 │       │   │                      # providers/ (adaptadores, stream.js: SSE y fuentes web), local/ (modo Local: dialog.js + reglas)
 │       │   ├── providers/         # config.js (proveedores y modelos), gemini.js, groq.js, anthropic.js, local.js, errors.js
-│       │   └── local/             # Modo Local: text.js, dates.js, events.js, schedule.js, purchase.js, format.js, router.js, match.js (búsqueda difusa), delete.js (borrar), income.js (ingresos extra), spend.js (gastos), dropFixed.js (eliminar un gasto fijo), fixed.js (ingresos fijos), loan.js (préstamos), folder.js (carpetas), routine.js (rutinas), timer.js y duration.js (temporizadores),
+│       │   └── local/             # Modo Local: text.js, dates.js, events.js, schedule.js, purchase.js, format.js, router.js, match.js (búsqueda difusa), delete.js (borrar), income.js (ingresos extra), spend.js (gastos), dropFixed.js (eliminar un gasto fijo), fixed.js (ingresos fijos), loan.js (préstamos), monthly.js (estadísticas), folder.js (carpetas), routine.js (rutinas), timer.js y duration.js (temporizadores),
 │       │                          # titles.js (títulos), tasks.js (separar tareas), habit.js, rename.js, move.js, edit.js (diálogo), context.js (lo último mencionado), amend.js (corregir la tarjeta pendiente)
 │       ├── useStore.js            # Estado, persistencia en localStorage, validación y respaldo
+│       ├── stats.js               # Estadísticas: periodos, porcentaje, racha, cierres, validación y unión (useStats.js: estado y guardado)
+│       ├── advice.js              # Frases ligadas a los hábitos más flojos
 │       ├── folders.js             # Carpetas: subtareas, marcado por fecha
 │       ├── timers.js              # Temporizadores: cálculo por hora de fin (useTimers.js: estado y pestañas; alarm.js: sonido)
 │       ├── useFinance.js          # Estado y persistencia de Finanzas
@@ -430,7 +448,7 @@ AtomDip/
 │       ├── useToday.js            # Fecha de hoy que se actualiza al pasar la medianoche
 │       ├── habits.js              # Colores, frecuencia, texto de lista vacía
 │       └── dates.js               # Utilidades de fechas
-├── tests/                         # Pruebas de Dipas, carpetas, temporizadores, el proxy, Finanzas, la migración, Calendario, sincronización y seguridad (npm test)
+├── tests/                         # Pruebas de Dipas, carpetas, temporizadores, el proxy, Finanzas, la migración, Calendario, estadísticas, sincronización y seguridad (npm test)
 ├── index.html
 ├── vite.config.js
 ├── tailwind.config.js

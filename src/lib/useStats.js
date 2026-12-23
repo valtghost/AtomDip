@@ -1,0 +1,80 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { toKey } from './dates.js'
+import { useToday } from './useToday.js'
+import { closeMonth, defaultStats, monthStats, setClosingDay, validateStats } from './stats.js'
+import { markSuspect } from './cloud/suspect.js'
+
+// Ajuste del día de cierre, cierres mensuales y racha máxima. Clave aparte de los hábitos.
+export const STATS_KEY = 'atomdip:stats:v1'
+
+export function readStats(store = localStorage) {
+  let raw = null
+  try { raw = store.getItem(STATS_KEY) } catch { return { stats: defaultStats(), error: null } } // useStore ya avisa
+  if (!raw) return { stats: defaultStats(), error: null }
+  try {
+    return { stats: validateStats(JSON.parse(raw)), error: null }
+  } catch {
+    markSuspect()
+    let copied = true
+    try { store.setItem(`${STATS_KEY}:corrupt-${Date.now()}`, raw); store.removeItem(STATS_KEY) } catch { copied = false }
+    return { stats: defaultStats(), error: `Los cierres mensuales guardados estaban dañados${copied ? '; se guardó una copia en este navegador' : ''} y empiezan vacíos. Si tienes un respaldo, impórtalo desde Hábitos.` }
+  }
+}
+
+export function useStats({ habits, completions }) {
+  const today = toKey(useToday())
+  const initial = useRef(null)
+  if (!initial.current) initial.current = readStats()
+  const [stats, setStats] = useState(initial.current.stats)
+  const [storageError, setStorageError] = useState(initial.current.error)
+  const live = useRef({})
+  live.current = { habits, completions, today, stats }
+
+  // Siempre parte de lo guardado, no de lo que hay en pantalla: otra pestaña o la sincronización pueden
+  // haberlo cambiado (incluso por los datos de otra cuenta). -> { ok, error? }
+  const update = useCallback((fn) => {
+    try {
+      const now = readStats().stats
+      const next = fn(now)
+      if (next !== now) {
+        try { localStorage.setItem(STATS_KEY, JSON.stringify(next)) } catch { throw new Error('No se pudo guardar: el almacenamiento del navegador está lleno o bloqueado.') }
+      }
+      live.current.stats = next
+      setStats(next)
+      return { ok: true, stats: next }
+    } catch (e) {
+      return { ok: false, error: e.message }
+    }
+  }, [])
+
+  useEffect(() => {
+    const reload = () => setStats(readStats().stats)
+    const onStorage = (e) => { if (e.key === STATS_KEY) reload() }
+    window.addEventListener('storage', onStorage)
+    window.addEventListener('atomdip:reload', reload)
+    return () => {
+      window.removeEventListener('storage', onStorage)
+      window.removeEventListener('atomdip:reload', reload)
+    }
+  }, [])
+
+  const metrics = useMemo(() => monthStats(habits, completions, stats, today), [habits, completions, stats, today])
+
+  // La racha máxima solo sube.
+  useEffect(() => {
+    if (metrics.settled > stats.best) update((s) => (metrics.settled > s.best ? { ...s, best: metrics.settled } : s))
+  }, [metrics.settled, stats.best, update])
+
+  return {
+    stats, metrics, storageError,
+    dismissStorageError: useCallback(() => setStorageError(null), []),
+    // Datos del momento, también justo después de un cambio y antes de volver a pintar (Dipas).
+    current: useCallback(() => live.current, []),
+    close: useCallback((month, { force = false } = {}) => {
+      const r = update((s) => closeMonth(s, live.current, month, { force }))
+      return r.ok ? { ok: true, closing: r.stats.closings[month] } : r
+    }, [update]),
+    setDay: useCallback((day) => update((s) => setClosingDay(s, day)), [update]),
+    replace: useCallback((next) => update(() => validateStats(next)), [update]),
+  }
+}

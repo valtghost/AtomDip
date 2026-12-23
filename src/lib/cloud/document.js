@@ -1,6 +1,7 @@
 // Documento que se sincroniza (lógica pura). Es una LISTA BLANCA: solo sale de aquí lo que se nombra
-// abajo, en tres secciones:
+// abajo, en cuatro secciones:
 //   habits:  { habits, completions }   finance: Finanzas completas   dipas: { provider, models, messages }
+//   stats: día de cierre, cierres mensuales y racha máxima (se unen solas, ver mergeStats)
 // Nunca salen: claves de IA, la aceptación del Gemini compartido (es por navegador), la cuenta en curso
 // de los temporizadores, el tema ni la sesión de Supabase.
 //
@@ -13,12 +14,13 @@ import { redactKeys } from '../dipas/providers/config.js'
 import { allRules, nextKey, occurrenceKey, occurrencesBetween } from '../recurrence.js'
 import { isDefaultSplit } from '../budgetSplit.js'
 import { isFolder } from '../folders.js'
+import { defaultStats, validateStats } from '../stats.js'
 
-// 1: con categorías · 2: bloque + etiqueta (los documentos 1 se migran al leerlos)
-export const SCHEMA = 2
+// 1: con categorías · 2: bloque + etiqueta (los documentos 1 se migran al leerlos) · 3: estadísticas
+export const SCHEMA = 3
 export const MAX_BYTES = 3_000_000
-export const SECTIONS = ['habits', 'finance', 'dipas']
-export const SECTION_LABEL = { habits: 'Hábitos', finance: 'Finanzas', dipas: 'Dipas' }
+export const SECTIONS = ['habits', 'finance', 'dipas', 'stats']
+export const SECTION_LABEL = { habits: 'Hábitos', finance: 'Finanzas', dipas: 'Dipas', stats: 'Estadísticas' }
 
 // Red de seguridad: una clave escrita en cualquier texto (p. ej. el nombre de un hábito) se oculta.
 function redact(x, secrets) {
@@ -28,21 +30,21 @@ function redact(x, secrets) {
   return x
 }
 
-// raw: { habits: { habits, completions }, finance, dipas: { settings, messages } } (null = sin datos).
+// raw: { habits: { habits, completions }, finance, dipas: { settings, messages }, stats } (null = sin datos).
 // Pasa por la misma validación que un respaldo.
 export function buildDoc(raw) {
   const { habits, completions } = validateData(raw.habits || { habits: [] })
   const finance = validateFinance(raw.finance || defaultFinance())
   const { settings, messages } = sanitizeDipas(raw.dipas || {})
   const secrets = Object.values(settings.keys).filter(Boolean)
-  return redact({ habits: { habits, completions }, finance, dipas: { provider: settings.provider, models: settings.models, messages } }, secrets)
+  return redact({ habits: { habits, completions }, finance, dipas: { provider: settings.provider, models: settings.models, messages }, stats: validateStats(raw.stats) }, secrets)
 }
 
 export const toRow = (doc) => ({ app: 'atomdip', ...doc })
 
 // Última comprobación antes de subir: exactamente los campos de la lista blanca, válidos y sin claves.
 // Devuelve la fila o lanza Error.
-const SHAPE = { habits: ['habits', 'completions'], finance: Object.keys(defaultFinance()), dipas: ['provider', 'models', 'messages'] }
+const SHAPE = { habits: ['habits', 'completions'], finance: Object.keys(defaultFinance()), dipas: ['provider', 'models', 'messages'], stats: Object.keys(defaultStats()) }
 const only = (x, keys) => x && typeof x === 'object' && !Array.isArray(x) && Object.keys(x).every((k) => keys.includes(k))
 export function checkedRow(doc) {
   const row = toRow(doc)
@@ -56,7 +58,7 @@ export function checkedRow(doc) {
 export function parseRow(data) {
   if (!data || typeof data !== 'object' || data.app !== 'atomdip' || !data.habits || !data.finance || !data.dipas) throw new Error('Los datos de la nube no tienen el formato de AtomDip.')
   const { provider, models, messages } = data.dipas
-  return buildDoc({ habits: data.habits, finance: data.finance, dipas: { settings: { v: 3, provider, models }, messages } })
+  return buildDoc({ habits: data.habits, finance: data.finance, dipas: { settings: { v: 3, provider, models }, messages }, stats: data.stats })
 }
 
 export const emptyDoc = () => buildDoc({})
@@ -110,13 +112,14 @@ function financeView(f, processed) {
 }
 
 export function fingerprint(doc, processed = processedOf(doc)) {
-  return { habits: hash(stable(doc.habits)), finance: hash(stable(financeView(doc.finance, processed))), dipas: hash(stable(doc.dipas)) }
+  return { habits: hash(stable(doc.habits)), finance: hash(stable(financeView(doc.finance, processed))), dipas: hash(stable(doc.dipas)), stats: hash(stable(doc.stats)) }
 }
 
 // Secciones que cambiaron respecto a una versión común { prints, processed }.
 export function changedSections(doc, base) {
   const now = fingerprint(doc, base.processed)
-  return SECTIONS.filter((s) => now[s] !== base.prints[s])
+  // Una versión común anterior a las estadísticas no las tenía: es lo mismo que tenerlas vacías.
+  return SECTIONS.filter((s) => now[s] !== (base.prints[s] ?? (s === 'stats' ? hash(stable(defaultStats())) : undefined)))
 }
 
 // Ficha escrita por una versión con categorías: si las finanzas antiguas (raw) no habían cambiado desde esa
@@ -146,6 +149,7 @@ export function summarize(doc) {
     rules: f.fixedIncomes.length + f.fixedExpenses.length,
     movements: f.incomes.length + f.expenses.length + f.extras.length,
     messages: doc.dipas.messages.length,
+    closings: Object.keys(doc.stats?.closings || {}).length, // las copias antiguas no traen estadísticas
   }
 }
 
@@ -158,5 +162,5 @@ export function isEmptyDoc(doc) {
 
 export function summaryText(s) {
   const n = (count, one, many) => count > 0 && `${count} ${count === 1 ? one : many}`
-  return [n(s.habits, 'hábito', 'hábitos'), n(s.folders, 'carpeta', 'carpetas'), n(s.rules, 'ingreso o gasto fijo', 'ingresos y gastos fijos'), n(s.movements, 'movimiento', 'movimientos'), n(s.messages, 'mensaje de Dipas', 'mensajes de Dipas')].filter(Boolean).join(' · ') || 'Sin datos'
+  return [n(s.habits, 'hábito', 'hábitos'), n(s.folders, 'carpeta', 'carpetas'), n(s.rules, 'ingreso o gasto fijo', 'ingresos y gastos fijos'), n(s.movements, 'movimiento', 'movimientos'), n(s.messages, 'mensaje de Dipas', 'mensajes de Dipas'), n(s.closings, 'cierre mensual', 'cierres mensuales')].filter(Boolean).join(' · ') || 'Sin datos'
 }

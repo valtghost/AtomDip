@@ -11,6 +11,7 @@ import { cleanTag, MAX_TAG, tagKey } from '../tags.js'
 import { isDay } from '../recurrence.js'
 import { isFolder, MAX_SUBTASK_NAME, MAX_SUBTASKS } from '../folders.js'
 import { fmtDuration, isDuration, MAX_TIMER } from '../timers.js'
+import { isClosingDay, isMonth, LAST } from '../stats.js'
 
 export const MAX_ITEMS = 60 // máximo de eventos/hábitos por propuesta de creación
 export const MAX_TITLE = 60 // como el campo Nombre del modal de hábitos
@@ -385,6 +386,20 @@ export function validatePurchase(input, tags = []) {
     if (known) { tag = known.name; block = block || known.block }
   }
   return ok({ amount, block, tag, description: cleanText(input.description, 120) })
+}
+
+// ---------- Estadísticas ----------
+
+// '' = el que toque (el periodo en curso al consultar, el pendiente al cerrar).
+export function validateMonth(input) {
+  const month = isObj(input) && input.month != null ? String(input.month).trim() : ''
+  return !month || isMonth(month) ? ok(month) : fail('"month" debe tener el formato YYYY-MM.')
+}
+
+export function validateClosingDay(input) {
+  const raw = isObj(input) ? input.day : null
+  const day = typeof raw === 'string' && /^\d+$/.test(raw.trim()) ? Number(raw) : raw
+  return isClosingDay(day) ? ok(day) : fail(`"day" debe ser un entero del 1 al 28 o "${LAST}" (último día del mes). Si dijo 29, 30 o 31, ofrécele el último día.`)
 }
 
 // ---------- propose_folders ----------

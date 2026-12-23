@@ -54,7 +54,7 @@ function DeleteCloud({ cloud, onDone }) {
   const go = async () => { setBusy(true); const r = await cloud.deleteCloud(); if (r.ok) onDone(); else { setBusy(false); setError(r.error) } }
   return (
     <div className="space-y-3 rounded-xl border border-rose-500/30 p-3.5">
-      <p className="text-sm">Se borrarán de la nube tus hábitos, finanzas y conversaciones, y se cerrará la sesión. No se puede deshacer. Los datos de este navegador se quedan. Para eliminar también tu correo y tu cuenta, pídelo a quien administra AtomDip.</p>
+      <p className="text-sm">Se borrarán de la nube tus hábitos, estadísticas, finanzas y conversaciones, y se cerrará la sesión. No se puede deshacer. Los datos de este navegador se quedan. Para eliminar también tu correo y tu cuenta, pídelo a quien administra AtomDip.</p>
       {error && <p className="text-sm text-rose-600 dark:text-rose-400" role="alert">{error}</p>}
       <div className="flex justify-end gap-2">
         <button type="button" disabled={busy} className={plainBtn} onClick={() => onDone()}>Cancelar</button>

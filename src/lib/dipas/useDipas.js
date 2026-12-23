@@ -5,6 +5,8 @@ import { callStreaming, resumeState, runToolLoop, webStreaming } from './client.
 import { buildSystemPrompt, buildWebPrompt } from './prompt.js'
 import { createToolRunner, deleteFixedOps, deleteOps, expenseOps, financeOps, folderOps, incomeOps, incomePreview, moveOps, proposalOps, renameOps, timerOps, TOOL_DEFS } from './tools.js'
 import { fixedPreview } from './fixedIncome.js'
+import { statsPreview, statsSnapshot } from './monthly.js'
+import { closingDayText, monthName, periodAt, rangeOf } from '../stats.js'
 import { expensePreview, fixedDeletePreview, recentIncome } from './spending.js'
 import { splitOf } from '../budgetSplit.js'
 import { fmtOnceLong } from '../habits.js'
@@ -51,7 +53,7 @@ const NO_WEB_NOTE = '\n\n[Nota de AtomDip: en este turno no hay búsqueda web.]'
 const newMsg = (role, fields) => ({ id: uid(), role, ts: Date.now(), ...fields })
 
 // Estado del chat, ajustes (proveedor, claves, modelos) y bucle de herramientas de Dipas.
-// store: { habits, completions, isDone, saveHabits, deleteHabit, finance, saveExtra, saveExpense, deleteFixedExpense, saveFixedIncome, startTimer } (datos y
+// store: { habits, completions, isDone, saveHabits, deleteHabit, finance, saveExtra, saveExpense, deleteFixedExpense, saveFixedIncome, startTimer, stats: useStats() } (datos y
 // acciones actuales de la app; las de Finanzas son las mismas que usan sus modales).
 export function useDipas(store) {
   const initial = useRef(null)
@@ -127,6 +129,7 @@ export function useDipas(store) {
     isDone: (id, date) => storeRef.current.isDone(id, date),
     getFinance: () => storeRef.current.finance,
     getToday: () => toKey(new Date()),
+    getStats: () => storeRef.current.stats.current(),
     getTurnText: () => turnTextRef.current,
     getRecentIncome: () => recentIncome(messagesRef.current, storeRef.current.finance),
     // Para respetar los títulos que el usuario puso entre comillas (los demás no pueden ser órdenes).
@@ -197,7 +200,7 @@ export function useDipas(store) {
           streamState: streamStateRef.current,
           onNotice,
           opts: {
-            ...route, system: buildSystemPrompt(new Date(), splitOf(storeRef.current.finance)), messages: msgs, tools: TOOL_DEFS, signal: controller.signal, onToken: hooks.onToken,
+            ...route, system: buildSystemPrompt(new Date(), splitOf(storeRef.current.finance), provider === 'local' ? null : statsSnapshot(storeRef.current.stats.current())), messages: msgs, tools: TOOL_DEFS, signal: controller.signal, onToken: hooks.onToken,
             // env solo lo usa el modo Local (no sale del navegador; los proveedores de red lo ignoran).
             env: {
               userText, today: toKey(new Date()), dialog: dialogRef.current,
@@ -207,6 +210,8 @@ export function useDipas(store) {
               fixedExpenses: storeRef.current.finance?.fixedExpenses || [],
               recentIncome: recentIncome(job.history, storeRef.current.finance),
               recent: job.history || [],
+              month: storeRef.current.stats.metrics.period.month,
+              monthDue: storeRef.current.stats.metrics.due?.month || '',
               last: provider === 'local' ? lastMentioned(job.history || [], storeRef.current.habits || []) : [],
             },
           },
@@ -365,6 +370,7 @@ export function useDipas(store) {
   // Efecto previsto de un ingreso, un gasto o el borrado de un gasto fijo (para la tarjeta), con los
   // datos actuales de Finanzas. kind: el de la tarjeta.
   const preview = useCallback((item, kind) => {
+    if (kind === 'stats') return statsPreview(storeRef.current.stats.current(), item)
     const finance = storeRef.current.finance
     if (!finance || !(item?.amount > 0)) return null
     try {
@@ -453,6 +459,22 @@ export function useDipas(store) {
         if (res.events.length) storeRef.current.saveHabits(res.events)
         resultText = `Guardado: ${res.done.join('; ')}.`
         content = { estado: 'confirmado', tipo: 'finance', aplicado: res.done, desmarcado: proposal.items.filter((i) => !i.include).map((i) => i.title || i.name || i.description) }
+      } else if (msg.kind === 'stats') {
+        // Mismas acciones que Estadísticas: se calcula todo de nuevo al confirmar.
+        const item = proposal.items[0]
+        const api = storeRef.current.stats
+        const r = item.type === 'day' ? api.setDay(item.day) : api.close(item.month, { force: item.recalc })
+        if (!r.ok) return r
+        resolvedRef.current.add(id)
+        if (item.type === 'day') {
+          const p = periodAt(today, r.stats)
+          resultText = `Tu mes cierra el ${closingDayText(item.day)}.`
+          content = { estado: 'confirmado', tipo: 'stats', dia_de_cierre: closingDayText(item.day), periodo_en_curso: { mes: p.month, desde: p.start, hasta: p.end } }
+        } else {
+          const c = r.closing
+          resultText = `${c.recalculatedAt ? 'Recalculado' : 'Cerrado'}: ${monthName(c.month)}, ${c.pct} %.`
+          content = { estado: 'confirmado', tipo: 'stats', mes_cerrado: { mes: c.month, porcentaje: c.pct, rango: rangeOf(c.pct).phrase, racha: c.streak, ...(c.recalculatedAt ? { recalculado: true } : {}) } }
+        }
       } else if (msg.kind === 'folders' || msg.kind === 'timer') {
         let res
         try {
@@ -499,7 +521,7 @@ export function useDipas(store) {
       patchMsg(id, { status, items: proposal.items, resultText })
     } else {
       resolvedRef.current.add(id)
-      const what = msg.kind === 'delete' || msg.kind === 'delete_fixed' ? 'no se borró nada' : msg.kind === 'rename' || msg.kind === 'move' ? 'no se cambió nada' : 'no se guardó nada'
+      const what = msg.kind === 'delete' || msg.kind === 'delete_fixed' ? 'no se borró nada' : ['rename', 'move', 'stats'].includes(msg.kind) ? 'no se cambió nada' : 'no se guardó nada'
       resultText = `Cancelado: ${what}.`
       content = { estado: 'cancelado', tipo: msg.kind, mensaje: `El usuario canceló la propuesta; ${what}.` }
       patchMsg(id, { status: 'cancelled', resultText })

@@ -10,6 +10,7 @@ import HoldToDeleteButton from '../HoldToDeleteButton.jsx'
 // el cursor).
 const CHIPS = [
   { label: '¿Qué tengo hoy?', send: '¿Qué tengo hoy?' },
+  { label: '¿En qué me fue mal este mes?', send: '¿En qué me fue mal este mes?' },
   { label: 'Agenda algo para mañana', template: 'Mañana tengo ' },
   { label: '¿Me alcanza para una compra?', template: '¿Me alcanza para  en gustos?', caret: 17 },
   { label: 'Convertir mi horario en hábitos', template: 'Mi horario:\n' },
@@ -47,7 +48,7 @@ function ProxyNotice({ dipas, synced }) {
   return (
     <div role="region" aria-label="Aviso de privacidad" className="space-y-2.5 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3.5 text-sm">
       <p className="font-medium">Antes de empezar: ¿Gemini o Local?</p>
-      <p>Con Gemini, tus mensajes y los datos de hábitos y finanzas que Dipas consulte van a Google, a través del servidor del autor de AtomDip. En la capa gratuita, Google puede usarlos para mejorar sus productos y personas pueden revisarlos: no escribas nada sensible.</p>
+      <p>Con Gemini, tus mensajes y los datos de hábitos y finanzas que Dipas consulte, con el resumen de tu mes (nota, racha y nombres de los hábitos más flojos) en cada mensaje, van a Google, a través del servidor del autor de AtomDip. En la capa gratuita, Google puede usarlos para mejorar sus productos y personas pueden revisarlos: no escribas nada sensible.</p>
       <p className="muted">Con Local, {synced ? 'los mensajes se interpretan aquí y solo se copian en tu cuenta' : 'nada sale de tu navegador'}. Puedes cambiar en Ajustes.</p>
       <div className="flex flex-wrap gap-2">
         <button type="button" onClick={dipas.acceptProxy} className="rounded-lg bg-emerald-500 px-3 py-2 text-sm font-medium text-ink-950 hover:bg-emerald-400">Usar Gemini</button>
@@ -64,7 +65,7 @@ function footerText(p, web, webOk, viaProxy, synced) {
     return `Web: solo este mensaje se envía a ${vendor(p.id)} para buscar; no incluye tus datos de la app.`
   }
   if (p.id === 'local') return synced ? 'Modo Local: se interpreta aquí; la conversación se copia en tu cuenta.' : 'Modo Local: nada sale de tu navegador.'
-  return `Se envían a ${vendor(p.id)}${viaProxy ? ' (vía el servidor del autor)' : ''} tus mensajes y los datos que Dipas consulte.${synced ? ' La conversación se copia en tu cuenta.' : ''}`
+  return `Se envían a ${vendor(p.id)}${viaProxy ? ' (vía el servidor del autor)' : ''} tus mensajes, el resumen de tu mes y los datos que Dipas consulte.${synced ? ' La conversación se copia en tu cuenta.' : ''}`
 }
 
 const useIsMobile = () => {

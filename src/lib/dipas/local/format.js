@@ -2,6 +2,7 @@
 // check_purchase y el resultado de una propuesta) en texto breve. Solo usa cifras que vienen del
 // resultado calculado en código: no inventa datos.
 import { fromKey } from '../../dates.js'
+import { dayText, monthName } from '../../stats.js'
 
 const dayLabel = (k) => fromKey(k).toLocaleDateString('es', { weekday: 'long', day: 'numeric', month: 'long' })
 const cap = (s) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s)
@@ -73,14 +74,35 @@ export function formatPurchase(r, meta = {}) {
   return lines.filter(Boolean).join('\n')
 }
 
+const days = (n) => `${n} ${n === 1 ? 'día' : 'días'}`
+
+// get_month_stats. meta.focus: 'streak' | 'day' | '' (nota, lo más flojo y plan).
+export function formatMonth(r, meta = {}) {
+  const streak = `Racha: ${days(r.racha_actual)} · máxima ${days(r.racha_maxima)}.`
+  const due = r.falta_cerrar ? `Falta cerrar ${monthName(r.falta_cerrar)}: dime «cierra el mes».` : ''
+  if (meta.focus === 'streak') return `${streak}${r.racha_actual ? '' : ' Se empieza con un día completo.'}`
+  if (meta.focus === 'day') return [`Tu día de cierre: ${r.dia_de_cierre}. El periodo en curso termina el ${dayText(r.hasta)}.`, due].filter(Boolean).join(' ')
+  const month = cap(monthName(r.mes))
+  const now = r.estado === 'en curso'
+  if (r.porcentaje == null) return [`${month}: sin nota, porque ${now ? 'aún no hay' : 'no hubo'} nada programado que contar.`, now ? r.plan_sugerido[0] : ''].filter(Boolean).join(' ')
+  const lines = [`**${month}: ${r.porcentaje} %** (${r.cumplidos} de ${r.programados}${r.desde.endsWith('-01') ? '' : `, desde el ${dayText(r.desde)}`}${now ? ', hasta hoy' : r.estado === 'cerrado' ? ', cerrado' : ', sin cerrar'}${r.recalculado ? `; recalculado, antes ${r.nota_original} %` : ''}). ${r.rango}`, now ? streak : `Racha al terminar: ${r.racha_al_cerrar == null ? 'se guarda al cerrar el mes' : days(r.racha_al_cerrar)}.`]
+  const weak = r.habitos.filter((h) => h.porcentaje < 85).slice(0, 3)
+  if (weak.length) lines.push('Lo que más costó:', ...weak.map((h) => `- ${h.nombre}: ${h.porcentaje} % (${h.cumplidos} de ${h.programados})`))
+  lines.push(weak.length ? 'Plan para esta semana:' : 'Para sostenerlo:', ...r.plan_sugerido.map((p) => `- ${p}`))
+  if (due) lines.push(due)
+  return lines.join('\n')
+}
+
 export function formatProposalResult(c) {
-  if (c?.estado === 'cancelado') return c.tipo === 'delete' || c.tipo === 'delete_fixed' ? 'De acuerdo, no borré nada.' : c.tipo === 'rename' || c.tipo === 'move' ? 'De acuerdo, no cambié nada.' : 'De acuerdo, no guardé nada.'
+  if (c?.estado === 'cancelado') return c.tipo === 'delete' || c.tipo === 'delete_fixed' ? 'De acuerdo, no borré nada.' : ['rename', 'move', 'stats'].includes(c.tipo) ? 'De acuerdo, no cambié nada.' : 'De acuerdo, no guardé nada.'
   if (c?.deleted) {
     const parts = []
     if (c.deleted.length) parts.push(c.deleted.length === 1 ? `Listo: eliminé «${c.deleted[0].name}».` : `Listo: eliminé ${c.deleted.length} elementos.`)
     if (c.missing?.length) parts.push(`Ya no existía: ${c.missing.map((n) => `«${n}»`).join(', ')}.`)
     return parts.join(' ') || 'No había nada que eliminar.'
   }
+  if (c?.mes_cerrado) return `Listo: ${monthName(c.mes_cerrado.mes)} ${c.mes_cerrado.recalculado ? 'quedó recalculado' : 'quedó cerrado'} con ${c.mes_cerrado.porcentaje} %. ${c.mes_cerrado.rango}`
+  if (c?.dia_de_cierre) return `Listo: tu mes cierra el ${c.dia_de_cierre}. El periodo en curso termina el ${dayText(c.periodo_en_curso.hasta)}; lo ya cerrado no cambia.`
   if (c?.gasto) return `Listo: registré ${c.gasto.amount_text} en ${c.gasto.block}${c.gasto.tag ? ` · ${c.gasto.tag}` : ''} por «${c.gasto.description}». Ya se refleja en Finanzas.`
   if (c?.fijos_eliminados) {
     const q = (list) => list.map((n) => `«${n}»`).join(', ')

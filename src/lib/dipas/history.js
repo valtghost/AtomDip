@@ -24,6 +24,7 @@
 //   | 'delete_fixed' (gastos fijos; items: { id, name, amount, day, active, place, currency })
 //   | 'finance' (items con `type`: 'fixed' | 'event' | 'extra', ver tools.js)
 //   | 'folders' (items: { name, freq, action, subs: [{ key, name, include }] })
+//   | 'stats' (items: { type: 'close', month, recalc, pct } | { type: 'day', day, prevDay })
 //   | 'timer' (items: { id ('' = evento nuevo), name, freq, seconds, prev, now (le toca hoy), start }). Las de tipos
 //   desconocidos o con elementos inválidos se descartan al leer.
 import { AI_PROVIDERS, defaultModel, hasKeyPrefix, isProvider, PROVIDERS, redactKeys, validateModel } from './providers/config.js'
@@ -31,6 +32,7 @@ import { fmtDuration, isDuration } from '../timers.js'
 import { MAX_SUBTASK_NAME, MAX_SUBTASKS } from '../folders.js'
 import { BLOCK_IDS, blockOf, DEFAULT_CURRENCY } from '../finance.js'
 import { cleanSources } from './providers/stream.js'
+import { closingDayText, isClosingDay, isMonth, monthName } from '../stats.js'
 
 export const DIPAS_KEY = 'atomdip:dipas:v1'
 export const MAX_MESSAGES = 50
@@ -104,7 +106,7 @@ export function sanitizeSettings(s, messages = []) {
 
 // ---------- Validación de mensajes guardados ----------
 
-const KINDS = new Set(['events', 'habits', 'rename', 'move', 'delete', 'delete_fixed', 'income', 'expense', 'finance', 'folders', 'timer'])
+const KINDS = new Set(['events', 'habits', 'rename', 'move', 'delete', 'delete_fixed', 'income', 'expense', 'finance', 'folders', 'timer', 'stats'])
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 const MAX_CENTS = 100_000_000_000
 
@@ -122,6 +124,11 @@ const currencyOf = (c) => (typeof c === 'string' && /^[A-Z]{3}$/.test(c) ? c : D
 
 function sanitizeItem(kind, i) {
   if (!i || typeof i !== 'object' || typeof i.key !== 'string') return null
+  if (kind === 'stats') {
+    const item = { key: i.key.slice(0, 40), include: true, type: i.type }
+    if (i.type === 'day') return isClosingDay(i.day) && isClosingDay(i.prevDay) ? { ...item, day: i.day, prevDay: i.prevDay } : null
+    return i.type === 'close' && isMonth(i.month) && Number.isInteger(i.pct) && i.pct >= 0 && i.pct <= 100 ? { ...item, month: i.month, recalc: i.recalc === true, pct: i.pct } : null
+  }
   if (kind === 'finance') {
     if (i.type === 'event' || i.type === 'extra') {
       const item = sanitizeItem(i.type === 'event' ? 'events' : 'income', i)
@@ -244,7 +251,7 @@ export function sanitizeDipas(data) {
 const STATUS_TEXT = { pending: 'pendiente de confirmar', confirmed: 'confirmada por el usuario', cancelled: 'cancelada por el usuario' }
 
 const freqText = (f) => (f.type === 'daily' ? 'diario' : f.type === 'once' ? `evento ${f.date}` : `días ${f.days.join(',')}`)
-const VERB_TEXT = { events: 'agendar', habits: 'crear hábitos', rename: 'renombrar', move: 'mover', delete: 'eliminar', income: 'registrar ingreso adicional', expense: 'registrar gasto', delete_fixed: 'eliminar gasto fijo', finance: 'cambios en Finanzas o el Calendario', folders: 'crear carpetas', timer: 'poner temporizador' }
+const VERB_TEXT = { events: 'agendar', habits: 'crear hábitos', rename: 'renombrar', move: 'mover', delete: 'eliminar', income: 'registrar ingreso adicional', expense: 'registrar gasto', delete_fixed: 'eliminar gasto fijo', finance: 'cambios en Finanzas o el Calendario', folders: 'crear carpetas', timer: 'poner temporizador', stats: 'Estadísticas' }
 const amountText = (i) => `${(i.amount / 100).toFixed(2)} ${i.currency || ''}`
 const FINANCE_TEXT = {
   fixed: (i) => `ingreso fijo «${i.name}» ${i.id ? `día ${i.prevDay} → ${i.day}` : `nuevo, día ${i.day}`}, ${amountText(i)}`,
@@ -269,6 +276,8 @@ export function summarizeProposal(p) {
       ? p.items.map((i) => `${FINANCE_TEXT[i.type](i)}${i.include ? '' : ' [desmarcado]'}`).join('; ')
       : p.kind === 'folders'
       ? p.items.map((i) => `${i.name} (${freqText(i.freq)}): ${i.subs.filter((s) => s.include).map((s) => s.name).join(', ')}${i.include ? '' : ' [desmarcada]'}`).join('; ')
+      : p.kind === 'stats'
+      ? p.items.map((i) => (i.type === 'day' ? `día de cierre ${closingDayText(i.prevDay)} → ${closingDayText(i.day)}` : `${i.recalc ? 'recalcular' : 'cerrar'} ${monthName(i.month)} con ${i.pct} %`)).join('; ')
       : p.kind === 'timer'
       ? p.items.map((i) => `${i.name} (${freqText(i.freq)}), ${fmtDuration(i.seconds)}`).join('; ')
       : p.items.map((i) => `${i.name} (${freqText(i.freq)})`).join('; ')

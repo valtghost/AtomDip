@@ -1,9 +1,11 @@
 // Herramientas de Dipas (lógica pura, sin React ni red).
 //
-// - Lectura (se ejecutan al momento): get_schedule, get_finance_snapshot, check_purchase, find_items.
+// - Lectura (se ejecutan al momento): get_schedule, get_finance_snapshot, check_purchase, find_items,
+//   get_month_stats.
 // - Escritura (SOLO PROPONEN): propose_events, propose_habits, rename_habit, propose_move,
 //   propose_delete, propose_folders, propose_timer, propose_extra_income, propose_expense,
-//   propose_delete_fixed_expense, propose_fixed_income y propose_loan. Devuelven una "propuesta" que la UI muestra en una tarjeta con
+//   propose_delete_fixed_expense, propose_fixed_income, propose_loan, propose_month_closing y
+//   propose_closing_day. Devuelven una "propuesta" que la UI muestra en una tarjeta con
 //   Confirmar / Cancelar; nada se escribe ni se borra hasta que el usuario confirma.
 //   propose_delete solo puede borrar hábitos y eventos de un día (ids reales del store);
 //   rename_habit y propose_move solo cambian el nombre o la fecha/días (id, historial y color siguen);
@@ -16,7 +18,7 @@ import { fmtOnceLong, freqLabel, isScheduled, uid } from '../habits.js'
 import { allocate, isDefaultSplit, splitOf, splitText } from '../budgetSplit.js'
 import { BLOCK_IDS, BLOCKS, blockOf, formatMoney, periodLabel, periodOf, periodSummary, shiftPeriod } from '../finance.js'
 import { expenseRule, incomeRule, nextKey, nextOccurrence, projectedBetween } from '../recurrence.js'
-import { COLOR_NAMES, MAX_CONCEPT, MAX_DELETE, MAX_FOLDERS, MAX_ITEMS, MAX_NOTE, MAX_QUERY, MAX_TITLE, normName, validateDelete, validateDeleteFixed, validateEvents, validateExpense, validateExtraIncome, validateFind, validateFixedIncome, validateFolders, validateHabits, validateLoan, validateMove, validatePurchase, validateRange, validateRename, validateTimer } from './schemas.js'
+import { COLOR_NAMES, MAX_CONCEPT, MAX_DELETE, MAX_FOLDERS, MAX_ITEMS, MAX_NOTE, MAX_QUERY, MAX_TITLE, normName, validateClosingDay, validateDelete, validateDeleteFixed, validateEvents, validateExpense, validateExtraIncome, validateFind, validateFixedIncome, validateFolders, validateHabits, validateLoan, validateMonth, validateMove, validatePurchase, validateRange, validateRename, validateTimer } from './schemas.js'
 import { fixedPreview } from './fixedIncome.js'
 import { fixedDeletePreview, isDuplicateExpense, matchFixedExpenses, placeExpense } from './spending.js'
 import { describeItem, findMatches } from './local/match.js'
@@ -33,6 +35,7 @@ import { wantsRoutine } from './local/routine.js'
 import { isFolder, kindOf, MAX_SUBTASK_NAME, MAX_SUBTASKS } from '../folders.js'
 import { fmtDuration } from '../timers.js'
 import { cleanTag, MAX_TAG } from '../tags.js'
+import { buildClosingDayProposal, buildClosingProposal, monthReport, StatsError } from './monthly.js'
 
 // ---------- Definiciones para la API (tools) ----------
 
@@ -341,6 +344,29 @@ export const TOOL_DEFS = [
       },
       required: ['amount', 'add_money', 'add_reminder'],
     },
+  },
+  {
+    name: 'get_month_stats',
+    description:
+      'Lee el cumplimiento de hábitos de un mes (solo lectura): porcentaje (la nota), rango, rachas, cada hábito con lo cumplido y lo programado (los más flojos primero), un plan sugerido, qué meses están cerrados y cuál falta cerrar. Úsalo para "¿en qué me fue mal?", "mi nota", "el resumen de noviembre". Las cifras son exactas: no las recalcules.',
+    input_schema: { type: 'object', properties: { month: { type: 'string', description: 'YYYY-MM. Omítelo para el periodo en curso.' } } },
+  },
+  {
+    name: 'propose_month_closing',
+    description:
+      'Propone CERRAR un mes: guardar su resumen con la nota final. NO guarda nada: el usuario confirma en una tarjeta. Solo meses que ya terminaron y una vez por mes. recalculate: true SOLO si el usuario pide expresamente recalcular uno ya cerrado; reemplaza su nota.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        month: { type: 'string', description: 'YYYY-MM. Omítelo para el último mes terminado sin cerrar.' },
+        recalculate: { type: 'boolean' },
+      },
+    },
+  },
+  {
+    name: 'propose_closing_day',
+    description: 'Propone cambiar el día en que termina cada mes de Estadísticas. NO cambia nada: el usuario confirma en una tarjeta. Los meses ya cerrados no se tocan.',
+    input_schema: { type: 'object', properties: { day: { type: 'string', description: 'Un número del "1" al "28", o "last" para el último día del mes.' } }, required: ['day'] },
   },
 ]
 
@@ -1078,7 +1104,7 @@ export function loanGuard(name, input, { turnText = '', userText = '', today }) 
 }
 
 // ---------- Ejecutor ----------
-// ctx: { getRecentIncome() (opcional: ver recentIncome en spending.js), getTurnText() (opcional: mensaje del usuario de este turno), getUserText() (opcional: últimos mensajes del usuario, para respetar títulos entre comillas), getHabits(), getCompletions(), isDone(id, date), getFinance(), getToday() } — se leen en cada llamada (datos actuales).
+// ctx: { getRecentIncome() (opcional: ver recentIncome en spending.js), getTurnText() (opcional: mensaje del usuario de este turno), getUserText() (opcional: últimos mensajes del usuario, para respetar títulos entre comillas), getHabits(), getCompletions(), isDone(id, date), getFinance(), getToday(), getStats(): { habits, completions, today, stats } } — se leen en cada llamada (datos actuales).
 // Devuelve { type: 'result', content, isError } o { type: 'proposal', proposal }.
 export function createToolRunner(ctx) {
   const err = (message) => ({ type: 'result', content: { error: message }, isError: true })
@@ -1175,10 +1201,24 @@ export function createToolRunner(ctx) {
           const v = validateLoan(input, today)
           return v.ok ? { type: 'proposal', proposal: buildLoanProposal(v.value, ctx.getFinance(), ctx.getHabits(), today) } : err(v.error)
         }
+        case 'get_month_stats': {
+          const v = validateMonth(input)
+          const r = v.ok && monthReport(ctx.getStats(), v.value)
+          return v.ok ? (r.error ? err(r.error) : { type: 'result', content: r }) : err(v.error)
+        }
+        case 'propose_month_closing': {
+          const v = validateMonth(input)
+          return v.ok ? { type: 'proposal', proposal: buildClosingProposal(ctx.getStats(), v.value, input?.recalculate === true) } : err(v.error)
+        }
+        case 'propose_closing_day': {
+          const v = validateClosingDay(input)
+          return v.ok ? { type: 'proposal', proposal: buildClosingDayProposal(ctx.getStats(), v.value) } : err(v.error)
+        }
         default:
           return err(`Herramienta desconocida: ${String(name).slice(0, 40)}.`)
       }
     } catch (e) {
+      if (e instanceof StatsError) return err(e.message)
       return err(`Error interno al ejecutar ${name}: ${String(e?.message || e).slice(0, 200)}`)
     }
   }

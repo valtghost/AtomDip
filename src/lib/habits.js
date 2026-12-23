@@ -21,11 +21,10 @@ export const uid = () => (crypto.randomUUID ? crypto.randomUUID() : String(Date.
 // se puede agendar algo para el futuro (o anotar algo pasado) y se ve en su día.
 export const isScheduled = (habit, date) => {
   const k = toKey(date)
-  if (habit.freq.type === 'once') return k === habit.freq.date
-  if (k < habit.createdAt) return false
-  if (habit.freq.type === 'daily') return true
-  return habit.freq.days.includes(weekdayIndex(date))
+  return (habit.freq.type === 'once' || k >= habit.createdAt) && fallsOn(habit.freq, k, weekdayIndex(date))
 }
+// ¿La frecuencia cae en ese día? (k: 'YYYY-MM-DD', weekday: 0 = lunes)
+export const fallsOn = (freq, k, weekday) => (freq.type === 'once' ? k === freq.date : freq.type === 'daily' || freq.days.includes(weekday))
 
 // "jue, 21 ene 2027"
 export const fmtOnce = (key) => fromKey(key).toLocaleDateString('es', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })

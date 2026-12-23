@@ -3,7 +3,8 @@
 // - localStorage manda: aquí solo se copia a la nube en segundo plano, o de la nube a localStorage.
 // - La ficha `meta` recuerda de qué cuenta son los datos locales y cuál fue la última versión común
 //   (huella por sección). Con ella se sabe quién cambió: solo local -> subir; solo la nube -> bajar;
-//   secciones distintas -> unir; la misma sección en ambos -> preguntar.
+//   secciones distintas -> unir; la misma sección en ambos -> preguntar (Estadísticas no:
+//   los cierres de los dos lados se unen).
 // - Toda escritura en la nube exige que siga en la versión conocida. Sin ficha (primer inicio de sesión)
 //   no se sube nada sin haber descargado antes, y si hay datos en los dos lados se pregunta.
 // - Cada versión la genera quien escribe y se apunta en `sending` antes de enviarla: si la respuesta se
@@ -13,6 +14,7 @@
 // los dos lados · 'foreign' los datos locales son de otra cuenta · 'gone' los datos de la nube se borraron ·
 // 'emptied' lo local quedó vacío o dañado y la nube tiene datos.
 import { baseOf, changedSections, differing, emptyDoc, isEmptyDoc, parseRow, SCHEMA, SECTIONS, summarize } from './document.js'
+import { mergeStats } from '../stats.js'
 
 export const DEBOUNCE = 2500
 const RETRY = [5000, 15000, 60000, 300000]
@@ -162,14 +164,15 @@ export function createEngine({ remote, local, lock = (fn) => fn(), canApply = ()
       adoptDoc(uid, version, cloud)
       return 'done'
     }
-    const both = dirty.filter((s) => theirs.includes(s) && differ.includes(s))
+    const clash = dirty.filter((s) => theirs.includes(s) && differ.includes(s))
+    const both = clash.filter((s) => s !== 'stats')
     if (both.length && !pick) return ask('conflict', doc, row, cloud, { sections: both })
     if (!canApply()) return 'blocked'
     if (both.length) local.addBackup(uid, pick === 'local' ? 'cloud' : 'local', pick === 'local' ? cloud : doc)
     else if (isEmptyDoc(cloud)) local.addBackup(uid, 'local', doc)
     // Secciones que se quedan como están aquí; el resto viene de la nube.
     const keep = dirty.filter((s) => !both.includes(s) || pick === 'local')
-    load(merge(keep, doc, cloud))
+    load({ ...merge(keep, doc, cloud), ...(clash.includes('stats') ? { stats: mergeStats(doc.stats, cloud.stats) } : {}) })
     adoptDoc(uid, version, cloud)
     return keep.length ? 'again' : 'done'
   }

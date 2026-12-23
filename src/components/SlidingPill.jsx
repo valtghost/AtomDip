@@ -24,7 +24,12 @@ export function useSlidingPill(ref, index) {
     if (!pill) return
     const items = [...box.children].filter((c) => c !== pill)
     const el = items[index]
-    if (!el || !box.offsetWidth) return // oculto: el ResizeObserver lo colocará al mostrarse
+    if (!el) { // ninguna opción activa (p. ej. Estadísticas, que no está en la barra)
+      pill.style.visibility = 'hidden'
+      state.current.box = null
+      return
+    }
+    if (!box.offsetWidth) return // oculto: el ResizeObserver lo colocará al mostrarse
     const b = box.getBoundingClientRect()
     const r = el.getBoundingClientRect()
     // bordes con decimales (clientLeft redondea; con zoom un borde de 1px puede medir 0,8px)
@@ -50,7 +55,7 @@ export function useSlidingPill(ref, index) {
   useLayoutEffect(() => {
     const prev = state.current.index
     state.current.index = index
-    place(prev != null && prev !== index, prev != null && index < prev ? 'back' : 'fwd')
+    place(prev != null && prev >= 0 && prev !== index, prev != null && index < prev ? 'back' : 'fwd')
   })
 
   // Cambios de tamaño del contenedor o de cualquier botón: recoloca sin animar. Si la pastilla se

@@ -1,10 +1,11 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import { CalendarClock, CalendarPlus, Check, Clock, FolderPlus, ListPlus, Pencil, PencilLine, Receipt, Trash2, Wallet, X } from 'lucide-react'
+import { CalendarClock, CalendarPlus, ChartNoAxesColumn, Check, Clock, FolderPlus, ListPlus, Pencil, PencilLine, Receipt, Trash2, Wallet, X } from 'lucide-react'
 import { colorOf, fmtOnceLong, freqLabel } from '../../lib/habits.js'
 import { blockOf, centsToInput, formatMoney, parseAmount } from '../../lib/finance.js'
 import { toKey } from '../../lib/dates.js'
 import { fmtDuration } from '../../lib/timers.js'
 import { paydayText } from '../../lib/dipas/fixedIncome.js'
+import { closingDayText, dayText, monthName, rangeOf } from '../../lib/stats.js'
 import { BlockPicker, TagField } from '../finance/ExpenseFields.jsx'
 
 const MAX_CONCEPT = 60
@@ -21,6 +22,7 @@ const NAME_FIELD = { events: 'title', habits: 'name', rename: 'newName', folders
 //  - expense: registrar un gasto (monto, concepto, bloque y etiqueta editables; avisa si no alcanza).
 //  - delete_fixed: eliminar gastos fijos (destructiva; lo ya registrado se conserva).
 //  - folders: carpetas con sus subtareas, cada una con su casilla. timer: temporizador de una actividad.
+//  - stats: cerrar o recalcular un mes, o cambiar el día de cierre.
 //  - finance: ingreso fijo nuevo o cambiado, y préstamo con su recordatorio (elementos independientes).
 // Lo que se edita en la tarjeta (casillas, nombres, monto) se guarda en el mensaje con onEdit, así una
 // corrección escrita en el chat («pásalo para mañana») parte de lo que se ve.
@@ -53,7 +55,7 @@ export default function ProposalCard({ msg, onResolve, onEdit, preview, finance 
   }
 
   const shown = items
-  const Icon = kind === 'events' ? CalendarPlus : kind === 'habits' ? ListPlus : kind === 'rename' ? PencilLine : kind === 'move' ? CalendarClock : destructive ? Trash2 : kind === 'expense' ? Receipt : kind === 'folders' ? FolderPlus : kind === 'timer' ? Clock : Wallet
+  const Icon = kind === 'events' ? CalendarPlus : kind === 'habits' ? ListPlus : kind === 'rename' ? PencilLine : kind === 'move' ? CalendarClock : destructive ? Trash2 : kind === 'expense' ? Receipt : kind === 'folders' ? FolderPlus : kind === 'timer' ? Clock : kind === 'stats' ? ChartNoAxesColumn : Wallet
   const title = {
     events: batch ? `Agendar ${items.length} actividades` : 'Agendar',
     habits: `Agregar a Hábitos${batch ? ` (${items.length})` : ''}`,
@@ -66,6 +68,7 @@ export default function ProposalCard({ msg, onResolve, onEdit, preview, finance 
     expense: 'Registrar gasto',
     delete_fixed: batch ? `Eliminar ${items.length} gastos fijos` : 'Eliminar gasto fijo',
     finance: financeTitle(items),
+    stats: items[0]?.type === 'day' ? 'Cambiar día de cierre' : `${items[0]?.recalc ? 'Recalcular' : 'Cerrar'} ${items[0]?.month ? monthName(items[0].month) : ''}`,
   }[kind]
   const tone = destructive ? 'border-rose-500/40 bg-rose-500/5' : 'border-emerald-500/40 bg-emerald-500/5'
 
@@ -83,6 +86,8 @@ export default function ProposalCard({ msg, onResolve, onEdit, preview, finance 
       ) : kind === 'expense' ? (
         <ExpenseBody item={shown[0]} pending={pending} editing={editing} setEditing={setEditing} preview={preview} finance={finance}
           onChange={(patch) => { setError(''); setItems((list) => [{ ...list[0], ...patch }, ...list.slice(1)]) }} />
+      ) : kind === 'stats' ? (
+        <StatsBody item={items[0]} pending={pending} preview={preview} />
       ) : kind === 'delete_fixed' ? (
         <ul className="space-y-1.5">
           {items.map((i) => <FixedExpenseRow key={i.key} item={i} pending={pending} batch={batch} preview={preview} onToggle={() => toggle(i.key)} />)}
@@ -408,6 +413,31 @@ function ExpenseBody({ item, pending, editing, setEditing, preview, finance, onC
           {p.warnings.map((w) => <p key={w} className={amber}>{w}</p>)}
         </div>
       )}
+    </div>
+  )
+}
+
+// Cierre de un mes o cambio del día de cierre, con las cifras de ahora.
+function StatsBody({ item: i, pending, preview }) {
+  const p = pending && preview ? preview(i, 'stats') : null
+  if (p?.error) return <p className={`px-1 text-xs ${amber}`}>{p.error}</p>
+  if (i.type === 'day') {
+    return (
+      <div className="space-y-1 px-1">
+        <p className="text-xs muted">Ahora: {closingDayText(i.prevDay)}</p>
+        <Change to={closingDayText(i.day)} strong />
+        {p && <p className="text-xs muted">El periodo en curso pasa a ir del {dayText(p.period.start)} al {dayText(p.period.end)}. Los meses ya cerrados no cambian.</p>}
+        {p?.due && <p className={`text-xs ${amber}`}>Quedará {monthName(p.due.month)} por cerrar.</p>}
+      </div>
+    )
+  }
+  const pct = p ? p.closing.pct : i.pct
+  return (
+    <div className="space-y-1 px-1">
+      <p className="text-base font-semibold tabular-nums">{i.recalc && p?.old ? `${p.old.pct} % → ` : ''}{pct} %</p>
+      <p className="text-xs">{rangeOf(pct).phrase}</p>
+      {p && <p className="text-xs muted">{p.closing.done} de {p.closing.total} cumplidos, del {dayText(p.closing.start)} al {dayText(p.closing.end)}.</p>}
+      {pending && <p className={`text-xs ${i.recalc ? amber : 'muted'}`}>{i.recalc ? 'Reemplaza la nota guardada con tus hábitos y marcas de ahora: lo que hayas borrado ya no cuenta.' : 'Guarda la nota tal como está: lo que cambies después no la altera.'}</p>}
     </div>
   )
 }

@@ -14,14 +14,15 @@
 // env: { today:'YYYY-MM-DD', tags:[{ name, block }], habits:[hábitos del store], currency, dialog,
 //        last:[lo último mencionado en el chat, ver context.js], fixedIncomes:[los de Finanzas],
 //        fixedExpenses:[los de Finanzas], recentIncome:{ amount, total, description }|null (spending.js),
-//        recent:[mensajes anteriores del chat] }
+//        recent:[mensajes anteriores del chat], month: periodo en curso de Estadísticas,
+//        monthDue: mes terminado sin cerrar o '' }
 import { addDays, fromKey, startOfWeek, toKey, weekdayIndex, DAY_NAMES } from '../../dates.js'
 import { validateEvents, validateHabits } from '../schemas.js'
 import { findDate } from './dates.js'
 import { parseEvents } from './events.js'
 import { parseSchedule } from './schedule.js'
 import { parsePurchase } from './purchase.js'
-import { formatProposalResult, formatPurchase, formatSchedule, formatSnapshot } from './format.js'
+import { formatMonth, formatProposalResult, formatPurchase, formatSchedule, formatSnapshot } from './format.js'
 import { fold } from './text.js'
 import { isInstructionTitle, quotedTexts } from './titles.js'
 import { findTime, findDayPart } from './dates.js'
@@ -180,6 +181,7 @@ export function finish(messages) {
     if (r.name === 'get_schedule') out.push(formatSchedule(r.content, meta))
     else if (r.name === 'get_finance_snapshot') out.push(formatSnapshot(r.content, meta))
     else if (r.name === 'check_purchase') out.push(formatPurchase(r.content, meta))
+    else if (r.name === 'get_month_stats') out.push(formatMonth(r.content, meta))
     else if (/^(?:propose_|rename_)/.test(r.name)) out.push(formatProposalResult(r.content))
   }
   return { text: out.join('\n\n') || 'Listo.', toolCalls: [], stop: 'end' }
