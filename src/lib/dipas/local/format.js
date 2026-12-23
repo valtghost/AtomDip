@@ -3,9 +3,12 @@
 // resultado calculado en código: no inventa datos.
 import { fromKey } from '../../dates.js'
 import { dayText, monthName } from '../../stats.js'
+import { fmtTime, readFormat } from '../../times.js'
 
 const dayLabel = (k) => fromKey(k).toLocaleDateString('es', { weekday: 'long', day: 'numeric', month: 'long' })
 const cap = (s) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s)
+
+const at = (x) => (x.time ? `${fmtTime(x.time, readFormat())} ` : '')
 
 export function formatSchedule(res, meta = {}) {
   const what = meta.label || (res.from === res.to ? `el ${dayLabel(res.from)}` : `del ${dayLabel(res.from)} al ${dayLabel(res.to)}`)
@@ -13,7 +16,7 @@ export function formatSchedule(res, meta = {}) {
   const lines = [`Esto tienes ${what}:`]
   for (const d of res.days) {
     if (res.from !== res.to) lines.push(`**${cap(dayLabel(d.date))}**`)
-    for (const it of d.items) lines.push(`- ${it.name}${it.note ? ` (${it.note})` : ''}${it.kind === 'hábito' ? '' : ` · ${it.kind}`}${it.timer ? ` · ${it.timer}` : ''}${it.done ? ' · hecho' : ''}${it.subtasks ? `: ${it.subtasks.map((x) => `${x.name}${x.done ? ' (hecho)' : ''}`).join(', ')}` : ''}`)
+    for (const it of d.items) lines.push(`- ${at(it)}${it.name}${it.note ? ` (${it.note})` : ''}${it.kind === 'hábito' ? '' : ` · ${it.kind}`}${it.timer ? ` · ${it.timer}` : ''}${it.done ? ' · hecho' : ''}${it.subtasks ? `: ${it.subtasks.map((x) => `${at(x)}${x.name}${x.done ? ' (hecho)' : ''}`).join(', ')}` : ''}`)
   }
   return lines.join('\n')
 }

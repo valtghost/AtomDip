@@ -14,6 +14,9 @@ import { fmtDuration, isDuration, MAX_TIMER } from '../timers.js'
 import { isClosingDay, isMonth, LAST } from '../stats.js'
 import { closedError } from '../timeline.js'
 import { DEFAULT_LIMIT, DEFAULT_MAX, isQuit, isQuitKind, limitError } from '../quit.js'
+import { fmtTime, liftTime, padTime, splitItem, splitNote } from '../times.js'
+import { parseDuration } from './local/duration.js'
+import { collapse, fold, removeSpans } from './local/text.js'
 
 export const MAX_ITEMS = 60 // máximo de eventos/hábitos por propuesta de creación
 export const MAX_TITLE = 60 // como el campo Nombre del modal de hábitos
@@ -60,9 +63,61 @@ export function toCents(amount) {
   return null
 }
 
+// ---------- Hora y duración ----------
+//
+// La hora va en `time` y la duración en el temporizador; ninguna se queda como texto. Se aplica aquí, a lo que
+// llegue de Local o de un modelo: «15:00 · con Ana» -> hora + nota; «Meditar 15 minutos» -> «Meditar» + 15 min.
+// Solo se retira lo que ES la duración: si la nota dice algo más, eso se queda.
+
+const NOT_TIMED = /\b(?:dormir|sueno|ayun\w*|viaj\w*|vuelo)\b/ // duran, pero nadie les pone una cuenta atrás
+const SETS = /\b(?:series?|repeticiones|veces|rondas|x)\s*(?:de\s+)?$/ // «3 series de 30 segundos»
+const FILL = /^(?:[\s:.()]|(?:de|por|durante|unos|unas|con|duracion|dura|temporizador)\b)*$/
+const TIDY_START = /^(?:de|por|durante|unos|unas)\s+/i
+const TIDY_END = /[\s,.;:(–-]+(?:(?:de|por|durante|unos|unas|al\s+d[ií]a|por\s+d[ií]a|diari[oa]s?)[\s,.;:)]*)*$/i
+
+function lengthIn(text) {
+  const d = parseDuration(text)
+  if (!d || d.error || SETS.test(fold(text).slice(0, d.start))) return null
+  return { ...d, rest: collapse(removeSpans(text, [[d.start, d.end]])) }
+}
+
+// keep(name): el nombre es literal (entre comillas, de un hábito que ya existe o corregido en la tarjeta).
+export function readWhen({ name, note, time = '', timer = 0 }, keep) {
+  let rest = cleanText(note, 200)
+  const s = splitNote(rest)
+  if (s.time && (!time || time === s.time)) { time = s.time; rest = s.note }
+  if (!NOT_TIMED.test(fold(name))) {
+    rest = rest.split(/\s*·\s*/).map((p) => {
+      const d = lengthIn(p)
+      if (!d || (timer && timer !== d.seconds)) return p
+      const more = p.slice(d.end)
+      if (!FILL.test(fold(d.rest)) && !(d.start === 0 && /^(?:\s*[,;(]|\s+(?:en|con|sin|de|cada)\s)/i.test(more))) return p
+      timer = d.seconds
+      return FILL.test(fold(d.rest)) ? '' : more.replace(/^[\s,;]+/, '').replace(TIDY_START, '')
+    }).filter(Boolean).join(' · ')
+    const d = !keep?.(name) && lengthIn(name)
+    const bare = d && (!timer || timer === d.seconds) ? d.rest.replace(TIDY_START, '').replace(TIDY_END, '').trim() : ''
+    if (bare) { name = bare.charAt(0).toLocaleUpperCase('es') + bare.slice(1); timer = d.seconds }
+  }
+  return { name, note: rest.slice(0, MAX_NOTE).trim(), time, timer }
+}
+
+// '' o undefined: sin hora. -> { time } o { error }
+export const readTime = (raw, n = '') => {
+  if (raw == null || raw === '') return { time: '' }
+  const time = padTime(raw)
+  return time ? { time } : { error: `${n}"time" debe ser una hora real en formato HH:MM de 24 horas (p. ej. "15:00").` }
+}
+const extras = ({ time, timer }) => ({ ...(time ? { time } : {}), ...(timer ? { timer } : {}) })
+const readTimer = (h, n) => {
+  if (h.timer_minutes == null) return { timer: 0 }
+  const timer = toSeconds({ minutes: h.timer_minutes })
+  return timer ? { timer } : { error: `${n}"timer_minutes" no es válido. ${TIMER_LIMIT}` }
+}
+
 // ---------- propose_events ----------
 
-export function validateEvents(input, todayKey) {
+export function validateEvents(input, todayKey, { keep } = {}) {
   if (!isObj(input) || !Array.isArray(input.events)) return fail('Falta la lista "events".')
   if (!input.events.length) return fail('La lista "events" está vacía.')
   if (input.events.length > MAX_ITEMS) return fail(`Máximo ${MAX_ITEMS} eventos por propuesta.`)
@@ -83,16 +138,19 @@ export function validateEvents(input, todayKey) {
         return fail(`${n}: ${e.date} cae en ${DAY_NAMES[real].toLowerCase()}, no en ${DAY_NAMES[e.stated_weekday].toLowerCase()}. No propongas nada: pregunta al usuario qué fecha quiere.`)
       }
     }
-    const note = cleanText(e.note, MAX_NOTE)
+    const at = readTime(e.time, `${n}: `)
+    const dur = readTimer(e, `${n}: `)
+    if (at.error || dur.error) return fail(at.error || dur.error)
+    const w = readWhen({ name: title, note: e.note, time: at.time, timer: dur.timer }, keep)
     const color = COLOR_NAMES.includes(e.color) ? e.color : 'amber'
-    out.push({ title, date: e.date, note, color })
+    out.push({ title: w.name, date: e.date, note: w.note, color, ...extras(w) })
   }
   return ok(out)
 }
 
 // ---------- propose_habits ----------
 
-export function validateHabits(input) {
+export function validateHabits(input, { keep } = {}) {
   if (!isObj(input) || !Array.isArray(input.habits)) return fail('Falta la lista "habits".')
   if (!input.habits.length) return fail('La lista "habits" está vacía.')
   if (input.habits.length > MAX_ITEMS) return fail(`Máximo ${MAX_ITEMS} hábitos por propuesta.`)
@@ -120,14 +178,12 @@ export function validateHabits(input) {
       const days = [...new Set(h.days)].sort((a, b) => a - b)
       freq = days.length === 7 ? { type: 'daily' } : { type: 'weekly', days }
     }
-    const goal = cleanText(h.goal, MAX_NOTE)
+    const at = readTime(h.time, `${n} ("${name}"): `)
+    const dur = readTimer(h, `${n} ("${name}"): `)
+    if (at.error || dur.error) return fail(at.error || dur.error)
+    const w = readWhen({ name, note: h.goal, time: at.time, timer: dur.timer }, keep)
     const color = COLOR_NAMES.includes(h.color) ? h.color : 'emerald'
-    let timer
-    if (h.timer_minutes != null) {
-      timer = toSeconds({ minutes: h.timer_minutes })
-      if (!timer) return fail(`${n} ("${name}"): "timer_minutes" no es válido. ${TIMER_LIMIT}`)
-    }
-    out.push({ name, goal, color, freq, ...(timer ? { timer } : {}) })
+    out.push({ name: w.name, goal: w.note, color, freq, ...extras(w) })
   }
   return ok(out)
 }
@@ -218,7 +274,7 @@ export function validateRename(input, habits, todayKey = '') {
 // ---------- propose_move ----------
 
 // Evento de un día: "date". Hábito recurrente: "days" o "daily" (una fecha suelta se rechaza para no
-// destruir su frecuencia). "note" (p. ej. la hora nueva) sirve en los dos.
+// destruir su frecuencia). "time" ('' la quita) y "note" sirven en los dos.
 export function validateMove(input, habits, todayKey) {
   if (!isObj(input) || !Array.isArray(input.items) || !input.items.length) return fail('Falta la lista "items".')
   if (input.items.length > MAX_DELETE) return fail(`Máximo ${MAX_DELETE} elementos por propuesta.`)
@@ -231,7 +287,9 @@ export function validateMove(input, habits, todayKey) {
     const hasDays = it.daily === true || (Array.isArray(it.days) && it.days.length > 0)
     const hasDate = it.date != null && it.date !== ''
     const hasNote = typeof it.note === 'string'
-    if (!hasDays && !hasDate && !hasNote) return fail(`«${habit.name}»: indica la nueva "date" (evento) o los nuevos "days" (hábito).`)
+    const at = readTime(it.time, `«${habit.name}»: `)
+    if (at.error) return fail(at.error)
+    if (!hasDays && !hasDate && !hasNote && typeof it.time !== 'string') return fail(`«${habit.name}»: indica la nueva "date" (evento), los nuevos "days" (hábito) o la nueva "time".`)
     let freq = habit.freq
     if (habit.freq.type === 'once') {
       if (hasDays) return fail(`«${habit.name}» es un evento de un solo día: usa "date", no "days".`)
@@ -249,11 +307,14 @@ export function validateMove(input, habits, todayKey) {
         freq = v.value[0].freq
       }
     }
-    const goal = hasNote ? cleanText(it.note, MAX_NOTE) : habit.goal || ''
-    if (JSON.stringify(freq) === JSON.stringify(habit.freq) && goal === (habit.goal || '')) return fail(`«${habit.name}» ya está así: no hay nada que mover.`)
-    const closed = closedError(habit, { ...habit, freq, goal }, todayKey)
+    const cur = liftTime(habit) // con la hora en su campo aunque aún la tenga en la nota
+    const said = splitNote(hasNote ? cleanText(it.note, 200) : '')
+    const goal = hasNote ? said.note.slice(0, MAX_NOTE) : cur.goal || ''
+    const time = typeof it.time === 'string' ? at.time : said.time || cur.time || ''
+    if (JSON.stringify(freq) === JSON.stringify(habit.freq) && goal === (cur.goal || '') && time === (cur.time || '')) return fail(`«${habit.name}» ya está así: no hay nada que mover.`)
+    const closed = closedError(habit, { ...habit, freq, goal, time }, todayKey)
     if (closed) return fail(closed)
-    out.push({ habit, freq, goal })
+    out.push({ habit, freq, goal, time })
   }
   return ok(out)
 }
@@ -427,7 +488,8 @@ export const MAX_FOLDERS = 14
 
 const weekdayError = (date, stated) => (stated != null && weekdayIndex(fromKey(date)) !== stated ? `${date} cae en ${DAY_NAMES[weekdayIndex(fromKey(date))].toLowerCase()}, no en el día que dijo el usuario. No propongas nada: pregunta qué fecha quiere.` : '')
 
-// value: [{ name, color, freq, items: [nombres] }]. Mismo nombre y mismos días: se unen.
+// value: [{ name, color, freq, time?, items: [{ name, time? }] }]. Mismo nombre y mismos días: se unen.
+// Cada subtarea llega como texto («Cálculo 8:00») o como { name, time }.
 export function validateFolders(input, todayKey) {
   if (!isObj(input) || !Array.isArray(input.folders) || !input.folders.length) return fail('Falta la lista "folders".')
   if (input.folders.length > MAX_FOLDERS) return fail(`Máximo ${MAX_FOLDERS} carpetas por propuesta.`)
@@ -448,18 +510,43 @@ export function validateFolders(input, todayKey) {
       if (!v.ok) return fail(`${n} ("${name}"): indica qué días le tocan ("days", 0 = lunes … 6 = domingo; "daily"; o "date" si es un solo día). Si el usuario no lo dijo, pregúntale.`)
       freq = v.value[0].freq
     }
-    const items = uniqNames((Array.isArray(f.items) ? f.items : []).map((x) => cleanText(x, MAX_SUBTASK_NAME)))
+    const at = readTime(f.time, `${n} ("${name}"): `)
+    if (at.error) return fail(at.error)
+    const read = (Array.isArray(f.items) ? f.items : []).map(readItem)
+    const wrong = read.find((x) => x.error)
+    if (wrong) return fail(`${n} ("${name}"): ${wrong.error}`)
+    const items = uniqItems(read)
     if (!items.length) return fail(`${n} ("${name}"): falta "items" con al menos una subtarea.`)
     const twin = out.find((x) => normName(x.name) === normName(name) && JSON.stringify(x.freq) === JSON.stringify(freq))
-    const all = twin ? uniqNames([...twin.items, ...items]) : items
+    const all = twin ? uniqItems([...twin.items, ...items]) : items
     if (all.length > MAX_SUBTASKS) return fail(`${n} ("${name}"): máximo ${MAX_SUBTASKS} subtareas.`)
     if (twin) twin.items = all
-    else out.push({ name, color: COLOR_NAMES.includes(f.color) ? f.color : COLOR_NAMES[i % COLOR_NAMES.length], freq, items })
+    else out.push({ name, color: COLOR_NAMES.includes(f.color) ? f.color : COLOR_NAMES[i % COLOR_NAMES.length], freq, ...(at.time ? { time: at.time } : {}), items })
   }
   return ok(out)
 }
 
-const uniqNames = (list) => list.filter((x, i) => x && list.findIndex((y) => normName(y) === normName(x)) === i)
+function readItem(x) {
+  const obj = isObj(x)
+  const s = splitItem(cleanText(obj ? x.name : x, 120))
+  const at = readTime(obj ? x.time : '', `la subtarea "${s.name}": `)
+  if (at.error) return at
+  const time = at.time || s.time
+  return { name: (at.time && s.time && at.time !== s.time ? cleanText(x.name, 120) : s.name).slice(0, MAX_SUBTASK_NAME).trim(), ...(time ? { time } : {}) }
+}
+
+// Sin repetidas. El mismo curso a dos horas son dos subtareas: la segunda lleva su hora en el nombre.
+function uniqItems(list) {
+  const out = []
+  for (const x of list) {
+    if (!x.name) continue
+    const same = out.filter((y) => y.base === normName(x.name))
+    if (!same.length) out.push({ ...x, base: normName(x.name) })
+    else if (x.time && same.every((y) => y.time && y.time !== x.time)) out.push({ ...x, base: normName(x.name), name: `${x.name.slice(0, MAX_SUBTASK_NAME - 8)} (${fmtTime(x.time)})` })
+    else if (x.time && same.length === 1 && !same[0].time) same[0].time = x.time
+  }
+  return out.map(({ base: _b, ...x }) => x)
+}
 
 // ---------- propose_timer ----------
 

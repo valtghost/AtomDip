@@ -98,7 +98,7 @@ export default function BudgetSummary({ summary, currency, onEdit }) {
         ))}
       </ul>
 
-      <div className="space-y-1.5 border-t border-stone-200 pt-4 dark:border-ink-700">
+      <div className="space-y-1.5 pt-1">
         <div className="flex items-baseline justify-between text-sm">
           <span className="font-medium">Total</span>
           <span className="tabular-nums">{money(summary.spent)} <span className="muted">/ {money(summary.total)}</span></span>

@@ -22,6 +22,9 @@ const FRACTIONS = [[/\btres\s+cuartos\s+de\s+hora\b/, 2700], [/\b(?:un\s+)?cuart
 // «en una hora voy a leer» o «a las 9 h» dicen cuándo, no cuánto.
 const NOT_LENGTH = /\b(?:en|dentro\s+de|hace|cada|faltan?|tras|antes\s+de|(?:a|hasta|desde)(?:\s+las?)?)\s+(?:(?:unos|unas|como)\s+)?$/
 
+// «15 minutos antes» tampoco es una duración: es cuándo.
+const NOT_AFTER = /^\s*(?:antes|despues|mas\s+tarde|tarde\b|de\s+(?:anticipacion|retraso|antelacion))/
+
 // -> null | { seconds, start, end } | { error, start, end }
 // anywhere: acepta también «en 20 minutos» (respuesta a «¿cuánto tiempo?» o frase con «temporizador»).
 export function parseDuration(text, { anywhere = false } = {}) {
@@ -63,6 +66,7 @@ export function parseDuration(text, { anywhere = false } = {}) {
     cur = { seconds: (cur?.seconds || 0) + value, start: cur?.start ?? m.index, end, mult }
     re.lastIndex = end
   }
+  if (cur && !anywhere && NOT_AFTER.test(f.slice(cur.end))) return null
   return cur && done(cur.seconds, cur.start, cur.end)
 }
 

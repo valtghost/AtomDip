@@ -17,6 +17,7 @@ import { fromKey } from '../../dates.js'
 import { freqLabel, isScheduled } from '../../habits.js'
 import { isFolder, kindOf } from '../../folders.js'
 import { fmtDuration } from '../../timers.js'
+import { fmtTime, noteOf, readFormat, sortItems, timeOf } from '../../times.js'
 import { normName } from '../schemas.js'
 
 const isOnce = (h) => (h.freq.type === 'once' ? 1 : 0)
@@ -99,9 +100,10 @@ function dice(a, b) {
 
 // Etiqueta corta para listas y preguntas: «Dibujar (hábito · Vie)», «Dentista (evento · lun, 21 dic 2026)».
 export function itemLabel(h) {
-  if (h.freq.type === 'once') return `${h.name} (${isFolder(h) ? 'carpeta' : 'evento'} · ${fromKey(h.freq.date).toLocaleDateString('es', { weekday: 'short', day: 'numeric', month: 'short' })})`
-  return `${h.name} (${isFolder(h) ? 'carpeta' : 'hábito'} · ${freqLabel(h.freq)})`
+  if (h.freq.type === 'once') return `${h.name} (${isFolder(h) ? 'carpeta' : 'evento'} · ${fromKey(h.freq.date).toLocaleDateString('es', { weekday: 'short', day: 'numeric', month: 'short' })}${clock(h)})`
+  return `${h.name} (${isFolder(h) ? 'carpeta' : 'hábito'} · ${freqLabel(h.freq)}${clock(h)})`
 }
+const clock = (h) => (timeOf(h) ? ` · ${fmtTime(timeOf(h), readFormat())}` : '')
 
 // habits: lista del store. query: texto (puede ir vacío si hay fecha). date: 'YYYY-MM-DD' opcional.
 // Devuelve { candidates: [habit], clear: bool, exact: habit|null, closest: habit|null, dateMiss: bool }.
@@ -147,9 +149,10 @@ export function describeItem(h, doneCount = 0) {
     name: h.name,
     type: kindOf(h),
     ...(h.freq.type === 'once' ? { date: h.freq.date } : { days: freqLabel(h.freq) }),
-    ...(h.goal ? { goal: h.goal } : {}),
+    ...(timeOf(h) ? { time: timeOf(h) } : {}),
+    ...(noteOf(h) ? { goal: noteOf(h) } : {}),
     ...(h.timer ? { timer: fmtDuration(h.timer) } : {}),
-    ...(isFolder(h) ? { subtasks: h.items.map((i) => i.name) } : {}),
+    ...(isFolder(h) ? { subtasks: sortItems(h.items).map((i) => (i.time ? `${i.time} ${i.name}` : i.name)) } : {}),
     completed_days: doneCount,
   }
 }

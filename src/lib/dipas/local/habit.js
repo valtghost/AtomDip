@@ -1,8 +1,8 @@
 // Modo Local: «crea un hábito para salir a correr los lunes y miércoles por las mañanas» -> entrada
 // de propose_habits con título limpio («Salir a correr»). Si faltan los días, se preguntan.
 //
-// parseHabit(text) -> null | { names: [{ name, goal }], days: [], daily }
-import { extractTime, findDays } from './schedule.js'
+// parseHabit(text) -> null | { names: [{ name, goal, days? }], days: [], daily }   (days: con una hora por día)
+import { extractTime, findDays, parseSlots } from './schedule.js'
 import { findDayPart } from './dates.js'
 import { cleanText, MAX_NOTE } from '../schemas.js'
 import { parseDuration } from './duration.js'
@@ -34,6 +34,11 @@ export function parseHabit(rawText) {
   const dur = tm && parseDuration(s.slice(tm.index), { anywhere: true })
   const timer = dur?.seconds || 0
   if (tm) s = removeSpans(s, [[tm.index, tm.index + tm[0].length], ...(dur ? [[tm.index + dur.start, tm.index + dur.end]] : [])].reduce(merge, []))
+  // «…los lunes a las 3 y los miércoles a las 5»: un hábito por hora.
+  const slots = parseSlots(s)
+  if (new Set(slots.map((x) => x.label).filter(Boolean)).size > 1 && slots.every((x) => x.days.length)) {
+    return { names: slots.map((x) => ({ name: q.restore(x.name), goal: x.label, days: x.days, ...(timer ? { timer_minutes: timer / 60 } : {}) })), days: [], daily: false }
+  }
   const d = habitDays(s)
   s = removeSpans(s, d.spans)
   const t = extractTime(s)

@@ -3,14 +3,15 @@ import HabitList from './HabitList.jsx'
 import QuitList from './QuitList.jsx'
 import { NewFolderButton } from './FolderModal.jsx'
 import { fmtLong, toKey } from '../lib/dates.js'
-import { isScheduled, NO_HABITS } from '../lib/habits.js'
+import { NO_HABITS } from '../lib/habits.js'
+import { scheduledOn } from '../lib/timeline.js'
 import { quitsOn } from '../lib/quit.js'
 import { useToday } from '../lib/useToday.js'
 
 export default function TodayView({ habits, slips, quitRows, onSlip, isDone, onToggle, timers, onNewFolder }) {
   const today = useToday()
-  const list = useMemo(() => habits.filter((h) => isScheduled(h, today)), [habits, today])
   const key = toKey(today)
+  const list = useMemo(() => scheduledOn(habits, [], today, key), [habits, today, key])
   const quits = useMemo(() => quitsOn(habits, [], slips, key, key), [habits, slips, key])
   const done = list.filter((h) => isDone(h.id, today)).length
   const pct = list.length ? Math.round((done / list.length) * 100) : 0
@@ -23,11 +24,11 @@ export default function TodayView({ habits, slips, quitRows, onSlip, isDone, onT
           <p className="text-sm muted">Hoy</p>
           <h1 className="page-title mt-1">{fmtLong(today)}</h1>
         </div>
-        <NewFolderButton onClick={onNewFolder} />
+        <NewFolderButton onClick={onNewFolder} compact />
       </header>
 
       {list.length > 0 && (
-        <div className="card px-5 py-4 lg:sticky lg:top-6 lg:col-start-2 lg:row-start-2">
+        <div className="lg:sticky lg:top-6 lg:col-start-2 lg:row-start-2">
           <div className="mb-2 flex items-baseline justify-between text-sm">
             <span className="muted">{done} de {list.length} completados</span>
             <span className="font-medium tabular-nums">{pct}%</span>

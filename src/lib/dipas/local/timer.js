@@ -1,24 +1,29 @@
 // Temporizadores en el chat Local. «Voy a leer un libro hoy» (actividad sin duración) pregunta si quiere
 // temporizador; con duración, o pidiéndolo («temporizador de una hora, voy a leer»), va directo a la
 // tarjeta. Para no estorbar a lo demás, sin la palabra «temporizador» solo cuentan frases «voy a…» con
-// verbos de actividades que duran un rato, para hoy, sin hora, sin días y de una sola tarea.
+// verbos de actividades que duran un rato, para hoy, sin hora, sin días y de una sola tarea. Si la frase ya trae
+// la duración («voy a meditar 15 minutos», «meditar 15 min», «15 minutos de lectura»), no hace falta más: es un
+// temporizador. Con hora o para otro día es un evento o un hábito que lleva ese temporizador (schemas.js).
 //
 // parseTimer(text, today) -> null | { line }                      respuesta de una línea
-//   | { title, seconds|null, error, explicit, date, dated }       dated: dijo la fecha
+//   | { title, seconds|null, error, explicit, date, dated, time? }  dated: dijo la fecha; time: con hora -> evento de hoy
 import { fromKey, toKey } from '../../dates.js'
 import { splitTime } from '../../timers.js'
+import { padTime } from '../../times.js'
 import { findDate, findDayPart, findTime } from './dates.js'
 import { parseDuration, parseReply } from './duration.js'
 import { reply, tool, whenLabel } from './edit.js'
 import { findMatches } from './match.js'
 import { findDays } from './schedule.js'
-import { splitTasks } from './tasks.js'
+import { isInfinitive, splitTasks } from './tasks.js'
 import { cleanTitle, maskQuotes } from './titles.js'
 import { collapse, fold, removeSpans } from './text.js'
 
 const WORD = /\b(?:temporizador(?:es)?|timer|cronometro|cuenta\s+(?:atras|regresiva)|cronometra(?:me|r)?)\b/
 const LEAD = /^\s*(?:(?:bueno|ok|ya|oye|dipas|hola|pues|ahora|hoy|mira|entonces|listo)\b[\s,:]*)*/
 const GOING = /^(?:me\s+)?(?:voy|vamos)\s+a\s+(?:(?:empezar|ponerme|comenzar|sentarme)\s+a\s+)?|^(?:me\s+(?:pondre|pongo)|empiezo|empezare|comienzo)\s+a\s+/
+const WANT = /^(?:(?:quiero|necesito|quisiera|debo|me\s+toca|tengo\s+que|toca)\s+)?(?=[a-z]+(?:ar|er|ir)(?:me|nos)?\b)/
+const NOT_TIMED = /^(?:dormir|ayunar|viajar|volar|llegar|faltar|esperar|ir|salir|volver|regresar|adelantar|atrasar|retrasar|mover|pasar|cambiar|borrar|eliminar|agendar|crear)(?:me|nos)?\b/
 const VERBS = /^(?:leer|releer|estudiar|repasar|escribir|dibujar|pintar|meditar|entrenar|ejercitar|correr|trotar|caminar|nadar|bailar|estirar|practicar|ensayar|programar|cocinar|limpiar|ordenar|trabajar|tocar|descansar|concentrar|investigar|avanzar|jugar|coser|tejer|orar|rezar|hacer\s+(?:un\s+poco\s+de\s+)?(?:ejercicios?|yoga|pilates|cardio|la\s+tarea|tareas?|deporte|pesas|estiramientos?|una\s+siesta))(?:me|nos)?\b/
 const MONEYISH = /\b(?:soles?|lucas|dolares?|cobrar|pagar\w*|pagan|gastar|vender|comprar|extra|sueldo)\b|s\/|\$/
 const RECUR = /\b(?:todos\s+los|todas\s+las|cada|diario|diariamente|siempre|a\s+partir|desde)\b/
@@ -47,16 +52,24 @@ export function parseTimer(rawText, today) {
 
   if (/[?¿]/.test(text) || MONEYISH.test(f) || RECUR.test(f)) return null
   const lead = LEAD.exec(fold(bare))[0].length
-  const go = GOING.exec(fold(bare).slice(lead))
-  if (!go || !VERBS.test(fold(bare).slice(lead + go[0].length))) return null
+  const said = fold(bare).slice(lead)
+  const going = GOING.exec(said)
+  const noun = dur && !dur.error && !fold(text).slice(lead, dur.start).trim() && /^\s*(?:de|para)\s+/.exec(said)
+  const go = going || (dur && (noun || WANT.exec(said)))
+  if (!go) return null
+  const act = said.slice(go[0].length)
+  if (dur ? NOT_TIMED.test(act) || !(noun || isInfinitive(act.split(/\s+/)[0]) || VERBS.test(act)) : !VERBS.test(act)) return null
   let rest = bare.slice(lead + go[0].length)
   const d = findDate(bare, today)
   if (d && (d.error || d.date !== toKey(today))) return null
   const d2 = d && findDate(rest, today)
   if (d2) rest = removeSpans(rest, [[d2.start, d2.end]])
-  if (findTime(rest) || findDayPart(text) || findDays(rest).days.length || splitTasks(rest, today).length > 1) return null
+  // «voy a meditar 15 minutos a las 7 de la noche»: hoy, a esa hora y con su temporizador.
+  const t = dur && !dur.error && findTime(rest)
+  if (t) rest = removeSpans(rest, [[t.start, t.end]])
+  if (findTime(rest) || findDayPart(rest) || findDays(rest).days.length || splitTasks(rest, today).length > 1) return null
   const title = cleanTitle(rest.replace(/\s+(?:durante|por|unos|unas|como|ahora|un\s+rato)\s*$/i, '').replace(/\s+(?:durante|por|unos|unas|como)\s*$/i, ''))
-  return title ? { title, seconds: dur?.seconds || null, error: dur?.error || '', explicit: false, date: toKey(today), dated: !!d } : null
+  return title ? { title, seconds: dur?.seconds || null, error: dur?.error || '', explicit: false, date: toKey(today), dated: !!d, ...(t ? { time: padTime(t.time) } : {}) } : null
 }
 
 // ---------- Diálogo ----------
@@ -78,6 +91,7 @@ export function handleTimer(t, env) {
   if (t.line) return reply(t.line)
   const p = { kind: 'timer', ...t }
   if (t.error) return { ask: { ...p, need: 'duration' }, text: `${t.error} ${ASK_TIME}` }
+  if (t.time) return tool('propose_events', { events: [{ title: t.title, date: t.date, time: t.time, timer_minutes: t.seconds / 60 }] }, {}, 'Revisa la tarjeta y confirma para agendarlo con su temporizador.')
   if (t.seconds) return propose(p, env)
   return t.explicit ? { ask: { ...p, need: 'duration' }, text: ASK_TIME } : { ask: { ...p, need: 'offer' }, text: offer(p) }
 }

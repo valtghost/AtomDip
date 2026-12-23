@@ -38,12 +38,17 @@ import { findAmounts } from './local/purchase.js'
 import { wantsRoutine } from './local/routine.js'
 import { isFolder, kindOf, MAX_SUBTASK_NAME, MAX_SUBTASKS } from '../folders.js'
 import { fmtDuration } from '../timers.js'
+import { fmtTime, noteOf, readFormat, sortItems, timeOf } from '../times.js'
+import { assumedTime } from './local/schedule.js'
 import { cleanTag, MAX_TAG } from '../tags.js'
 import { buildClosingDayProposal, buildClosingProposal, financeReport, monthReport, planReport, StatsError } from './monthly.js'
 
 // ---------- Definiciones para la API (tools) ----------
 
 const dateProp = { type: 'string', description: 'Fecha YYYY-MM-DD (ya resuelta por ti a partir de la fecha de hoy).' }
+
+const TIME_PROP = { type: 'string', pattern: '^([01]\\d|2[0-3]):[0-5]\\d$', description: 'Hora de inicio en HH:MM de 24 h ("15:00"), solo si la dijo. Nunca en el título ni en la nota.' }
+const TIMER_PROP = { type: 'number', exclusiveMinimum: 0, description: 'Duración en minutos, si la dijo ("15 minutos" = 15): es su temporizador. Nunca en el título ni en la nota.' }
 
 const SCOPE = { type: 'string', enum: ['habits', 'finance'], description: '"finance" para Finanzas (cumplimiento del presupuesto). Omítelo para hábitos.' }
 
@@ -66,7 +71,9 @@ export const TOOL_DEFS = [
             properties: {
               title: { type: 'string', maxLength: MAX_TITLE, description: 'Título corto y limpio, sin la frase del usuario: "Dentista", "Actualizar CV". Nada de "hoy tengo que…".' },
               date: dateProp,
-              note: { type: 'string', maxLength: MAX_NOTE, description: 'Nota corta opcional, p. ej. la hora "10:30".' },
+              note: { type: 'string', maxLength: MAX_NOTE, description: 'Nota corta opcional (lugar, con quién). Sin hora ni duración.' },
+              time: TIME_PROP,
+              timer_minutes: TIMER_PROP,
               color: { type: 'string', enum: COLOR_NAMES },
               stated_weekday: { type: 'integer', minimum: 0, maximum: 6, description: 'Día de la semana que mencionó el usuario: 0 = lunes … 6 = domingo. Omítelo si no lo mencionó.' },
             },
@@ -81,7 +88,7 @@ export const TOOL_DEFS = [
     name: 'propose_habits',
     description:
       'Propone crear hábitos RECURRENTES por días de la semana (p. ej. a partir de un horario de estudio: un hábito por tema con los días que le tocan). NO guarda nada: el usuario confirma en una tarjeta. ' +
-      'Si ya existe un hábito con el mismo nombre, el sistema lo detecta y propone actualizar sus días u omitirlo. La meta/nota corta puede llevar la hora, p. ej. "18:00–20:00". ' +
+      'Si ya existe un hábito con el mismo nombre, el sistema lo detecta y propone actualizar sus días u omitirlo. "Tengo tenis los lunes a las 3pm" = name "Tenis", days [0], time "15:00". Con horas distintas según el día, una entrada por hora con sus días. Un rango ("8 a 10"): time es el inicio y el final va en goal ("hasta las 10:00"). ' +
       `Máximo ${MAX_ITEMS} hábitos.`,
     input_schema: {
       type: 'object',
@@ -94,11 +101,12 @@ export const TOOL_DEFS = [
             type: 'object',
             properties: {
               name: { type: 'string', maxLength: MAX_TITLE, description: 'Nombre corto y limpio, p. ej. "Salir a correr" (no "Crea un hábito para salir a correr por las mañanas"; el momento va en goal).' },
-              goal: { type: 'string', maxLength: MAX_NOTE, description: 'Meta o nota corta opcional (hora, duración).' },
+              goal: { type: 'string', maxLength: MAX_NOTE, description: 'Meta o nota corta opcional ("20 páginas"). Sin hora ni duración.' },
+              time: TIME_PROP,
               color: { type: 'string', enum: COLOR_NAMES },
               days: { type: 'array', items: { type: 'integer', minimum: 0, maximum: 6 }, description: 'Días: 0 = lunes, 1 = martes, … 6 = domingo.' },
               daily: { type: 'boolean', description: 'true si es todos los días (en lugar de days).' },
-              timer_minutes: { type: 'number', exclusiveMinimum: 0, description: 'Temporizador en minutos, solo si lo pidió.' },
+              timer_minutes: TIMER_PROP,
               kind: { type: 'string', enum: ['build', 'quit_strict', 'quit_limit'], description: 'Omítelo o "build" para construir. "quit_strict": dejar algo del todo (fumar). "quit_limit": moderarlo con un límite mensual (alcohol). En estos dos no van days ni timer_minutes.' },
               monthly_limit: { type: 'integer', minimum: 0, description: 'Solo quit_limit: veces al mes que dijo el usuario. Si no lo dijo, omítelo (se usa 4, una referencia editable; no es consejo médico ni una cantidad segura).' },
               max_monthly_limit: { type: 'integer', minimum: 1, description: 'Solo quit_limit: tope que no podrá superar su límite, si lo dijo.' },
@@ -113,8 +121,8 @@ export const TOOL_DEFS = [
   {
     name: 'propose_folders',
     description:
-      'Propone crear CARPETAS: un nombre, sus días y dentro subtareas que se marcan (rutina de gym: una carpeta por día con el grupo muscular y sus ejercicios; ingredientes para cocinar algo). NO guarda nada: el usuario confirma en una tarjeta donde puede desmarcar. ' +
-      'Si ya existe una con el mismo nombre y los mismos días, solo se añaden las subtareas que falten. ' +
+      'Propone crear CARPETAS: un nombre, sus días y dentro subtareas que se marcan (rutina de gym: una carpeta por día con el grupo muscular y sus ejercicios; ingredientes para cocinar algo; un horario de clases: una carpeta por día con los cursos y su hora). NO guarda nada: el usuario confirma en una tarjeta donde puede desmarcar. ' +
+      'Si ya existe una con el mismo nombre y los mismos días, solo se añaden las subtareas que falten o su hora. ' +
       `Máximo ${MAX_FOLDERS} carpetas de ${MAX_SUBTASKS} subtareas.`,
     input_schema: {
       type: 'object',
@@ -131,7 +139,11 @@ export const TOOL_DEFS = [
               daily: { type: 'boolean', description: 'true si es todos los días.' },
               date: { ...dateProp, description: 'YYYY-MM-DD si es para un solo día (en lugar de days).' },
               stated_weekday: { type: 'integer', minimum: 0, maximum: 6, description: 'Día de la semana que dijo para date.' },
-              items: { type: 'array', minItems: 1, maxItems: MAX_SUBTASKS, items: { type: 'string', maxLength: MAX_SUBTASK_NAME }, description: 'Subtareas cortas: "Curl con barra 3×10", "Queso rallado".' },
+              time: { ...TIME_PROP, description: 'Hora HH:MM de toda la carpeta, solo si la dijo. Las de cada subtarea van en items.' },
+              items: {
+                type: 'array', minItems: 1, maxItems: MAX_SUBTASKS, description: 'Subtareas cortas: { name: "Curl con barra 3×10" }, { name: "Cálculo", time: "08:00" }.',
+                items: { type: 'object', properties: { name: { type: 'string', maxLength: MAX_SUBTASK_NAME }, time: TIME_PROP }, required: ['name'] },
+              },
               color: { type: 'string', enum: COLOR_NAMES },
             },
             required: ['name', 'items'],
@@ -239,7 +251,8 @@ export const TOOL_DEFS = [
               stated_weekday: { type: 'integer', minimum: 0, maximum: 6, description: 'Día de la semana que mencionó el usuario: 0 = lunes … 6 = domingo. Omítelo si no lo mencionó.' },
               days: { type: 'array', items: { type: 'integer', minimum: 0, maximum: 6 }, description: 'Nuevos días (solo hábitos recurrentes): 0 = lunes … 6 = domingo.' },
               daily: { type: 'boolean', description: 'true si pasa a ser todos los días.' },
-              note: { type: 'string', maxLength: MAX_NOTE, description: 'Nota completa nueva, solo si cambia (p. ej. otra hora). Omítela para conservar la actual.' },
+              note: { type: 'string', maxLength: MAX_NOTE, description: 'Nota completa nueva, solo si cambia. Omítela para conservar la actual.' },
+              time: { type: 'string', description: 'Hora nueva HH:MM de 24 h, o "" para quitarla. Omítela para conservar la actual.' },
             },
             required: ['id'],
           },
@@ -405,7 +418,7 @@ export function getSchedule(habits, isDone, { from, to }, { archive = [], today 
   const days = []
   for (let d = fromKey(from), k = from; k <= to; d = addDays(d, 1), k = toKey(d)) {
     const items = scheduledOn(habits, archive, d, today)
-      .map((h) => ({ name: h.name, ...(h.goal ? { note: h.goal } : {}), kind: kindOf(h), done: !!isDone(h.id, d), ...(h.timer ? { timer: fmtDuration(h.timer) } : {}), ...(isFolder(h) ? { subtasks: h.items.map((i) => ({ name: i.name, done: !!isDone(i.id, d) })) } : {}) }))
+      .map((h) => ({ name: h.name, ...(timeOf(h) ? { time: timeOf(h) } : {}), ...(noteOf(h) ? { note: noteOf(h) } : {}), kind: kindOf(h), done: !!isDone(h.id, d), ...(h.timer ? { timer: fmtDuration(h.timer) } : {}), ...(isFolder(h) ? { subtasks: sortItems(h.items).map((i) => ({ name: i.name, ...(i.time ? { time: i.time } : {}), done: !!isDone(i.id, d) })) } : {}) }))
     if (items.length) days.push({ date: k, weekday: weekdayOf(k), items })
   }
   return { from, to, days, empty_days_omitted: true }
@@ -608,9 +621,16 @@ export function checkPurchase(finance, todayKey, { amount, block, tag, descripti
 let seq = 0
 const itemKey = () => `i${Date.now().toString(36)}${(seq++).toString(36)}`
 
-// Aviso de un evento propuesto: ya agendado (mismo nombre y fecha).
-const isDupEvent = (e, habits) => habits.some((h) => h.freq.type === 'once' && h.freq.date === e.date && normName(h.name) === normName(e.title))
-export const eventWarning = (e, habits) => (isDupEvent(e, habits) ? 'Ya está agendado ese día.' : '')
+// Hora como la escribe la app (la preferencia de 12/24 h es de este navegador).
+const showTime = (t) => fmtTime(t, readFormat())
+
+// Aviso de un evento propuesto: ya agendado (mismo nombre, fecha y, si la trae, hora).
+const twinEvents = (e, habits) => habits.filter((h) => h.freq.type === 'once' && h.freq.date === e.date && normName(h.name) === normName(e.title))
+const isDupEvent = (e, habits) => twinEvents(e, habits).some((h) => !e.time || timeOf(h) === e.time)
+export const eventWarning = (e, habits) => {
+  const other = twinEvents(e, habits)[0]
+  return !other ? '' : isDupEvent(e, habits) ? 'Ya está agendado ese día.' : `Ya tienes otro igual ese día${timeOf(other) ? ` (${showTime(timeOf(other))})` : ', sin hora'}: este será aparte.`
+}
 
 // Eventos: marca los que ya existen idénticos (mismo nombre y fecha) para que no se dupliquen.
 export function buildEventsProposal(items, habits) {
@@ -625,64 +645,78 @@ export function buildEventsProposal(items, habits) {
 
 const sameFreq = (a, b) => a.type === b.type && (a.type === 'once' ? a.date === b.date : a.type !== 'weekly' || a.days.join() === b.days.join())
 
-// Hábitos: une repetidos dentro del mismo lote (días combinados) y detecta los que ya existen con el
-// mismo nombre (sin contar eventos de un día): si los días cambian se propone actualizarlos; si son
-// iguales se omite (desmarcado).
+// Cuándo es un hábito guardado: «Lun · 15:00».
+const slotText = (h) => [freqLabel(h.freq), timeOf(h) && showTime(timeOf(h))].filter(Boolean).join(' · ')
+const allDays = (f) => (f.type === 'daily' ? [0, 1, 2, 3, 4, 5, 6] : f.days)
+
+// Hábitos: une repetidos dentro del mismo lote (días combinados; con horas distintas son hábitos aparte) y
+// detecta los que ya existen con el mismo nombre (sin contar eventos de un día): si algo cambia se propone
+// actualizarlos; si son iguales se omite (desmarcado). Otra hora en otros días es uno nuevo, no un cambio.
 export function buildHabitsProposal(items, habits) {
   const merged = []
   for (const h of items) {
-    const prev = merged.find((m) => normName(m.name) === normName(h.name))
+    const prev = merged.find((m) => normName(m.name) === normName(h.name) && (!m.time || !h.time || m.time === h.time))
     if (!prev) { merged.push({ ...h }); continue }
     if (prev.freq.type === 'daily' || h.freq.type === 'daily') prev.freq = { type: 'daily' }
     else {
       const days = [...new Set([...prev.freq.days, ...h.freq.days])].sort((a, b) => a - b)
       prev.freq = days.length === 7 ? { type: 'daily' } : { type: 'weekly', days }
     }
-    if (!prev.goal && h.goal) prev.goal = h.goal
-    if (!prev.timer && h.timer) prev.timer = h.timer
+    for (const k of ['goal', 'time', 'timer']) if (!prev[k] && h[k]) prev[k] = h[k]
   }
+  const used = new Set()
   return {
     kind: 'habits',
     items: merged.map((h) => {
-      const ex = habits.find((x) => x.freq.type !== 'once' && !isFolder(x) && normName(x.name) === normName(h.name))
+      const twins = habits.filter((x) => x.freq.type !== 'once' && !isFolder(x) && normName(x.name) === normName(h.name) && !used.has(x.id))
+      const apart = (x) => !isQuit(x) && !isQuit(h) && h.time && timeOf(x) && timeOf(x) !== h.time && !allDays(x.freq).some((d) => allDays(h.freq).includes(d))
+      const ex = twins.find((x) => h.time && timeOf(x) === h.time) || twins.find((x) => !apart(x))
+      if (ex) used.add(ex.id)
       if (ex && (isQuit(ex) || isQuit(h))) return { key: itemKey(), ...h, include: false, action: 'skip', existing: { id: ex.id, name: ex.name, freq: isQuit(ex) ? limitText(ex) : freqLabel(ex.freq) }, warning: `Ya existe «${ex.name}»: se omitirá. Su tipo y su límite se cambian en Hábitos.` }
-      if (!ex) return { key: itemKey(), ...h, include: true, action: 'create' }
+      if (!ex) return { key: itemKey(), ...h, include: true, action: 'create', ...(twins.length ? { warning: `Ya tienes «${twins[0].name}» (${slotText(twins[0])}); este será aparte.` } : {}) }
       const sameTimer = !h.timer || h.timer === ex.timer
-      const same = sameFreq(ex.freq, h.freq) && sameTimer
+      const sameTime = !h.time || h.time === timeOf(ex)
+      const same = sameFreq(ex.freq, h.freq) && sameTimer && sameTime
+      const changes = [!sameFreq(ex.freq, h.freq) && 'sus días', !sameTime && 'su hora', !sameTimer && `su temporizador${ex.timer ? ` (ahora: ${fmtDuration(ex.timer)})` : ''}`].filter(Boolean)
       return {
         key: itemKey(), ...h, include: !same, action: same ? 'skip' : 'update',
-        existing: { id: ex.id, name: ex.name, freq: freqLabel(ex.freq) },
-        warning: same ? `Ya existe «${ex.name}» con los mismos días: se omitirá.` : `Ya existe «${ex.name}» (${freqLabel(ex.freq)}): se actualizarán sus días${sameTimer ? '' : ' y su temporizador'}.`,
+        existing: { id: ex.id, name: ex.name, freq: slotText(ex) },
+        warning: same ? `Ya existe «${ex.name}» con los mismos días: se omitirá.` : `Ya existe «${ex.name}» (${slotText(ex)}): se actualizará${changes.length > 1 ? 'n' : ''} ${changes.join(' y ')}.`,
       }
     }),
   }
 }
+
+const asIs = () => true // al confirmar, los nombres quedan como los muestra la tarjeta
+const timing = (x) => ({ ...(x.time ? { time: x.time } : {}), ...(x.timer ? { timer: x.timer } : {}) })
+const timingInput = (i) => ({ ...(i.time ? { time: i.time } : {}), ...(i.timer ? { timer_minutes: i.timer / 60 } : {}) })
 
 // Convierte una propuesta confirmada (con los elementos que el usuario dejó marcados) en las
 // operaciones para el store, validándolas otra vez. Devuelve { ops, summary } o lanza Error.
 export function proposalOps(proposal, habits, todayKey) {
   const chosen = proposal.items.filter((i) => i.include)
   if (proposal.kind === 'events') {
-    const v = validateEvents({ events: chosen.map((i) => ({ title: i.title, date: i.date, note: i.note, color: i.color })) }, todayKey)
+    const v = validateEvents({ events: chosen.map((i) => ({ title: i.title, date: i.date, note: i.note, color: i.color, ...timingInput(i) })) }, todayKey, { keep: asIs })
     if (!v.ok) throw new Error(v.error)
-    const ops = v.value.map((e) => ({ name: e.title, goal: e.note, color: e.color, freq: { type: 'once', date: e.date } }))
-    return { ops, summary: { scheduled: v.value.map((e) => ({ title: e.title, date: e.date })), skipped: proposal.items.filter((i) => !i.include).map((i) => i.title) } }
+    const ops = v.value.map((e) => ({ name: e.title, goal: e.note, color: e.color, freq: { type: 'once', date: e.date }, ...timing(e) }))
+    return { ops, summary: { scheduled: v.value.map((e) => ({ title: e.title, date: e.date, ...(e.time ? { time: e.time } : {}) })), skipped: proposal.items.filter((i) => !i.include).map((i) => i.title) } }
   }
-  const v = validateHabits({ habits: chosen.map((i) => ({ name: i.name, goal: i.goal, color: i.color, ...(i.habitKind ? { kind: i.habitKind, monthly_limit: i.monthlyLimit, max_monthly_limit: i.maxMonthlyLimit } : i.freq.type === 'daily' ? { daily: true } : { days: i.freq.days }), ...(i.timer ? { timer_minutes: i.timer / 60 } : {}) })) })
+  const v = validateHabits({ habits: chosen.map((i) => ({ name: i.name, goal: i.goal, color: i.color, ...(i.habitKind ? { kind: i.habitKind, monthly_limit: i.monthlyLimit, max_monthly_limit: i.maxMonthlyLimit } : i.freq.type === 'daily' ? { daily: true } : { days: i.freq.days }), ...timingInput(i) })) }, { keep: asIs })
   if (!v.ok) throw new Error(v.error)
   const ops = []
   const created = []
   const updated = []
+  const when = (h) => [freqLabel(h.freq), h.time].filter(Boolean).join(' · ')
   v.value.forEach((h, idx) => {
     const item = chosen[idx]
     const ex = item.existing && habits.find((x) => x.id === item.existing.id)
     if (ex && (isQuit(ex) || isQuit(h))) throw new Error(`Ya existe «${ex.name}»: su tipo y su límite se cambian en Hábitos.`)
     if (ex) {
-      ops.push({ id: ex.id, freq: h.freq, ...(h.goal ? { goal: h.goal } : {}), ...(h.timer ? { timer: h.timer } : {}) })
-      updated.push({ name: ex.name, days: freqLabel(h.freq) })
+      ops.push({ id: ex.id, freq: h.freq, ...(h.goal ? { goal: h.goal } : {}), ...timing(h) })
+      updated.push({ name: ex.name, days: when(h) })
     } else {
-      ops.push({ name: h.name, goal: h.goal, color: h.color, freq: h.freq, ...(h.timer ? { timer: h.timer } : {}), ...quitFields(h) })
-      created.push({ name: h.name, days: isQuit(h) ? limitText(h) : freqLabel(h.freq) })
+      ops.push({ name: h.name, goal: h.goal, color: h.color, freq: h.freq, ...timing(h), ...quitFields(h) })
+      created.push({ name: h.name, days: isQuit(h) ? limitText(h) : when(h) })
     }
   })
   return { ops, summary: { created, updated, skipped: proposal.items.filter((i) => !i.include).map((i) => i.name) } }
@@ -690,24 +724,32 @@ export function proposalOps(proposal, habits, todayKey) {
 
 // ---------- Carpetas ----------
 
-// Existente con el mismo nombre y los mismos días: solo se añaden las subtareas que falten.
+// Existente con el mismo nombre y los mismos días: solo se añaden las subtareas que falten y las horas nuevas.
 const twinFolder = (f, habits) => habits.find((h) => isFolder(h) && normName(h.name) === normName(f.name) && sameFreq(h.freq, f.freq))
-const missingItems = (folder, names) => names.filter((n) => !folder.items.some((i) => normName(i.name) === normName(n)))
+function folderDiff(folder, f) {
+  const own = (n) => folder.items.find((i) => normName(i.name) === normName(n.name))
+  return {
+    fresh: f.items.filter((n) => !own(n)),
+    retimed: f.items.filter((n) => own(n) && n.time && own(n).time !== n.time),
+    time: f.time && f.time !== timeOf(folder) ? f.time : '',
+  }
+}
 
 export function buildFoldersProposal(list, habits) {
   return {
     kind: 'folders',
     items: list.map((f) => {
       const ex = twinFolder(f, habits)
-      const fresh = ex ? missingItems(ex, f.items) : f.items
-      const action = !ex ? 'create' : fresh.length ? 'update' : 'skip'
+      const d = ex && folderDiff(ex, f)
+      const news = ex ? [...d.fresh, ...d.retimed] : f.items
+      const action = !ex ? 'create' : news.length || d.time ? 'update' : 'skip'
       const other = !ex && habits.find((h) => isFolder(h) && normName(h.name) === normName(f.name))
       const warning = action === 'skip' ? 'Ya la tienes con esas subtareas: se omitirá.'
-        : ex ? `Ya existe: solo se añade${fresh.length === 1 ? '' : 'n'} ${fresh.length === 1 ? 'la subtarea que falta' : 'las que faltan'}.`
+        : ex ? `Ya existe: ${[d.fresh.length && `solo se añade${d.fresh.length === 1 ? ' la subtarea que falta' : 'n las que faltan'}`, d.retimed.length && 'se actualiza la hora de las que ya estaban', d.time && 'cambia su hora'].filter(Boolean).join(' y ')}.`
         : other ? `Ya tienes otra carpeta «${other.name}» (${freqLabel(other.freq)}); esta será aparte.` : ''
       return {
-        key: itemKey(), name: ex?.name || f.name, color: ex?.color || f.color, freq: f.freq, include: action !== 'skip', action,
-        subs: (action === 'skip' ? f.items : fresh).map((name) => ({ key: itemKey(), name, include: true })), ...(warning ? { warning } : {}),
+        key: itemKey(), name: ex?.name || f.name, color: ex?.color || f.color, freq: f.freq, ...(f.time ? { time: f.time } : {}), include: action !== 'skip', action,
+        subs: sortItems(news.length ? news : f.items).map((x) => ({ key: itemKey(), name: x.name, ...(x.time ? { time: x.time } : {}), include: true })), ...(warning ? { warning } : {}),
       }
     }),
   }
@@ -718,7 +760,7 @@ export function folderOps(proposal, habits, todayKey) {
   const empty = chosen.find((i) => !i.subs.some((s) => s.include))
   if (empty) throw new Error(`«${empty.name}» no tiene subtareas marcadas: marca alguna o desmarca la carpeta.`)
   const v = validateFolders({
-    folders: chosen.map((i) => ({ name: i.name, color: i.color, items: i.subs.filter((s) => s.include).map((s) => s.name), ...(i.freq.type === 'once' ? { date: i.freq.date } : i.freq.type === 'daily' ? { daily: true } : { days: i.freq.days }) })),
+    folders: chosen.map((i) => ({ name: i.name, color: i.color, ...(i.time ? { time: i.time } : {}), items: i.subs.filter((s) => s.include).map((s) => ({ name: s.name, time: s.time || '' })), ...(i.freq.type === 'once' ? { date: i.freq.date } : i.freq.type === 'daily' ? { daily: true } : { days: i.freq.days }) })),
   }, todayKey)
   if (!v.ok) throw new Error(v.error.replace(/ Si el usuario no lo dijo.*$/, ''))
   const ops = []
@@ -726,15 +768,16 @@ export function folderOps(proposal, habits, todayKey) {
   for (const f of v.value) {
     const ex = twinFolder(f, habits)
     if (!ex) {
-      ops.push({ name: f.name, goal: '', color: f.color, freq: f.freq, items: f.items.map((name) => ({ name })) })
-      summary.carpetas_creadas.push({ nombre: f.name, cuando: whenOf(f.freq), subtareas: f.items.length })
+      ops.push({ name: f.name, goal: '', color: f.color, freq: f.freq, ...(f.time ? { time: f.time } : {}), items: f.items })
+      summary.carpetas_creadas.push({ nombre: f.name, cuando: [whenOf(f.freq), f.time].filter(Boolean).join(' · '), subtareas: f.items.length })
       continue
     }
-    const fresh = missingItems(ex, f.items)
+    const { fresh, retimed, time } = folderDiff(ex, f)
     if (ex.items.length + fresh.length > MAX_SUBTASKS) throw new Error(`«${ex.name}» pasaría de ${MAX_SUBTASKS} subtareas.`)
-    if (!fresh.length) { summary.omitidas.push(ex.name); continue }
-    ops.push({ id: ex.id, items: [...ex.items, ...fresh.map((name) => ({ name }))] })
-    summary.carpetas_ampliadas.push({ nombre: ex.name, subtareas_nuevas: fresh.length })
+    if (!fresh.length && !retimed.length && !time) { summary.omitidas.push(ex.name); continue }
+    const hour = (i) => retimed.find((n) => normName(n.name) === normName(i.name))?.time
+    ops.push({ id: ex.id, ...(time ? { time } : {}), items: [...ex.items.map((i) => (hour(i) ? { ...i, time: hour(i) } : i)), ...fresh] })
+    summary.carpetas_ampliadas.push({ nombre: ex.name, subtareas_nuevas: fresh.length, ...(retimed.length ? { horas_cambiadas: retimed.length } : {}) })
   }
   if (!ops.length) throw new Error('no hay nada nuevo que guardar.')
   return { ops, summary }
@@ -801,17 +844,17 @@ export function buildRenameProposal({ habit, newName }, habits) {
   }
 }
 
-// list: [{ habit, freq, goal }] ya validada.
+// list: [{ habit, freq, goal, time }] ya validada.
 export function buildMoveProposal(list) {
   return {
     kind: 'move',
-    items: list.map(({ habit, freq, goal }) => ({ key: itemKey(), id: habit.id, name: habit.name, color: habit.color, freq: habit.freq, newFreq: freq, goal: habit.goal || '', newGoal: goal, include: true })),
+    items: list.map(({ habit, freq, goal, time }) => ({ key: itemKey(), id: habit.id, name: habit.name, color: habit.color, freq: habit.freq, newFreq: freq, goal: noteOf(habit), newGoal: goal, time: timeOf(habit), newTime: time, include: true })),
   }
 }
 
 export const whenOf = (freq) => (freq.type === 'once' ? fmtOnceLong(freq.date) : freqLabel(freq))
 
-// Al confirmar: revalidan contra los datos actuales. saveHabits({ id, name }) o ({ id, freq, goal })
+// Al confirmar: revalidan contra los datos actuales. saveHabits({ id, name }) o ({ id, freq, goal, time })
 // solo cambia esos campos: el id, el historial, el color y lo demás se conservan.
 export function renameOps(proposal, habits, todayKey) {
   const item = proposal.items.find((i) => i.include)
@@ -831,12 +874,13 @@ export function moveOps(proposal, habits, todayKey) {
       id: i.id,
       ...(i.newFreq.type === 'once' ? { date: i.newFreq.date } : i.newFreq.type === 'daily' ? { daily: true } : { days: i.newFreq.days }),
       ...(i.newGoal !== i.goal ? { note: i.newGoal } : {}),
+      ...(typeof i.newTime === 'string' ? { time: i.newTime } : {}), // las tarjetas antiguas la llevan en la nota
     })),
   }, habits, todayKey)
   if (!v.ok) throw new Error(v.error)
   return {
-    ops: v.value.map(({ habit, freq, goal }) => ({ id: habit.id, freq, goal })),
-    summary: { movido: v.value.map(({ habit, freq, goal }) => ({ nombre: habit.name, antes: whenOf(habit.freq), ahora: `${whenOf(freq)}${goal && goal !== (habit.goal || '') ? ` · ${goal}` : ''}` })) },
+    ops: v.value.map(({ habit, freq, goal, time }) => ({ id: habit.id, freq, goal, time })),
+    summary: { movido: v.value.map(({ habit, freq, goal, time }) => ({ nombre: habit.name, antes: whenOf(habit.freq), ahora: [whenOf(freq), time !== timeOf(habit) && (time ? showTime(time) : 'sin hora'), goal !== noteOf(habit) && goal].filter(Boolean).join(' · ') })) },
   }
 }
 
@@ -1119,12 +1163,21 @@ export function loanGuard(name, input, { turnText = '', userText = '', today }) 
   return ''
 }
 
+// Marca las horas que se supusieron («a las 3») para que la tarjeta lo diga y deje corregirlo.
+function withAssumed(proposal, text) {
+  if (!['events', 'habits', 'folders', 'move'].includes(proposal.kind)) return proposal
+  const mark = (x, t) => (t && assumedTime(text, t) ? { ...x, assumed: true } : x)
+  return { ...proposal, items: proposal.items.map((i) => (proposal.kind === 'move' ? (i.newTime !== i.time ? mark(i, i.newTime) : i) : { ...mark(i, i.time), ...(i.subs ? { subs: i.subs.map((x) => mark(x, x.time)) } : {}) })) }
+}
+
 // ---------- Ejecutor ----------
 // ctx: { getRecentIncome() (opcional: ver recentIncome en spending.js), getTurnText() (opcional: mensaje del usuario de este turno), getUserText() (opcional: últimos mensajes del usuario, para respetar títulos entre comillas), getHabits(), getArchive() (opcional), getCompletions(), isDone(id, date), getFinance(), getToday(), getStats(): { habits, completions, archive, slips, finance, today, stats } } — se leen en cada llamada (datos actuales).
 // Devuelve { type: 'result', content, isError } o { type: 'proposal', proposal }.
 export function createToolRunner(ctx) {
   const err = (message) => ({ type: 'result', content: { error: message }, isError: true })
-  return function execute(name, input) {
+  // Un nombre entre comillas o de un hábito que ya existe se respeta aunque lleve una duración.
+  const keep = (name) => quotedTexts(ctx.getUserText?.() || '').map(normName).includes(normName(name)) || ctx.getHabits().some((h) => normName(h.name) === normName(name))
+  const run = (name, input) => {
     const today = ctx.getToday()
     try {
       const loan = loanGuard(name, input, { turnText: ctx.getTurnText?.(), userText: ctx.getUserText?.(), today })
@@ -1148,13 +1201,13 @@ export function createToolRunner(ctx) {
           return v.ok ? { type: 'result', content: checkPurchase(finance, today, v.value) } : err(v.error)
         }
         case 'propose_events': {
-          const v = validateEvents(input, today)
+          const v = validateEvents(input, today, { keep })
           const bad = v.ok && instructionTitleError(v.value.map((e) => e.title), { userText: ctx.getUserText?.() })
           if (bad) return err(bad)
           return v.ok ? { type: 'proposal', proposal: buildEventsProposal(v.value, ctx.getHabits()) } : err(v.error)
         }
         case 'propose_habits': {
-          const v = validateHabits(input)
+          const v = validateHabits(input, { keep })
           const bad = v.ok && instructionTitleError(v.value.map((h) => h.name), { userText: ctx.getUserText?.(), habits: ctx.getHabits() })
           if (bad) return err(bad)
           return v.ok ? { type: 'proposal', proposal: buildHabitsProposal(v.value, ctx.getHabits()) } : err(v.error)
@@ -1245,5 +1298,9 @@ export function createToolRunner(ctx) {
       if (e instanceof StatsError) return err(e.message)
       return err(`Error interno al ejecutar ${name}: ${String(e?.message || e).slice(0, 200)}`)
     }
+  }
+  return (name, input) => {
+    const r = run(name, input)
+    return r.type === 'proposal' ? { ...r, proposal: withAssumed(r.proposal, ctx.getUserText?.() || ctx.getTurnText?.()) } : r
   }
 }

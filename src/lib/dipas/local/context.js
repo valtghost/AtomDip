@@ -8,6 +8,7 @@
 import { isFolder } from '../../folders.js'
 import { normName } from '../schemas.js'
 import { words } from './match.js'
+import { fmtDuration } from '../../timers.js'
 
 export const CONTEXT_MESSAGES = 20 // más atrás ya no es «lo último»
 
@@ -32,7 +33,7 @@ function fromProposal(m, habits) {
       const saved = habits.find((h) => i.existing?.id === h.id)
         || habits.findLast((h) => normName(h.name) === normName(name) && (isEvent ? h.freq.type === 'once' && h.freq.date === i.date : h.freq.type !== 'once'))
       if (saved) return ref(saved)
-      return m.status === 'cancelled' ? { name, draft: { kind: isEvent ? 'event' : 'habit', name, date: i.date || '', note: i.note || i.goal || '', color: i.color, freq: i.freq || null } } : null
+      return m.status === 'cancelled' ? { name, draft: { kind: isEvent ? 'event' : 'habit', name, date: i.date || '', note: [i.time, i.timer && fmtDuration(i.timer), i.note || i.goal].filter(Boolean).join(' · '), color: i.color, freq: i.freq || null } } : null
     }).filter(Boolean)
   }
   return chosen.map((i) => ref(habits.find((h) => h.id === i.id))).filter(Boolean)

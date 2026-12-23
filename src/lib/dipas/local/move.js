@@ -3,7 +3,7 @@
 //
 // parseMove(text, today) -> null (no es una orden de mover)
 //   | { pronoun, plural, query, hard, soft, op }
-//   op: { date, days, sourceDay, sourceDate, only, time, part, stated, error }
+//   op: { date, days, sourceDay, sourceDate, only, time, assumed, part, stated, error }
 //  - pronoun: «pásalo para mañana mejor», «muévelo al viernes», «mejor el sábado».
 //  - query: «mueve el dentista al viernes», «cambia la fecha del dentista al 28».
 //  - soft: puede ser una tarea y no una orden («mover los muebles el sábado», «cambiar el aceite
@@ -54,11 +54,11 @@ function allDates(text, today) {
 // Cuándo: fecha, días de la semana y hora que pide el texto, y lo que sobra (posible nombre).
 export function parseWhen(raw, today) {
   let s = unAl(raw)
-  const op = { date: '', days: [], sourceDay: null, sourceDate: '', only: /\bsolo\b|\bunicamente\b/.test(fold(s)), time: '', part: '' }
+  const op = { date: '', days: [], sourceDay: null, sourceDate: '', only: /\bsolo\b|\bunicamente\b/.test(fold(s)), time: '', assumed: false, part: '' }
   const src = SOURCE.exec(fold(raw))
   if (src) op.sourceDay = DAY_FULL[src[1]]
   const t = findTime(s)
-  if (t) { op.time = t.time; s = blank(s, t) }
+  if (t) { op.time = t.time; op.assumed = t.assumed; s = blank(s, t) }
   const p = findDayPart(s)
   if (p) { op.part = p.label; s = blank(s, p) }
   const dates = allDates(s, today)

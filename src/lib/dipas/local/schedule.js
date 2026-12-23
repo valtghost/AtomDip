@@ -1,5 +1,5 @@
 // Modo Local: horario de estudio pegado -> entrada de propose_habits (un hábito por tema con sus
-// días; la hora/duración va en la meta). Lógica pura y determinista: lo que no entiende lo devuelve
+// días y su hora; con horas distintas según el día, uno por hora). Lógica pura y determinista: lo que no entiende lo devuelve
 // en `ignored` para avisar, nunca lo adivina. Los duplicados con hábitos existentes los resuelve
 // buildHabitsProposal (la misma lógica que con el modelo).
 //
@@ -13,13 +13,14 @@
 //  6. Texto libre por línea: "Inglés de lunes a viernes a las 7", "Química los martes 2 h".
 import { capFirst, collapse, DAYWORD_RE, dayIndex, fold, removeSpans } from './text.js'
 import { cleanText, MAX_NOTE, MAX_TITLE, normName } from '../schemas.js'
-import { findDayPart, fmtTime, to24 } from './dates.js'
+import { findDayPart, findTime, fmtTime, guess24, partOf, to24 } from './dates.js'
+import { parseDuration } from './duration.js'
+import { fmtDuration } from '../../timers.js'
 import { cleanTitle, maskQuotes } from './titles.js'
 import { splitTasks } from './tasks.js'
 
 const ALL = [0, 1, 2, 3, 4, 5, 6]
 const WEEKDAYS = [0, 1, 2, 3, 4]
-const SHORT = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom']
 const COLORS = ['sky', 'violet', 'rose', 'amber', 'orange', 'teal', 'emerald', 'slate']
 
 const SPECIAL = [
@@ -102,61 +103,72 @@ export function findDays(text) {
 
 // ---------- Horas y duración ----------
 
-const H = '(\\d{1,2})(?:[:.h](\\d{2}))?(?:\\s*(am|pm|a\\.\\s?m\\.|p\\.\\s?m\\.|hrs?|h))?'
-const RANGE_RE = new RegExp(`(?:\\bde\\s+(?:las\\s+)?)?\\b${H}\\s*(?:-|–|—|\\ba\\b|\\bhasta\\b)\\s*(?:las\\s+)?${H}(?![\\d:])`)
-const SINGLE_RES = [
-  new RegExp(`\\b(?:a|desde)\\s+las?\\s+${H}(?:\\s+de\\s+la\\s+(manana|tarde|noche))?(?![\\d:])`),
-  /\b(\d{1,2})[:.](\d{2})\s*(am|pm|hrs?|h)?(?![\d:])/,
-  /\b(\d{1,2})\s*(am|pm)(?![a-z])/,
-]
-const DUR_RES = [/\(?\b(\d{1,2})\s*h\s*(\d{2})\s*(?:min)?\)?/, /\(?\b(\d+(?:[.,]\d+)?)\s*(?:h|hr|hrs|horas?)\b\)?/, /\(?\b(\d{1,3})\s*(?:min|mins|minutos)\b\)?/]
-
+const H = '(\\d{1,2})(?:[:.h](\\d{2}))?(?:\\s*(am|pm|a\\.\\s?m\\.|p\\.\\s?m\\.|hrs?|h)(?![a-z]))?'
+const RANGE_RE = new RegExp(`(?:\\bde\\s+(?:las\\s+)?)?\\b${H}\\s*(?:-|–|—|\\ba\\b|\\bhasta\\b)\\s*(?:las\\s+)?${H}(?:\\s+de\\s+la\\s+(manana|tarde|noche))?(?![\\d:])`)
 const ampm = (s) => (s && /^(am|pm|a\.|p\.)/.test(s) ? s : '')
+const mask = (s, spans) => spans.reduce((t, [a, b]) => `${t.slice(0, a)}${' '.repeat(b - a)}${t.slice(b)}`, s)
 
-// -> { label, spans }  (label: "18:00–20:00", "7:00", "2 h", "18:00–20:00 · 2 h" o '')
+// -> { label, spans, assumed }  (label: "18:00–20:00", "7:00", "2 h", "18:00–20:00 · 2 h" o ''). La
+// herramienta reparte después la etiqueta: la hora a su campo y la duración al temporizador (schemas.js).
 export function extractTime(text) {
   const f = fold(text)
   const spans = []
   let label = ''
+  let assumed = false
   const r = RANGE_RE.exec(f)
   if (r) {
-    // sufijo compartido: "6-8pm"
-    const s2 = ampm(r[6]) || ''
-    const s1 = ampm(r[3]) || (s2 && Number(r[1]) < Number(r[4]) ? s2 : '')
-    const a = to24(r[1], r[2], s1)
-    const b = to24(r[4], r[5], s2)
-    const explicit = r[2] || r[5] || r[3] || r[6] || /^de\s/.test(r[0])
-    if (a && b && (explicit || (b.h * 60 + b.m > a.h * 60 + a.m))) {
+    // sufijo compartido: "6-8pm", "de 3 a 5 de la tarde"
+    const s2 = ampm(r[6]) || r[7] || (/^h/.test(r[6] || '') ? r[6] : '')
+    const s1 = r[3] || (s2 && Number(r[1]) < Number(r[4]) ? s2 : '')
+    const raw = [to24(r[1], r[2]), to24(r[4], r[5])]
+    const a = guess24(r[1], r[2], s1, { loose: !r[2], part: partOf(f) })
+    let b = to24(r[4], r[5], s2)
+    const mins = (t) => t.h * 60 + t.m
+    const explicit = r[2] || r[5] || r[3] || r[6] || r[7] || /^de\s/.test(r[0])
+    if (a && b && raw[0] && raw[1] && (explicit || mins(raw[1]) > mins(raw[0]))) {
+      if (!ampm(r[6]) && mins(b) <= mins(a) && b.h < 12 && mins(b) + 720 > mins(a)) b = { h: b.h + 12, m: b.m }
       label = `${fmtTime(a.h, a.m)}–${fmtTime(b.h, b.m)}`
+      assumed = a.assumed
       spans.push([r.index, r.index + r[0].length])
     }
   }
   if (!label) {
-    for (const re of SINGLE_RES) {
-      const m = re.exec(f)
-      if (!m) continue
-      const t = re === SINGLE_RES[2] ? to24(m[1], null, m[2]) : to24(m[1], m[2], m[4] || ampm(m[3]))
-      if (!t) continue
-      label = fmtTime(t.h, t.m)
-      spans.push([m.index, m.index + m[0].length])
-      break
+    const t = findTime(text)
+    if (t) { label = t.time; assumed = t.assumed; spans.push([t.start, t.end]) }
+  }
+  const rest = mask(text, spans)
+  const d = parseDuration(rest)
+  if (d && !d.error) {
+    // «(2 h)»: los paréntesis se van con ella.
+    const open = /\(\s*$/.exec(rest.slice(0, d.start))
+    const close = /^\s*\)/.exec(rest.slice(d.end))
+    spans.push(open && close ? [open.index, d.end + close[0].length] : [d.start, d.end])
+    label = [label, fmtDuration(d.seconds)].filter(Boolean).join(' · ')
+  }
+  return { label, spans, assumed }
+}
+
+// «Física martes 3»: en un horario de clases es la hora (en otro sitio sería la fecha, el martes 3).
+const bareHour = (s) => s.replace(/(\b(?:lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bados?|domingos?))\s+(1[0-2]|[1-9])\s*$/i, '$1 a las $2')
+
+// La hora que quedó en una propuesta, ¿se supuso? Mira lo que escribió el usuario: si dijo esa hora sin
+// aclarar («a las 3») y en ningún momento la aclaró («3 pm», «15:00»), sí. Vale igual para Local y modelos.
+export function assumedTime(text, time) {
+  if (!time) return false
+  const same = (t) => { const [h, m] = t.split(':').map(Number); return h % 12 === Number(time.slice(0, 2)) % 12 && m === Number(time.slice(3)) }
+  // Decide la última línea que la menciona: un «3pm» de otro mensaje no aclara este «a las 3».
+  for (const line of String(text || '').split(/\n/).reverse()) {
+    let found = false
+    for (const s of [line, ...line.split(/[,;]|\s+y\s+(?!media\b|cuarto\b)/i)]) {
+      const t = extractTime(bareHour(s))
+      const start = /^\d{1,2}:\d{2}/.exec(t.label)?.[0]
+      if (!start || !same(start)) continue
+      if (!t.assumed) return false
+      found = true
     }
+    if (found) return true
   }
-  const rest = removeSpans(f, spans)
-  for (const re of DUR_RES) {
-    const m = re.exec(rest)
-    if (!m) continue
-    let dur
-    if (re === DUR_RES[0]) dur = `${Number(m[1])} h ${m[2]} min`
-    else if (re === DUR_RES[1]) dur = `${m[1].replace('.', ',')} h`
-    else dur = `${Number(m[1])} min`
-    // índices de `rest` coinciden con `f` solo si no se quitó nada antes; buscar en f
-    const idx = f.indexOf(m[0])
-    if (idx >= 0) spans.push([idx, idx + m[0].length])
-    label = label ? `${label} · ${dur}` : dur
-    break
-  }
-  return { label, spans }
+  return false
 }
 
 // ---------- Temas ----------
@@ -242,19 +254,58 @@ function parseTable(lines, start, header, out) {
 function add(out, name, days, label) {
   const key = normName(name)
   let h = out.map.get(key)
-  if (!h) { h = { name, days: new Set(), labels: new Map() }; out.map.set(key, h); out.order.push(key) }
-  for (const d of days) {
-    h.days.add(d)
-    if (label && !h.labels.has(d)) h.labels.set(d, label)
-  }
+  if (!h) { h = { name, slots: [] }; out.map.set(key, h); out.order.push(key) }
+  for (const d of days) if (!h.slots.some((s) => s.day === d && s.label === label)) h.slots.push({ day: d, label: label || '' })
 }
 
-function goalOf(h) {
-  const labels = [...new Set(h.labels.values())]
-  if (!labels.length) return ''
-  if (labels.length === 1) return cleanText(labels[0], MAX_NOTE)
-  const per = [...h.labels.entries()].sort((a, b) => a[0] - b[0]).map(([d, l]) => `${SHORT[d]} ${l}`).join(' · ')
-  return cleanText(per.length <= MAX_NOTE ? per : `${labels[0]} (varía según el día)`, MAX_NOTE)
+// Un hábito tiene una sola hora: con horas distintas según el día sale uno por hora, con sus días. Si solo
+// se dijo una, vale para todos sus días.
+function groupsOf(h) {
+  const labels = [...new Set(h.slots.map((s) => s.label).filter(Boolean))]
+  const days = (list) => [...new Set(list.map((s) => s.day))].sort((a, b) => a - b)
+  if (labels.length < 2) return [{ goal: cleanText(labels[0] || '', MAX_NOTE), days: days(h.slots) }]
+  return [...new Set(h.slots.map((s) => s.label))].map((l) => ({ goal: cleanText(l, MAX_NOTE), days: days(h.slots.filter((s) => s.label === l)) }))
+}
+
+const BULLETS = /^\s*(?:[-*•·>]+|\d{1,2}[.)])\s+/
+
+// «Cálculo lunes 8 a 10 y miércoles 10 a 12, Física martes 3pm» -> [{ name, days, label }]. Cada tramo toma lo
+// que no dice (el tema o los días) del anterior; days: [] si nunca se dijo ninguno.
+// hours: un número suelto tras el día es una hora (horarios de clases).
+export function parseSlots(text, { hours = false } = {}) {
+  const pieces = []
+  for (const line of String(text || '').replace(/\r/g, '').split(/\n|;/)) {
+    if (!line.trim()) continue
+    let first = true
+    for (const part of line.replace(BULLETS, '').split(/,(?!\d)/)) {
+      // «y» separa solo si a cada lado hay una hora («lunes a las 3 y miércoles a las 5»), no «lunes y miércoles».
+      let cur = ''
+      for (const s of part.split(/(\s+y\s+)/i)) {
+        if (cur && /^\s+y\s+$/i.test(s)) { cur += '\u0001'; continue }
+        const [a, b] = cur.split('\u0001')
+        if (b === '' && a != null && !(extractTime(a).label && extractTime(s).label)) cur = `${a} y ${s}`
+        else if (b === '') { pieces.push({ s: a, first }); first = false; cur = s } else cur += s
+      }
+      pieces.push({ s: cur.replace('\u0001', ''), first })
+      first = false
+    }
+  }
+  const out = []
+  let days = []
+  let name = ''
+  let waiting = [] // «lunes, miércoles Cálculo…»: días a la espera de su tema
+  for (const { s: raw, first } of pieces) {
+    const s = hours ? bareHour(raw) : raw
+    const fd = findDays(s)
+    const t = extractTime(s)
+    const subject = cleanSubject(cleanTitle(removeSpans(s, [...fd.spans, ...t.spans]).replace(/[()[\]:]/g, ' ')))
+    if (fd.days.length) { days = uniq([...waiting, ...fd.days]); waiting = [] }
+    if (!subject && !t.label) { waiting = days; if (first) name = ''; continue }
+    if (subject) name = subject
+    waiting = []
+    if (name) out.push({ name, days, label: t.label })
+  }
+  return out
 }
 
 // Texto libre («tengo que correr y estirar los lunes») -> temas con título limpio, uno por tarea. El
@@ -328,12 +379,20 @@ export function parseSchedule(text) {
     if (pure) { current = pure; blockBullets = null; continue }
     const fd = findDays(stripped)
     const t = extractTime(stripped)
+    // Varias horas en la misma línea: «tenis los lunes a las 3 y los miércoles a las 5».
+    const slots = fd.days.length > 1 ? parseSlots(stripped) : []
+    if (new Set(slots.map((x) => x.label).filter(Boolean)).size > 1 && slots.every((x) => x.days.length)) {
+      stats.multiDay = true
+      for (const x of slots) add(out, x.name, x.days, x.label)
+      stats.parsedLines++
+      continue
+    }
     if (fd.days.length) {
       const subjects = freeSubjects(removeSpans(stripped, [...fd.spans, ...t.spans]))
       if (subjects.length) {
         if (/–/.test(t.label)) stats.timeRange = true
         if (fd.days.length > 1) stats.multiDay = true
-        for (const s of subjects) add(out, s.name, fd.days, t.label || s.note)
+        for (const s of subjects) add(out, s.name, fd.days, [t.label, s.note].filter(Boolean).join(' · '))
         stats.parsedLines++
         continue
       }
@@ -351,10 +410,7 @@ export function parseSchedule(text) {
     if (!current && isHeaderish(line)) continue // título del horario: se ignora en silencio
     if (/[a-z]/i.test(fold(line))) out.ignored.push(line)
   }
-  const habits = out.order.map((key, idx) => {
-    const h = out.map.get(key)
-    const days = [...h.days].sort((a, b) => a - b)
-    return { name: h.name, goal: goalOf(h), color: COLORS[idx % COLORS.length], ...(days.length === 7 ? { daily: true } : { days }) }
-  })
+  const habits = out.order.flatMap((key, idx) => groupsOf(out.map.get(key)).map(({ goal, days }) => (
+    { name: out.map.get(key).name, goal, color: COLORS[idx % COLORS.length], ...(days.length === 7 ? { daily: true } : { days }) })))
   return { habits, ignored: out.ignored, stats }
 }

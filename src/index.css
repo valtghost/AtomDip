@@ -38,7 +38,9 @@
   button:focus-visible, input:focus-visible { @apply outline-none ring-2 ring-emerald-500/60; }
 }
 @layer components {
-  .card { @apply rounded-2xl border border-stone-200 bg-white dark:border-ink-700 dark:bg-ink-900; }
+  .card { @apply rounded-2xl border border-stone-200/80 bg-white dark:border-ink-700/70 dark:bg-ink-900; }
+  /* lista en un solo recuadro: filas separadas por una línea fina, no una tarjeta por fila */
+  .rows { @apply card divide-y divide-stone-200/70 dark:divide-ink-700/60; }
   .muted { @apply text-stone-600 dark:text-stone-400; }
   /* jerarquía: título de pestaña, título de sección, estado vacío */
   .page-title { @apply text-2xl font-semibold tracking-tight sm:text-3xl; }
@@ -144,7 +146,7 @@
 
 /* --- Finanzas: fila abierta desde el Calendario (FinanceView.jsx) --------- */
 @keyframes financeFocus { 0%, 60% { box-shadow: 0 0 0 2px rgb(16 185 129 / .6); } 100% { box-shadow: 0 0 0 2px transparent; } }
-.finance-focus > .card { animation: financeFocus 2.2s var(--ease); }
+.finance-focus > :first-child { border-radius: 1rem; animation: financeFocus 2.2s var(--ease); }
 
 /* --- hold-to-delete: botón de papelera (HoldToDeleteButton.jsx) ---------- */
 /* Variante "icon": la papelera conserva su tamaño; al pulsar, una píldora superpuesta

@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { SlidersHorizontal } from 'lucide-react'
 import MovementList from './MovementList.jsx'
 import ExpandingSearch from '../ExpandingSearch.jsx'
 import { Bar } from './BudgetSummary.jsx'
@@ -37,6 +38,7 @@ export default function FinanceHistory({ finance, period, today, onEdit, onDelet
   const [tag, setTag] = useState('')
   const [block, setBlock] = useState('')
   const [query, setQuery] = useState('')
+  const [more, setMore] = useState(false) // bloque y etiqueta, plegados
 
   const { from, to } = rangeFor(preset, today, period, custom)
   const { expenses, extras, incomes } = useMemo(
@@ -57,6 +59,10 @@ export default function FinanceHistory({ finance, period, today, onEdit, onDelet
   const money = (c) => formatMoney(c, currency)
   const hasFilters = kind !== 'expenses' || tag || block || query || preset !== 'period'
 
+  const canMore = kind === 'expenses' || kind === 'all'
+  const active = [block, tag].filter(Boolean).length
+  const showMore = canMore && more
+
   const reset = () => { setPreset('period'); setKind('expenses'); setTag(''); setBlock(''); setQuery('') }
   // Solo las que tienen gastos: las demás no filtrarían nada.
   const tags = useMemo(() => groupByTag(finance.expenses).filter((g) => g.tag).map((g) => g.tag).sort((a, b) => a.localeCompare(b, 'es')), [finance.expenses])
@@ -65,7 +71,7 @@ export default function FinanceHistory({ finance, period, today, onEdit, onDelet
     <div className="space-y-5">
       {/* escritorio (lg+): los filtros pasan a una barra horizontal (los grupos internos usan
           display: contents, así cada campo es una celda de la rejilla de 4 columnas) */}
-      <div className="card space-y-3 p-4 lg:grid lg:grid-cols-4 lg:items-end lg:gap-3 lg:space-y-0">
+      <div className="space-y-3 lg:grid lg:grid-cols-4 lg:items-end lg:gap-3 lg:space-y-0">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:contents">
           <label className="block space-y-1.5">
             <span className="text-xs muted">Rango</span>
@@ -97,7 +103,7 @@ export default function FinanceHistory({ finance, period, today, onEdit, onDelet
           </div>
         )}
 
-        {(kind === 'expenses' || kind === 'all') && (
+        {showMore && (
           <div className="grid grid-cols-2 gap-3 lg:contents">
             <label className="block space-y-1.5">
               <span className="text-xs muted">Bloque</span>
@@ -117,7 +123,10 @@ export default function FinanceHistory({ finance, period, today, onEdit, onDelet
           </div>
         )}
 
-        {hasFilters && <button type="button" onClick={reset} className="text-xs muted hover:text-stone-900 dark:hover:text-stone-100 lg:col-span-4 lg:justify-self-start">Limpiar filtros</button>}
+        <div className="flex items-center gap-3 lg:col-span-4">
+        {canMore && <button type="button" aria-expanded={more} onClick={() => setMore(!more)} className="inline-flex min-h-9 items-center gap-1.5 text-xs muted hover:text-stone-900 dark:hover:text-stone-100"><SlidersHorizontal size={14} aria-hidden="true" />{more ? 'Menos filtros' : 'Bloque y etiqueta'}{active > 0 && ` (${active})`}</button>}
+        {hasFilters && <button type="button" onClick={reset} className="min-h-9 text-xs muted hover:text-stone-900 dark:hover:text-stone-100">Limpiar filtros</button>}
+        </div>
       </div>
 
       {/* escritorio (lg+): la lista de movimientos, ancha, a la izquierda; totales y resumen por
@@ -125,11 +134,11 @@ export default function FinanceHistory({ finance, period, today, onEdit, onDelet
       <div className="space-y-5 lg:grid lg:grid-cols-[minmax(0,1fr)_26rem] lg:items-start lg:gap-x-8 lg:space-y-0">
         <div className="space-y-5 lg:col-start-2 lg:row-start-1">
           <div className="grid grid-cols-2 gap-3">
-            <div className="card px-4 py-3">
+            <div>
               <p className="text-xs muted">Gastado</p>
               <p className="mt-0.5 text-lg font-semibold tabular-nums">{money(spent)}</p>
             </div>
-            <div className="card px-4 py-3">
+            <div>
               <p className="text-xs muted">Ingresos</p>
               <p className="mt-0.5 text-lg font-semibold tabular-nums text-emerald-600 dark:text-emerald-400">{money(earned)}</p>
             </div>

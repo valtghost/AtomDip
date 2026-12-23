@@ -8,6 +8,8 @@ import { splitText } from '../../lib/budgetSplit.js'
 import { paydayText } from '../../lib/dipas/fixedIncome.js'
 import { DEFAULT_LIMIT, limitText } from '../../lib/quit.js'
 import { closingDayText, dayText, monthName, rangeOf } from '../../lib/stats.js'
+import { fmtTime, readFormat } from '../../lib/times.js'
+import { TimeChip } from '../TimeField.jsx'
 import { BlockPicker, TagField } from '../finance/ExpenseFields.jsx'
 
 const MAX_CONCEPT = 60
@@ -54,6 +56,13 @@ export default function ProposalCard({ msg, onResolve, onEdit, preview, finance 
   const resolve = (confirm) => {
     const r = onResolve(msg.id, confirm, items)
     if (r && !r.ok && r.error) setError(r.error)
+  }
+
+  // Cambiar una hora la confirma: deja de ser una suposición.
+  const settle = ({ assumed: _a, ...i }, field, v) => ({ ...i, [field]: v })
+  const retime = (key, v, sub) => {
+    setError('')
+    setItems((list) => list.map((i) => (i.key !== key ? i : sub ? { ...i, subs: i.subs.map((s) => (s.key === sub ? settle(s, 'time', v) : s)) } : settle(i, kind === 'move' ? 'newTime' : 'time', v))))
   }
 
   const shown = items
@@ -121,8 +130,8 @@ export default function ProposalCard({ msg, onResolve, onEdit, preview, finance 
                 <span className="min-w-0 flex-1">
                   <span className={`block break-words font-medium ${off ? 'line-through opacity-60' : ''} ${kind === 'rename' ? 'muted !font-normal' : ''}`}>{name}</span>
                   {kind === 'rename' && <Change to={i.newName} strong />}
-                  <span className="block text-xs muted">{rowDetail(kind, i)}</span>
-                  {kind === 'move' && <Change to={moveTarget(i)} />}
+                  <span className="block text-xs muted">{rowDetail(kind, i, pending)}</span>
+                  {kind === 'move' && <Change to={moveTarget(i, pending)} />}
                   {kind === 'timer' && <span className="block text-base font-semibold tabular-nums text-emerald-600 dark:text-emerald-400">{fmtDuration(i.seconds)}</span>}
                   {i.warning && pending && <span className="block text-xs text-amber-600 dark:text-amber-400">{i.warning}</span>}
                 </span>
@@ -146,8 +155,14 @@ export default function ProposalCard({ msg, onResolve, onEdit, preview, finance 
                   </button>
                 )}
                 </div>
+                {pending && timeIn(kind, i) !== undefined && (
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1 pl-6 pt-1">
+                    <TimeChip value={timeIn(kind, i)} assumed={i.assumed} label={`Hora de ${name}`} onChange={(v) => retime(i.key, v)} />
+                    {i.assumed && <span className={`text-xs ${amber}`}>Supuse esta hora: tócala si no es.</span>}
+                  </div>
+                )}
                 {kind === 'folders' && (
-                  <SubtaskPicks item={i} pending={pending} onToggle={(k) => patch(i.key, (x) => ({ subs: x.subs.map((s) => (s.key === k ? { ...s, include: !s.include } : s)) }))} />
+                  <SubtaskPicks item={i} pending={pending} onTime={(k, v) => retime(i.key, v, k)} onToggle={(k) => patch(i.key, (x) => ({ subs: x.subs.map((s) => (s.key === k ? { ...s, include: !s.include } : s)) }))} />
                 )}
                 {kind === 'timer' && pending && i.now && (
                   <label className="flex cursor-pointer items-center gap-2 px-1 pt-1 text-xs">
@@ -185,19 +200,26 @@ export default function ProposalCard({ msg, onResolve, onEdit, preview, finance 
   )
 }
 
-function rowDetail(kind, i) {
-  if (kind === 'events') return `${fmtOnceLong(i.date)}${i.note ? ` · ${i.note}` : ''}`
-  if (kind === 'habits') return `${i.habitKind ? `${limitText(i)}${i.monthlyLimit === DEFAULT_LIMIT ? ' · referencia editable, no es consejo médico' : ''}` : freqLabel(i.freq)}${i.goal ? ` · ${i.goal}` : ''}${i.timer ? ` · temporizador de ${fmtDuration(i.timer)}` : ''}`
-  if (kind === 'folders') return whenText(i.freq)
+const clock = (t) => fmtTime(t, readFormat())
+const at = (t) => (t ? ` · ${clock(t)}` : '')
+// Hora editable de una fila: undefined si no lleva. Al mover, solo si cambia.
+const timeIn = (kind, i) => (kind === 'move' ? (i.newTime !== undefined && (i.newTime !== i.time || i.assumed) ? i.newTime : undefined) : ['events', 'habits', 'folders'].includes(kind) ? i.time : undefined)
+const timerText = (i) => (i.timer ? ` · temporizador de ${fmtDuration(i.timer)}` : '')
+
+// Pendiente, la hora va aparte y se puede tocar (TimeChip); resuelta, va en el texto.
+function rowDetail(kind, i, pending) {
+  if (kind === 'events') return `${fmtOnceLong(i.date)}${pending ? '' : at(i.time)}${timerText(i)}${i.note ? ` · ${i.note}` : ''}`
+  if (kind === 'habits') return `${i.habitKind ? `${limitText(i)}${i.monthlyLimit === DEFAULT_LIMIT ? ' · referencia editable, no es consejo médico' : ''}` : freqLabel(i.freq)}${pending ? '' : at(i.time)}${i.goal ? ` · ${i.goal}` : ''}${timerText(i)}`
+  if (kind === 'folders') return `${whenText(i.freq)}${pending ? '' : at(i.time)}`
   if (kind === 'timer') return `${i.id ? `Ya está en tu lista · ${whenText(i.freq)}` : `Evento nuevo · ${whenText(i.freq)}`}${i.prev && i.prev !== i.seconds ? ` · ahora: ${fmtDuration(i.prev)}` : ''}`
-  if (kind === 'move') return `Ahora: ${whenText(i.freq)}${i.newGoal !== i.goal && i.goal ? ` · ${i.goal}` : ''}`
+  if (kind === 'move') return `Ahora: ${whenText(i.freq)}${at(i.time)}${i.newGoal !== i.goal && i.goal ? ` · ${i.goal}` : ''}`
   // rename y delete
   const what = i.folder ? `Carpeta · ${whenText(i.freq)}` : i.freq.type === 'once' ? `Evento · ${fmtOnceLong(i.freq.date)}` : `Hábito · ${freqLabel(i.freq)}`
   return `${what}${i.goal ? ` · ${i.goal}` : ''}`
 }
 
 const whenText = (freq) => (freq.type === 'once' ? fmtOnceLong(freq.date) : freqLabel(freq))
-const moveTarget = (i) => `${whenText(i.newFreq)}${i.newGoal && i.newGoal !== i.goal ? ` · ${i.newGoal}` : ''}`
+const moveTarget = (i, pending) => `${whenText(i.newFreq)}${pending && timeIn('move', i) !== undefined ? '' : i.newTime ? at(i.newTime) : i.time && i.newTime === '' ? ' · sin hora' : ''}${i.newGoal && i.newGoal !== i.goal ? ` · ${i.newGoal}` : ''}`
 
 // «→ nuevo valor» de las tarjetas de renombrar y mover.
 function Change({ to, strong = false }) {
@@ -209,18 +231,20 @@ function Change({ to, strong = false }) {
 }
 
 // Subtareas de una carpeta propuesta: desmarcables mientras está pendiente.
-function SubtaskPicks({ item, pending, onToggle }) {
-  if (!pending) return <p className="break-words pl-6 text-xs muted">{item.subs.filter((s) => s.include).map((s) => s.name).join(', ')}</p>
+function SubtaskPicks({ item, pending, onToggle, onTime }) {
+  if (!pending) return <p className="break-words pl-6 text-xs muted">{item.subs.filter((s) => s.include).map((s) => (s.time ? `${clock(s.time)} ${s.name}` : s.name)).join(', ')}</p>
   return (
     <ul className={`pl-6 ${item.include ? '' : 'opacity-50'}`} aria-label={`Subtareas de ${item.name}`}>
       {item.subs.map((s) => (
-        <li key={s.key}>
-          <label className="flex cursor-pointer items-start gap-2 rounded-lg px-1 py-0.5 hover:bg-stone-100 dark:hover:bg-ink-800">
+        <li key={s.key} className="flex items-start gap-1">
+          <label className="flex min-w-0 flex-1 cursor-pointer items-start gap-2 rounded-lg px-1 py-0.5 hover:bg-stone-100 dark:hover:bg-ink-800">
             <input type="checkbox" className="mt-0.5 h-4 w-4 shrink-0 accent-emerald-500" checked={s.include && item.include} disabled={!item.include} onChange={() => onToggle(s.key)} />
             <span className={`min-w-0 break-words text-xs leading-5 ${s.include ? '' : 'line-through opacity-60'}`}>{s.name}</span>
           </label>
+          {s.time !== undefined && <TimeChip value={s.time} assumed={s.assumed} label={`Hora de ${s.name}`} onChange={(v) => onTime(s.key, v)} />}
         </li>
       ))}
+      {item.subs.some((s) => s.assumed) && <li className={`px-1 pt-1 text-xs ${amber}`}>Supuse las horas con «?»: tócalas si no son.</li>}
     </ul>
   )
 }

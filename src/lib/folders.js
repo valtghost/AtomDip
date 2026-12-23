@@ -1,4 +1,4 @@
-// Carpetas (lógica pura). Una carpeta es un hábito con `items`: [{ id, name }] (sus subtareas). Así
+// Carpetas (lógica pura). Una carpeta es un hábito con `items`: [{ id, name, time? }] (sus subtareas). Así
 // comparte frecuencia, calendario, respaldos, búsqueda, renombrar, mover y borrar con los hábitos.
 //
 // Marcado: es por fecha, en el mismo `completions` ({ 'YYYY-MM-DD': [ids] }), con el id de cada subtarea.
@@ -6,6 +6,7 @@
 // entonces su id también queda en `completions`. Al editar sus subtareas se recalcula de hoy en
 // adelante; los días pasados no cambian de estado ni pierden marcas (ver timeline.js).
 import { uid } from './habits.js'
+import { padTime } from './times.js'
 
 export const MAX_SUBTASKS = 30
 export const MAX_SUBTASK_NAME = 60
@@ -25,7 +26,8 @@ export function normalizeItems(list, taken = new Set()) {
     const id = typeof x.id === 'string' && x.id.trim() && !taken.has(x.id) ? x.id : uid()
     taken.add(id)
     names.add(nameKey(name))
-    out.push({ id, name })
+    const time = padTime(x.time)
+    out.push({ id, name, ...(time ? { time } : {}) })
   }
   return out
 }

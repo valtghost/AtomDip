@@ -3,7 +3,8 @@ import { syncError } from '../../lib/cloud/auth.js'
 import { forgetLegacy, legacyFinance } from '../../lib/financeStorage.js'
 import { downloadJson } from '../../lib/useStore.js'
 import { summaryText } from '../../lib/cloud/document.js'
-import Modal from '../finance/Modal.jsx'
+import { setTimeFormat, useTimeFormat } from '../../lib/useTime.js'
+import Modal, { Segmented } from '../finance/Modal.jsx'
 import HoldToDeleteButton from '../HoldToDeleteButton.jsx'
 import AuthForm from './AuthForm.jsx'
 import { dangerBtn, linkBtn, plainBtn, primaryBtn, syncLook } from './status.js'
@@ -143,6 +144,17 @@ function LegacyFinance() {
   )
 }
 
+function TimeFormat() {
+  const format = useTimeFormat()
+  return (
+    <section className="space-y-2 border-t border-stone-200 pt-4 dark:border-ink-700">
+      <h3 className="text-sm font-medium">Formato de hora</h3>
+      <Segmented label="Formato de hora" options={[['24', '15:00'], ['12', '3:00 p. m.']]} value={format} onChange={setTimeFormat} />
+      <p className="text-xs muted">Vale para este navegador. Al elegir una hora, el selector usa el formato de tu dispositivo.</p>
+    </section>
+  )
+}
+
 export default function SettingsModal({ cloud, onExport, onClose }) {
   return (
     <div data-cloud>
@@ -158,6 +170,7 @@ export default function SettingsModal({ cloud, onExport, onClose }) {
                 </>
               )}
         </section>
+        <TimeFormat />
         <Backups cloud={cloud} />
         <LegacyFinance />
       </Modal>

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ChevronLeft, ChevronRight, Minus, Plus } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Coins, EllipsisVertical, Minus, Plus } from 'lucide-react'
 import BudgetSummary from './finance/BudgetSummary.jsx'
 import BudgetSplitModal from './finance/BudgetSplitModal.jsx'
 import MovementList from './finance/MovementList.jsx'
@@ -11,7 +11,7 @@ import FinanceHistory from './finance/FinanceHistory.jsx'
 import FixedExpenses from './finance/FixedExpenses.jsx'
 import FixedExpenseModal from './finance/FixedExpenseModal.jsx'
 import { Segmented } from './finance/Modal.jsx'
-import PillGroup from './SlidingPill.jsx'
+import Menu, { MenuChoice, MenuItem, MenuLine } from './Menu.jsx'
 import { byDateDesc, fixedPlan, formatMoney, inPeriod, periodLabel, periodOf, periodSummary, shiftPeriod } from '../lib/finance.js'
 import { fromKey, toKey } from '../lib/dates.js'
 import { useToday } from '../lib/useToday.js'
@@ -109,22 +109,8 @@ export default function FinanceView({ fin, focus, onFocused }) {
     : summary.incomes.length ? `${summary.incomes.length} abono(s)`
     : hasIncomes ? 'Sin abonos' : 'Sin registrar'
 
-  // Selector Quincenal/Mensual: pastilla deslizante (SlidingPill) + imán de grupo (la barra se acerca
-  // al cursor y las etiquetas algo más). Se usa flotante (< lg) o en línea (lg+); solo uno es visible.
-  const periodPicker = (className = '') => (
-    <PillGroup index={finance.period === 'biweekly' ? 0 : 1} pillClassName="rounded-lg bg-emerald-500" data-magnet="group"
-      role="radiogroup" aria-label="Periodo de cálculo" className={`flex rounded-xl border border-stone-200 bg-white/90 p-1 text-sm dark:border-ink-700 dark:bg-ink-900/90 ${className}`}>
-      {[['biweekly', 'Quincenal'], ['monthly', 'Mensual']].map(([k, l]) => (
-        <button key={k} role="radio" aria-checked={finance.period === k} onClick={() => fin.setPeriodType(k)}
-          className={`relative rounded-lg px-5 py-1.5 ${finance.period === k ? 'font-medium text-ink-950' : 'muted hover:text-stone-900 dark:hover:text-stone-100'}`}><span data-magnet-inner>{l}</span></button>
-      ))}
-    </PillGroup>
-  )
-
   return (
-    // Padding inferior: deja ver todo el contenido por encima del selector flotante de periodo
-    // (y en móvil, también por encima de la barra de navegación y del área segura). Desde lg no flota.
-    <section ref={rootRef} className="space-y-6 pb-[calc(6rem+env(safe-area-inset-bottom))] sm:pb-24 lg:pb-0">
+    <section ref={rootRef} className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <p className="text-sm muted">Finanzas · {finance.period === 'biweekly' ? 'Quincena' : 'Mes'}{isCurrent ? ' actual' : ''}</p>
@@ -134,13 +120,20 @@ export default function FinanceView({ fin, focus, onFocused }) {
           <button className="icon-btn" onClick={() => move(-1)} aria-label="Periodo anterior"><ChevronLeft size={18} /></button>
           <button className="rounded-lg px-2.5 py-1.5 text-sm muted hover:bg-stone-100 disabled:opacity-40 dark:hover:bg-ink-700" onClick={() => setAnchor(null)} disabled={isCurrent && !anchor}>Actual</button>
           <button className="icon-btn" onClick={() => move(1)} aria-label="Periodo siguiente"><ChevronRight size={18} /></button>
+          <Menu label="Opciones de Finanzas" icon={<EllipsisVertical size={18} />}>
+            {(close) => (
+              <>
+                <MenuChoice label="Periodo de cálculo" options={[['biweekly', 'Quincenal'], ['monthly', 'Mensual']]} value={finance.period} onChange={(k) => { fin.setPeriodType(k); close() }} />
+                <MenuLine />
+                <MenuItem icon={<Coins size={16} />} note={finance.currency} onClick={() => { close(); setModal({ type: 'currency' }) }}>Moneda</MenuItem>
+              </>
+            )}
+          </Menu>
         </div>
       </div>
 
-      <div className="lg:flex lg:items-center lg:justify-between lg:gap-4">
-        <Segmented magnet label="Sección de finanzas" className="sm:max-w-xs lg:flex-1" options={[['summary', 'Resumen'], ['history', 'Historial']]} value={view} onChange={setView} />
-        {/* escritorio (lg+): el selector de periodo va aquí, alineado a la derecha del contenedor */}
-        <div className="hidden lg:flex">{periodPicker()}</div>
+      <div>
+        <Segmented magnet label="Sección de finanzas" className="sm:max-w-xs" options={[['summary', 'Resumen'], ['history', 'Historial']]} value={view} onChange={setView} />
       </div>
 
       {view === 'summary' ? (
@@ -149,17 +142,11 @@ export default function FinanceView({ fin, focus, onFocused }) {
         <div className="space-y-6 lg:grid lg:grid-cols-2 lg:items-start lg:gap-8 lg:space-y-0">
           <div className="min-w-0 space-y-6">
             <div className="card px-5 py-5">
-              <div className="flex items-start justify-between gap-3">
-                <div>
-                  <p className="text-sm muted">{isCurrent ? 'Disponible actual' : 'Disponible en este periodo'}</p>
-                  <p className={`mt-1 text-3xl font-semibold tracking-tight tabular-nums sm:text-4xl ${summary.available < 0 ? 'text-rose-600 dark:text-rose-400' : ''}`}>{money(summary.available)}</p>
-                </div>
-                <button type="button" onClick={() => setModal({ type: 'currency' })} aria-label={`Moneda: ${finance.currency}. Cambiar moneda`} title="Cambiar moneda"
-                  className="rounded-lg border border-stone-200 px-2 py-1 text-xs font-medium tabular-nums muted hover:bg-stone-100 hover:text-stone-900 dark:border-ink-700 dark:hover:bg-ink-700 dark:hover:text-stone-100">{finance.currency}</button>
-              </div>
+              <p className="text-sm muted">{isCurrent ? 'Disponible actual' : 'Disponible en este periodo'}</p>
+              <p className={`mt-1 text-3xl font-semibold tracking-tight tabular-nums sm:text-4xl ${summary.available < 0 ? 'text-rose-600 dark:text-rose-400' : ''}`}>{money(summary.available)}</p>
               <Projection summary={summary} money={money} />
 
-              <dl className="mt-5 grid grid-cols-3 gap-3 border-t border-stone-200 pt-4 text-sm dark:border-ink-700">
+              <dl className="mt-5 grid grid-cols-3 gap-3 text-sm">
                 <div className="min-w-0">
                   <dt className="text-xs muted">Ingresos fijos</dt>
                   <dd className="mt-0.5 truncate font-medium tabular-nums">{money(summary.fixed)}</dd>
@@ -235,13 +222,6 @@ export default function FinanceView({ fin, focus, onFocused }) {
       ) : (
         <FinanceHistory finance={finance} period={period} today={today} onEdit={openEdit} onDelete={askDelete} />
       )}
-
-      {/* Selector de periodo: fijo abajo, por encima de la barra de navegación móvil. Desde lg, con dos
-          columnas, flotando en el centro quedaría sobre el hueco entre ellas: allí se oculta y se usa
-          el de la fila de Resumen/Historial (mismo control). */}
-      <div className="pointer-events-none fixed inset-x-0 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-30 flex justify-center px-4 sm:bottom-6 lg:hidden">
-        {periodPicker('pointer-events-auto shadow-lg backdrop-blur')}
-      </div>
 
       {['expense', 'extra', 'income'].includes(modal?.type) && (
         <MovementModal

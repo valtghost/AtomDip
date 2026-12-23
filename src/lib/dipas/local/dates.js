@@ -172,32 +172,60 @@ export function to24(h, min, suffix) {
   const mm = min == null ? 0 : Number(min)
   const s = (suffix || '').replace(/[\s.]/g, '')
   if (mm > 59) return null
-  if (s === 'pm' || s === 'tarde' || s === 'noche') { if (hh > 12) return null; if (hh < 12) hh += 12 }
-  else if (s === 'am' || s === 'manana') { if (hh > 12) return null; if (hh === 12) hh = 0 }
+  if (s === 'noche' && hh === 12) hh = 0
+  else if (s === 'pm' || s === 'tarde' || s === 'noche' || s === 'mediodia') { if (hh > 12) return null; if (hh < 12) hh += 12 }
+  else if (s === 'am' || s === 'manana' || s === 'madrugada') { if (hh > 12) return null; if (hh === 12) hh = 0 }
   if (hh > 23) return null
   return { h: hh, m: mm }
 }
 
-const SUF = '(am|pm|a\\.\\s?m\\.|p\\.\\s?m\\.|hrs?|h)'
+// «a las 3» no dice si es de la mañana o de la tarde. Se SUPONE (y la tarjeta lo avisa, ver assumedTime):
+// de 1 a 6, de la tarde; de 7 a 11, de la mañana. Escrita como reloj («7:30») se toma tal cual, salvo de
+// 1:00 a 5:59. Con «am/pm», «de la tarde», un cero delante («03:00») o más de 12 no hay nada que suponer.
+// loose: «a las 3», «8 a 10» · part: momento dicho en otra parte de la frase («por la tarde»).
+export function guess24(h, min, suffix, { loose = true, part = '' } = {}) {
+  const n = Number(h)
+  const own = (suffix || '').replace(/[\s.]/g, '')
+  if (own || n > 12 || n === 0 || /^0/.test(h)) { const t = to24(h, min, own); return t && { ...t, assumed: false } }
+  if (part) { const t = to24(h, min, part); if (t) return { ...t, assumed: false } }
+  const t = to24(h, min)
+  if (!t || n === 12) return t && { ...t, assumed: false }
+  if (n <= (loose ? 6 : 5)) return { h: n + 12, m: t.m, assumed: true }
+  return { ...t, assumed: loose }
+}
+
+export const partOf = (f) => (/\b(?:por|en|de|durante|todas|esta)\s+(?:las?\s+)?(tarde|noche|madrugada)s?\b/.exec(f) || /\b(?:por|en|durante|todas|esta)\s+(?:las?\s+)?(manana)s?\b/.exec(f) || /\bcada\s+(manana|tarde|noche)\b/.exec(f))?.[1] || ''
+
+const SUF = '(am|pm|a\\.\\s?m\\.?|p\\.\\s?m\\.?|hrs?|h)(?![a-z])'
+const OF = '(?:de\\s+la|del)\\s+(manana|tarde|noche|madrugada|mediodia)\\b'
+const HOUR_WORDS = { una: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5, seis: 6, siete: 7, ocho: 8, nueve: 9, diez: 10, once: 11, doce: 12 }
+const HW = Object.keys(HOUR_WORDS).join('|')
+const HALF = '(?:\\s+y\\s+(media|cuarto)\\b)?'
 const TIME_RES = [
-  // a las 4, a las 4:30 pm, a las 7 de la tarde, desde las 9
-  new RegExp(`\\b(?:a|desde)\\s+las?\\s+(\\d{1,2})(?:[:.h](\\d{2}))?(?:\\s*${SUF})?(?:\\s+de\\s+la\\s+(manana|tarde|noche))?(?![\\d:])`),
-  new RegExp(`\\b(\\d{1,2})[:.](\\d{2})(?:\\s*${SUF})?(?:\\s+de\\s+la\\s+(manana|tarde|noche))?(?![\\d:])`),
-  new RegExp(`\\b(\\d{1,2})\\s*(am|pm|a\\.\\s?m\\.|p\\.\\s?m\\.)(?![a-z])`),
+  // a las 4, a la 1, a las 4:30 pm, a las 7 de la tarde, a las 3 y media, desde las 9
+  new RegExp(`\\b(?:a|desde|tipo)\\s+las?\\s+(\\d{1,2})(?:[:.h](\\d{2}))?${HALF}(?:\\s*${SUF})?(?:\\s+${OF})?(?![\\d:])`),
+  // a las tres (en letras: solo si ahí acaba la hora; «a las dos amigas» no lo es)
+  new RegExp(`\\b(?:a|desde|tipo)\\s+las?\\s+(${HW})()${HALF}()(?:\\s+${OF})?(?=\\s*(?:$|[,.;)]|en\\s+punto|y\\b|los\\b|el\\b|cada\\b|todos\\b|hoy\\b|manana\\b|con\\b|para\\b|por\\b))`),
+  new RegExp(`\\b(\\d{1,2})[:.](\\d{2})()(?:\\s*${SUF})?(?:\\s+${OF})?(?![\\d:])`),
+  new RegExp(`\\b(\\d{1,2})()()\\s*(am|pm|a\\.\\s?m\\.|p\\.\\s?m\\.)(?![a-z])`),
+  // 3 de la tarde, tres de la tarde, 12 del mediodía
+  new RegExp(`\\b(\\d{1,2}|${HW})()${HALF}()\\s+${OF}`),
 ]
 
-// Primera hora del texto: { time:'16:00', start, end } o null. "a las 4" sin am/pm queda "4:00".
+// Primera hora del texto: { time:'16:00', assumed, start, end } o null. assumed: se supuso mañana o tarde.
 export function findTime(text) {
   const f = fold(text)
-  for (const re of TIME_RES) {
+  for (const [i, re] of TIME_RES.entries()) {
     const m = re.exec(f)
     if (!m) continue
-    const t = re === TIME_RES[2] ? to24(m[1], null, m[2]) : to24(m[1], m[2], m[4] || m[3])
+    const min = m[3] === 'media' ? '30' : m[3] === 'cuarto' ? '15' : m[2] || null
+    const rest = `${f.slice(0, m.index)} ${f.slice(m.index + m[0].length)}`
+    const t = guess24(String(HOUR_WORDS[m[1]] ?? m[1]), min, m[5] || m[4], { loose: i !== 2, part: partOf(rest) })
     if (!t) continue
-    return { time: fmtTime(t.h, t.m), start: m.index, end: m.index + m[0].length }
+    return { time: fmtTime(t.h, t.m), assumed: t.assumed, start: m.index, end: m.index + m[0].length }
   }
-  const noon = /\b(?:al|a)\s+mediodia\b/.exec(f)
-  if (noon) return { time: '12:00', start: noon.index, end: noon.index + noon[0].length }
+  const noon = /\b(?:(?:al?|en\s+el)\s+)?(medio\s?dia|media\s?noche)\b/.exec(f)
+  if (noon) return { time: /noche/.test(noon[1]) ? '0:00' : '12:00', assumed: false, start: noon.index, end: noon.index + noon[0].length }
   return null
 }
 

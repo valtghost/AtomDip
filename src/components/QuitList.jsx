@@ -17,7 +17,7 @@ export default function QuitList({ quits, rows = [], dayKey, date, today, onSlip
     <section className="space-y-2" aria-label="Dejar y moderar">
       <h3 className="text-xs font-medium muted">Dejar y moderar</h3>
       {state !== 'today' && <p className="flex items-center gap-1.5 text-xs muted"><Lock size={12} className="shrink-0" aria-hidden="true" />{state === 'past' ? LOCK_TEXT.past : 'Aún no llega · se anota ese mismo día'}</p>}
-      <ul className="space-y-2">
+      <ul className="rows">
         {quits.map(({ h, n }) => <Row key={h.id} h={h} n={n} row={rows.find((r) => r.id === h.id)} open={state === 'today'} future={state === 'future'} onSlip={(d) => isToday(dayKey) && onSlip(h.id, date, d)} />)}
       </ul>
       <p className="text-xs muted">{CLEAN_NOTE}</p>
@@ -28,7 +28,7 @@ export default function QuitList({ quits, rows = [], dayKey, date, today, onSlip
 function Row({ h, n, row, open, future, onSlip }) {
   const strict = h.habitKind === 'quit_strict'
   return (
-    <li className="card space-y-3 px-4 py-3">
+    <li className="space-y-2.5 px-4 py-3">
       <div className="flex items-start gap-3">
         <span className="mt-1.5 h-2.5 w-2.5 shrink-0 rounded-sm" style={{ backgroundColor: colorOf(h.color) }} aria-hidden="true" />
         <div className="min-w-0 flex-1">

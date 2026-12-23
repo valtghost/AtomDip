@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { CalendarDays, ChartNoAxesColumn, Download, ListChecks, Moon, Plus, Settings, Sun, SunMedium, Upload, Wallet, X } from 'lucide-react'
+import { CalendarDays, ChartNoAxesColumn, Download, EllipsisVertical, ListChecks, Moon, Plus, Settings, Sun, SunMedium, Upload, Wallet, X } from 'lucide-react'
 import { useStore } from './lib/useStore.js'
 import { useFinance } from './lib/useFinance.js'
 import { useStats } from './lib/useStats.js'
@@ -25,6 +25,7 @@ import SettingsModal from './components/cloud/SettingsModal.jsx'
 import ChoiceModal from './components/cloud/ChoiceModal.jsx'
 import RecoveryModal from './components/cloud/RecoveryModal.jsx'
 import { syncLook } from './components/cloud/status.js'
+import Menu, { MenuItem, MenuLine } from './components/Menu.jsx'
 import { Pill, useSlidingPill } from './components/SlidingPill.jsx'
 import { closeShared, openShared, useMagnet, useMagnification } from './lib/motion.js'
 
@@ -169,11 +170,20 @@ export default function App() {
             <ChartNoAxesColumn size={18} /><span className="hidden text-sm lg:inline">Estadísticas</span>
             {due && <span aria-hidden="true" className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-amber-500" />}
           </button>
-          <button className="icon-btn" onClick={() => setDark((d) => !d)} aria-label="Cambiar tema">{dark ? <Sun size={18} /> : <Moon size={18} />}</button>
-          <button className="icon-btn relative" onClick={() => setSettingsOpen(true)} aria-label={look ? `Ajustes. ${look.label}` : 'Ajustes'} title={look ? `Ajustes · ${look.label}` : 'Ajustes'}>
-            <Settings size={18} />
-            {look && <span aria-hidden="true" className={`absolute right-1.5 top-1.5 h-2 w-2 rounded-full ${look.dot}`} />}
-          </button>
+          {/* Lo secundario: tema, respaldos y ajustes. El punto es el estado de la copia en la nube. */}
+          <Menu label={look ? `Más opciones. ${look.label}` : 'Más opciones'} title={look ? `Más opciones · ${look.label}` : 'Más opciones'}
+            icon={<><EllipsisVertical size={18} />{look && <span aria-hidden="true" className={`absolute right-1.5 top-1.5 h-2 w-2 rounded-full ${look.dot}`} />}</>}>
+            {(close) => (
+              <>
+                <MenuItem icon={dark ? <Sun size={16} /> : <Moon size={16} />} onClick={() => { setDark((d) => !d); close() }}>{dark ? 'Tema claro' : 'Tema oscuro'}</MenuItem>
+                <MenuItem icon={<Settings size={16} />} note={look?.label} onClick={() => { close(); setSettingsOpen(true) }}>Ajustes</MenuItem>
+                <MenuLine />
+                <MenuItem icon={<Download size={16} />} onClick={() => { exportAll(); close() }}>Exportar respaldo</MenuItem>
+                <MenuItem icon={<Upload size={16} />} onClick={() => { fileRef.current?.click(); close() }}>Importar respaldo</MenuItem>
+              </>
+            )}
+          </Menu>
+          <input ref={fileRef} type="file" accept="application/json,.json" className="hidden" onChange={onImportFile} />
           {/* imán: data-magnet; el <span> interior es el contenido que se desplaza más */}
           {tab !== 'finance' && <button data-magnet onClick={(e) => openModal({}, e.currentTarget)} className="flex items-center gap-1.5 rounded-lg bg-emerald-500 px-3 py-2 text-sm font-medium text-ink-950 hover:bg-emerald-400">
             <span className="flex items-center gap-1.5"><Plus size={16} strokeWidth={2.5} /><span className="hidden md:inline">Nuevo hábito</span></span>
@@ -210,12 +220,7 @@ export default function App() {
                   <NewFolderButton onClick={newFolder} />
                 </div>
                 <HabitList habits={habits} mode="manage" onEdit={(h, e) => openModal({ habit: h, folder: isFolder(h) }, e?.currentTarget.closest('li')?.querySelector('[data-habit-title]'))} onDelete={askDelete} empty={NO_HABITS} />
-                <div className="flex flex-wrap items-center gap-x-4 gap-y-2 pt-4 text-xs muted">
-                  <span>Tus datos (hábitos, estadísticas y finanzas) viven en este navegador{cloud.user ? ' y se copian en tu cuenta' : ''}.</span>
-                  <button onClick={exportAll} className="inline-flex items-center gap-1.5 hover:text-stone-900 dark:hover:text-stone-100"><Download size={14} />Exportar respaldo</button>
-                  <button onClick={() => fileRef.current?.click()} className="inline-flex items-center gap-1.5 hover:text-stone-900 dark:hover:text-stone-100"><Upload size={14} />Importar respaldo</button>
-                  <input ref={fileRef} type="file" accept="application/json,.json" className="hidden" onChange={onImportFile} />
-                </div>
+                <p className="pt-2 text-xs muted">Tus datos viven en este navegador{cloud.user ? ' y se copian en tu cuenta' : ''}. Respaldos: menú «Más opciones», arriba.</p>
               </section>
             )}
           </>
@@ -231,7 +236,7 @@ export default function App() {
       </nav>
 
       {/* Dipas: botón flotante (abajo a la derecha) y panel de chat */}
-      <DipasLauncher ref={launcherRef} onOpen={() => setDipasOpen(true)} hidden={dipasOpen} raised={tab === 'finance'} attention={!dipasOpen && (dipas.busy || dipas.hasPending)} />
+      <DipasLauncher ref={launcherRef} onOpen={() => setDipasOpen(true)} hidden={dipasOpen} attention={!dipasOpen && (dipas.busy || dipas.hasPending)} />
       {dipasOpen && <DipasPanel dipas={dipas} synced={!!cloud.user} draft={draft} onClose={closeDipas} />}
 
       <TimerAlerts timers={timers} isDone={isDone} onToggle={toggle} />

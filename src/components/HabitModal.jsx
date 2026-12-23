@@ -7,11 +7,14 @@ import { fmtDuration } from '../lib/timers.js'
 import { DEFAULT_LIMIT, DEFAULT_MAX, habitKindOf, isQuitKind, limitError } from '../lib/quit.js'
 import { ColorField, draftFreq, fieldInput as field, FreqField, KindField, LimitField, readFreq } from './HabitFields.jsx'
 import { Switch } from './finance/Modal.jsx'
+import { noteOf, timeOf } from '../lib/times.js'
+import TimeField, { halfTime } from './TimeField.jsx'
 import TimerPicker from './TimerPicker.jsx'
 
 export default function HabitModal({ habit, check, onSave, onClose }) {
   const [name, setName] = useState(habit?.name || '')
-  const [goal, setGoal] = useState(habit?.goal || '')
+  const [goal, setGoal] = useState(() => noteOf(habit)) // una hora escrita en la nota se muestra en su campo
+  const [time, setTime] = useState(() => timeOf(habit))
   const [color, setColor] = useState(habit?.color || 'emerald')
   const [freq, setFreq] = useState(() => draftFreq(habit?.freq))
   const [kind, setKind] = useState(() => habitKindOf(habit))
@@ -41,6 +44,8 @@ export default function HabitModal({ habit, check, onSave, onClose }) {
     const [monthlyLimit, maxMonthlyLimit] = [limits.limit, limits.max].map((v) => (v === '' ? NaN : Number(v)))
     const bad = kind === 'quit_limit' && limitError(monthlyLimit, maxMonthlyLimit)
     if (bad) return setError(bad)
+    const half = halfTime(e.currentTarget)
+    if (half) return setError(half)
     if (!quit && timed && !seconds) return setError('Elige la duración con el botón del reloj, o apaga «Tiempo».')
     const next = {
       ...(habit?.id ? { id: habit.id } : {}),
@@ -48,6 +53,7 @@ export default function HabitModal({ habit, check, onSave, onClose }) {
       goal: goal.trim(),
       color,
       freq: f.freq,
+      time: quit ? '' : time,
       timer: timed && !quit ? seconds : 0,
       ...(quit ? { habitKind: kind } : {}),
       ...(kind === 'quit_limit' ? { monthlyLimit, maxMonthlyLimit } : {}),
@@ -66,7 +72,7 @@ export default function HabitModal({ habit, check, onSave, onClose }) {
     <div data-overlay className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-0 backdrop-blur-sm sm:items-center sm:p-4" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       {picker ? (
         <TimerPicker value={seconds} minHeight={picker} onBack={closePicker} onApply={(v) => { setSeconds(v); setError(''); closePicker() }} />
-      ) : <form ref={formRef} onSubmit={submit} className="fade-up max-h-[92vh] w-full max-w-md space-y-5 overflow-y-auto rounded-t-2xl border border-stone-200 bg-white p-5 shadow-2xl dark:border-ink-700 dark:bg-ink-900 sm:rounded-2xl">
+      ) : <form ref={formRef} onSubmit={submit} noValidate className="fade-up max-h-[92vh] w-full max-w-md space-y-5 overflow-y-auto rounded-t-2xl border border-stone-200 bg-white p-5 shadow-2xl dark:border-ink-700 dark:bg-ink-900 sm:rounded-2xl">
         <div className="flex items-center justify-between">
           <h2 className="text-lg font-semibold" style={habit ? undefined : shared}>{habit ? 'Editar hábito' : 'Nuevo hábito'}</h2>
           <button type="button" className="icon-btn" onClick={onClose} aria-label="Cerrar"><X size={18} /></button>
@@ -87,6 +93,11 @@ export default function HabitModal({ habit, check, onSave, onClose }) {
         <ColorField value={color} onChange={setColor} />
         {kind === 'quit_limit' && <LimitField {...limits} editing={!!habit} onChange={(v) => { setLimits(v); setError('') }} />}
         {!quit && <FreqField value={freq} onChange={(f) => { setFreq(f); setError('') }} />}
+
+        {!quit && <div className="flex min-h-9 items-center justify-between gap-3">
+          <span className="text-sm">Hora <span className="muted">(opcional)</span></span>
+          <TimeField value={time} onChange={(v) => { setTime(v); setError('') }} />
+        </div>}
 
         {!quit && <div className="flex min-h-9 items-center justify-between gap-3">
           <span className="text-sm">Tiempo</span>

@@ -33,7 +33,7 @@ test('sin fecha: una sola pregunta para todas', () => {
 
 test('no rompe horarios, ingresos, compras, consultas ni borrados', () => {
   const s = chat().say('Lunes: Matemáticas 18:00-20:00, Física 20:00-21:00').proposal
-  assert.deepEqual(s.items.map((i) => [i.name, i.goal]), [['Matemáticas', '18:00–20:00'], ['Física', '20:00–21:00']])
+  assert.deepEqual(s.items.map((i) => [i.name, i.time, i.goal]), [['Matemáticas', '18:00', 'hasta las 20:00'], ['Física', '20:00', 'hasta las 21:00']])
   assert.deepEqual(chat().say('inglés de lunes a viernes a las 7').proposal.items[0].freq.days, [0, 1, 2, 3, 4])
   assert.match(chat().say('gané 150 y 50').text, /en total/)
   assert.equal(chat().say('gané 150 extra').proposal.items[0].amount, 15000)

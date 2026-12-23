@@ -27,30 +27,33 @@ const CHIPS = [
 
 const vendor = (id) => (id === 'gemini' ? 'Google' : id === 'groq' ? 'Groq' : 'Anthropic')
 
-// Presentación: quién es y qué resuelve; la última línea depende del motor.
-function Welcome({ dipas }) {
-  const p = dipas.providerInfo
-  const engine = p.id === 'local'
-    ? 'Modo Local: respuesta inmediata y sin conexión. Entiendo frases cortas y te pregunto lo que falte.'
-    : `Motor: ${p.label}${dipas.viaProxy ? ' (compartido)' : ''}.${dipas.web.ok ? ' Busca en la web si activas Web o pides una rutina o un plan de mejora.' : dipas.viaProxy ? ' No busca en la web.' : ' Este modelo no busca en la web.'}`
+const FEW = 5 // sugerencias a la vista; el resto, tras «Más ideas»
+
+function Chips({ dipas, onPick }) {
+  const [all, setAll] = useState(false)
+  const chip = 'rounded-full border px-2.5 py-1 text-left text-xs muted hover:text-stone-900 dark:hover:text-stone-100'
   return (
-    <div className="space-y-1.5 text-sm">
-      <p className="text-base font-medium">Soy Dipas. La disciplina se construye en pasos pequeños; te ayudo a dar el de hoy.</p>
-      <p>{p.id === 'local' ? 'Ordeno tu agenda, tus hábitos y tus finanzas' : 'Conversamos, analizo tus hábitos y tus finanzas, y pongo en marcha lo que decidas'}: agendar, armar rutinas, registrar gastos o revisar si te alcanza.</p>
-      <p className="muted">Nada se guarda ni se borra sin tu confirmación.</p>
-      <p className="text-xs muted">{engine}</p>
+    <div className="flex flex-wrap gap-1.5" role="group" aria-label="Sugerencias">
+      {(all ? CHIPS : CHIPS.slice(0, FEW)).map((c) => (
+        <button key={c.label} type="button" onClick={() => onPick(c)} disabled={dipas.busy} className={`${chip} border-stone-200 hover:border-emerald-500/50 disabled:opacity-50 dark:border-ink-700`}>{c.label}</button>
+      ))}
+      <button type="button" aria-expanded={all} onClick={() => setAll(!all)} className={`${chip} border-transparent font-medium`}>{all ? 'Menos' : 'Más ideas'}</button>
     </div>
   )
 }
 
-// Aviso de privacidad del Gemini compartido: sale antes del primer envío y hasta elegir. No se envía
-// nada mientras tanto.
+// Aviso de privacidad del Gemini compartido: sale antes del primer envío y hasta elegir. No se envía nada mientras
+// tanto. A la vista queda lo que hay que saber para decidir; el detalle, en «Más información».
 function ProxyNotice({ dipas, synced }) {
   return (
-    <div role="region" aria-label="Aviso de privacidad" className="space-y-2.5 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3.5 text-sm">
+    <div role="region" aria-label="Aviso de privacidad" className="space-y-2 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-sm">
       <p className="font-medium">Antes de empezar: ¿Gemini o Local?</p>
-      <p>Con Gemini, tus mensajes y los datos de hábitos y finanzas que Dipas consulte, con el resumen de tu mes (notas de Hábitos y Finanzas, racha, nombres de los hábitos más flojos y lo que registraste en los que quieres dejar o moderar, como fumar o beber) en cada mensaje, van a Google, a través del servidor del autor de AtomDip. En la capa gratuita, Google puede usarlos para mejorar sus productos y personas pueden revisarlos: no escribas nada sensible.</p>
-      <p className="muted">Con Local, {synced ? 'los mensajes se interpretan aquí y solo se copian en tu cuenta' : 'nada sale de tu navegador'}. Puedes cambiar en Ajustes.</p>
+      <p>Con Gemini, tus mensajes y los datos de hábitos y finanzas que Dipas use (también lo que registras para dejar o moderar) van a Google a través del servidor del autor de AtomDip. Google puede usarlos para mejorar sus productos y personas pueden revisarlos: no escribas nada sensible.</p>
+      <details className="text-xs">
+        <summary className="cursor-pointer rounded font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/60">Más información</summary>
+        <p className="mt-1.5">Cada mensaje lleva también el resumen de tu mes: notas de Hábitos y Finanzas, racha, nombres de los hábitos más flojos y lo que registraste en los que quieres dejar o moderar, como fumar o beber. Lo anterior aplica a la capa gratuita de Gemini.</p>
+        <p className="mt-1.5">Con Local, {synced ? 'los mensajes se interpretan aquí y solo se copian en tu cuenta' : 'nada sale de tu navegador'}. Puedes cambiar en Ajustes.</p>
+      </details>
       <div className="flex flex-wrap gap-2">
         <button type="button" onClick={dipas.acceptProxy} className="rounded-lg bg-emerald-500 px-3 py-2 text-sm font-medium text-ink-950 hover:bg-emerald-400">Usar Gemini</button>
         <button type="button" onClick={() => dipas.setProvider('local')} className="rounded-lg border border-stone-300 px-3 py-2 text-sm font-medium hover:bg-stone-100 dark:border-ink-600 dark:hover:bg-ink-700">Usar Local</button>
@@ -59,14 +62,17 @@ function ProxyNotice({ dipas, synced }) {
   )
 }
 
-// Aviso bajo el campo de texto: qué sale del navegador con el proveedor elegido.
+// Aviso bajo el campo de texto: qué sale del navegador con el proveedor elegido. -> { text, more }
 function footerText(p, web, webOk, viaProxy, synced) {
   if (web) {
-    if (!webOk) return viaProxy ? 'Búsqueda web no disponible con el Gemini compartido.' : p.id === 'local' ? 'Búsqueda web no disponible con Local.' : 'Búsqueda web no disponible con este modelo.'
-    return `Web: solo este mensaje se envía a ${vendor(p.id)} para buscar; no incluye tus datos de la app.`
+    if (!webOk) return { text: viaProxy ? 'Búsqueda web no disponible con el Gemini compartido.' : p.id === 'local' ? 'Búsqueda web no disponible con Local.' : 'Búsqueda web no disponible con este modelo.' }
+    return { text: `Web: solo este mensaje se envía a ${vendor(p.id)} para buscar; no incluye tus datos de la app.` }
   }
-  if (p.id === 'local') return synced ? 'Modo Local: se interpreta aquí; la conversación se copia en tu cuenta.' : 'Modo Local: nada sale de tu navegador.'
-  return `Se envían a ${vendor(p.id)}${viaProxy ? ' (vía el servidor del autor)' : ''} tus mensajes, el resumen de tu mes (con lo que registras para dejar o moderar) y los datos que Dipas consulte.${synced ? ' La conversación se copia en tu cuenta.' : ''}`
+  if (p.id === 'local') return { text: synced ? 'Modo Local: se interpreta aquí; la conversación se copia en tu cuenta.' : 'Modo Local: nada sale de tu navegador.' }
+  return {
+    text: `Tus mensajes y datos consultados van a ${vendor(p.id)}.`,
+    more: `Se envían${viaProxy ? ' por el servidor del autor' : ''} tus mensajes, el resumen de tu mes (con lo que registras para dejar o moderar) y los datos que Dipas consulte.${webOk ? ' Busca en la web si activas Web o pides una rutina o un plan de mejora.' : ' Este motor no busca en la web.'}${synced ? ' La conversación se copia en tu cuenta.' : ''}`,
+  }
 }
 
 const useIsMobile = () => {
@@ -167,6 +173,8 @@ export default function DipasPanel({ dipas, synced = false, draft = '', onClose 
     }
   }
 
+  const foot = footerText(dipas.providerInfo, web, dipas.web.ok, dipas.viaProxy, synced)
+
   return (
     <>
       {mobile && <div data-overlay data-dipas-overlay className="fixed inset-0 z-[45] bg-black/50 backdrop-blur-sm" onMouseDown={onClose} />}
@@ -209,14 +217,9 @@ export default function DipasPanel({ dipas, synced = false, draft = '', onClose 
           <>
             <div ref={listRef} onScroll={onScroll} role="log" aria-live="polite" aria-busy={dipas.streaming || undefined} aria-label="Conversación con Dipas" className="flex-1 space-y-3 overflow-y-auto px-4 py-4">
               {dipas.messages.length === 0 && (
-                <div className="space-y-3 pt-2">
-                  <Welcome dipas={dipas} />
-                  <div className="flex flex-wrap gap-2" role="group" aria-label="Sugerencias">
-                    {CHIPS.map((c) => (
-                      <button key={c.label} type="button" onClick={() => pickChip(c)} disabled={dipas.busy}
-                        className="rounded-xl border border-stone-200 px-3 py-1.5 text-left text-xs muted hover:border-emerald-500/50 hover:text-stone-900 disabled:opacity-50 dark:border-ink-700 dark:hover:text-stone-100">{c.label}</button>
-                    ))}
-                  </div>
+                <div className="space-y-3 pt-1">
+                  <p className="leading-relaxed">El progreso es coherencia: un acto pequeño, repetido con calma. ¿Cuál es el de hoy?</p>
+                  <Chips dipas={dipas} onPick={pickChip} />
                 </div>
               )}
               {dipas.messages.map((m) => (m.role === 'proposal'
@@ -258,13 +261,20 @@ export default function DipasPanel({ dipas, synced = false, draft = '', onClose 
                     <Square size={14} fill="currentColor" />
                   </button>
                 ) : (
-                  <button type="button" onClick={submit} disabled={!text.trim()} aria-label="Enviar" title="Enviar (Enter)"
+                  <button type="button" onClick={submit} disabled={!text.trim()} aria-label="Enviar" title="Enviar (Enter; Shift+Enter: nueva línea)"
                     className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-500 text-ink-950 hover:bg-emerald-400 disabled:opacity-40">
                     <ArrowUp size={18} strokeWidth={2.5} />
                   </button>
                 )}
               </div>
-              <p className="mt-1.5 px-1 text-[11px] muted lg:text-[.6875rem]">{footerText(dipas.providerInfo, web, dipas.web.ok, dipas.viaProxy, synced)}{web ? '' : ' Shift+Enter: nueva línea.'}</p>
+              <div className="mt-1.5 px-1 text-[11px] muted lg:text-[.6875rem]">
+                {foot.more ? (
+                  <details>
+                    <summary className="cursor-pointer list-none rounded [&::-webkit-details-marker]:hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/60">{foot.text} <span className="underline underline-offset-2">Más info</span></summary>
+                    <p className="mt-1">{foot.more}</p>
+                  </details>
+                ) : foot.text}
+              </div>
             </div>
           </>
         )}

@@ -1,17 +1,20 @@
 import { useRef, useState } from 'react'
-import { FolderPlus, Plus, X } from 'lucide-react'
+import { Clock, FolderPlus, Plus, X } from 'lucide-react'
 import { MAX_SUBTASK_NAME, MAX_SUBTASKS, normalizeItems } from '../lib/folders.js'
 import { toKey } from '../lib/dates.js'
 import { closedError } from '../lib/timeline.js'
 import { SHARED_NAME } from '../lib/motion.js'
 import HoldToDeleteButton from './HoldToDeleteButton.jsx'
+import { timeOf } from '../lib/times.js'
+import TimeField, { halfTime } from './TimeField.jsx'
 import { ColorField, draftFreq, fieldInput, FreqField, readFreq } from './HabitFields.jsx'
 import Modal, { ModalFooter } from './finance/Modal.jsx'
 
-export function NewFolderButton({ onClick }) {
+// compact: solo el icono en pantallas estrechas.
+export function NewFolderButton({ onClick, compact }) {
   return (
-    <button type="button" onClick={onClick} className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-stone-300 px-3 py-2 text-sm font-medium hover:border-emerald-500/60 dark:border-ink-600">
-      <FolderPlus size={16} className="text-emerald-500" />Nueva carpeta
+    <button type="button" onClick={onClick} aria-label="Nueva carpeta" title="Nueva carpeta" className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-lg px-2.5 py-2 text-sm muted hover:bg-stone-100 hover:text-stone-900 dark:hover:bg-ink-700 dark:hover:text-stone-100">
+      <FolderPlus size={18} /><span className={compact ? 'hidden sm:inline' : ''}>Nueva carpeta</span>
     </button>
   )
 }
@@ -21,18 +24,20 @@ const HINT = 'max-[374px]:placeholder:text-xs' // para que quepan enteros en mó
 const SUBTASK_HINTS = ['¿Qué pasos pequeños te acercan hoy?', '¿Siguiente ficha del dominó?', '¿Primer movimiento de hoy?']
 
 let seq = 0
-const row = (item) => ({ key: `r${seq++}`, id: item?.id, name: item?.name || '' })
+const row = (item) => ({ key: `r${seq++}`, id: item?.id, name: item?.name || '', time: item?.time || '' })
 
 // Crear o editar una carpeta: nombre, color, días y subtareas. Las que quedan vacías se ignoran.
 export default function FolderModal({ folder, onSave, onClose }) {
   const [name, setName] = useState(folder?.name || '')
   const [color, setColor] = useState(folder?.color || 'sky')
   const [freq, setFreq] = useState(() => draftFreq(folder?.freq || { type: 'weekly' }))
+  const [time, setTime] = useState(() => timeOf(folder))
+  const [clocks, setClocks] = useState([]) // subtareas con el campo de hora abierto
   const [rows, setRows] = useState(() => (folder ? folder.items.map(row) : [row(), row(), row()]))
   const [error, setError] = useState('')
   const listRef = useRef(null)
   const change = (fn) => { setError(''); fn() }
-  const focusRow = (i) => requestAnimationFrame(() => listRef.current?.querySelectorAll('input')[i]?.focus())
+  const focusRow = (i) => requestAnimationFrame(() => listRef.current?.querySelectorAll('input:not([type="time"])')[i]?.focus())
 
   const insert = (at, names = ['']) => {
     const room = MAX_SUBTASKS - rows.length
@@ -54,9 +59,11 @@ export default function FolderModal({ folder, onSave, onClose }) {
     if (!name.trim()) return setError('Ponle un nombre a la carpeta.')
     const f = readFreq(freq)
     if (f.error) return setError(f.error)
+    const half = halfTime(e.currentTarget)
+    if (half) return setError(half)
     const items = normalizeItems(rows)
     if (!items.length) return setError('Agrega al menos una subtarea.')
-    const next = { ...(folder ? { id: folder.id } : { goal: '' }), name: name.trim(), color, freq: f.freq, items }
+    const next = { ...(folder ? { id: folder.id } : { goal: '' }), name: name.trim(), color, freq: f.freq, time, items }
     const closed = closedError(folder, { ...folder, ...next }, toKey(new Date()))
     if (closed) return setError(closed)
     onSave(next)
@@ -73,21 +80,32 @@ export default function FolderModal({ folder, onSave, onClose }) {
       <ColorField value={color} onChange={setColor} />
       <FreqField value={freq} onChange={(f) => change(() => setFreq(f))} />
 
+      <div className="flex min-h-9 items-center justify-between gap-3">
+        <span className="text-sm">Hora <span className="muted">(opcional)</span></span>
+        <TimeField value={time} label="Hora de la carpeta" onChange={(v) => change(() => setTime(v))} />
+      </div>
+
       <div className="space-y-1.5">
         <span className="text-xs muted">Subtareas</span>
         <ul ref={listRef} className="space-y-2">
           {rows.map((r, i) => {
             const remove = () => change(() => setRows((list) => list.filter((x) => x.key !== r.key)))
+            const timed = !!r.time || clocks.includes(r.key)
             return (
-              <li key={r.key} className="flex items-center gap-1">
+              <li key={r.key} className="space-y-1">
+                <div className="flex items-center gap-1">
                 <input className={`${fieldInput} ${HINT}`} aria-label={`Subtarea ${i + 1}`} value={r.name} maxLength={MAX_SUBTASK_NAME} placeholder={SUBTASK_HINTS[i % SUBTASK_HINTS.length]}
                   onChange={(e) => change(() => setRows(rows.map((x) => (x.key === r.key ? { ...x, name: e.target.value } : x))))}
                   onPaste={(e) => onPaste(e, i)}
                   onKeyDown={(e) => { if (e.key === 'Enter' && r.name.trim() && !e.nativeEvent.isComposing) { e.preventDefault(); if (rows[i + 1]) focusRow(i + 1); else insert(i + 1) } }} />
+                {!timed && <button type="button" className="icon-btn shrink-0" onClick={() => setClocks([...clocks, r.key])} aria-label={`Poner hora a la subtarea ${i + 1}`} title="Poner hora"><Clock size={15} /></button>}
                 {/* Las guardadas pueden tener marcas: se eliminan manteniendo pulsado, como el resto. */}
                 {r.id
                   ? <HoldToDeleteButton className="icon-btn shrink-0 hover:!text-rose-500" onConfirm={remove} label={`Eliminar ${r.name}`} hint="Mantén pulsado para eliminar" confirmText={`¿Eliminar "${r.name}"? Al guardar desaparece desde hoy; los días pasados la conservan.`} />
                   : <button type="button" className="icon-btn shrink-0" onClick={remove} aria-label={`Quitar subtarea ${i + 1}`}><X size={15} /></button>}
+                </div>
+                {timed && <TimeField autoFocus={clocks.includes(r.key)} value={r.time} label={`Hora de la subtarea ${i + 1}`} onBlur={() => setClocks((c) => c.filter((k) => k !== r.key))}
+                  onChange={(v) => change(() => setRows((list) => list.map((x) => (x.key === r.key ? { ...x, time: v } : x))))} />}
               </li>
             )
           })}

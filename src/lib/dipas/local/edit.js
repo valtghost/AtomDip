@@ -10,6 +10,7 @@ import { makeTitle, maskQuotes } from './titles.js'
 import { habitDays } from './habit.js'
 import { hasWhen, parseWhen } from './move.js'
 import { displayQuery } from './delete.js'
+import { noteOf, timeOf } from '../../times.js'
 
 let seq = 0
 const callId = () => `loc_${Date.now().toString(36)}_e${(seq++).toString(36)}`
@@ -143,9 +144,11 @@ const opNote = (op) => [op.time, op.part].filter(Boolean).join(' · ')
 const mergeNote = (goal, op) => {
   const n = opNote(op)
   if (!n) return undefined
-  const rest = String(goal || '').split(' · ').filter((x) => !/^\d{1,2}:\d{2}(?:–\d{1,2}:\d{2})?$/.test(x) && !/^por las? /.test(x)).join(' · ')
+  const rest = String(goal || '').split(' · ').filter((x) => !/^\d{1,2}:\d{2}(?:–\d{1,2}:\d{2})?$/.test(x) && !/^por las? /.test(x) && !/^hasta las? \d/.test(x)).join(' · ')
   return [n, rest].filter(Boolean).join(' · ').slice(0, 60)
 }
+// Hora y nota de un hábito guardado como un solo texto; la herramienta vuelve a separarlas.
+const whenNote = (h) => [timeOf(h).replace(/^0/, ''), noteOf(h)].filter(Boolean).join(' · ')
 const REVIEW = 'Revisa la tarjeta y confirma para moverlo.'
 const sameDays = (a, b) => [...a].sort().join() === [...b].sort().join()
 
@@ -154,14 +157,16 @@ function planMove(opt, op, env) {
   if (opt.draft) return planDraft(opt, op)
   const h = (env.habits || []).find((x) => x.id === opt.id)
   if (!h) return reply(`«${opt.name}» ya no existe.`)
-  const note = mergeNote(h.goal, op)
-  const withNote = note !== undefined ? { note } : {}
+  const old = whenNote(h)
+  const note = mergeNote(old, op)
+  // «Pásalo a la tarde» sin hora: la que tenía ya no vale.
+  const withNote = note !== undefined ? { note, ...(op.time ? {} : { time: '' }) } : {}
   if (h.freq.type === 'once') {
     if (op.date && op.date !== h.freq.date) return { item: { id: h.id, date: op.date, ...withNote } }
-    if (note !== undefined && note !== h.goal) return { item: { id: h.id, ...withNote } }
+    if (note !== undefined && note !== old) return { item: { id: h.id, ...withNote } }
     return reply(`«${h.name}» ya está para ${whenLabel(h.freq.date, env.today)}.`)
   }
-  if (!op.date && !op.days.length) return note !== undefined && note !== h.goal ? { item: { id: h.id, ...withNote } } : reply(`«${h.name}» ya está a esa hora.`)
+  if (!op.date && !op.days.length) return note !== undefined && note !== old ? { item: { id: h.id, ...withNote } } : reply(`«${h.name}» ya está a esa hora.`)
   const current = h.freq.type === 'daily' ? [0, 1, 2, 3, 4, 5, 6] : h.freq.days
   const days = (list) => (sameDays(list, current) ? reply(`«${h.name}» ya toca ${freqLabel(h.freq)}.`) : { item: { id: h.id, ...freqInput(list), ...withNote } })
   if (op.days.length > 1 || (op.days.length && op.only)) return days(op.days)
@@ -251,7 +256,7 @@ export function fillMove(p, body, c, env) {
     const opt = p.options[0]
     const h = (env.habits || []).find((x) => x.id === opt.id)
     if (!h) return reply(`«${opt.name}» ya no existe.`)
-    if (ONCE.test(c)) return tool('propose_events', { events: [{ title: makeTitle(h.name).title || h.name, date: p.op.date, note: mergeNote(h.goal, p.op) ?? h.goal, color: h.color }] }, {}, 'Revisa la tarjeta: se agenda solo ese día y el hábito sigue igual.')
+    if (ONCE.test(c)) return tool('propose_events', { events: [{ title: makeTitle(h.name).title || h.name, date: p.op.date, note: mergeNote(whenNote(h), p.op) ?? whenNote(h), color: h.color }] }, {}, 'Revisa la tarjeta: se agenda solo ese día y el hábito sigue igual.')
     const wd = weekdayIndex(fromKey(p.op.date))
     if (WEEKLY.test(c)) return h.freq.days?.length === 1 ? moveMany([opt], { ...p.op, date: '', days: [wd], only: true }, env) : { ask: { ...p, need: 'days' }, text: `Ahora toca ${freqLabel(h.freq)}. ¿Qué días quieres en total? (p. ej. «solo ${dayWord(wd)}» o «lunes y ${dayWord(wd)}»)` }
     const { op, left } = parseWhen(body, today)
@@ -266,14 +271,14 @@ export function fillMove(p, body, c, env) {
 
 // ---------- Crear hábito ----------
 
-const habitsTool = (names, days, daily) => tool('propose_habits', { habits: names.map((n) => ({ name: n.name, goal: n.goal, ...(n.timer_minutes ? { timer_minutes: n.timer_minutes } : {}), ...(daily ? { daily: true } : { days }) })) }, {}, names.length === 1 ? 'Revisa la tarjeta y confirma para crear el hábito.' : `Revisa los ${names.length} hábitos y confirma.`)
+const habitsTool = (names, days, daily) => tool('propose_habits', { habits: names.map((n) => ({ name: n.name, goal: n.goal, ...(n.timer_minutes ? { timer_minutes: n.timer_minutes } : {}), ...(n.days ? freqInput(n.days) : daily ? { daily: true } : { days }) })) }, {}, names.length === 1 ? 'Revisa la tarjeta y confirma para crear el hábito.' : `Revisa los ${names.length} hábitos y confirma.`)
 export const ASK_HABIT_NAME = '¿Cómo se llama el hábito?'
 export const askHabitDays = (names) => `¿Qué días ${names.length === 1 ? 'toca' : 'tocan'} ${quoteList(names.map((n) => n.name))}? (p. ej. «todos los días» o «lunes y miércoles»)`
 
 export function handleHabit(h) {
   if (h.error) return reply(h.error)
   if (!h.names.length) return { ask: { kind: 'habit', need: 'name', days: h.days, daily: h.daily }, text: ASK_HABIT_NAME }
-  if (!h.daily && !h.days.length) return { ask: { kind: 'habit', need: 'days', names: h.names }, text: askHabitDays(h.names) }
+  if (!h.daily && !h.days.length && !h.names.every((n) => n.days)) return { ask: { kind: 'habit', need: 'days', names: h.names }, text: askHabitDays(h.names) }
   return habitsTool(h.names, h.days, h.daily)
 }
 

@@ -4,6 +4,7 @@ import { isToday, isValidKey, toKey } from './dates.js'
 import { idsOf, normalizeItems, syncFolders, toggleDone } from './folders.js'
 import { changesHistory, closedError, pastVersion, startOf } from './timeline.js'
 import { isDuration } from './timers.js'
+import { liftTime, padTime } from './times.js'
 import { DEFAULT_LIMIT, DEFAULT_MAX, isQuit, limitError, MAX_SLIPS, normalizeSlips, quitFields, slipsOn, withSlip } from './quit.js'
 import { markSuspect } from './cloud/suspect.js'
 
@@ -37,8 +38,9 @@ function normalizeHabit(h, taken) {
   } else throw new Error(`"${name}" tiene una frecuencia inválida.`)
 
   // Campos opcionales (los datos antiguos no los traen): `items` = carpeta con subtareas; `timer` =
-  // duración en segundos. Lo que no valga se omite sin perder el hábito.
+  // duración en segundos; `time` = hora 'HH:MM' (times.js). Lo que no valga se omite sin perder el hábito.
   const items = quit.habitKind ? [] : normalizeItems(h.items, taken)
+  const time = quit.habitKind ? '' : padTime(h.time)
   const createdAt = typeof h.createdAt === 'string' && DATE_RE.test(h.createdAt) ? h.createdAt : '2000-01-01'
   return {
     id,
@@ -46,6 +48,7 @@ function normalizeHabit(h, taken) {
     goal: typeof h.goal === 'string' ? h.goal.slice(0, 60) : '',
     color: typeof h.color === 'string' ? h.color : 'emerald',
     freq,
+    ...(time ? { time } : {}),
     createdAt,
     ...(isValidKey(h.since) && h.since > createdAt ? { since: h.since } : {}), // desde cuándo es así (timeline.js)
     ...(items.length ? { items } : isDuration(h.timer) && !quit.habitKind ? { timer: h.timer } : {}),
@@ -123,7 +126,7 @@ export function applyDelete(state, id, today) {
   return { ...rest, ...withSlips(slips && withSlip(slips, today, id, 0)), habits, completions: syncFolders(state.completions, habits, [], today), ...withArchive([...(state.archive || []), ...(past ? [past] : [])]) }
 }
 
-// Aplica una lista de altas y cambios, que valen desde hoy: si cambia el nombre, la meta, los días o las
+// Aplica una lista de altas y cambios, que valen desde hoy: si cambia el nombre, la meta, la hora, los días o las
 // subtareas, la versión anterior se archiva para los días pasados. Lanza Error si alguno es inválido.
 export function applySave(state, list, today) {
   let { habits, completions } = state
@@ -143,14 +146,15 @@ export function applySave(state, list, today) {
     return raw
   }
   const update = (old, patch) => {
-    const next = open(old, normalizeHabit({ ...check(old, { ...old, ...patch }), createdAt: old.createdAt, since: old.since }))
+    const next = open(old, normalizeHabit({ ...check(old, { ...liftTime(old), ...patch }), createdAt: old.createdAt, since: old.since }))
     if (!changesHistory(old, next)) return next
     const past = pastVersion(old, today)
     if (past) archive = [...archive, past]
     // Un evento solo sale en su fecha; lo que se repite, además, solo desde que es así.
     return next.freq.type !== 'once' && startOf(old) < today ? normalizeHabit({ ...next, since: today }) : next
   }
-  for (const { newId, ...habit } of list) {
+  for (const { newId, ...raw } of list) {
+    const habit = 'time' in raw ? raw : liftTime(raw) // hora escrita en la nota: a su campo
     if (habit.id) habits = habits.map((h) => (h.id === habit.id ? update(h, habit) : h))
     else habits = [...habits, open(undefined, normalizeHabit({ ...check(null, habit), id: newId || uid(), createdAt: today, since: undefined }))]
     if (habit.items) touched.push(habit.id)

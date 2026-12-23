@@ -9,8 +9,11 @@ import { LOCK_TEXT } from '../lib/timeline.js'
 import { useToday } from '../lib/useToday.js'
 import { isQuit, limitText } from '../lib/quit.js'
 import { fmtDuration } from '../lib/timers.js'
+import { noteOf, sortByTime, sortItems, timeOf } from '../lib/times.js'
+import { useFmtTime } from '../lib/useTime.js'
 
 // mode="day": checkboxes para una fecha (las carpetas muestran sus subtareas). mode="manage": editar / eliminar.
+// Orden: con hora, de más temprano a más tarde; al final, sin hora (sortByTime).
 // Solo se marca hoy: en otro día los botones quedan con aria-disabled (no `disabled`, para que se puedan
 // enfocar y expliquen por qué al pulsarlos con ratón, dedo o teclado) y arriba se ve si está cerrado.
 // blur: la clase .habit-list desenfoca las demás filas al pasar el cursor o enfocar con teclado (src/index.css).
@@ -38,8 +41,8 @@ export default function HabitList({ habits, mode = 'day', date, isDone, onToggle
   const day = { press, lock, hintFor: (id) => hint?.id === id && hint.key === key && <LockHint key={hint.n} text={lock || LOCK_TEXT.past} /> }
   const list = (
     // escritorio (lg+): la gestión de hábitos va en cuadrícula de 2 columnas.
-    <ul className={`habit-list space-y-2${mode === 'manage' ? ' lg:grid lg:grid-cols-2 lg:gap-2 lg:space-y-0' : ''}${className && !lock ? ` ${className}` : ''}`}>
-      {habits.map((h, i) => (
+    <ul className={`habit-list ${mode === 'manage' ? 'lg:grid lg:grid-cols-2 lg:gap-x-10' : 'rows'}${className && !lock ? ` ${className}` : ''}`}>
+      {sortByTime(habits).map((h, i) => (
         <li key={h.id} className="fade-up" style={{ animationDelay: `${i * 30}ms` }}>
           {mode === 'manage' ? <ManageRow h={h} onEdit={onEdit} onDelete={onDelete} />
             : isFolder(h) ? <FolderRow h={h} date={date} isDone={isDone} day={day} />
@@ -77,16 +80,27 @@ function Tick({ color, done, small, lock }) {
   )
 }
 
+// Hora y nota de una fila. La hora manda: va primero y con más peso.
+function When({ time, note, inline }) {
+  const show = useFmtTime()
+  if (!time && !note) return null
+  return (
+    <span className={`text-xs muted ${inline ? 'shrink-0' : 'block truncate'}`}>
+      {time && <span className="font-medium tabular-nums text-stone-700 dark:text-stone-300">{show(time)}</span>}{time && note && ' · '}{note}
+    </span>
+  )
+}
+
 function DayRow({ h, date, done, day, timers }) {
   const timed = h.timer && timers
   return (
-    <div className={`card ${day.lock ? '' : 'hover:border-stone-300 dark:hover:border-ink-600'}`}>
+    <div>
     <div className="flex items-center">
       <button onClick={() => day.press(h.id)} aria-pressed={done} {...lockProps(day.lock)} className={`${lockCls(day.lock)} flex min-w-0 flex-1 items-center gap-4 rounded-2xl py-3.5 pl-4 text-left ${timed ? 'pr-2' : 'pr-4'}`}>
         <Tick color={colorOf(h.color)} done={done} lock={day.lock} />
         <span className="min-w-0 flex-1">
           <span className={`block truncate font-medium transition-colors ${doneText(done)}`}>{h.name}</span>
-          {h.goal && <span className="block truncate text-xs muted">{h.goal}</span>}
+          <When time={timeOf(h)} note={noteOf(h)} />
         </span>
       </button>
       {timed && <HabitTimer habit={h} date={date} timers={timers} />}
@@ -103,14 +117,17 @@ function FolderRow({ h, date, isDone, day }) {
   const done = isDone(h.id, date)
   const n = h.items.filter((i) => isDone(i.id, date)).length
   return (
-    <div className={`card ${day.lock ? '' : 'hover:border-stone-300 dark:hover:border-ink-600'}`}>
+    <div>
       <div className="flex items-center">
         <button type="button" onClick={() => day.press(h.id)} aria-pressed={done} {...lockProps(day.lock)} aria-label={day.lock ? `Todo en ${h.name}` : `${done ? 'Desmarcar' : 'Marcar'} todo en ${h.name}`} className={`${lockCls(day.lock)} rounded-2xl py-3.5 pl-4 pr-2`}>
           <Tick color={c} done={done} lock={day.lock} />
         </button>
         <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="flex min-w-0 flex-1 items-center gap-2 rounded-2xl py-3.5 pl-2 pr-4 text-left">
           <Folder size={16} className="shrink-0" style={{ color: c }} aria-hidden="true" />
-          <span className={`min-w-0 flex-1 truncate font-medium transition-colors ${doneText(done)}`}>{h.name}</span>
+          <span className="min-w-0 flex-1">
+            <span className={`block truncate font-medium transition-colors ${doneText(done)}`}>{h.name}</span>
+            <When time={timeOf(h)} />
+          </span>
           <span className="shrink-0 text-xs tabular-nums muted">{n} de {h.items.length}</span>
           <ChevronDown size={16} className={`shrink-0 muted transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden="true" />
         </button>
@@ -118,13 +135,14 @@ function FolderRow({ h, date, isDone, day }) {
       {day.hintFor(h.id)}
       {open && (
         <ul className="pb-2 pl-10 pr-2" aria-label={`Subtareas de ${h.name}`}>
-          {h.items.map((i) => {
+          {sortItems(h.items).map((i) => {
             const on = isDone(i.id, date)
             return (
               <li key={i.id}>
                 <button type="button" onClick={() => day.press(i.id)} aria-pressed={on} {...lockProps(day.lock)} className={`flex w-full items-center gap-3 rounded-lg px-2 py-2 text-left text-sm ${day.lock ? 'cursor-not-allowed' : 'hover:bg-stone-100 dark:hover:bg-ink-800'}`}>
                   <Tick color={c} done={on} small lock={day.lock} />
                   <span className={`min-w-0 flex-1 break-words transition-colors ${doneText(on)}`}>{i.name}</span>
+                  <When time={i.time} inline />
                 </button>
                 {day.hintFor(i.id)}
               </li>
@@ -137,21 +155,25 @@ function FolderRow({ h, date, isDone, day }) {
 }
 
 function ManageRow({ h, onEdit, onDelete }) {
+  const show = useFmtTime()
+  const time = timeOf(h)
+  const note = noteOf(h)
   const c = colorOf(h.color)
   const folder = isFolder(h)
   return (
-    <div className="card flex items-center gap-3 px-4 py-3">
+    <div className="flex h-full items-center gap-3 border-b border-stone-200/80 py-3 dark:border-ink-700/70">
       {folder ? <Folder size={16} className="shrink-0" style={{ color: c }} aria-hidden="true" /> : <span className={`h-3 w-3 shrink-0 ${isQuit(h) ? 'rounded-sm' : 'rounded-full'}`} style={{ backgroundColor: c }} />}
       <div className="min-w-0 flex-1">
         <p className="truncate font-medium">
           <span data-habit-title>{h.name}</span>
-          {h.goal && <span className="ml-2 text-xs font-normal muted">{h.goal}</span>}
+          {note && <span className="ml-2 text-xs font-normal muted">{note}</span>}
         </p>
         <p className="flex flex-wrap items-center gap-x-2 text-xs muted">
           {isQuit(h) ? limitText(h) : freqLabel(h.freq)}
+          {time && <span className="font-medium tabular-nums text-stone-700 dark:text-stone-300">{show(time)}</span>}
           {h.timer && <span className="inline-flex items-center gap-1"><Clock size={12} aria-hidden="true" />{fmtDuration(h.timer)}</span>}
         </p>
-        {folder && <p className="truncate text-xs muted">{h.items.length === 1 ? '1 subtarea' : `${h.items.length} subtareas`}: {h.items.map((i) => i.name).join(', ')}</p>}
+        {folder && <p className="truncate text-xs muted">{h.items.length === 1 ? '1 subtarea' : `${h.items.length} subtareas`}: {sortItems(h.items).map((i) => (i.time ? `${show(i.time)} ${i.name}` : i.name)).join(', ')}</p>}
       </div>
       <button className="icon-btn" onClick={(e) => onEdit(h, e)} aria-label={`Editar ${h.name}`}><Pencil size={16} /></button>
       <HoldToDeleteButton className="icon-btn hover:!text-rose-500" iconSize={16} onConfirm={() => onDelete(h)} label={`Eliminar ${h.name}`}

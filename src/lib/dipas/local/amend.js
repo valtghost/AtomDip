@@ -13,6 +13,7 @@ import { quoteList, whenLabel } from './edit.js'
 import { findMatches } from './match.js'
 import { hasWhen, parseMove } from './move.js'
 import { parseRename } from './rename.js'
+import { padTime } from '../../times.js'
 
 const PENDING = 'Sigue pendiente de confirmar.'
 const nameOf = (kind, i) => (kind === 'events' ? i.title : i.name)
@@ -70,18 +71,22 @@ export function amendProposal(msg, text, { today, habits = [] }) {
     if (!op.days.length || (op.days.length === 1 && !single && !op.only)) return { text: `«${recurring.name}» se repite (${freqLabel(freq)}). Dime los días completos, p. ej. «cámbialo a lunes y viernes» o «cámbialo a solo ${DAY_NAMES[op.days[0] ?? weekdayIndex(fromKey(op.date))].toLowerCase()}».` }
   }
   const days = op.days.length === 7 ? { type: 'daily' } : { type: 'weekly', days: op.days }
+  // Hora nueva: a su campo. Solo un momento («por la tarde»): a la nota, y la hora que hubiera deja de valer.
+  const clock = padTime(op.time)
+  const retime = ({ time: old, assumed, ...i }) => ({ ...i, ...(op.time ? { time: clock, ...(op.assumed ? { assumed: true } : {}) } : op.part || !old ? {} : { time: old, ...(assumed ? { assumed } : {}) }) })
   const items = apply(rows, (i) => {
     if (msg.kind === 'events') {
-      const next = { ...i, date: op.date || i.date, note: time || i.note, include: true }
+      const next = { ...retime(i), date: op.date || i.date, note: op.part || i.note, include: true }
       return withWarning(next, eventWarning(next, habits))
     }
     if (msg.kind === 'habits') {
-      const { existing, warning: _w, action: _a, ...rest } = i
+      const { existing, warning: _w, action: _a, ...rest } = retime(i)
       const freq = op.days.length ? days : i.freq
-      return { ...rest, freq, goal: time || i.goal, include: true, action: existing ? 'update' : 'create', ...(existing ? { existing, warning: `Ya existe «${existing.name}» (${existing.freq}): se actualizarán sus días.` } : {}) }
+      return { ...rest, freq, goal: op.part || i.goal, include: true, action: existing ? 'update' : 'create', ...(existing ? { existing, warning: `Ya existe «${existing.name}» (${existing.freq}): se actualizarán sus días.` } : {}) }
     }
     const newFreq = i.newFreq.type === 'once' ? { type: 'once', date: op.date || i.newFreq.date } : op.days.length ? days : i.newFreq
-    return withWarning({ ...i, newFreq, newGoal: time || i.newGoal, include: true }, '')
+    const { assumed, ...kept } = i
+    return withWarning({ ...kept, newFreq, newGoal: op.part || i.newGoal, newTime: op.time ? clock : op.part ? '' : i.newTime, ...((op.time ? op.assumed : assumed) ? { assumed: true } : {}), include: true }, '')
   })
   const when = msg.kind === 'events' || !recurring ? (op.date ? `para ${whenLabel(op.date, today)}` : `con hora nueva (${time})`) : op.days.length ? `a ${freqLabel(days)}` : `con hora nueva (${time})`
   return { items, text: `Listo, en la tarjeta ${rows.length === 1 ? `«${nameOf(msg.kind, rows[0])}» pasa` : `los ${rows.length} pasan`} ${when}${op.date && time ? `, ${time}` : ''}. ${PENDING}` }

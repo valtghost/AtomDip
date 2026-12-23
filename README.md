@@ -5,6 +5,7 @@ Guía personal de hábitos con calendario. Muestra exactamente qué te toca hace
 - **Hoy**: hábitos programados para el día, marcar/desmarcar con un clic y barra de progreso.
 - **Calendario**: vista mensual y semanal, con indicadores por día; al tocar un día ves y marcas sus hábitos, y ves sus ingresos y gastos. Filtro *Todo / Hábitos / Finanzas* (ver abajo).
 - **Hábitos**: crear, editar y eliminar (nombre, meta opcional, color y frecuencia diaria, por días de la semana o **un solo día** con su fecha, para citas y tareas puntuales: aparecen solo ese día en *Hoy* y *Calendario*). Para eliminar, en toda la app, mantén pulsada la papelera 1,5 s.
+- **Hora opcional** en hábitos, eventos, carpetas y subtareas: ordena el día y dibuja la línea de tiempo de hoy (ver *Hora y orden del día*).
 - **Carpetas**: con días y subtareas marcables, p. ej. *Brazo* los lunes con sus ejercicios, o los ingredientes de una receta para un solo día (ver *Carpetas*).
 - **Temporizador por hábito** con alarma al terminar (ver *Temporizador*).
 - **Finanzas**: varios ingresos fijos (sueldo, alquileres…) que se abonan solos, gastos fijos recurrentes, ingresos extra, gastos por bloque con etiquetas libres, método 50/30/20 con porcentajes editables y periodo quincenal o mensual (ver abajo).
@@ -13,14 +14,24 @@ Guía personal de hábitos con calendario. Muestra exactamente qué te toca hace
 - Modo oscuro por defecto con opción a modo claro, diseño responsivo.
 - **Dipas**: asistente básico (modo Local gratis sin IA, o IA con tu clave gratuita de Gemini o Groq; Anthropic opcional) que agenda actividades, convierte un horario en hábitos, crea carpetas con subtareas, pone temporizadores, responde si te alcanza para una compra, renombra, mueve o elimina hábitos y eventos, registra gastos, ingresos extra y préstamos, elimina gastos fijos y crea ingresos fijos o les cambia el día, siempre con tu confirmación (ver abajo).
 - **PWA**: se puede instalar en el celular o el escritorio y funciona sin conexión.
-- **Respaldo**: exporta e importa tus datos (hábitos, carpetas, estadísticas y finanzas) como JSON desde la pestaña *Hábitos*.
+- **Respaldo**: exporta e importa tus datos (hábitos, carpetas, estadísticas y finanzas) como JSON desde el menú *Más opciones* (⋮) de la cabecera.
 - **Cuenta y sincronización (opcional)**: con correo y contraseña, tus datos se copian en la nube y en tus otros dispositivos. Sin cuenta, todo funciona igual (ver *Cuenta y sincronización*).
 
 Hecho con React + Vite + Tailwind CSS + lucide-react. Sin backend propio: opcionalmente, un proxy para Gemini ([`proxy/`](proxy/README.md)) y Supabase para las cuentas ([`supabase/`](supabase/schema.sql)).
 
+## Hora y orden del día
+
+Campo **Hora (opcional)** en hábitos, eventos, carpetas y subtareas (en estas, tras el botón del reloj). Es cuándo empieza; el **Tiempo** (temporizador) es cuánto dura. Los hábitos a dejar o moderar no llevan hora.
+
+- **Orden**, igual en *Hoy*, *Calendario* y *Hábitos*: primero lo que tiene hora, de más temprano a más tarde; al final, lo que no. Los empates conservan su orden. Una carpeta sin hora propia va donde empieza su primera subtarea con hora. Una sola función: `sortByTime` en `src/lib/times.js`.
+- **Línea de tiempo**: en *Calendario*, con el día de hoy elegido, muestra la hora actual, lo siguiente y cuánto falta para cada bloque. Se actualiza cada minuto, se detiene con la pestaña oculta y pasa sola al día nuevo a medianoche. **No avisa ni suena**: solo orienta. En otros días se ve la lista por hora, sin cuenta atrás.
+- **24 h o 12 h**: en *Ajustes › Formato de hora* (24 h por defecto; se guarda en este navegador, `atomdip:time-format`). El selector de hora es el del dispositivo y usa su propio formato.
+- **Horas que ya tenías en la nota** («15:00 · con Ana»): se leen como hora sin tocar tus datos; pasan al campo cuando editas ese hábito. «Lun 18:00 · Mié 7:00» no es una sola hora y se queda como nota.
+- Cambiar la hora cuenta desde hoy: los días pasados conservan la suya.
+
 ## Carpetas
 
-Botón **Nueva carpeta** (en *Hoy* y *Hábitos*, debajo de *Nuevo hábito*): nombre, color, frecuencia (diaria, días de la semana o un solo día; obligatoria) y de 1 a 30 subtareas. *Enter* pasa a la siguiente y puedes pegar una lista, una por línea.
+Botón **Nueva carpeta** (en *Hoy* y *Hábitos*; en el móvil, en *Hoy*, solo el icono): nombre, color, frecuencia (diaria, días de la semana o un solo día; obligatoria) y de 1 a 30 subtareas. *Enter* pasa a la siguiente y puedes pegar una lista, una por línea.
 
 - En *Hoy* y en el detalle del *Calendario* se despliega con sus subtareas; el círculo marca o desmarca todas. En las celdas del calendario, con espacio, se ve «Brazo 2/5».
 - **El marcado es por fecha**: el lunes que viene empieza sin marcar.
@@ -39,11 +50,11 @@ En *Nuevo hábito* / *Editar hábito*, el interruptor **Tiempo** (apagado por de
 
 Pestaña *Finanzas*, junto a *Hoy* y *Calendario*.
 
-- **Periodo**: el selector inferior cambia entre **Quincenal** y **Mensual**. Mensual = mes calendario; quincenal = del 1 al 15 o del 16 al último día del mes. Con las flechas ves periodos anteriores o siguientes; *Actual* vuelve al de hoy.
-- **Ingresos fijos** (sección propia, justo antes de *Gastos fijos* y con el mismo aspecto): puedes tener **varios**. Cada uno es *un nombre, un monto y un día del mes* (p. ej. `Depa 2B – Carlos`, `S/ 950.00`, día 10). Ese día se registra solo un abono **Automático** que se suma al disponible y queda en el historial. Cada fila muestra `Día N · próximo <fecha>`, el monto en verde, interruptor para pausar/activar, **Duplicar** (en escritorio en la fila; en el móvil, dentro de *Editar*), editar y eliminar (los abonos ya registrados se quedan). El encabezado muestra el total mensual de los activos y lo que aún falta por llegar en el periodo. Si cobras dos veces al mes, crea dos ingresos (o duplica uno y cambia el día). Ejemplo: quien alquila tres departamentos crea tres ingresos, días 3, 10 y 25, cada uno con su monto.
+- **Periodo**: el menú *Opciones de Finanzas* (⋮, junto a las flechas) cambia entre **Quincenal** y **Mensual**. Mensual = mes calendario; quincenal = del 1 al 15 o del 16 al último día del mes. Con las flechas ves periodos anteriores o siguientes; *Actual* vuelve al de hoy.
+- **Ingresos fijos** (sección propia, justo antes de *Gastos fijos* y con el mismo aspecto): puedes tener **varios**. Cada uno es *un nombre, un monto y un día del mes* (p. ej. `Depa 2B – Carlos`, `S/ 950.00`, día 10). Ese día se registra solo un abono **Automático** que se suma al disponible y queda en el historial. Cada fila muestra `Día N · próximo <fecha>`, el monto en verde, y el botón «⋯» despliega el interruptor para pausar/activar, **Editar**, **Duplicar** y eliminar (los abonos ya registrados se quedan). El encabezado muestra el total mensual de los activos y lo que aún falta por llegar en el periodo. Si cobras dos veces al mes, crea dos ingresos (o duplica uno y cambia el día). Ejemplo: quien alquila tres departamentos crea tres ingresos, días 3, 10 y 25, cada uno con su monto.
   - El modal pide solo nombre, monto y día; la fecha de inicio está en *Opciones avanzadas* (por defecto hoy). Si el día de este mes ya pasó, el modal avisa de que ese abono no se registrará, salvo que elijas una fecha de inicio anterior (entonces se registra al guardar).
 - **Ingresos extra**: monto, fecha y descripción. Se suman al periodo según su fecha.
-- **Gastos fijos**: alquiler, servicios, suscripciones… con nombre, monto, bloque del método y etiqueta opcional, día del mes, interruptor activar/pausar, editar y eliminar. El día indicado se registra solo un gasto **Automático** que descuenta del disponible y entra al historial y al presupuesto.
+- **Gastos fijos**: alquiler, servicios, suscripciones… con nombre, monto, bloque del método y etiqueta opcional, día del mes y, tras «⋯», interruptor activar/pausar, editar y eliminar. Encima de la lista, una línea dice si caben en tu ingreso o qué bloque se pasa; al abrirla sale el detalle. El día indicado se registra solo un gasto **Automático** que descuenta del disponible y entra al historial y al presupuesto.
 - **Reglas de la programación automática** (ingresos fijos y gastos fijos):
   - *Fin de mes*: si el día no existe en el mes (29, 30 o 31 en meses cortos), se ejecuta el último día de ese mes (28 o 29 de febrero según el año).
   - *Fecha de inicio*: por defecto hoy. Si el día de este mes ya pasó, no se registra hacia atrás, salvo que elijas una fecha de inicio anterior.
@@ -65,8 +76,8 @@ Pestaña *Finanzas*, junto a *Hoy* y *Calendario*.
   - *Al crear o editar un gasto fijo*: el modal muestra, mientras escribes monto, día o bloque, cómo quedaría su bloque (`Con este gasto, Gustos quedaría en S/ 170.00 de S/ 450.00 al mes` o `te excedes por S/ Z`), el total de fijos frente al ingreso y, en vista quincenal, la quincena donde cae.
 - **Gastos: bloque y etiqueta**: cada gasto tiene monto, fecha y uno de los 3 bloques (**Necesidades**, **Gustos**, **Ahorro / Inversión**). No hay categorías que configurar: la **Etiqueta (opcional)** es texto libre («Galleta» en Gustos, etiqueta «Comida»). Una etiqueta nueva se guarda sola y la próxima vez aparece como sugerencia. Los gastos que ya tenían descripción la conservan en *Detalle*. Lógica en `src/lib/tags.js`.
 - **Si vienes de una versión con categorías**: al abrir la app, cada gasto y gasto fijo pasa al bloque de su categoría y el nombre de la categoría queda como etiqueta; las categorías propias sin gastos quedan como sugerencias. Lo mismo ocurre con respaldos antiguos y con los datos de la nube. Los datos anteriores se quedan intactos en `atomdip:finance:v1`: en *Ajustes › Finanzas antes de la actualización* puedes descargar esa copia o eliminarla (solo se descarta sola si el navegador se queda sin espacio, o al borrar los datos o cambiar de cuenta).
-- **Historial**: filtros por rango (periodo, mes, 3 meses, año, todo o personalizado), tipo (gastos, ingresos extra, abonos de ingresos fijos o todo), bloque, etiqueta y búsqueda; resumen por etiqueta con total y porcentaje (toca una para filtrar), y lista cronológica.
-- **Moneda**: PEN (S/) por defecto para quien empieza; si ya usabas otra, se conserva. Es, configurable con cualquier código ISO de 3 letras (pequeño botón con el código, p. ej. `PEN`, en la tarjeta de disponible). Solo cambia el formato: no hay conversión.
+- **Historial**: filtros por rango (periodo, mes, 3 meses, año, todo o personalizado), tipo (gastos, ingresos extra, abonos de ingresos fijos o todo), bloque y etiqueta (tras *Bloque y etiqueta*) y búsqueda; resumen por etiqueta con total y porcentaje (toca una para filtrar), y lista cronológica.
+- **Moneda**: PEN (S/) por defecto para quien empieza; si ya usabas otra, se conserva. Es, configurable con cualquier código ISO de 3 letras (menú *Opciones de Finanzas*). Solo cambia el formato: no hay conversión.
 - **Migración desde el ingreso fijo único** (versiones anteriores, automática al abrir o al importar un respaldo):
   - *Con días de pago*: se crea un ingreso fijo por cada día (`Ingreso fijo`, o `Ingreso fijo 1` / `Ingreso fijo 2`) con el monto repartido como antes, el mismo estado activo/pausado, fecha de inicio y última fecha revisada. Los abonos ya registrados se asignan al ingreso de su día, así que no se duplican ni se pierden.
   - *Sin días de pago* (antiguo modo clásico): se crea `Ingreso fijo` con el monto mensual el día 1 (en vista quincenal, dos ingresos, día 1 y día 16, con la mitad cada uno) que empieza el 1.º del mes actual; se registra a lo sumo el abono de este mes, así que el periodo actual muestra lo mismo que antes. Los periodos anteriores, que antes calculaban el ingreso sin guardarlo, ahora muestran solo lo realmente registrado (sin ingreso fijo). Si ya había abonos este mes, no se genera el del día 1.
@@ -80,14 +91,14 @@ El *Calendario* muestra los ingresos y gastos junto a los hábitos, con el nombr
 - **Qué sale**: hoy y los días pasados, solo los movimientos registrados, con su fecha y monto reales. Después de hoy, además, las próximas fechas de los ingresos y gastos fijos **activos** (desde su fecha de inicio; día 29–31 → último día en meses cortos). Un movimiento automático que borraste no reaparece, y nada sale dos veces.
 - **Celdas**: en *Mes*, hasta 3 marcas en móvil, 1 línea en tablet y 2 en PC, con «+N»; *Semana* muestra todos los nombres y, desde tablet, el monto.
 - **Detalle del día**: secciones *Hábitos* y *Finanzas*, con monto, estado y balance del día si hay más de un movimiento. Al pulsar un movimiento se abre *Finanzas* en el periodo de esa fecha con su fila resaltada (si está programado, la del ingreso o gasto fijo).
-- **Filtro** *Todo / Hábitos / Finanzas*: afecta a las celdas y al detalle; se recuerda en `atomdip:calendar-filter` (no entra en los respaldos).
+- **Filtro** *Todo / Hábitos / Finanzas*, en el menú junto a *Mes/Semana*: afecta a las celdas y al detalle; se recuerda en `atomdip:calendar-filter` (no entra en los respaldos).
 
 ## Integridad temporal
 
 Los hábitos, carpetas y subtareas **solo se marcan y desmarcan hoy**, según la fecha local del dispositivo. El resto es de solo lectura.
 
 - **Calendario**: los días pasados se abren para ver qué se hizo y qué faltó. Un candado indica «Día cerrado · solo lectura» y el mismo texto sale al intentar marcar, con ratón, dedo o teclado. En días futuros: «Aún no llega · se marca ese mismo día». Si pasa la medianoche con la app abierta, *Hoy* cambia de día.
-- **Editar o eliminar cuenta desde hoy**: al cambiar el nombre, la meta, los días o las subtareas, o al eliminar, se archiva cómo era antes (`archive`, y `since` en el hábito vigente). Calendario, nota y racha leen los días pasados con esa versión. El color y el temporizador no se archivan.
+- **Editar o eliminar cuenta desde hoy**: al cambiar el nombre, la meta, la hora, los días o las subtareas, o al eliminar, se archiva cómo era antes (`archive`, y `since` en el hábito vigente). Calendario, nota y racha leen los días pasados con esa versión. El color y el temporizador no se archivan.
 - **Eventos de un día**: no se crean, mueven ni editan en una fecha pasada. Uno pasado sí se puede llevar a hoy o más adelante; en su día queda lo que hubo.
 - **Dipas** no tiene herramienta para marcar. Si le pides marcar o corregir otro día, responde: «El día cerrado no se reescribe; la nota y la racha se construyen hoy.» Una tarjeta de ayer confirmada hoy se vuelve a validar.
 - **Lo que aún puede cambiar el pasado**: cambiar el reloj o la zona horaria del dispositivo; importar un respaldo, restaurar una copia o elegir la versión de la nube (son restauraciones y reemplazan los datos); y editar los datos del navegador a mano. Lo editado o eliminado antes de esta versión no se guardó y no se puede reconstruir.
@@ -131,7 +142,7 @@ Botón flotante **Dipas** (abajo a la derecha). En el móvil abre una hoja casi 
 **Qué hace** (tono de mentor: culto, sereno y firme con amabilidad, en 1-3 frases salvo que pidas profundizar, sin frases vacías ni emojis. Conversa y aconseja sobre cualquier tema; en finanzas da orientación general, sin recomendar productos de inversión concretos; el estilo está en `PERSONALITY` y las reglas en `RULES`, ambos en `src/lib/dipas/prompt.js`):
 
 - **Agendar** tareas o actividades de un día: «el lunes 28 tengo dentista a las 10:30». Si falta el año usa la próxima vez que ocurra. Si dices el día de la semana junto a la fecha, la app comprueba que coincidan (p. ej. el 21 de enero de 2027 es jueves: si dices «lunes 21 de enero», Dipas pregunta qué fecha quieres).
-- **Horario de estudio → Hábitos**: pega tu horario y Dipas propone un hábito semanal por tema con sus días (y la hora en la nota). Si ya existe un hábito con el mismo nombre, propone actualizar sus días u omitirlo (no duplica).
+- **Horario de estudio → Hábitos**: pega tu horario y Dipas propone un hábito semanal por tema con sus días y su hora: «tengo tenis los lunes a las 3pm» → *Tenis*, lunes, 15:00. Con una hora distinta según el día, un hábito por hora. Si ya existe un hábito con el mismo nombre, propone actualizar sus días u omitirlo (no duplica).
 - **¿Me alcanza?**: «me quedan 200 en Gustos y quiero algo de 400». El cálculo lo hace la app (ver abajo) y Dipas explica el resultado: cuánto falta y desde qué fecha podrías comprarlo.
 - Consultar tu agenda («¿qué tengo el viernes?») y un resumen de Finanzas.
 - **Estadísticas**: «¿en qué me fue mal este mes?», «mi nota de noviembre», «mi racha» (responde con las cifras de la app y un plan breve), «cierra el mes», «cierra el mes de finanzas», «recalcula noviembre» y «cambia el día de cierre al 15», estas cuatro con tarjeta para confirmar.
@@ -147,15 +158,15 @@ Botón flotante **Dipas** (abajo a la derecha). En el móvil abre una hoja casi 
 - **Ingresos fijos**: «cambia mi sueldo a los días 2 de cada mes», «el lunes me pagan mi sueldo, me van a empezar a pagar los 20» (ver *Ingresos fijos desde el chat*).
 - **Préstamos**: «me han prestado 135 y los tengo que devolver el 22 de enero» (ver *Préstamos desde el chat*).
 - **Carpetas y rutinas**: «crea una carpeta Brazo los lunes con curl, press y fondos», «dame una rutina de gym» (ver *Carpetas, rutinas y temporizadores desde el chat*).
-- **Temporizadores**: «voy a leer un libro hoy», «establece un temporizador de una hora, voy a leer».
+- **Temporizadores**: «voy a meditar 15 minutos», «voy a leer un libro hoy», «establece un temporizador de una hora, voy a leer».
 
 **Nunca cambia nada por su cuenta**: agendar, crear hábitos, renombrar, mover, eliminar y registrar un ingreso o un gasto se muestran en una tarjeta con **Confirmar / Cancelar** (en lotes puedes desmarcar elementos; el lápiz edita el nombre). Con una tarjeta pendiente también puedes escribir una corrección («pásalo para mañana», «que se llame 'Trotar'»): cambia la tarjeta, que sigue sin guardarse; cualquier otro mensaje espera a que confirmes o canceles. Solo al confirmar se guarda o se borra, y antes se vuelve a validar. En Finanzas añade gastos e ingresos extra, elimina gastos fijos y crea ingresos fijos o les cambia el día o el monto. No crea, cambia ni pausa gastos fijos, no borra ni pausa ingresos fijos, y no edita ni borra movimientos, etiquetas o porcentajes (eso se hace en Finanzas). Esto es igual con cualquier motor.
 
-**Pantalla inicial**: una presentación de tres líneas (qué resuelve, qué no hace y el motor en uso) y sugerencias rápidas: *¿Qué tengo hoy?*, *Cómo voy este mes* y *Rutina de gym en carpetas* se envían al pulsarlas; *Agenda algo para mañana*, *¿Me alcanza para una compra?*, *Convertir mi horario en hábitos*, *Poner un temporizador*, *Registrar un ingreso extra*, *Registrar un gasto*, *Eliminar un gasto fijo*, *Cambiar el día de mi sueldo* y *Eliminar un hábito* dejan una plantilla editable en el campo.
+**Pantalla inicial**: una frase y cinco sugerencias; *Más ideas* muestra las demás. Lo que sale de tu navegador se resume bajo el campo de texto, con *Más info*. Sugerencias: *¿Qué tengo hoy?*, *Cómo voy este mes* y *Rutina de gym en carpetas* se envían al pulsarlas; *Agenda algo para mañana*, *¿Me alcanza para una compra?*, *Convertir mi horario en hábitos*, *Poner un temporizador*, *Registrar un ingreso extra*, *Registrar un gasto*, *Eliminar un gasto fijo*, *Cambiar el día de mi sueldo* y *Eliminar un hábito* dejan una plantilla editable en el campo.
 
 ### Títulos y varias tareas
 
-- **Títulos** (`src/lib/dipas/local/titles.js`): se quitan las frases de instrucción y el relleno («crea un hábito para», «hoy tengo que», «pásalo para», «mi», «por favor»); los momentos («durante las mañanas», «a las 7») van a la nota; las siglas quedan en mayúsculas (CV, PDF, UI) y «esta app» es AtomDip. Lo que pongas **entre comillas** se conserva tal cual.
+- **Títulos** (`src/lib/dipas/local/titles.js`): se quitan las frases de instrucción y el relleno («crea un hábito para», «hoy tengo que», «pásalo para», «mi», «por favor»); los momentos («durante las mañanas») van a la nota, la hora («a las 7») a su campo y la duración («15 minutos») al temporizador; las siglas quedan en mayúsculas (CV, PDF, UI) y «esta app» es AtomDip. Lo que pongas **entre comillas** se conserva tal cual.
 - **Separar** (`local/tasks.js`): «y», comas, «;» y saltos de línea separan solo si lo que sigue es una tarea propia (empieza por un verbo, es una cita como «dentista y gimnasio» o trae su fecha). «Jugar básquet con Juan y Pedro» y «comprar pan y leche» son una sola. La fecha del principio vale para todas; si una trae la suya, manda la suya. Sin fecha, pregunta una vez para todas.
 - **Crear hábitos** (`local/habit.js`): «crea un hábito para salir a correr los lunes por las mañanas» → *Salir a correr*. Si no dices los días, los pregunta.
 - **Defensa en código**: si un modelo propone un título que en realidad es una orden («Pásalo para mejor», «Crea un hábito para…»), se rechaza y recibe el error. Excepción: lo escribiste entre comillas.
@@ -217,12 +228,14 @@ Botón flotante **Dipas** (abajo a la derecha). En el móvil abre una hoja casi 
 
 ### Carpetas, rutinas y temporizadores desde el chat
 
-- **Carpetas** (`propose_folders`, `local/folder.js`): una o varias a la vez, hasta 14 por tarjeta y 30 subtareas cada una. En lote, un día por línea: «Crea carpetas: / Lunes Pecho: press, fondos / Martes Espalda: remo». «Los lunes» se repite; «para el lunes» u «hoy» es un solo día. Si falta el nombre, el contenido o el día, pregunta. En la tarjeta se desmarcan carpetas y subtareas y se edita el nombre.
-- **Sin duplicados**: si ya hay una carpeta con ese nombre y esos días, solo se añaden las subtareas que faltan. «Agrega curl a la carpeta Brazo» hace lo mismo.
+- **Carpetas** (`propose_folders`, `local/folder.js`): una o varias a la vez, hasta 14 por tarjeta y 30 subtareas cada una. En lote, un día por línea: «Crea carpetas: / Lunes Pecho: press, fondos / Martes Espalda: remo». «Los lunes» se repite; «para el lunes» u «hoy» es un solo día. Si falta el nombre, el contenido o el día, pregunta. En la tarjeta se desmarcan carpetas y subtareas y se editan el nombre y las horas.
+- **Horarios en carpetas**: «crea una carpeta con mi horario de ISIL» pregunta los cursos (no los inventa); con «Cálculo lunes y miércoles 8 a 10, Física martes 3pm» propone una carpeta por día con cada curso y su hora. El final de un rango queda escrito («hasta las 10:00»): la app solo guarda la hora de inicio.
+- **Sin duplicados**: si ya hay una carpeta con ese nombre y esos días, solo se añaden las subtareas que faltan o se actualiza su hora. «Agrega curl a la carpeta Brazo» hace lo mismo.
 - **Rutinas**: primero se presentan y luego Dipas pregunta si las agrega como carpetas; la tarjeta sale solo tras el «sí». Si el motor tiene búsqueda web, la busca aunque no pulses el globo, en un turno sin herramientas; la propuesta va en otro turno, sin web. Si no hay búsqueda (Gemini compartido, algunos modelos de Groq, Local) o falla, lo dice y da una rutina general. En modo Local es una plantilla de gimnasio incluida en la app, según los días que pidas.
 - **Temporizador** (`propose_timer`, `local/timer.js`): si cuentas una actividad para hoy sin duración, pregunta si quieres temporizador y, si dices que sí, cuánto («una hora», «hora y media», «1h30», «90 segundos»; un número solo son minutos). Con «no» queda lo de siempre: agendarla si dijiste «hoy». Si ya diste la duración, va directo a la tarjeta. Usa el hábito que ya tengas para ese día, o crea un evento. Al confirmar empieza la cuenta (se puede desmarcar).
-- En Local, sin la palabra «temporizador», solo lo pregunta con frases «voy a…» y verbos de una lista (leer, estudiar, entrenar, cocinar…), para hoy y sin hora. «Voy a pagar…», «voy a comprar…» o «el lunes voy a…» siguen como antes.
+- En Local, sin la palabra «temporizador», solo lo pregunta con frases «voy a…» y verbos de una lista (leer, estudiar, entrenar, cocinar…), para hoy y sin hora. Con la duración basta «meditar 15 minutos»; con hora («…a las 7 de la noche») es un evento de hoy con su temporizador. «Voy a pagar…», «voy a comprar…» o «el lunes voy a…» siguen como antes.
 - **Con IA**, el código rechaza una carpeta antes de presentar la rutina y un temporizador cuya duración no dijiste (`flowGuard` en `tools.js`).
+- **Hora y duración nunca quedan como texto**: `schemas.js` las pasa a su campo venga la propuesta de Local o de un modelo, y solo retira lo que es la hora o la duración; el resto de la nota se conserva. «Hace 15 minutos», «15 minutos antes» o «3 series de 30 segundos» no son duraciones. Tus notas guardadas no se tocan.
 
 ### Conversación en tiempo real
 
@@ -259,7 +272,7 @@ Reglas en código (`src/lib/dipas/local/`), sin llamar a ninguna API. Usa las mi
 - **Compras sin bloque**: «¿me alcanza para 400?» se calcula con **Gustos** y Dipas lo dice; «en total» o «disponible» mira el dinero libre general.
 - La memoria del diálogo dura lo que la pestaña (no se guarda); *Borrar conversación* la reinicia.
 
-- **Fechas**: hoy, mañana, pasado mañana, «el viernes», «este viernes» (incluye hoy), «el próximo martes», «el lunes de la próxima semana», «el 21», «21 de enero», «lunes 21 de enero de 2027», «21/01», «21/01/2027», «en 3 días», «en dos semanas», «dentro de un mes». Hora en la nota («a las 4pm», «10:30», «7 de la tarde», «por la tarde»). Varias tareas con «;», comas, saltos de línea o «y» (ver *Títulos y varias tareas*).
+- **Fechas**: hoy, mañana, pasado mañana, «el viernes», «este viernes» (incluye hoy), «el próximo martes», «el lunes de la próxima semana», «el 21», «21 de enero», «lunes 21 de enero de 2027», «21/01», «21/01/2027», «en 3 días», «en dos semanas», «dentro de un mes». Hora («a las 4pm», «10:30», «7 de la tarde», «mediodía»); «por la tarde» va a la nota. Una hora sin aclarar se supone (de 1 a 6, tarde; de 7 a 11, mañana) y la tarjeta lo avisa para que la cambies. Varias tareas con «;», comas, saltos de línea o «y» (ver *Títulos y varias tareas*).
 - **Horarios**: «Lunes: Matemáticas 18:00-20:00», «Física: martes y jueves 16-18», «Lun/Mié/Vie - Inglés», «L-V: Lectura», bloques (día y luego temas con viñetas), tablas copiadas de una hoja de cálculo (tabuladores, «|», comas o espacios) con o sin columna de horas. Las líneas que no entiende se listan y no se agregan.
 - **Compras**: «¿me alcanza para 400 en gustos?», «puedo gastar 350 en salidas», «quiero comprar algo de S/ 1,200.50», «2 mil». Bloques (gustos/deseos, necesidades, ahorro/inversión) o tus etiquetas. Siempre usa los datos reales de Finanzas, no la cifra que menciones.
 - **Consultas**: «¿qué tengo mañana?», «qué hay esta semana», «la próxima semana», «el fin de semana», «cómo voy este mes», «cuánto me queda en gustos», «resumen de finanzas».
@@ -323,8 +336,8 @@ Animaciones de movimiento (solo `opacity`, `transform`/`translate`, `filter` y, 
 | **Magnification** | Efecto lupa tipo dock en la barra de pestañas de escritorio: la pestaña más cercana al cursor crece más y sus vecinas menos. Solo con ratón. | `--mag-max` (crecimiento máximo, `0.2` = +20 %), `--mag-sigma` (ancho de la campana en px), `--mag-dur` (suavizado) |
 | **Blur** | Al pasar el cursor o enfocar con teclado un hábito de la lista, los demás se desenfocan ligeramente. Solo con 2+ hábitos y en dispositivos con hover; con 2–3 hábitos usa el 60 % del desenfoque. | `--blur-amount`, `--blur-opacity`, `--blur-dur` |
 | **Mantener para eliminar** | Todas las papeleras (hábitos, ingresos y gastos fijos, movimientos y el botón *Eliminar* de los modales) se confirman manteniéndolas pulsadas: un relleno rojo claro avanza de izquierda a derecha; si sueltas antes, se vacía hacia atrás; al completarse se pone roja, dice «Eliminado» y la fila sale. En las listas, la papelera conserva su tamaño y una píldora superpuesta se despliega hacia la izquierda (no mueve nada). Ratón, táctil (sin menú de long-press; arrastrar el dedo fuera cancela) y teclado (mantener Espacio/Enter). Un toque corto muestra «Mantén pulsado para eliminar». Con lector de pantalla (clic sin pulsación) se pide confirmación. Sustituye a los avisos `confirm`. | `--hold-dur` (1,5 s), `--hold-ease` (llenado), `--hold-release` (vaciado), `--hold-done-pause` (cuánto se ve «Eliminado»), `--hold-exit-dur` (salida de la fila) |
-| **Imán** | Las celdas del calendario (mes y semana), *Nuevo hábito*, *Gasto*, *Ingreso extra* y los controles *Resumen/Historial* y *Quincenal/Mensual* se acercan un poco al cursor cuando está a menos de 150 px, y su texto/icono algo más. Al alejarse vuelven con suavidad. Solo con ratón; un único listener global con `requestAnimationFrame`, sin re-render. Se marca con `data-magnet` (`data-magnet="group"` + `data-magnet-inner` en controles segmentados). | `--magnet-radius` (px), `--magnet-pull`, `--magnet-pull-inner`, `--magnet-strength` (factor por zona; el calendario usa `.6`), `--magnet-dur`, `--magnet-return` |
-| **Pastilla deslizante** | En todas las pestañas y controles segmentados (barra de escritorio, *Mes/Semana*, *Todo/Hábitos/Finanzas*, *Resumen/Historial*, *Quincenal/Mensual*, *Diario/Días específicos*) el fondo activo es una pastilla compartida que se desliza: el borde delantero va primero y el trasero le alcanza después, así se estira y vuelve a su tamaño. Se recoloca sola al redimensionar (ResizeObserver). La barra inferior del móvil no tiene pastilla (marca la pestaña con color), así que no cambia. | `--pill-lead`, `--pill-trail`, `--pill-lag`, `--pill-ease-lead`, `--pill-ease-trail` |
+| **Imán** | Las celdas del calendario (mes y semana), *Nuevo hábito*, *Gasto*, *Ingreso extra* y el control *Resumen/Historial* se acercan un poco al cursor cuando está a menos de 150 px, y su texto/icono algo más. Al alejarse vuelven con suavidad. Solo con ratón; un único listener global con `requestAnimationFrame`, sin re-render. Se marca con `data-magnet` (`data-magnet="group"` + `data-magnet-inner` en controles segmentados). | `--magnet-radius` (px), `--magnet-pull`, `--magnet-pull-inner`, `--magnet-strength` (factor por zona; el calendario usa `.6`), `--magnet-dur`, `--magnet-return` |
+| **Pastilla deslizante** | En todas las pestañas y controles segmentados (barra de escritorio, *Mes/Semana*, *Resumen/Historial*, *Diario/Días específicos*) el fondo activo es una pastilla compartida que se desliza: el borde delantero va primero y el trasero le alcanza después, así se estira y vuelve a su tamaño. Se recoloca sola al redimensionar (ResizeObserver). La barra inferior del móvil no tiene pastilla (marca la pestaña con color), así que no cambia. | `--pill-lead`, `--pill-trail`, `--pill-lag`, `--pill-ease-lead`, `--pill-ease-trail` |
 | **Búsqueda expandible** | En *Finanzas › Historial*, junto a *Movimientos*: una lupa que al pulsarla (o con `Ctrl K` / `⌘K` en Mac, solo con el historial abierto) se desenrolla hacia la izquierda hasta un campo ancho con «Buscar movimientos» y el atajo a la derecha. Escape lo vacía y lo pliega; al perder el foco vacío, se pliega. | `--search-dur` |
 
 Con `prefers-reduced-motion: reduce` las transiciones son casi instantáneas, la lupa y el imán se desactivan, la pastilla cambia sin estirarse y el shared element se omite. Mantener para eliminar sigue pidiendo 1,5 s (es la confirmación), pero el relleno aparece por opacidad en lugar de deslizarse. Los paneles de pestaña que salen llevan `inert` y `aria-hidden`.
@@ -335,7 +348,7 @@ Solo con breakpoints de Tailwind (no se detecta el dispositivo). Por debajo de *
 
 - **Hoy**: hábitos a la izquierda y progreso del día a la derecha (fijo al hacer scroll).
 - **Calendario**: rejilla ancha con celdas más altas (hasta 5 etiquetas por día en *Mes*) y el día seleccionado en un panel lateral fijo.
-- **Finanzas › Resumen**: izquierda, disponible, acciones y método de presupuesto; derecha, ingresos fijos, gastos fijos y movimientos. El selector *Quincenal/Mensual* deja de flotar y se coloca a la derecha de *Resumen/Historial* (flotando en el centro quedaría sobre el hueco entre columnas).
+- **Finanzas › Resumen**: izquierda, disponible, acciones y método de presupuesto; derecha, ingresos fijos, gastos fijos y movimientos.
 - **Finanzas › Historial**: filtros en una barra horizontal; lista de movimientos ancha y, a su lado, totales y resumen por etiqueta.
 - **Hábitos**: cuadrícula de 2 columnas.
 
@@ -350,11 +363,11 @@ Todo se guarda en `localStorage` del navegador y del dispositivo que uses. Si ad
 - Si borras los datos del sitio o usas otro navegador/dispositivo, no verás tus hábitos.
 - Hábitos, finanzas, estadísticas y Dipas se guardan en claves separadas (`atomdip:v1`, `atomdip:finance:v2`, `atomdip:stats:v1` y `atomdip:dipas:v1`). Un respaldo sin estadísticas conserva las que tengas. Las recaídas y ocurrencias (`slips`), las carpetas (`items`) y la duración de los temporizadores (`timer`, en segundos) van dentro de los hábitos y entran en los respaldos; la cuenta en curso (`atomdip:timers:v1`) no, e importar un respaldo la detiene. Dipas (claves API, ajustes y conversación) no entra en los respaldos.
 - Los eventos de un solo día se guardan como hábitos con frecuencia `{ type: 'once', date }`. Los respaldos antiguos importan sin cambios; una versión antigua de la app no entendería un respaldo con eventos de un día.
-- Usa **Exportar respaldo** (pestaña *Hábitos*) para guardar un archivo `.json` y **Importar respaldo** para restaurarlo o pasarlo a otro dispositivo. El archivo se valida antes de aplicarse. Los respaldos antiguos (solo hábitos) siguen importando y no tocan tus finanzas; los respaldos de finanzas de versiones anteriores (con el ingreso fijo único, con o sin días de pago) también importan y se migran a ingresos fijos como se explica arriba.
+- Usa **Exportar respaldo** (menú *Más opciones* de la cabecera) para guardar un archivo `.json` y **Importar respaldo** para restaurarlo o pasarlo a otro dispositivo. El archivo se valida antes de aplicarse. Los respaldos antiguos (solo hábitos) siguen importando y no tocan tus finanzas; los respaldos de finanzas de versiones anteriores (con el ingreso fijo único, con o sin días de pago) también importan y se migran a ingresos fijos como se explica arriba.
 
 ## Cuenta y sincronización
 
-Botón de ajustes (engranaje) de la cabecera. El punto de color indica el estado: verde, sincronizado; azul, sincronizando; ámbar, pendiente o esperando tu respuesta; rojo, detenido (Ajustes dice por qué).
+*Más opciones › Ajustes*, en la cabecera. El punto de color indica el estado: verde, sincronizado; azul, sincronizando; ámbar, pendiente o esperando tu respuesta; rojo, detenido (Ajustes dice por qué).
 
 - **Qué se sube**: hábitos, carpetas, completados, finanzas (con los porcentajes), recaídas y ocurrencias de los hábitos a dejar o moderar, estadísticas (cierres de Hábitos y de Finanzas, día de cierre y racha máxima), conversación de Dipas, motor y modelos elegidos. **Qué no**: claves de IA, la aceptación del Gemini compartido, la cuenta en curso de los temporizadores, el tema y la sesión. Es una lista blanca: `src/lib/cloud/document.js`.
 - **Cuándo**: siempre se guarda antes en el navegador; a los 2,5 s se sube en segundo plano, y también al ocultar la pestaña. Se baja al abrir, al volver a la pestaña y al recuperar la conexión. Sin red, los cambios esperan y se reintentan.
@@ -382,7 +395,7 @@ Para desarrollo, copia `.env.example` como `.env.local` (git lo ignora) y comple
 
 **Plan gratuito**: un proyecto con poca actividad durante unos 7 días se pausa; se reactiva desde el panel ([detalles](https://supabase.com/docs/guides/platform/free-project-pausing)). Mientras tanto la app sigue con los datos del navegador y los cambios quedan pendientes.
 
-**Al cambiar el formato de los datos**, sube `SCHEMA` en `src/lib/cloud/document.js`: así una app antigua deja de sincronizar en vez de borrar campos que no conoce. Ahora es la 5 (hábitos a dejar o moderar y cierres de Finanzas; la 4 trajo las versiones pasadas de los hábitos; la 3 trajo estadísticas y la 2, bloques y etiquetas); los documentos anteriores se convierten al leerlos y **no hace falta volver a ejecutar el SQL**. Un dispositivo con la app antigua abierta avisará de que hay que recargarla.
+**Al cambiar el formato de los datos**, sube `SCHEMA` en `src/lib/cloud/document.js`: así una app antigua deja de sincronizar en vez de borrar campos que no conoce. Ahora es la 6 (hora en hábitos, carpetas y subtareas; la 5 trajo los hábitos a dejar o moderar y los cierres de Finanzas; la 4 trajo las versiones pasadas de los hábitos; la 3 trajo estadísticas y la 2, bloques y etiquetas); los documentos anteriores se convierten al leerlos y **no hace falta volver a ejecutar el SQL**. Un dispositivo con la app antigua abierta avisará de que hay que recargarla.
 
 ## Correr en local
 
@@ -455,6 +468,9 @@ AtomDip/
 │   │   ├── HabitModal.jsx         # Crear/editar hábito (diario, días específicos o un solo día; interruptor Tiempo)
 │   │   ├── FolderModal.jsx        # Crear/editar carpeta y sus subtareas
 │   │   ├── HabitFields.jsx        # Color y frecuencia (comunes a ambos)
+│   │   ├── TimeField.jsx          # Hora opcional: campo y etiqueta editable de las tarjetas
+│   │   ├── DayTimeline.jsx        # Línea de tiempo de hoy en el Calendario
+│   │   ├── Menu.jsx               # Menús de controles secundarios y acciones de fila
 │   │   ├── TimerPicker.jsx        # Selector de horas, minutos y segundos
 │   │   ├── HabitTimer.jsx         # Contador junto al hábito y avisos al terminar
 │   │   ├── cloud/                 # Ajustes, formulario de cuenta, elección de datos y contraseña nueva
@@ -477,6 +493,7 @@ AtomDip/
 │       ├── plans.js               # Planes de mejora y sus temas de búsqueda genéricos
 │       ├── advice.js              # Frases ligadas a los hábitos o bloques más flojos
 │       ├── folders.js             # Carpetas: subtareas, marcado por fecha
+│       ├── times.js               # Hora opcional: validación, orden del día, formato y línea de tiempo (useTime.js: preferencia y reloj por minuto)
 │       ├── timers.js              # Temporizadores: cálculo por hora de fin (useTimers.js: estado y pestañas; alarm.js: sonido)
 │       ├── useFinance.js          # Estado y persistencia de Finanzas
 │       ├── finance.js             # Cálculos puros: dinero, periodos, presupuesto, filtros, validación
@@ -489,7 +506,7 @@ AtomDip/
 │       ├── useToday.js            # Fecha de hoy que se actualiza al pasar la medianoche
 │       ├── habits.js              # Colores, frecuencia, texto de lista vacía
 │       └── dates.js               # Utilidades de fechas
-├── tests/                         # Pruebas de Dipas, carpetas, temporizadores, el proxy, Finanzas, la migración, Calendario, estadísticas de Hábitos y Finanzas, hábitos a dejar o moderar, integridad temporal, sincronización y seguridad (npm test)
+├── tests/                         # Pruebas de Dipas, carpetas, horas y orden, temporizadores, el proxy, Finanzas, la migración, Calendario, estadísticas de Hábitos y Finanzas, hábitos a dejar o moderar, integridad temporal, sincronización y seguridad (npm test)
 ├── index.html
 ├── vite.config.js
 ├── tailwind.config.js

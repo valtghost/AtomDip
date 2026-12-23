@@ -1,5 +1,6 @@
-import { Pencil, Plus, Repeat } from 'lucide-react'
+import { ChevronDown, Ellipsis, Pencil, Plus, Repeat } from 'lucide-react'
 import { Switch } from './Modal.jsx'
+import { rowAction, useRowMenu } from '../Menu.jsx'
 import HoldToDeleteButton from '../HoldToDeleteButton.jsx'
 import { blockOf, formatMoney, halfLabel, pctText } from '../../lib/finance.js'
 import { splitText } from '../../lib/budgetSplit.js'
@@ -36,6 +37,14 @@ export default function FixedExpenses({ rules, currency, today, pending, plan, p
   const monthly = plan.month.fixed
   const half = period.type === 'biweekly' ? plan.halves[period.half - 1] : null
 
+  // Lo importante se lee sin abrir el detalle: si algo se pasa, dónde.
+  const scopes = [plan.month, half].filter(Boolean)
+  const tight = plan.month.income > 0 && scopes.some((s) => s.over > 0 || s.blocks.some((b) => b.over > 0))
+  const fits = plan.month.income === 0 ? 'Aún no se puede comparar con tu ingreso'
+    : scopes.some((s) => s.over > 0 && s.income > 0) ? 'Superan tu ingreso: ver el detalle'
+      : tight ? `Se pasan de lo asignado: ${[...new Set(scopes.flatMap((s) => s.blocks.filter((b) => b.over > 0).map((b) => b.label)))].join(', ')}`
+        : `Caben en tu ingreso (${pctText(plan.month.pct)})`
+
   return (
     <div className="space-y-3">
       <div className="flex items-baseline justify-between gap-3">
@@ -48,7 +57,11 @@ export default function FixedExpenses({ rules, currency, today, pending, plan, p
       </div>
 
       {monthly > 0 && (
-        <div className="card space-y-2 px-4 py-3 text-xs tabular-nums">
+        <details className="group text-xs tabular-nums">
+          <summary className={`flex min-h-9 cursor-pointer list-none items-center gap-1.5 rounded-lg [&::-webkit-details-marker]:hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/60 ${tight ? NEG : 'muted'}`}>
+            <ChevronDown size={14} className="shrink-0 transition-transform group-open:rotate-180" aria-hidden="true" />{fits}
+          </summary>
+          <div className="space-y-2 pb-1 pl-5 pt-1">
           {plan.month.income === 0 ? (
             <p className="muted">Fijos: {money(monthly)}/mes. Agrega tus ingresos fijos para ver si caben en tu ingreso y en tu método {splitText(plan.split)}.</p>
           ) : (
@@ -60,7 +73,8 @@ export default function FixedExpenses({ rules, currency, today, pending, plan, p
             </div>
           )}
           <p className="muted">Se calcula con tus gastos fijos e ingresos fijos activos, aunque el día de cargo aún no llegue.{half ? ' Cada gasto e ingreso fijo cuenta entero en la quincena donde cae su día.' : ''}</p>
-        </div>
+          </div>
+        </details>
       )}
 
       {rules.length === 0 ? (
@@ -69,36 +83,44 @@ export default function FixedExpenses({ rules, currency, today, pending, plan, p
           <button type="button" onClick={onNew} className="mt-3 inline-flex items-center gap-1.5 text-emerald-600 hover:underline dark:text-emerald-400"><Plus size={15} />Agregar gasto fijo</button>
         </div>
       ) : (
-        <ul className="space-y-2">
-          {rules.map((r) => {
-            const block = blockOf(r.block)
-            const next = nextOccurrence(expenseRule(r), today)
-            const meta = [block.label, r.tag, `Día ${r.day}`, r.active ? (next ? `próximo ${fmtShort(fromKey(next.date))}` : '') : 'Pausado'].filter(Boolean).join(' · ')
-            return (
-              <li key={r.id} data-fin-id={r.id}>
-                <div className={`card flex items-center gap-3 py-2.5 pl-4 pr-2 transition-opacity ${r.active ? '' : 'opacity-60'}`}>
-                  <span className="h-3 w-3 shrink-0 rounded-full" style={{ backgroundColor: block.color }} aria-hidden="true" />
-                  <button type="button" onClick={() => onEdit(r)} className="min-w-0 flex-1 text-left">
-                    <span className="flex items-center gap-1.5 truncate text-sm font-medium"><Repeat size={12} className="shrink-0 muted" aria-hidden="true" />{r.name}</span>
-                    <span className="block truncate text-xs muted">{meta}</span>
-                  </button>
-                  <span className="shrink-0 text-sm font-medium tabular-nums">−{money(r.amount)}</span>
-                  <Switch checked={r.active} onChange={(v) => onToggle(r.id, v)} label={`${r.active ? 'Pausar' : 'Activar'} ${r.name}`} className="mx-1" />
-                  <button type="button" className="icon-btn hidden h-8 w-8 sm:inline-flex" onClick={() => onEdit(r)} aria-label={`Editar ${r.name}`}><Pencil size={15} /></button>
-                  <HoldToDeleteButton className="icon-btn h-8 w-8 hover:!text-rose-500" onConfirm={() => onDelete(r)} label={`Eliminar ${r.name}`}
-                    hint="Mantén pulsado para eliminar (los cargos ya registrados se quedan)"
-                    confirmText={`¿Eliminar el gasto fijo "${r.name}"? Dejará de descontarse; los cargos ya registrados se quedan en el historial.`} />
-                </div>
-              </li>
-            )
-          })}
+        <ul className="rows">
+          {rules.map((r) => <Row key={r.id} r={r} today={today} money={money} onEdit={onEdit} onDelete={onDelete} onToggle={onToggle} />)}
           <li>
-            <button type="button" onClick={onNew} className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-stone-300 py-2.5 text-sm muted hover:border-stone-400 hover:text-stone-900 dark:border-ink-600 dark:hover:text-stone-100">
+            <button type="button" onClick={onNew} className="flex w-full items-center gap-1.5 rounded-b-2xl px-4 py-2.5 text-sm muted hover:bg-stone-100 hover:text-stone-900 dark:hover:bg-ink-800 dark:hover:text-stone-100">
               <Plus size={16} />Nuevo gasto fijo
             </button>
           </li>
         </ul>
       )}
     </div>
+  )
+}
+
+function Row({ r, today, money, onEdit, onDelete, onToggle }) {
+  const menu = useRowMenu(r.name)
+  const block = blockOf(r.block)
+  const next = nextOccurrence(expenseRule(r), today)
+  const meta = [block.label, r.tag, `Día ${r.day}`, r.active ? (next ? `próximo ${fmtShort(fromKey(next.date))}` : '') : 'Pausado'].filter(Boolean).join(' · ')
+  return (
+    <li data-fin-id={r.id}>
+      <div className="flex items-center gap-3 py-2 pl-4 pr-2">
+        <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${r.active ? '' : 'opacity-50'}`} style={{ backgroundColor: block.color }} aria-hidden="true" />
+        <button type="button" onClick={() => onEdit(r)} className={`min-w-0 flex-1 rounded-md text-left ${r.active ? '' : 'opacity-60'}`}>
+          <span className="flex items-center gap-1.5 text-sm font-medium"><Repeat size={12} className="shrink-0 muted" aria-hidden="true" /><span className="truncate">{r.name}</span></span>
+          <span className="block truncate text-xs muted">{meta}</span>
+        </button>
+        <span className={`shrink-0 text-sm font-medium tabular-nums ${r.active ? '' : 'opacity-60'}`}>−{money(r.amount)}</span>
+        <button {...menu.button}><Ellipsis size={16} /></button>
+      </div>
+      {menu.open && (
+        <div id={menu.id} className="flex flex-wrap items-center gap-1 px-2 pb-2">
+          <span className="inline-flex items-center gap-2 px-2 text-xs"><Switch checked={r.active} onChange={(v) => onToggle(r.id, v)} label={`${r.active ? 'Pausar' : 'Activar'} ${r.name}`} /><span className="max-[374px]:sr-only">{r.active ? 'Activo' : 'Pausado'}</span></span>
+          <button type="button" className={rowAction} onClick={() => onEdit(r)} aria-label={`Editar ${r.name}`}><Pencil size={14} />Editar</button>
+          <HoldToDeleteButton className="icon-btn ml-auto h-9 w-9 hover:!text-rose-500" onConfirm={() => onDelete(r)} label={`Eliminar ${r.name}`}
+            hint="Mantén pulsado para eliminar (los cargos ya registrados se quedan)"
+            confirmText={`¿Eliminar el gasto fijo "${r.name}"? Dejará de descontarse; los cargos ya registrados se quedan en el historial.`} />
+        </div>
+      )}
+    </li>
   )
 }

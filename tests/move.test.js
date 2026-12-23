@@ -39,7 +39,7 @@ test('lote de varios: pregunta cuál', () => {
 test('tras Cancelar vuelve a proponer el evento con la fecha nueva', () => {
   const { proposal } = chat([], [card([{ title: 'Comprar pintura', date: TODAY, note: '9:00' }], 'cancelled')]).say('pasalo para mañana mejor')
   assert.equal(proposal.kind, 'events')
-  assert.deepEqual([proposal.items[0].title, proposal.items[0].date, proposal.items[0].note], ['Comprar pintura', '2026-12-22', '9:00'])
+  assert.deepEqual([proposal.items[0].title, proposal.items[0].date, proposal.items[0].time], ['Comprar pintura', '2026-12-22', '09:00'])
 })
 
 test('por nombre, y tareas que solo parecen una orden', () => {
@@ -71,7 +71,7 @@ test('propose_move: valida ids, tipo y fecha; al confirmar solo cambia fecha o d
   const bad = [{ id: 'x', date: '2026-12-22' }, { id: 'cv', date: '2026-02-30' }, { id: 'cv', days: [1] }, { id: 'b', date: '2026-12-22' }, { id: 'cv' }, { id: 'b', days: [9] }]
   for (const it of bad) assert.equal(run('propose_move', { items: [it] }).isError, true, JSON.stringify(it))
   const { proposal } = run('propose_move', { items: [{ id: 'cv', date: '2026-12-22' }] })
-  assert.deepEqual(moveOps(proposal, habits, TODAY).ops, [{ id: 'cv', freq: once('2026-12-22'), goal: '10:30' }])
+  assert.deepEqual(moveOps(proposal, habits, TODAY).ops, [{ id: 'cv', freq: once('2026-12-22'), goal: '', time: '10:30' }])
   assert.throws(() => moveOps(proposal, [], TODAY), /ya no existe/)
 })
 

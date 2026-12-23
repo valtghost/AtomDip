@@ -100,7 +100,7 @@ test('nube: un documento antiguo se migra al leerlo y una versión anterior no p
   const doc = parseRow({ app: 'atomdip', habits: { habits: [], completions: {} }, finance: old(), dipas: {} })
   assert.equal(doc.finance.expenses.find((e) => e.id === 'e2').tag, 'Antojos')
   assert.deepEqual(parseRow(JSON.parse(JSON.stringify(toRow(doc)))), doc)
-  assert.equal(SCHEMA, 5) // una app con un número menor se detiene al ver uno mayor (engine) y la tabla rechaza bajar de versión:
+  assert.equal(SCHEMA, 6) // una app con un número menor se detiene al ver uno mayor (engine) y la tabla rechaza bajar de versión:
   assert.match(readFileSync(new URL('../supabase/schema.sql', import.meta.url), 'utf8'), /new\.schema_version < old\.schema_version/)
   assert.equal(isEmptyDoc(buildDoc({ finance: { currency: 'MXN', categories: [{ id: 'c', name: 'Comida', color: 'teal', block: 'needs' }] } })), true)
   assert.equal(isEmptyDoc(buildDoc({ finance: { ...defaultFinance(), currency: 'USD' } })), false)

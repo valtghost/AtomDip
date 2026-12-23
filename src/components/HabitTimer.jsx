@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { BellRing, Check, Clock, Pause, Play, RotateCcw, X } from 'lucide-react'
 import { fromKey, toKey } from '../lib/dates.js'
 import { useToday } from '../lib/useToday.js'
+import { useFmtTime } from '../lib/useTime.js'
 import { fmtClock, fmtDuration, leftMs } from '../lib/timers.js'
 
 // Contador junto al hábito (iniciar / pausar / reiniciar). Solo se puede iniciar en el día de hoy; en
@@ -25,7 +26,7 @@ export default function HabitTimer({ habit, date, timers }) {
   const start = () => timers.start(habit.id, habit.timer, day)
   return (
     <div className="flex shrink-0 items-center pr-2" role="group" aria-label={`Temporizador de ${habit.name}`}>
-      <span role="timer" className={`px-1 text-sm font-medium tabular-nums ${running || ended ? 'text-emerald-600 dark:text-emerald-400' : run ? '' : 'muted'}`}>{ended ? 'Terminado' : fmtClock(left)}</span>
+      <span role="timer" className={`px-1 text-sm font-medium tabular-nums ${running || ended ? 'text-emerald-600 dark:text-emerald-400' : run ? '' : 'muted'}`}>{ended ? 'Terminado' : run ? fmtClock(left) : fmtDuration(habit.timer)}</span>
       {!ended && (
         <button type="button" className="icon-btn h-8 w-8" onClick={running ? () => timers.pause(habit.id) : start} aria-label={`${running ? 'Pausar' : run ? 'Reanudar' : 'Iniciar'} temporizador de ${habit.name}`} title={running ? 'Pausar' : run ? 'Reanudar' : 'Iniciar'}>
           {running ? <Pause size={16} /> : <Play size={16} />}
@@ -36,12 +37,13 @@ export default function HabitTimer({ habit, date, timers }) {
   )
 }
 
-const hour = (ms) => new Date(ms).toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit' })
+const clockOf = (ms) => { const d = new Date(ms); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}` }
 
 // Avisos de cuentas terminadas: por encima de todo y en cualquier sección. Terminar no marca el hábito:
 // se ofrece con un botón, salvo que el día en que empezó ya haya cerrado (pasó la medianoche).
 export function TimerAlerts({ timers, isDone, onToggle }) {
   const today = toKey(useToday())
+  const show = useFmtTime()
   if (!timers.alerts.length) return null
   return (
     <div className="pointer-events-none fixed inset-x-0 top-0 z-[60] flex flex-col items-center gap-2 px-4 pt-[calc(1rem+env(safe-area-inset-top))]">
@@ -51,7 +53,7 @@ export function TimerAlerts({ timers, isDone, onToggle }) {
             <BellRing size={18} className="mt-0.5 shrink-0 text-emerald-500" aria-hidden="true" />
             <span className="min-w-0 flex-1">
               <span className="block break-words font-medium">Terminó el tiempo de «{habit.name}»</span>
-              <span className="block text-xs muted">{fmtDuration(run.duration)}{run.late ? ` · terminó a las ${hour(run.endedAt)}, sin alarma: AtomDip estaba cerrada o en pausa` : timers.muted ? ' · el navegador no dejó sonar la alarma' : ''}</span>
+              <span className="block text-xs muted">{fmtDuration(run.duration)}{run.late ? ` · terminó a las ${show(clockOf(run.endedAt))}, sin alarma: AtomDip estaba cerrada o en pausa` : timers.muted ? ' · el navegador no dejó sonar la alarma' : ''}</span>
             </span>
           </p>
           {run.day < today && <p className="mt-2 pl-7 text-xs muted">Empezó un día que ya cerró: no se puede marcar.</p>}

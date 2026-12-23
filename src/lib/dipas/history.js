@@ -32,6 +32,7 @@ import { fmtDuration, isDuration } from '../timers.js'
 import { MAX_SUBTASK_NAME, MAX_SUBTASKS } from '../folders.js'
 import { BLOCK_IDS, blockOf, DEFAULT_CURRENCY } from '../finance.js'
 import { cleanSources } from './providers/stream.js'
+import { padTime } from '../times.js'
 import { quitFields } from '../quit.js'
 import { closingDayText, isClosingDay, isMonth, monthName } from '../stats.js'
 
@@ -123,6 +124,10 @@ function sanitizeFreq(f) {
 const isCents = (n) => Number.isSafeInteger(n) && n > 0 && n <= MAX_CENTS
 const currencyOf = (c) => (typeof c === 'string' && /^[A-Z]{3}$/.test(c) ? c : DEFAULT_CURRENCY)
 
+// Campos opcionales de hora: la hora y si se supuso (la tarjeta lo avisa).
+const timeFields = (x) => { const time = padTime(x.time); return time ? { time, ...(x.assumed === true ? { assumed: true } : {}) } : {} }
+const whenFields = (i) => ({ ...timeFields(i), ...(isDuration(i.timer) ? { timer: i.timer } : {}) })
+
 function sanitizeItem(kind, i) {
   if (!i || typeof i !== 'object' || typeof i.key !== 'string') return null
   if (kind === 'stats') {
@@ -151,9 +156,9 @@ function sanitizeItem(kind, i) {
     const freq = sanitizeFreq(i.freq)
     const name = str(i.name, 60)
     const subs = (Array.isArray(i.subs) ? i.subs : []).slice(0, MAX_SUBTASKS).filter((s) => s && typeof s.key === 'string' && typeof s.name === 'string' && s.name.trim())
-      .map((s) => ({ key: s.key.slice(0, 40), name: str(s.name, MAX_SUBTASK_NAME), include: s.include !== false }))
+      .map((s) => ({ key: s.key.slice(0, 40), name: str(s.name, MAX_SUBTASK_NAME), ...timeFields(s), include: s.include !== false }))
     if (!freq || !name || !subs.length) return null
-    return { ...base, name, freq, subs, action: ['create', 'update', 'skip'].includes(i.action) ? i.action : 'create' }
+    return { ...base, name, freq, ...timeFields(i), subs, action: ['create', 'update', 'skip'].includes(i.action) ? i.action : 'create' }
   }
   if (kind === 'timer') {
     const freq = sanitizeFreq(i.freq)
@@ -177,7 +182,7 @@ function sanitizeItem(kind, i) {
     }
     const newFreq = sanitizeFreq(i.newFreq)
     if (!newFreq || (newFreq.type === 'once') !== (freq.type === 'once')) return null
-    return { ...out, newFreq, goal: str(i.goal, 60), newGoal: str(i.newGoal, 60) }
+    return { ...out, newFreq, goal: str(i.goal, 60), newGoal: str(i.newGoal, 60), ...(typeof i.newTime === 'string' ? { time: padTime(i.time), newTime: padTime(i.newTime), ...(i.assumed === true ? { assumed: true } : {}) } : {}) }
   }
   if (kind === 'delete_fixed') {
     const name = str(i.name, 60)
@@ -198,12 +203,12 @@ function sanitizeItem(kind, i) {
   }
   if (kind === 'events') {
     if (typeof i.title !== 'string' || typeof i.date !== 'string') return null
-    return { ...base, title: str(i.title, 60), date: str(i.date, 10), note: str(i.note, 60) }
+    return { ...base, title: str(i.title, 60), date: str(i.date, 10), note: str(i.note, 60), ...whenFields(i) }
   }
   if (typeof i.name !== 'string' || !i.freq || typeof i.freq !== 'object') return null
   const freq = i.freq.type === 'daily' ? { type: 'daily' } : Array.isArray(i.freq.days) ? { type: 'weekly', days: i.freq.days.filter((d) => Number.isInteger(d) && d >= 0 && d <= 6) } : null
   if (!freq) return null
-  const out = { ...base, name: str(i.name, 60), goal: str(i.goal, 60), freq, ...(isDuration(i.timer) ? { timer: i.timer } : {}), ...quitFields(i), action: ['create', 'update', 'skip'].includes(i.action) ? i.action : 'create' }
+  const out = { ...base, name: str(i.name, 60), goal: str(i.goal, 60), freq, ...whenFields(i), ...quitFields(i), action: ['create', 'update', 'skip'].includes(i.action) ? i.action : 'create' }
   if (i.existing && typeof i.existing.id === 'string') out.existing = { id: i.existing.id, name: str(i.existing.name, 120), freq: str(i.existing.freq, 80) }
   return out
 }
@@ -260,13 +265,15 @@ const FINANCE_TEXT = {
   extra: (i) => `ingreso extra ${amountText(i)} · ${i.description} (${i.date})`,
 }
 
+const at = (i) => `${i.time ? ` ${i.time}` : ''}${i.timer ? `, ${fmtDuration(i.timer)}` : ''}`
+
 export function summarizeProposal(p) {
   const what = p.kind === 'events'
-    ? p.items.map((i) => `${i.title} (${i.date})`).join('; ')
+    ? p.items.map((i) => `${i.title} (${i.date}${at(i)})`).join('; ')
     : p.kind === 'rename'
       ? p.items.map((i) => `«${i.name}» → «${i.newName}»`).join('; ')
       : p.kind === 'move'
-      ? p.items.map((i) => `${i.name}: ${freqText(i.freq)} → ${freqText(i.newFreq)}`).join('; ')
+      ? p.items.map((i) => `${i.name}: ${freqText(i.freq)} → ${freqText(i.newFreq)}${i.newTime ? ` ${i.newTime}` : ''}`).join('; ')
       : p.kind === 'income'
       ? p.items.map((i) => `${amountText(i)} · ${i.description} (${i.date})`).join('; ')
       : p.kind === 'expense'
@@ -276,12 +283,12 @@ export function summarizeProposal(p) {
       : p.kind === 'finance'
       ? p.items.map((i) => `${FINANCE_TEXT[i.type](i)}${i.include ? '' : ' [desmarcado]'}`).join('; ')
       : p.kind === 'folders'
-      ? p.items.map((i) => `${i.name} (${freqText(i.freq)}): ${i.subs.filter((s) => s.include).map((s) => s.name).join(', ')}${i.include ? '' : ' [desmarcada]'}`).join('; ')
+      ? p.items.map((i) => `${i.name} (${freqText(i.freq)}${at(i)}): ${i.subs.filter((s) => s.include).map((s) => `${s.name}${at(s)}`).join(', ')}${i.include ? '' : ' [desmarcada]'}`).join('; ')
       : p.kind === 'stats'
       ? p.items.map((i) => (i.type === 'day' ? `día de cierre ${closingDayText(i.prevDay)} → ${closingDayText(i.day)}` : `${i.recalc ? 'recalcular' : 'cerrar'} ${monthName(i.month)}${i.scope ? ' en Finanzas' : ''} con ${i.pct} %`)).join('; ')
       : p.kind === 'timer'
       ? p.items.map((i) => `${i.name} (${freqText(i.freq)}), ${fmtDuration(i.seconds)}`).join('; ')
-      : p.items.map((i) => `${i.name} (${freqText(i.freq)})`).join('; ')
+      : p.items.map((i) => `${i.name} (${freqText(i.freq)}${at(i)})`).join('; ')
   return `[Dipas propuso ${VERB_TEXT[p.kind] || p.kind}: ${what.slice(0, 1500)} → ${STATUS_TEXT[p.status] || p.status}${p.resultText ? `. ${p.resultText}` : ''}]`
 }
 
