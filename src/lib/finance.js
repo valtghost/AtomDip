@@ -3,6 +3,7 @@
 // (enteros) para evitar errores de coma flotante.
 import { addDays, fromKey, toKey } from './dates.js'
 import { COLORS, uid } from './habits.js'
+import { cleanTag, mergeTags, tagKey } from './tags.js'
 import { DEFAULT_SPLIT, allocate, normalizeSplit, splitOf } from './budgetSplit.js'
 import { effectiveDay, incomeRule, isDay, projectedBetween, expenseRule, splitAmount } from './recurrence.js'
 
@@ -32,7 +33,7 @@ export const blocksOf = (state) => {
 // "1.234,50", "1234,5". Devuelve null si no es un monto válido (no admite negativos).
 export function parseAmount(input) {
   if (input == null) return null
-  const s = String(input).trim().replace(/[\s$€]/g, '')
+  const s = String(input).trim().replace(/^\s*S\/\.?/i, '').replace(/[\s$€]/g, '')
   if (!s || !/^\d[\d.,]*$/.test(s)) return null
   let intPart = s
   let frac = ''
@@ -68,7 +69,8 @@ export function centsToInput(cents) {
 
 export const sumCents = (list) => list.reduce((acc, x) => acc + x.amount, 0)
 
-export const CURRENCIES = ['MXN', 'USD', 'EUR', 'COP', 'ARS', 'CLP', 'PEN', 'GTQ', 'BOB', 'UYU', 'PYG', 'DOP', 'CRC', 'VES']
+export const CURRENCIES = ['PEN', 'USD', 'EUR', 'MXN', 'COP', 'ARS', 'CLP', 'GTQ', 'BOB', 'UYU', 'PYG', 'DOP', 'CRC', 'VES']
+export const DEFAULT_CURRENCY = 'PEN' // solo para quien empieza: la moneda guardada no se cambia
 const LOCALES = { MXN: 'es-MX', USD: 'es-US', EUR: 'es-ES', COP: 'es-CO', ARS: 'es-AR', CLP: 'es-CL', PEN: 'es-PE', GTQ: 'es-GT', BOB: 'es-BO', UYU: 'es-UY', PYG: 'es-PY', DOP: 'es-DO', CRC: 'es-CR', VES: 'es-VE' }
 
 export function isValidCurrency(code) {
@@ -83,7 +85,7 @@ export function isValidCurrency(code) {
 
 const fmtCache = new Map()
 // `short`: sin decimales si el monto es entero (etiquetas compactas del calendario).
-export function formatMoney(cents, currency = 'MXN', short = false) {
+export function formatMoney(cents, currency = DEFAULT_CURRENCY, short = false) {
   const digits = short && (cents || 0) % 100 === 0 ? 0 : 2
   const key = `${currency}:${digits}`
   let f = fmtCache.get(key)
@@ -160,15 +162,14 @@ export function periodSummary(state, p, today) {
   const total = expectedFixed + extraTotal
   const split = splitOf(state)
   const alloc = allocate(total, split)
-  const blockByCat = new Map(state.categories.map((c) => [c.id, c.block]))
   const spentBy = { needs: 0, wants: 0, savings: 0 }
-  for (const e of expenses) spentBy[blockByCat.get(e.categoryId) || 'needs'] += e.amount
+  for (const e of expenses) spentBy[e.block] += e.amount
   const spent = sumCents(expenses)
   // Gastos fijos activos que aún se cargarán en el periodo (fecha posterior a hoy), por bloque.
   // Son "comprometidos": no restan del Disponible ni cuentan como gastado hasta su día.
   const pendingBy = { needs: 0, wants: 0, savings: 0 }
   for (const r of state.fixedExpenses || []) {
-    pendingBy[blockByCat.get(r.categoryId) || 'needs'] += sumCents(projectedBetween(expenseRule(r), p.start, p.end, today))
+    pendingBy[r.block] += sumCents(projectedBetween(expenseRule(r), p.start, p.end, today))
   }
   const pendingExpenses = pendingBy.needs + pendingBy.wants + pendingBy.savings
   // Proyecciones (no cambian el Disponible, que sigue siendo solo lo ya cargado):
@@ -215,7 +216,7 @@ export function periodSummary(state, p, today) {
 //    16–31 → 2.ª; los días 29–31 se mueven al último día del mes, que siempre es ≥ 28, así que siguen
 //    en la 2.ª). No se parte a la mitad. Los ingresos fijos siguen la misma regla: cada uno cuenta en
 //    la quincena de su día (p. ej. un solo sueldo el día 30 → la 1.ª quincena tiene ingreso 0).
-// `draft` (opcional) simula un gasto fijo nuevo o editado ({ id?, amount, categoryId, day, active }):
+// `draft` (opcional) simula un gasto fijo nuevo o editado ({ id?, amount, block, day, active }):
 // sustituye a la regla con el mismo id o se añade.
 
 export const halfOfDay = (day) => (day <= 15 ? 1 : 2)
@@ -237,7 +238,6 @@ function planScope(state, income, fixedBy) {
 }
 
 export function fixedPlan(state, draft = null) {
-  const blockByCat = new Map(state.categories.map((c) => [c.id, c.block]))
   let rules = state.fixedExpenses || []
   if (draft) rules = draft.id && rules.some((r) => r.id === draft.id) ? rules.map((r) => (r.id === draft.id ? { ...r, ...draft } : r)) : [...rules, draft]
   const zero = () => ({ needs: 0, wants: 0, savings: 0 })
@@ -245,9 +245,8 @@ export function fixedPlan(state, draft = null) {
   const halves = [zero(), zero()]
   for (const r of rules) {
     if (!r.active || !(r.amount > 0)) continue
-    const block = blockByCat.get(r.categoryId) || 'needs'
-    month[block] += r.amount
-    if (isDay(r.day)) halves[halfOfDay(r.day) - 1][block] += r.amount
+    month[r.block] += r.amount
+    if (isDay(r.day)) halves[halfOfDay(r.day) - 1][r.block] += r.amount
   }
   const halfIncome = [0, 0]
   let income = 0
@@ -263,69 +262,62 @@ export const halfLabel = (half) => (half === 1 ? '1.ª quincena (1–15)' : '2.�
 export const pctText = (pct) => (pct == null ? '' : `${pct > 0 && pct < 10 ? pct.toFixed(1) : Math.round(pct)} %`)
 // ---------- Historial ----------
 
-const norm = (s) => s.toLocaleLowerCase('es').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+export const NO_TAG = '\u0000' // filtro "Sin etiqueta"
 
-// filters: { from, to, kind: 'expenses'|'extras'|'incomes'|'all', categoryId, block, query }
-export function filterMovements(state, { from = '', to = '', kind = 'expenses', categoryId = '', block = '', query = '' } = {}) {
-  const q = norm(query.trim())
-  const catById = new Map(state.categories.map((c) => [c.id, c]))
-  const matchText = (x, extra = '') => !q || norm(`${x.description} ${extra}`).includes(q)
+// filters: { from, to, kind: 'expenses'|'extras'|'incomes'|'all', tag, block, query }
+// tag: nombre de etiqueta, NO_TAG (sin etiqueta) o '' (todas).
+export function filterMovements(state, { from = '', to = '', kind = 'expenses', tag = '', block = '', query = '' } = {}) {
+  const q = tagKey(query)
+  const wanted = tag === NO_TAG ? '' : tagKey(tag)
+  const matchText = (x, extra = '') => !q || tagKey(`${x.description} ${extra}`).includes(q)
 
-  const expenses = kind === 'extras' || kind === 'incomes' ? [] : state.expenses.filter((x) => {
-    const cat = catById.get(x.categoryId)
-    return inRange(x.date, from, to) &&
-      (!categoryId || x.categoryId === categoryId) &&
-      (!block || cat?.block === block) &&
-      matchText(x, cat?.name || '')
-  })
-  // Los ingresos (extra y fijos) no tienen categoría ni bloque: se ocultan si se filtra por ellos.
-  const noIncome = categoryId || block
+  const expenses = kind === 'extras' || kind === 'incomes' ? [] : state.expenses.filter((x) =>
+    inRange(x.date, from, to) &&
+    (!tag || tagKey(x.tag) === wanted) &&
+    (!block || x.block === block) &&
+    matchText(x, `${x.tag} ${blockOf(x.block).label}`))
+  // Los ingresos (extra y fijos) no tienen etiqueta ni bloque: se ocultan si se filtra por ellos.
+  const noIncome = tag || block
   const extras = noIncome || (kind !== 'extras' && kind !== 'all') ? [] : state.extras.filter((x) => inRange(x.date, from, to) && matchText(x, 'ingreso extra'))
   const incomes = noIncome || (kind !== 'incomes' && kind !== 'all') ? [] : state.incomes.filter((x) => inRange(x.date, from, to) && matchText(x, 'ingreso fijo'))
   return { expenses, extras, incomes }
 }
 
-// Agrupa gastos por categoría: [{ category, total, count, pct }] de mayor a menor.
-export function groupByCategory(expenses, categories) {
+// Suma por etiqueta: [{ tag ('' = sin etiqueta), block (donde más pesa), total, count, pct }] de mayor a menor.
+export function groupByTag(expenses) {
   const total = sumCents(expenses)
   const map = new Map()
   for (const e of expenses) {
-    const g = map.get(e.categoryId) || { total: 0, count: 0 }
+    const k = tagKey(e.tag)
+    const g = map.get(k) || { tag: e.tag, total: 0, count: 0, by: { needs: 0, wants: 0, savings: 0 } }
     g.total += e.amount
     g.count += 1
-    map.set(e.categoryId, g)
+    g.by[e.block] += e.amount
+    map.set(k, g)
   }
-  const catById = new Map(categories.map((c) => [c.id, c]))
-  return [...map.entries()]
-    .map(([id, g]) => ({ category: catById.get(id) || { id, name: 'Sin categoría', color: 'slate', block: 'needs' }, ...g, pct: total ? (g.total / total) * 100 : 0 }))
+  return [...map.values()]
+    .map(({ by, ...g }) => ({ ...g, block: BLOCK_IDS.reduce((a, b) => (by[b] > by[a] ? b : a)), pct: total ? (g.total / total) * 100 : 0 }))
     .sort((a, b) => b.total - a.total)
 }
+
+// Título de un gasto: su detalle, su etiqueta o su bloque.
+export const expenseTitle = (x) => x.description || x.tag || blockOf(x.block).label
 
 // Movimientos en orden cronológico (más recientes primero).
 export const byDateDesc = (a, b) => (a.date === b.date ? (b.createdAt || 0) - (a.createdAt || 0) : a.date < b.date ? 1 : -1)
 
 // ---------- Datos por defecto y validación ----------
 
-export const seedCategories = () => [
-  { id: uid(), name: 'Renta / Servicios', color: 'sky', block: 'needs' },
-  { id: uid(), name: 'Comida', color: 'teal', block: 'needs' },
-  { id: uid(), name: 'Transporte', color: 'slate', block: 'needs' },
-  { id: uid(), name: 'Antojos', color: 'rose', block: 'wants' },
-  { id: uid(), name: 'Salidas', color: 'violet', block: 'wants' },
-  { id: uid(), name: 'Ahorro', color: 'emerald', block: 'savings' },
-  { id: uid(), name: 'Inversión', color: 'amber', block: 'savings' },
-]
-
 export const defaultFinance = () => ({
-  currency: 'MXN',
+  currency: DEFAULT_CURRENCY,
   period: 'monthly',
   budgetSplit: { ...DEFAULT_SPLIT }, // porcentajes del método (enteros que suman 100)
   fixedIncomes: [], // { id, name, amount, day, active, startDate, lastProcessed, createdAt }
-  categories: seedCategories(),
-  expenses: [],
+  tags: [], // etiquetas ya usadas, para sugerirlas: { name, block } (se guardan solas, ver tags.js)
+  expenses: [], // { id, amount, date, block, tag ('' = sin etiqueta), description, createdAt, ruleId?, occurrence? }
   extras: [],
   incomes: [], // abonos generados por los ingresos fijos (ruleId + occurrence)
-  fixedExpenses: [], // { id, name, amount, categoryId, day, active, startDate, lastProcessed, createdAt }
+  fixedExpenses: [], // { id, name, amount, block, tag, day, active, startDate, lastProcessed, createdAt }
 })
 
 const isCents = (n) => Number.isSafeInteger(n) && n > 0 && n <= MAX_CENTS
@@ -404,13 +396,38 @@ function migrateLegacyIncome(data, incomes, today) {
   return { fixedIncomes: rules, incomes }
 }
 
-function normalizeFixedExpense(x, today) {
+// ---------- Migración de categorías (versiones anteriores) ----------
+//
+// Antes cada gasto y gasto fijo tenía un `categoryId` y las categorías ({ id, name, color, block }) eran una
+// lista editable. Ahora guardan su `block` y, como `tag`, el nombre de esa categoría; la descripción no se toca.
+//  - Categoría que ya no existe -> Necesidades sin etiqueta (donde contaba antes).
+//  - Categoría sin gastos: se conserva como etiqueta sugerida si la creó o cambió el usuario; las que venían
+//    de fábrica sin usar se descartan.
+const FACTORY = new Set(['Renta / Servicios|sky|needs', 'Comida|teal|needs', 'Transporte|slate|needs', 'Antojos|rose|wants', 'Salidas|violet|wants', 'Ahorro|emerald|savings', 'Inversión|amber|savings'])
+
+// -> { old, tags, place } · place(x): { block, tag } de un gasto o gasto fijo, antiguo o nuevo.
+function migrateCategories(data) {
+  const cats = new Map()
+  for (const c of data.categories || []) {
+    if (c && typeof c === 'object' && isId(c.id) && cleanTag(c.name) && !cats.has(c.id)) cats.set(c.id, { name: cleanTag(c.name), color: c.color, block: BLOCK_IDS.includes(c.block) ? c.block : 'needs' })
+  }
+  const tags = mergeTags((data.tags || []).filter((t) => t && BLOCK_IDS.includes(t.block)))
+  for (const c of cats.values()) if (!FACTORY.has(`${c.name}|${c.color}|${c.block}`)) tags.add(c.name, c.block)
+  const place = (x) => {
+    const cat = cats.get(x.categoryId)
+    const block = BLOCK_IDS.includes(x.block) ? x.block : cat?.block || 'needs'
+    return { block, tag: tags.add(typeof x.tag === 'string' ? x.tag : cat?.name, block) }
+  }
+  return { old: Array.isArray(data.categories), tags, place }
+}
+
+function normalizeFixedExpense(x, today, place) {
   if (!x || typeof x !== 'object' || !isId(x.id) || !isCents(x.amount) || !isDay(x.day) || !cleanText(x.name, 60)) return null
   return {
     id: x.id,
     name: cleanText(x.name, 60),
     amount: x.amount,
-    categoryId: isId(x.categoryId) ? x.categoryId : '',
+    ...place(x),
     day: x.day,
     active: x.active !== false,
     ...ruleDates(x, today),
@@ -419,20 +436,18 @@ function normalizeFixedExpense(x, today) {
 }
 
 // Valida y normaliza los datos de Finanzas. Lanza Error si la estructura no sirve;
-// descarta movimientos inválidos y reasigna gastos huérfanos a una categoría "Otros".
+// descarta movimientos inválidos.
 // Retrocompatible: los datos de versiones anteriores reciben valores por defecto y el ingreso fijo
-// único (incomeMonthly / incomeSchedule) se migra a la lista de ingresos fijos (ver arriba).
+// único (incomeMonthly / incomeSchedule) se migra a la lista de ingresos fijos (ver arriba), y las
+// categorías, a bloque + etiqueta (ver migrateCategories). Es idempotente y determinista: dos dispositivos
+// que migran lo mismo obtienen lo mismo.
 export function validateFinance(data, today = toKey(new Date())) {
   if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('Los datos de finanzas tienen un formato inválido.')
-  for (const k of ['categories', 'expenses', 'extras', 'incomes', 'fixedExpenses', 'fixedIncomes']) {
+  for (const k of ['tags', 'categories', 'expenses', 'extras', 'incomes', 'fixedExpenses', 'fixedIncomes']) {
     if (data[k] != null && !Array.isArray(data[k])) throw new Error(`Finanzas: "${k}" debe ser una lista.`)
   }
 
-  const ids = new Set()
-  let categories = (data.categories || [])
-    .filter((c) => c && typeof c === 'object' && isId(c.id) && cleanText(c.name, 40) && !ids.has(c.id) && ids.add(c.id))
-    .map((c) => ({ id: c.id, name: cleanText(c.name, 40), color: COLORS[c.color] ? c.color : 'slate', block: BLOCK_IDS.includes(c.block) ? c.block : 'needs' }))
-  if (!categories.length) categories = seedCategories() // siempre debe existir al menos una
+  const { old, tags, place } = migrateCategories(data)
 
   const seen = new Set()
   const occurrences = new Set()
@@ -447,9 +462,9 @@ export function validateFinance(data, today = toKey(new Date())) {
     seen.add(x.id)
     return true
   }
-  let expenses = (data.expenses || []).map((x) => {
+  const expenses = (data.expenses || []).map((x) => {
     const m = normalizeMovement(x)
-    return m && { ...m, categoryId: isId(x.categoryId) ? x.categoryId : '' }
+    return m && { ...m, ...place(x) }
   }).filter(unique)
   const extras = (data.extras || []).map((x) => {
     const m = normalizeMovement(x)
@@ -466,25 +481,14 @@ export function validateFinance(data, today = toKey(new Date())) {
     ;({ fixedIncomes, incomes } = migrateLegacyIncome(data, incomes, today))
     fixedIncomes.forEach((r) => ruleIds.add(r.id))
   }
-  let fixedExpenses = (data.fixedExpenses || []).map((x) => normalizeFixedExpense(x, today)).filter((r) => r && !ruleIds.has(r.id) && ruleIds.add(r.id))
-
-  const catIds = new Set(categories.map((c) => c.id))
-  if (expenses.some((e) => !catIds.has(e.categoryId)) || fixedExpenses.some((r) => !catIds.has(r.categoryId))) {
-    let other = categories.find((c) => c.name.toLowerCase() === 'otros')
-    if (!other) {
-      other = { id: uid(), name: 'Otros', color: 'slate', block: 'needs' }
-      categories = [...categories, other]
-    }
-    expenses = expenses.map((e) => (catIds.has(e.categoryId) ? e : { ...e, categoryId: other.id }))
-    fixedExpenses = fixedExpenses.map((r) => (catIds.has(r.categoryId) ? r : { ...r, categoryId: other.id }))
-  }
+  const fixedExpenses = (data.fixedExpenses || []).map((x) => normalizeFixedExpense(x, today, place)).filter((r) => r && !ruleIds.has(r.id) && ruleIds.add(r.id))
 
   return {
-    currency: isValidCurrency(data.currency) ? data.currency : 'MXN',
+    currency: isValidCurrency(data.currency) ? data.currency : old ? 'MXN' : DEFAULT_CURRENCY, // 'MXN': lo que mostraban las versiones con categorías
     period: data.period === 'biweekly' ? 'biweekly' : 'monthly',
     budgetSplit: normalizeSplit(data.budgetSplit), // ausente o inválido (respaldos antiguos) -> 50/30/20
     fixedIncomes,
-    categories,
+    tags: tags.list,
     expenses,
     extras,
     incomes,

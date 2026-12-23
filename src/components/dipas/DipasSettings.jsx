@@ -63,7 +63,7 @@ function KeyForm({ dipas, p, onSaved }) {
     setMsg({ tone: r.warning ? 'warn' : 'ok', text: r.warning || 'Clave guardada en este navegador.' })
     if (!r.warning) onSaved?.()
   }
-  const tone = { error: 'text-rose-500', warn: 'text-amber-600 dark:text-amber-400', ok: 'text-emerald-600 dark:text-emerald-400' }
+  const tone = { error: 'text-rose-600 dark:text-rose-400', warn: 'text-amber-600 dark:text-amber-400', ok: 'text-emerald-600 dark:text-emerald-400' }
 
   return (
     <form onSubmit={save} className="space-y-2">
@@ -123,7 +123,7 @@ function ModelPicker({ dipas, p }) {
         </form>
       )}
       {custom && !err && !inList && current && <p className="text-xs muted">En uso: <span className="font-mono">{current}</span></p>}
-      {err && <p className="text-xs text-rose-500" role="alert">{err}</p>}
+      {err && <p className="text-xs text-rose-600 dark:text-rose-400" role="alert">{err}</p>}
     </div>
   )
 }

@@ -90,7 +90,7 @@ export default function FolderModal({ folder, onSave, onClose }) {
         <button type="button" onClick={() => insert(rows.length)} className="inline-flex items-center gap-1.5 rounded-lg px-1 py-1.5 text-sm text-emerald-600 hover:underline dark:text-emerald-400"><Plus size={15} />Agregar subtarea</button>
       </div>
 
-      {error && <p className="text-sm text-rose-500" role="alert">{error}</p>}
+      {error && <p className="text-sm text-rose-600 dark:text-rose-400" role="alert">{error}</p>}
     </Modal>
   )
 }

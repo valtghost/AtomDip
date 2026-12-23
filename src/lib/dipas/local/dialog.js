@@ -30,7 +30,7 @@
 //  - Renombrar («cámbiale el nombre a…»), mover («pásalo para mañana mejor») y crear hábitos sin días
 //    (edit.js). «lo» es lo último mencionado (env.last, de context.js); si no hay, pregunta cuál.
 import { fromKey } from '../../dates.js'
-import { formatMoney } from '../../finance.js'
+import { blockOf, formatMoney } from '../../finance.js'
 import { findDate } from './dates.js'
 import { taskTitles } from './events.js'
 import { maskQuotes } from './titles.js'
@@ -39,7 +39,7 @@ import { chooseOptions, fillHabit, fillMove, fillRename, handleHabit, handleMove
 import { parseHabit } from './habit.js'
 import { parseMove } from './move.js'
 import { parseRename } from './rename.js'
-import { findAmounts, findBlock, findCategory } from './purchase.js'
+import { findAmounts, findBlock, findTag } from './purchase.js'
 import { fold, removeSpans } from './text.js'
 import { displayQuery, genericOnly, parseDelete } from './delete.js'
 import { findMatches, itemLabel, queryTokens } from './match.js'
@@ -99,11 +99,11 @@ export const normalize = (s) => fold(s).replace(/[¿?¡!.,;:…"'«»()]+/g, ' '
 // ---------- Respuestas ----------
 
 export const LINES = {
-  greet: ['Hola. ¿Qué necesitas?', 'Hola. Dime qué agendo o qué reviso.', 'Buenas. ¿En qué te ayudo?'],
-  thanks: ['De nada.', 'Para eso estoy.', 'Cuando quieras.'],
-  ack: ['Bien. ¿Algo más?', 'Entendido.', 'Perfecto.'],
-  bye: ['Hasta luego.', 'Nos vemos.'],
-  smalltalk: ['Todo en orden. ¿Qué necesitas?', 'Operativo. ¿En qué te ayudo?'],
+  greet: ['Hola. ¿Por dónde empezamos hoy?', 'Hola. Dime qué agendo o qué revisamos.', 'Qué bueno verte por aquí. ¿Qué toca ahora?'],
+  thanks: ['De nada. Lo constante es mérito tuyo.', 'Para eso estoy.', 'Cuando quieras.'],
+  ack: ['Bien. ¿Seguimos con algo más?', 'Entendido.', 'Perfecto, un paso a la vez.'],
+  bye: ['Hasta luego. Mañana se continúa.', 'Nos vemos. Buen trabajo.'],
+  smalltalk: ['Todo en calma. ¿Qué avanzamos hoy?', 'Bien, con ganas de ordenar el día. ¿Qué toca?'],
   cancel: ['Hecho, lo dejo.', 'De acuerdo, no agendo nada.', 'Cancelado.'],
   cancelIdle: ['Entendido.', 'De acuerdo.'],
   caps: 'Agendo actividades de un día, paso tu horario a Hábitos, creo carpetas con subtareas, pongo temporizadores, reviso tu agenda y tus finanzas (incluido si te alcanza para una compra), renombro, muevo o borro hábitos y eventos, registro gastos, ingresos extra y préstamos, elimino gastos fijos, y creo ingresos fijos o les cambio el día. Nada se guarda ni se borra sin tu confirmación.',
@@ -112,10 +112,10 @@ export const LINES = {
   destructive: 'No reinicio ni vacío datos. Puedo eliminar un hábito o evento concreto, p. ej. «elimina el hábito de correr», siempre con tu confirmación.',
   delMass: 'No borro en bloque. Dime cuál quieres eliminar, p. ej. «elimina el hábito de correr».',
   delChat: 'La conversación se borra manteniendo pulsada la papelera de arriba.',
-  delFinance: 'Eso no lo borro: los movimientos, ingresos y categorías se eliminan desde Finanzas. Un gasto fijo sí, p. ej. «elimina el gasto fijo del gym».',
+  delFinance: 'Eso no lo borro: los movimientos e ingresos se eliminan desde Finanzas. Un gasto fijo sí, p. ej. «elimina el gasto fijo del gym».',
   delNothing: 'De acuerdo, no borro nada.',
   editSplit: 'Los porcentajes del método se cambian en Finanzas, con el icono Ajustar de su tarjeta; yo solo los leo.',
-  howDelete: 'Sí: dime cuál, p. ej. «elimina el hábito de correr», y te muestro una tarjeta para confirmar. También gastos fijos. Movimientos y categorías se borran desde Finanzas.',
+  howDelete: 'Sí: dime cuál, p. ej. «elimina el hábito de correr», y te muestro una tarjeta para confirmar. También gastos fijos. Los movimientos se borran desde Finanzas.',
   askDelete: '¿Qué hábito o evento elimino?',
   cancelDelete: 'De acuerdo, no borro nada.',
   cancelEdit: 'De acuerdo, no cambio nada.',
@@ -123,15 +123,15 @@ export const LINES = {
   notExtra: 'Entendido: no lo registro. Tu sueldo fijo se suma solo en Finanzas su día; si cambió, dime p. ej. «cambia mi sueldo a los 20».',
   web: 'Búsqueda web no disponible con Local. Elige Gemini, Groq (GPT-OSS) o Claude en Ajustes y activa Web.',
   oosWeb: 'Eso necesita la web y en modo Local no hay búsqueda. Elige Gemini, Groq (GPT-OSS) o Claude en Ajustes y activa Web.',
-  oos: 'Eso queda fuera de lo que hago: me ocupo de tu agenda, tus hábitos y tus finanzas.',
-  math: 'No hago cálculos generales; los de compras sí, con tus datos de Finanzas: «¿me alcanza para 400 en gustos?».',
+  oos: 'En modo Local solo entiendo frases sobre tu agenda, tus hábitos y tus finanzas. Para conversar de lo demás, elige Gemini, Groq o Claude en Ajustes.',
+  math: 'En modo Local no hago cálculos generales; los de compras sí, con tus datos de Finanzas: «¿me alcanza para 400 en gustos?».',
   askTitle: '¿Qué agendo?',
   askSchedule: 'Pégame el horario: una línea por tema o por día, con sus horas si las tiene.',
   askAmount: '¿De cuánto es la compra?',
   dropped: 'Lo dejo por ahora; cuando quieras, dímelo completo.',
   unknownMoney: 'No lo tengo claro. Si es una compra, dime monto y bloque: «¿me alcanza para 400 en gustos?».',
   unknown: [
-    'No lo tengo claro. Prueba con «¿qué tengo hoy?» o dime qué agendo y qué día.',
+    'No lo tengo claro. Prueba con «¿qué tengo hoy?», o dime qué agendo y qué día.',
     'No lo capté. Puedo agendar algo de un día, pasar un horario a hábitos, revisar tus finanzas, registrar un gasto o un ingreso extra, o cambiar el día de tu sueldo.',
   ],
 }
@@ -197,7 +197,7 @@ function incomeNext(p, env) {
 function handleIncome(inc, env) {
   if (inc.error) return reply(inc.error)
   const p = { kind: 'income', amount: inc.amount, multiple: inc.multiple, description: inc.description, date: inc.date }
-  const money = inc.amount ? formatMoney(inc.amount, env.currency || 'MXN') : ''
+  const money = inc.amount ? formatMoney(inc.amount, env.currency) : ''
   if (inc.fixed) return { ask: { ...p, need: 'confirm' }, text: `¿Es un ingreso extra, aparte de tu sueldo fijo? El sueldo fijo ya se registra solo en Finanzas.` }
   if (inc.confidence === 'low') return { ask: { ...p, need: 'confirm' }, text: money ? `¿Registro ${money} como ingreso adicional en Finanzas?` : '¿Lo registro como ingreso adicional en Finanzas?' }
   return incomeNext(p, env)
@@ -373,8 +373,8 @@ export function converse(rawText, env, core) {
 
   // Compra sin monto.
   if (PURCHASE_NOAMT.test(c) && !findAmounts(body, today).length) {
-    const cat = findCategory(body, env.categories || [])
-    return ask({ kind: 'purchase', need: 'amount', block: cat ? '' : block || '', category: cat ? cat.name : '' }, LINES.askAmount)
+    const tag = findTag(body, env.tags || [])
+    return ask({ kind: 'purchase', need: 'amount', block: tag ? '' : block || '', tag: tag ? tag.name : '' }, LINES.askAmount)
   }
 
   // Horario sin contenido.
@@ -441,15 +441,15 @@ function fill(p, body, env, core, today) {
     const amounts = findAmounts(body, today)
     if (!amounts.length) {
       const b = findBlock(body)
-      const cat0 = findCategory(body, env.categories || [])
-      if (!b && !cat0) return null
-      const label = cat0 ? cat0.name : { wants: 'Gustos', needs: 'Necesidades', savings: 'Ahorro / Inversión' }[b]
-      return { ask: { ...p, block: cat0 ? '' : b, category: cat0 ? cat0.name : '' }, text: `¿De cuánto es la compra en ${label}?` }
+      const tag0 = findTag(body, env.tags || [])
+      if (!b && !tag0) return null
+      const label = tag0 ? tag0.name : blockOf(b).label
+      return { ask: { ...p, block: tag0 ? '' : b, tag: tag0 ? tag0.name : '' }, text: `¿De cuánto es la compra en ${label}?` }
     }
-    const cat = p.category ? { name: p.category } : findCategory(body, env.categories || [])
+    const tag = p.tag ? { name: p.tag } : findTag(body, env.tags || [])
     const block = p.block || findBlock(body) || ''
-    const input = { amount: amounts[0].cents / 100, ...(cat ? { category: cat.name } : { block: block || 'wants' }) }
-    return tool('check_purchase', input, { assumedBlock: !cat && !block, otherAmounts: amounts.slice(1).map((a) => a.text) })
+    const input = { amount: amounts[0].cents / 100, ...(tag ? { tag: tag.name } : { block: block || 'wants' }) }
+    return tool('check_purchase', input, { assumedBlock: !tag && !block, otherAmounts: amounts.slice(1).map((a) => a.text) })
   }
   if (p.kind === 'schedule') {
     const r = core(body, env, { forceSchedule: true })

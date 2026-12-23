@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ChevronLeft, ChevronRight, Minus, Plus, Tags } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Minus, Plus } from 'lucide-react'
 import BudgetSummary from './finance/BudgetSummary.jsx'
 import BudgetSplitModal from './finance/BudgetSplitModal.jsx'
 import MovementList from './finance/MovementList.jsx'
@@ -7,18 +7,16 @@ import MovementModal from './finance/MovementModal.jsx'
 import CurrencyModal from './finance/CurrencyModal.jsx'
 import FixedIncomes from './finance/FixedIncomes.jsx'
 import FixedIncomeModal from './finance/FixedIncomeModal.jsx'
-import CategoryManager from './finance/CategoryManager.jsx'
 import FinanceHistory from './finance/FinanceHistory.jsx'
 import FixedExpenses from './finance/FixedExpenses.jsx'
 import FixedExpenseModal from './finance/FixedExpenseModal.jsx'
 import { Segmented } from './finance/Modal.jsx'
 import PillGroup from './SlidingPill.jsx'
 import { byDateDesc, fixedPlan, formatMoney, inPeriod, periodLabel, periodOf, periodSummary, shiftPeriod } from '../lib/finance.js'
-import { DEFAULT_SPLIT } from '../lib/budgetSplit.js'
 import { fromKey, toKey } from '../lib/dates.js'
 import { useToday } from '../lib/useToday.js'
 
-const NEG = 'text-rose-500 dark:text-rose-400'
+const NEG = 'text-rose-600 dark:text-rose-400'
 
 // Bajo el Disponible actual: lo que quedaría al descontar los gastos fijos que aún se cargarán en el
 // periodo (y al sumar los abonos de ingresos fijos que aún llegan). No cambia el Disponible actual.
@@ -57,7 +55,7 @@ export default function FinanceView({ fin, focus, onFocused }) {
   const today = useToday()
   const [anchor, setAnchor] = useState(() => (focus ? fromKey(focus.date) : null)) // null = periodo actual
   const [view, setView] = useState('summary') // 'summary' | 'history'
-  const [modal, setModal] = useState(null) // { type: 'expense'|'extra'|'income'|'currency'|'fixedIncome'|'fixed'|'categories'|'split', item?, draft? }
+  const [modal, setModal] = useState(null) // { type: 'expense'|'extra'|'income'|'currency'|'fixedIncome'|'fixed'|'split', item?, draft? }
   const todayKey = toKey(today)
 
   const period = useMemo(() => periodOf(finance.period, anchor || today), [finance.period, anchor, today])
@@ -130,7 +128,7 @@ export default function FinanceView({ fin, focus, onFocused }) {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <p className="text-sm muted">Finanzas · {finance.period === 'biweekly' ? 'Quincena' : 'Mes'}{isCurrent ? ' actual' : ''}</p>
-          <h1 className="mt-1 text-2xl font-semibold tracking-tight sm:text-3xl">{periodLabel(period)}</h1>
+          <h1 className="page-title mt-1">{periodLabel(period)}</h1>
         </div>
         <div className="flex items-center gap-1">
           <button className="icon-btn" onClick={() => move(-1)} aria-label="Periodo anterior"><ChevronLeft size={18} /></button>
@@ -154,7 +152,7 @@ export default function FinanceView({ fin, focus, onFocused }) {
               <div className="flex items-start justify-between gap-3">
                 <div>
                   <p className="text-sm muted">{isCurrent ? 'Disponible actual' : 'Disponible en este periodo'}</p>
-                  <p className={`mt-1 text-3xl font-semibold tracking-tight tabular-nums sm:text-4xl ${summary.available < 0 ? 'text-rose-500 dark:text-rose-400' : ''}`}>{money(summary.available)}</p>
+                  <p className={`mt-1 text-3xl font-semibold tracking-tight tabular-nums sm:text-4xl ${summary.available < 0 ? 'text-rose-600 dark:text-rose-400' : ''}`}>{money(summary.available)}</p>
                 </div>
                 <button type="button" onClick={() => setModal({ type: 'currency' })} aria-label={`Moneda: ${finance.currency}. Cambiar moneda`} title="Cambiar moneda"
                   className="rounded-lg border border-stone-200 px-2 py-1 text-xs font-medium tabular-nums muted hover:bg-stone-100 hover:text-stone-900 dark:border-ink-700 dark:hover:bg-ink-700 dark:hover:text-stone-100">{finance.currency}</button>
@@ -191,12 +189,9 @@ export default function FinanceView({ fin, focus, onFocused }) {
               <button data-magnet onClick={() => setModal({ type: 'extra' })} className="flex items-center gap-1.5 rounded-lg border border-stone-300 px-3 py-2 text-sm font-medium hover:bg-stone-100 dark:border-ink-600 dark:hover:bg-ink-800">
                 <span className="flex items-center gap-1.5"><Plus size={16} strokeWidth={2.5} />Ingreso extra</span>
               </button>
-              <button onClick={() => setModal({ type: 'categories' })} className="ml-auto flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm muted hover:bg-stone-100 hover:text-stone-900 dark:hover:bg-ink-700 dark:hover:text-stone-100">
-                <Tags size={16} />Categorías
-              </button>
             </div>
 
-            <BudgetSummary summary={summary} currency={finance.currency} onEdit={() => setModal({ type: 'split' })} onReset={() => fin.setBudgetSplit(DEFAULT_SPLIT)} />
+            <BudgetSummary summary={summary} currency={finance.currency} onEdit={() => setModal({ type: 'split' })} />
           </div>
 
           <div className="min-w-0 space-y-6">
@@ -215,7 +210,6 @@ export default function FinanceView({ fin, focus, onFocused }) {
 
             <FixedExpenses
               rules={finance.fixedExpenses}
-              categories={finance.categories}
               currency={finance.currency}
               today={todayKey}
               pending={summary.pendingExpenses}
@@ -228,13 +222,13 @@ export default function FinanceView({ fin, focus, onFocused }) {
             />
 
             <div className="space-y-3">
-              <h2 className="text-base font-medium">Gastos del periodo</h2>
-              <MovementList rows={expenseRows} categories={finance.categories} currency={finance.currency} onEdit={openEdit} onDelete={askDelete} empty="Sin gastos en este periodo." />
+              <h2 className="section-title">Gastos del periodo</h2>
+              <MovementList rows={expenseRows} currency={finance.currency} onEdit={openEdit} onDelete={askDelete} empty="Aún sin gastos en este periodo. Anotar cada uno es el primer paso para decidir a dónde va tu dinero." />
             </div>
 
             <div className="space-y-3">
-              <h2 className="text-base font-medium">Ingresos del periodo</h2>
-              <MovementList rows={incomeRows} categories={finance.categories} currency={finance.currency} onEdit={openEdit} onDelete={askDelete} empty="Sin ingresos extra en este periodo. Se suman solos a tu disponible según su fecha." />
+              <h2 className="section-title">Ingresos del periodo</h2>
+              <MovementList rows={incomeRows} currency={finance.currency} onEdit={openEdit} onDelete={askDelete} empty="Aún sin ingresos en este periodo. Los fijos se abonan solos en su día; los extra, cuando los registres." />
             </div>
           </div>
         </div>
@@ -254,8 +248,7 @@ export default function FinanceView({ fin, focus, onFocused }) {
           kind={modal.type}
           item={modal.item}
           defaultDate={defaultDate}
-          categories={finance.categories}
-          currency={finance.currency}
+          finance={finance}
           onSave={{ expense: fin.saveExpense, extra: fin.saveExtra, income: fin.saveIncomeMovement }[modal.type]}
           onDelete={deleteFns[modal.type]}
           onClose={() => setModal(null)}
@@ -292,16 +285,11 @@ export default function FinanceView({ fin, focus, onFocused }) {
           rule={modal.item}
           finance={finance}
           periodType={finance.period}
-          categories={finance.categories}
-          currency={finance.currency}
           today={todayKey}
           onSave={fin.saveFixedExpense}
           onDelete={fin.deleteFixedExpense}
           onClose={() => setModal(null)}
         />
-      )}
-      {modal?.type === 'categories' && (
-        <CategoryManager split={summary.split} categories={finance.categories} expenses={[...finance.expenses, ...finance.fixedExpenses]} onSave={fin.saveCategory} onDelete={fin.deleteCategory} onClose={() => setModal(null)} />
       )}
     </section>
   )

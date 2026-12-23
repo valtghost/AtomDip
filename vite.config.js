@@ -2,6 +2,7 @@ import { defineConfig, loadEnv } from 'vite'
 import react from '@vitejs/plugin-react'
 import { cleanProxyUrl } from './src/lib/dipas/providers/config.js'
 import { readCloudConfig } from './src/lib/cloud/config.js'
+import { cspPlugin } from './csp.js'
 
 // base './' => rutas relativas: funciona en GitHub Pages con cualquier nombre de repo
 // (https://usuario.github.io/<repo>/) y también en la raíz de un dominio.
@@ -9,14 +10,14 @@ export default defineConfig(({ command, mode }) => {
   // El valor acaba en el código publicado: si no es una URL https (p. ej. una clave pegada por error),
   // la compilación se detiene, sin mostrar el valor.
   const env = loadEnv(mode, process.cwd(), 'VITE_')
-  const raw = env.VITE_DIPAS_PROXY_URL
+  const raw = (env.VITE_DIPAS_PROXY_URL || '').trim()
   if (raw && !cleanProxyUrl(raw, { dev: command === 'serve' })) throw new Error('VITE_DIPAS_PROXY_URL no es una URL https válida (ejemplo: https://dipas-proxy.<cuenta>.workers.dev).')
   // Igual con Supabase: una clave secreta publicada daría acceso a los datos de todos.
   const cloud = readCloudConfig(env, { dev: command === 'serve' })
   if (cloud.error) throw new Error(cloud.error)
   return {
     base: './',
-    plugins: [react()],
+    plugins: [react(), cspPlugin({ proxy: raw, supabase: cloud.config?.url })],
     server: { host: true },
     preview: { host: true },
   }

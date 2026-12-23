@@ -12,7 +12,7 @@ import * as gemini from './gemini.js'
 import * as groq from './groq.js'
 import * as local from './local.js'
 
-export const ADAPTERS = { local, gemini, groq, anthropic }
+const ADAPTERS = { local, gemini, groq, anthropic }
 export const adapterFor = (provider) => ADAPTERS[provider] || null
-export { PROVIDERS, PROVIDER_IDS, AI_PROVIDERS, DEFAULT_PROVIDER, defaultModel, proxyModel, PROXY_URL, validateModel, isProvider, webSupport, WEB_NOTE } from './config.js'
-export { DipasError, RETRY_LOCAL_KINDS, webFailLine } from './errors.js'
+export { PROVIDERS, AI_PROVIDERS, validateModel, isProvider, webSupport } from './config.js'
+export { DipasError, webFailLine } from './errors.js'

@@ -13,7 +13,7 @@ import { fmtDuration } from '../lib/timers.js'
 // `className`: clases extra (colocación en la rejilla de escritorio), en la lista o en el aviso vacío.
 export default function HabitList({ habits, mode = 'day', date, isDone, onToggle, timers, onEdit, onDelete, empty, className = '' }) {
   if (!habits.length) {
-    return <div className={`card px-5 py-10 text-center text-sm muted${className ? ` ${className}` : ''}`}>{empty || 'Nada por aquí.'}</div>
+    return <div className={`empty${className ? ` ${className}` : ''}`}>{empty || 'Nada por aquí.'}</div>
   }
   return (
     // escritorio (lg+): la gestión de hábitos va en cuadrícula de 2 columnas.
@@ -29,7 +29,7 @@ export default function HabitList({ habits, mode = 'day', date, isDone, onToggle
   )
 }
 
-const doneText = (done) => (done ? 'text-stone-400 line-through dark:text-stone-500' : '')
+const doneText = (done) => (done ? 'text-stone-500 line-through dark:text-stone-400' : '')
 
 function Tick({ color, done, small }) {
   return (

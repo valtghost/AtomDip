@@ -11,7 +11,7 @@
 //                             | null                           no reconoce nada
 // route(text, env)  -> { text, toolCalls, stop }        primer paso de un turno (diálogo + parser)
 // finish(messages)  -> { text, toolCalls: [], stop }     tras recibir los resultados de herramientas
-// env: { today:'YYYY-MM-DD', categories:[{ name, block }], habits:[hábitos del store], currency, dialog,
+// env: { today:'YYYY-MM-DD', tags:[{ name, block }], habits:[hábitos del store], currency, dialog,
 //        last:[lo último mencionado en el chat, ver context.js], fixedIncomes:[los de Finanzas],
 //        fixedExpenses:[los de Finanzas], recentIncome:{ amount, total, description }|null (spending.js),
 //        recent:[mensajes anteriores del chat] }
@@ -90,13 +90,13 @@ export function routeCore(rawText, env, opts = {}) {
   }
 
   // 1) Dinero
-  const money = parsePurchase(text, { categories: env.categories || [], today })
+  const money = parsePurchase(text, { tags: env.tags || [], today })
   if (money?.kind === 'check') {
-    const { kind: _k, otherAmounts, unknownCategory, ...input } = money
-    // Sin bloque ni categoría: se asume Gustos (y se dice), salvo que pida el disponible general.
-    const assumedBlock = !input.block && !input.category && !unknownCategory && !NO_BLOCK.test(f)
+    const { kind: _k, otherAmounts, unknownTag, ...input } = money
+    // Sin bloque ni etiqueta: se asume Gustos (y se dice), salvo que pida el disponible general.
+    const assumedBlock = !input.block && !input.tag && !unknownTag && !NO_BLOCK.test(f)
     if (assumedBlock) input.block = 'wants'
-    return { text: '', toolCalls: [tool('check_purchase', input, { otherAmounts, unknownCategory, assumedBlock })], stop: 'tool_use' }
+    return { text: '', toolCalls: [tool('check_purchase', input, { otherAmounts, unknownTag, assumedBlock })], stop: 'tool_use' }
   }
   if (money?.kind === 'snapshot') return { text: '', toolCalls: [tool('get_finance_snapshot', {}, money)], stop: 'tool_use' }
   // "cómo voy (este mes)": resumen de finanzas; "cómo voy con los hábitos": lo de hoy.

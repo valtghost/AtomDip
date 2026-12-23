@@ -60,7 +60,7 @@ export default function FixedIncomeModal({ rule, draft, currency, today, onSave,
               <HoldToDeleteButton variant="label" exitTarget={null} onConfirm={() => { onDelete(rule.id); onClose() }} label={`Eliminar ${rule.name}`}
                 hint="Mantén pulsado para eliminar (los abonos ya registrados se quedan)"
                 confirmText={`¿Eliminar el ingreso fijo "${rule.name}"? Dejará de abonarse; los abonos ya registrados se quedan en el historial.`}
-                className="inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm text-rose-500 hover:bg-rose-500/10">
+                className="inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm text-rose-600 dark:text-rose-400 hover:bg-rose-500/10">
                 <Trash2 size={15} />Eliminar
               </HoldToDeleteButton>
               <button type="button" onClick={() => onDuplicate(rule)} className="inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm muted hover:bg-stone-100 dark:hover:bg-ink-700" title="Crear otro ingreso con los mismos datos">

@@ -17,23 +17,25 @@ export default function TodayView({ habits, isDone, onToggle, timers, onNewFolde
       <header className="flex items-start justify-between gap-3 lg:col-span-2">
         <div className="min-w-0">
           <p className="text-sm muted">Hoy</p>
-          <h1 className="mt-1 text-2xl font-semibold tracking-tight sm:text-3xl">{fmtLong(today)}</h1>
+          <h1 className="page-title mt-1">{fmtLong(today)}</h1>
         </div>
         <NewFolderButton onClick={onNewFolder} />
       </header>
 
-      <div className="card px-5 py-4 lg:sticky lg:top-6 lg:col-start-2 lg:row-start-2">
-        <div className="mb-2 flex items-baseline justify-between text-sm">
-          <span className="muted">{list.length ? `${done} de ${list.length} completados` : 'Sin hábitos hoy'}</span>
-          <span className="font-medium tabular-nums">{pct}%</span>
+      {list.length > 0 && (
+        <div className="card px-5 py-4 lg:sticky lg:top-6 lg:col-start-2 lg:row-start-2">
+          <div className="mb-2 flex items-baseline justify-between text-sm">
+            <span className="muted">{done} de {list.length} completados</span>
+            <span className="font-medium tabular-nums">{pct}%</span>
+          </div>
+          <div className="h-1.5 overflow-hidden rounded-full bg-stone-200 dark:bg-ink-700">
+            <div className="h-full rounded-full bg-emerald-500 transition-all duration-500" style={{ width: `${pct}%` }} />
+          </div>
+          {done === list.length && <p className="mt-3 text-sm text-emerald-600 dark:text-emerald-400">Día completo. Así se construye la constancia.</p>}
         </div>
-        <div className="h-1.5 overflow-hidden rounded-full bg-stone-200 dark:bg-ink-700">
-          <div className="h-full rounded-full bg-emerald-500 transition-all duration-500" style={{ width: `${pct}%` }} />
-        </div>
-        {list.length > 0 && done === list.length && <p className="mt-3 text-sm text-emerald-600 dark:text-emerald-400">Día completo. Buen trabajo.</p>}
-      </div>
+      )}
 
-      <HabitList className="lg:col-start-1 lg:row-start-2" habits={list} date={today} isDone={isDone} onToggle={onToggle} timers={timers} empty={habits.length ? 'No tienes nada programado para hoy. Disfruta el día.' : NO_HABITS} />
+      <HabitList className="lg:col-start-1 lg:row-start-2" habits={list} date={today} isDone={isDone} onToggle={onToggle} timers={timers} empty={habits.length ? 'Hoy no hay nada programado. Descansar también es parte de la constancia.' : NO_HABITS} />
     </section>
   )
 }

@@ -25,7 +25,7 @@ const CHIPS = [
 
 const vendor = (id) => (id === 'gemini' ? 'Google' : id === 'groq' ? 'Groq' : 'Anthropic')
 
-// Presentación: qué es, qué resuelve y qué no hace; la última línea depende del motor.
+// Presentación: quién es y qué resuelve; la última línea depende del motor.
 function Welcome({ dipas }) {
   const p = dipas.providerInfo
   const engine = p.id === 'local'
@@ -33,8 +33,9 @@ function Welcome({ dipas }) {
     : `Motor: ${p.label}${dipas.viaProxy ? ' (compartido)' : ''}.${dipas.web.ok ? ' Busca en la web si activas Web o pides una rutina.' : dipas.viaProxy ? ' No busca en la web.' : ' Este modelo no busca en la web.'}`
   return (
     <div className="space-y-1.5 text-sm">
-      <p>Soy Dipas. Agendo actividades de un día, convierto tu horario en hábitos, creo carpetas con subtareas, pongo temporizadores, reviso tu agenda y tus finanzas, renombro, muevo o borro hábitos y eventos, registro gastos, ingresos extra y préstamos, elimino gastos fijos, y creo ingresos fijos o les cambio el día.</p>
-      <p className="muted">Nada se guarda ni se borra sin tu confirmación. No borro ingresos fijos ni movimientos, ni cambio categorías o porcentajes, y solo busco en la web si me lo pides o quieres una rutina.</p>
+      <p className="text-base font-medium">Soy Dipas. La disciplina se construye en pasos pequeños; te ayudo a dar el de hoy.</p>
+      <p>{p.id === 'local' ? 'Ordeno tu agenda, tus hábitos y tus finanzas' : 'Conversamos, analizo tus hábitos y tus finanzas, y pongo en marcha lo que decidas'}: agendar, armar rutinas, registrar gastos o revisar si te alcanza.</p>
+      <p className="muted">Nada se guarda ni se borra sin tu confirmación.</p>
       <p className="text-xs muted">{engine}</p>
     </div>
   )
@@ -217,7 +218,7 @@ export default function DipasPanel({ dipas, synced = false, onClose }) {
                 </div>
               )}
               {dipas.messages.map((m) => (m.role === 'proposal'
-                ? <ProposalCard key={m.id} msg={m} onResolve={dipas.resolveProposal} onEdit={dipas.editProposal} preview={dipas.preview} categories={dipas.categories} />
+                ? <ProposalCard key={m.id} msg={m} onResolve={dipas.resolveProposal} onEdit={dipas.editProposal} preview={dipas.preview} finance={dipas.finance} />
                 : <Message key={m.id} msg={m} onRetryLocal={dipas.busy || dipas.hasPending ? null : dipas.retryLocal} />))}
               {dipas.needsNotice && <ProxyNotice dipas={dipas} synced={synced} />}
               {dipas.busy && !dipas.streaming && (
@@ -231,7 +232,7 @@ export default function DipasPanel({ dipas, synced = false, onClose }) {
             </div>
 
             <div className="border-t border-stone-200 px-3 pb-[calc(.75rem+env(safe-area-inset-bottom))] pt-2.5 dark:border-ink-700 sm:pb-3">
-              {(error || blocked) && <p className={`mb-2 px-1 text-xs ${error ? 'text-rose-500' : 'muted'}`} role={error ? 'alert' : undefined}>{error || `Confirma o cancela la propuesta.${amendable ? ' También puedes corregirla: «pásalo para mañana».' : ''}`}</p>}
+              {(error || blocked) && <p className={`mb-2 px-1 text-xs ${error ? 'text-rose-600 dark:text-rose-400' : 'muted'}`} role={error ? 'alert' : undefined}>{error || `Confirma o cancela la propuesta.${amendable ? ' También puedes corregirla: «pásalo para mañana».' : ''}`}</p>}
               <div className="flex items-end gap-2">
                 <button type="button" onClick={() => setWeb((w) => !w)} aria-pressed={web} disabled={dipas.busy}
                   aria-label="Buscar en la web (solo el próximo mensaje)" title="Buscar en la web (solo el próximo mensaje)"

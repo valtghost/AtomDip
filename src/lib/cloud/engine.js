@@ -120,6 +120,7 @@ export function createEngine({ remote, local, lock = (fn) => fn(), canApply = ()
         if (!canApply()) return 'blocked'
         if (unsynced) local.addBackup(meta.owner, 'account', doc)
         local.write(cloud, { wipeKeys: !!decision.wipeKeys })
+        local.forgetLegacy() // la copia anterior era de la otra cuenta
         adoptDoc(uid, version, cloud)
         return 'done'
       }

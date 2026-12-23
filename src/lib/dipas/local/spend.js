@@ -1,5 +1,5 @@
 // Modo Local: gastos puntuales («lo gasté en cerveza», «tuve un accidente y gasté 300», «registra un
-// gasto de 50 en taxi»). Solo interpreta y pregunta lo que falta: la categoría, el efecto y la tarjeta
+// gasto de 50 en taxi»). Solo interpreta y pregunta lo que falta: el bloque, el efecto y la tarjeta
 // son los de propose_expense. parseExpense sirve también de salvaguarda frente a los modelos (tools.js).
 //
 // parseExpense(text, today) -> null (no es un gasto)
@@ -10,7 +10,7 @@
 import { fromKey } from '../../dates.js'
 import { formatMoney } from '../../finance.js'
 import { cleanText, MAX_CONCEPT } from '../schemas.js'
-import { pickCategory } from '../spending.js'
+import { placeExpense } from '../spending.js'
 import { reply, tool, whenLabel } from './edit.js'
 import { incomeAmounts, parseIncome, pastDate } from './income.js'
 import { capFirst, fold } from './text.js'
@@ -148,12 +148,12 @@ function next(p, env) {
   if (!p.amount && !recent) return ask(p, 'amount', howMuch(p))
   if (!p.description) return ask(p, 'what', EXPENSE_LINES.what)
   if (p.needDate) return ask(p, 'date', EXPENSE_LINES.date)
-  const { category } = pickCategory({ description: p.description, text: p.text }, env.categories || [])
+  const { block } = placeExpense({ description: p.description, text: p.text }, env.tags || [])
   const lines = [recent
-    ? `No dijiste el monto: te sugiero ${formatMoney(p.half ? Math.round(recent.amount / 2) : recent.amount, env.currency || 'MXN')}, ${p.half ? 'la mitad de lo que' : 'lo que'} ${recent.amount < recent.total ? 'queda del ingreso' : 'registraste como ingreso'} «${recent.description}». Cámbialo en la tarjeta si no fue eso.`
+    ? `No dijiste el monto: te sugiero ${formatMoney(p.half ? Math.round(recent.amount / 2) : recent.amount, env.currency)}, ${p.half ? 'la mitad de lo que' : 'lo que'} ${recent.amount < recent.total ? 'queda del ingreso' : 'registraste como ingreso'} «${recent.description}». Cámbialo en la tarjeta si no fue eso.`
     : 'Revisa la tarjeta y confirma para registrar el gasto.']
   if (p.date !== env.today) lines.push(`Lo anoto con fecha de ${whenLabel(p.date, env.today).replace(/^el /, '')}.`)
-  if (!category) lines.push('Elige tú la categoría: no me queda claro si es una necesidad o un gusto.')
+  if (!block) lines.push('Elige tú el bloque: no me queda claro si es una necesidad o un gusto.')
   return { ...callFor({ ...p, recent: !!recent }), text: lines.join(' ') }
 }
 
@@ -167,7 +167,7 @@ export function handleExpense(ex, text, env, income) {
   const { items, ...rest } = ex
   if (items.length === 1) return next({ kind: 'expense', ...rest, ...items[0], text }, env)
   if (ex.needDate) return reply('¿Qué día fueron? Dímelo otra vez con la fecha, p. ej. «el 15 gasté 20 en taxi y 15 en pan».')
-  return { text: `Son ${items.length} gastos, cada uno en su tarjeta: revisa la categoría y confirma.`, toolCalls: items.flatMap((i) => callFor({ ...rest, ...i }).toolCalls), stop: 'tool_use' }
+  return { text: `Son ${items.length} gastos, cada uno en su tarjeta: revisa el bloque y confirma.`, toolCalls: items.flatMap((i) => callFor({ ...rest, ...i }).toolCalls), stop: 'tool_use' }
 }
 
 export function fillExpense(p, body, env) {

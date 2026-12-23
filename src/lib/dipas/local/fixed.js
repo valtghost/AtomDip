@@ -154,7 +154,7 @@ function matches(fx, rules) {
 
 // ---------- Diálogo ----------
 
-const money = (c, env) => formatMoney(c, env.currency || 'MXN')
+const money = (c, env) => formatMoney(c, env.currency)
 const optionOf = (r, env) => ({ id: r.id, name: r.name, label: `${r.name} (${money(r.amount, env)} · día ${r.day}${r.active ? '' : ' · pausado'})` })
 const list = (opts) => opts.map((o, i) => `${i + 1}. ${o.label}`).join('\n')
 const ask = (p, need, text, extra = {}) => ({ ask: { ...p, ...extra, need }, text })

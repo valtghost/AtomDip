@@ -14,7 +14,7 @@ export default function FixedIncomes({ rules, currency, today, monthly, incoming
   return (
     <div className="space-y-3">
       <div className="flex items-baseline justify-between gap-3">
-        <h2 className="shrink-0 text-base font-medium">Ingresos fijos</h2>
+        <h2 className="shrink-0 section-title">Ingresos fijos</h2>
         {rules.length > 0 && (
           <span className="text-right text-xs tabular-nums muted">
             {money(monthly)}/mes{incoming > 0 && ` · por llegar en el periodo: ${money(incoming)}`}
@@ -23,8 +23,8 @@ export default function FixedIncomes({ rules, currency, today, monthly, incoming
       </div>
 
       {rules.length === 0 ? (
-        <div className="card px-5 py-6 text-center text-sm muted">
-          <p>Agrega tus ingresos fijos: sueldo, alquileres, etc. Se suman solos a tu disponible el día que cobras.</p>
+        <div className="empty">
+          <p>Sueldo, alquileres… Con tu ingreso claro, el resto del plan se ordena solo. Se suman el día que cobras.</p>
           <button type="button" onClick={onNew} className="mt-3 inline-flex items-center gap-1.5 text-emerald-600 hover:underline dark:text-emerald-400"><Plus size={15} />Agregar ingreso fijo</button>
         </div>
       ) : (

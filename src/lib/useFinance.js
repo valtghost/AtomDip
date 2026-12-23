@@ -5,28 +5,26 @@ import { isValidSplit, normalizeSplit } from './budgetSplit.js'
 import { editRule, processRecurring } from './recurrence.js'
 import { toKey } from './dates.js'
 import { useToday } from './useToday.js'
+import { FINANCE_KEY, LEGACY_KEY, loadFinance, saveFinance } from './financeStorage.js'
+import { saveTagged } from './tags.js'
 import { markSuspect } from './cloud/suspect.js'
 
 // Clave independiente de la de hábitos ('atomdip:v1'): un problema aquí no afecta a los hábitos.
-export const FINANCE_KEY = 'atomdip:finance:v1'
-
 function readStorage() {
-  let raw = null
   try {
-    raw = localStorage.getItem(FINANCE_KEY)
+    localStorage.getItem(FINANCE_KEY)
   } catch {
     return { state: defaultFinance(), error: 'No se puede acceder al almacenamiento del navegador. Los cambios de finanzas no se guardarán.' }
   }
-  if (raw) {
-    try {
-      return { state: validateFinance(JSON.parse(raw)), error: null }
-    } catch {
-      markSuspect()
-      try { localStorage.setItem(`${FINANCE_KEY}:corrupt-${Date.now()}`, raw) } catch {}
-      return { state: defaultFinance(), error: 'Los datos de finanzas estaban dañados; se guardó una copia y se empezó de cero.' }
-    }
+  try {
+    return { state: loadFinance() || defaultFinance(), error: null }
+  } catch {
+    markSuspect()
+    // Si lo dañado es la clave antigua, no hace falta copiarla: no se sobrescribe.
+    const raw = localStorage.getItem(FINANCE_KEY)
+    try { if (raw) localStorage.setItem(`${FINANCE_KEY}:corrupt-${Date.now()}`, raw) } catch {}
+    return { state: defaultFinance(), error: 'Los datos de finanzas estaban dañados; se guardó una copia y se empezó de cero.' }
   }
-  return { state: defaultFinance(), error: null }
 }
 
 export function useFinance() {
@@ -42,7 +40,7 @@ export function useFinance() {
   useEffect(() => {
     if (skipWrite.current) { skipWrite.current = false; return }
     try {
-      localStorage.setItem(FINANCE_KEY, JSON.stringify(state))
+      saveFinance(state)
     } catch (e) {
       const full = e && (e.name === 'QuotaExceededError' || e.code === 22)
       setStorageError(full ? 'El almacenamiento del navegador está lleno; los últimos cambios de finanzas no se guardaron.' : 'No se pudieron guardar los cambios de finanzas en este navegador.')
@@ -52,6 +50,7 @@ export function useFinance() {
   // Sincroniza entre pestañas abiertas de la app.
   useEffect(() => {
     const onStorage = (e) => {
+      if (e.key === LEGACY_KEY && e.newValue) return onReload() // una pestaña con la versión anterior registró algo
       if (e.key !== FINANCE_KEY || !e.newValue) return
       try {
         const incoming = validateFinance(JSON.parse(e.newValue))
@@ -95,10 +94,13 @@ export function useFinance() {
   // Editar solo afecta a los próximos movimientos (editRule).
   const saveRule = useCallback((list, rule) => {
     const today = toKey(new Date())
+    const id = uid()
     setState((s) => {
       const prev = rule.id && s[list].find((r) => r.id === rule.id)
-      if (prev) return { ...s, [list]: s[list].map((r) => (r.id === rule.id ? editRule(r, rule, today) : r)) }
-      return { ...s, [list]: [...s[list], { active: true, ...rule, id: uid(), lastProcessed: '', createdAt: Date.now() }] }
+      const apply = (st, item) => (prev
+        ? { ...st, [list]: st[list].map((r) => (r.id === item.id ? editRule(r, item, today) : r)) }
+        : { ...st, [list]: [...st[list], { active: true, ...item, id, lastProcessed: '', createdAt: Date.now() }] })
+      return list === 'fixedExpenses' ? saveTagged(s, rule, prev, apply) : apply(s, rule)
     })
   }, [])
   const setRuleActive = useCallback((list, id, active) => {
@@ -111,13 +113,15 @@ export function useFinance() {
   const saveFixedExpense = useCallback((rule) => saveRule('fixedExpenses', rule), [saveRule])
   const setFixedExpenseActive = useCallback((id, active) => setRuleActive('fixedExpenses', id, active), [setRuleActive])
 
-  // Guarda (crea o edita) un elemento de una lista: 'expenses' | 'extras' | 'categories'.
+  // Guarda (crea o edita) un elemento de una lista: 'expenses' | 'extras' | 'incomes'.
   const saveIn = useCallback((list, item) => {
+    const id = uid()
     setState((s) => {
-      if (item.id && s[list].some((x) => x.id === item.id)) {
-        return { ...s, [list]: s[list].map((x) => (x.id === item.id ? { ...x, ...item } : x)) }
-      }
-      return { ...s, [list]: [...s[list], { ...item, id: uid(), createdAt: Date.now() }] }
+      const prev = item.id && s[list].find((x) => x.id === item.id)
+      const apply = (st, it) => (prev
+        ? { ...st, [list]: st[list].map((x) => (x.id === it.id ? { ...x, ...it } : x)) }
+        : { ...st, [list]: [...st[list], { ...it, id, createdAt: Date.now() }] })
+      return list === 'expenses' ? saveTagged(s, item, prev, apply) : apply(s, item)
     })
   }, [])
   const removeIn = useCallback((list, id) => setState((s) => ({ ...s, [list]: s[list].filter((x) => x.id !== id) })), [])
@@ -131,26 +135,6 @@ export function useFinance() {
   // Eliminar una regla conserva los movimientos que ya generó.
   const deleteFixedExpense = useCallback((id) => removeIn('fixedExpenses', id), [removeIn])
   const deleteFixedIncome = useCallback((id) => removeIn('fixedIncomes', id), [removeIn])
-  const saveCategory = useCallback((c) => saveIn('categories', c), [saveIn])
-
-  // Elimina una categoría. Si tiene gastos o gastos fijos, se mueven a `reassignTo` (obligatorio
-  // en ese caso). Nunca deja gastos huérfanos ni elimina la última categoría.
-  const deleteCategory = useCallback((id, reassignTo) => {
-    setState((s) => {
-      if (s.categories.length <= 1) return s
-      const used = s.expenses.some((e) => e.categoryId === id) || s.fixedExpenses.some((r) => r.categoryId === id)
-      const target = s.categories.find((c) => c.id === reassignTo && c.id !== id)
-      if (used && !target) return s
-      const move = (x) => (x.categoryId === id ? { ...x, categoryId: target.id } : x)
-      return {
-        ...s,
-        categories: s.categories.filter((c) => c.id !== id),
-        expenses: used ? s.expenses.map(move) : s.expenses,
-        fixedExpenses: used ? s.fixedExpenses.map(move) : s.fixedExpenses,
-      }
-    })
-  }, [])
-
   const replaceFinance = useCallback((data) => {
     setStorageError(null)
     setState(validateFinance(data))
@@ -176,8 +160,6 @@ export function useFinance() {
     deleteExpense,
     saveExtra,
     deleteExtra,
-    saveCategory,
-    deleteCategory,
     replaceFinance,
     storageError,
     dismissStorageError,

@@ -1,0 +1,113 @@
+{
+ "finance": {
+  "currency": "MXN",
+  "period": "monthly",
+  "budgetSplit": {
+   "needs": 60,
+   "wants": 20,
+   "savings": 20
+  },
+  "fixedIncomes": [],
+  "categories": [
+   {
+    "id": "com",
+    "name": "Comida",
+    "color": "teal",
+    "block": "needs"
+   },
+   {
+    "id": "ant",
+    "name": "Antojos",
+    "color": "rose",
+    "block": "wants"
+   },
+   {
+    "id": "aho",
+    "name": "Ahorro",
+    "color": "emerald",
+    "block": "savings"
+   },
+   {
+    "id": "pet",
+    "name": "Mascota",
+    "color": "orange",
+    "block": "needs"
+   },
+   {
+    "id": "via",
+    "name": "Viajes",
+    "color": "sky",
+    "block": "wants"
+   }
+  ],
+  "expenses": [
+   {
+    "id": "e1",
+    "amount": 1500,
+    "date": "2026-12-10",
+    "description": "",
+    "createdAt": 5,
+    "categoryId": "com"
+   },
+   {
+    "id": "e2",
+    "amount": 900,
+    "date": "2026-12-11",
+    "description": "Galleta",
+    "createdAt": 6,
+    "categoryId": "ant"
+   },
+   {
+    "id": "e3",
+    "amount": 100,
+    "date": "2026-12-12",
+    "description": "x",
+    "createdAt": 7,
+    "categoryId": "pet"
+   },
+   {
+    "id": "auto-g@2026-12-05",
+    "amount": 8000,
+    "date": "2026-12-05",
+    "description": "Gym",
+    "createdAt": 8,
+    "ruleId": "g",
+    "occurrence": "2026-12-05",
+    "categoryId": "via"
+   }
+  ],
+  "extras": [
+   {
+    "id": "x1",
+    "amount": 5000,
+    "date": "2026-12-01",
+    "description": "Venta",
+    "createdAt": 4
+   }
+  ],
+  "incomes": [],
+  "fixedExpenses": [
+   {
+    "id": "g",
+    "name": "Gym",
+    "amount": 8000,
+    "categoryId": "via",
+    "day": 5,
+    "active": true,
+    "startDate": "2026-11-06",
+    "lastProcessed": "2026-12-20",
+    "createdAt": 1
+   }
+  ]
+ },
+ "meta": {
+  "prints": {
+   "habits": "u-1c4lk4yskia",
+   "finance": "x7-dr8rxyqt0r",
+   "dipas": "3s-2e678pcaehy"
+  },
+  "processed": {
+   "g": "2026-12-20"
+  }
+ }
+}

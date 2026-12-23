@@ -10,15 +10,15 @@
 //   propose_extra_income solo AÑADE un ingreso extra; propose_fixed_income crea un ingreso fijo o cambia
 //   su día o monto; propose_loan propone SOLO lo que el usuario eligió (dinero y/o recordatorio);
 //   propose_expense AÑADE un gasto puntual y propose_delete_fixed_expense elimina gastos fijos, sin tocar
-//   lo ya registrado. Nada puede borrar ingresos fijos ni movimientos, ni cambiar categorías o porcentajes.
+//   lo ya registrado. Nada puede borrar ingresos fijos ni movimientos, ni cambiar porcentajes.
 import { addDays, DAY_NAMES, fromKey, toKey, weekdayIndex } from '../dates.js'
 import { fmtOnceLong, freqLabel, isScheduled, uid } from '../habits.js'
 import { allocate, isDefaultSplit, splitOf, splitText } from '../budgetSplit.js'
-import { BLOCKS, blockOf, formatMoney, periodLabel, periodOf, periodSummary, shiftPeriod } from '../finance.js'
+import { BLOCK_IDS, BLOCKS, blockOf, formatMoney, periodLabel, periodOf, periodSummary, shiftPeriod } from '../finance.js'
 import { expenseRule, incomeRule, nextKey, nextOccurrence, projectedBetween } from '../recurrence.js'
 import { COLOR_NAMES, MAX_CONCEPT, MAX_DELETE, MAX_FOLDERS, MAX_ITEMS, MAX_NOTE, MAX_QUERY, MAX_TITLE, normName, validateDelete, validateDeleteFixed, validateEvents, validateExpense, validateExtraIncome, validateFind, validateFixedIncome, validateFolders, validateHabits, validateLoan, validateMove, validatePurchase, validateRange, validateRename, validateTimer } from './schemas.js'
 import { fixedPreview } from './fixedIncome.js'
-import { fixedDeletePreview, isDuplicateExpense, matchFixedExpenses, pickCategory } from './spending.js'
+import { fixedDeletePreview, isDuplicateExpense, matchFixedExpenses, placeExpense } from './spending.js'
 import { describeItem, findMatches } from './local/match.js'
 import { loanChoice, parseLoan } from './local/loan.js'
 import { isInstructionTitle, quotedTexts } from './local/titles.js'
@@ -32,6 +32,7 @@ import { findAmounts } from './local/purchase.js'
 import { wantsRoutine } from './local/routine.js'
 import { isFolder, kindOf, MAX_SUBTASK_NAME, MAX_SUBTASKS } from '../folders.js'
 import { fmtDuration } from '../timers.js'
+import { cleanTag, MAX_TAG } from '../tags.js'
 
 // ---------- Definiciones para la API (tools) ----------
 
@@ -157,21 +158,21 @@ export const TOOL_DEFS = [
   {
     name: 'get_finance_snapshot',
     description:
-      'Lee Finanzas del periodo actual (solo lectura): moneda, disponible actual y proyectado, el método de presupuesto del usuario (budget_method, porcentajes editables) y cada bloque (porcentaje, asignado, gastado, por cargar, libre), próximos abonos de ingresos fijos y gastos fijos aún por cargar, con fechas; también los ingresos y gastos fijos con su id y las categorías con su bloque.',
+      'Lee Finanzas del periodo actual (solo lectura): moneda, disponible actual y proyectado, el método de presupuesto del usuario (budget_method, porcentajes editables) y cada bloque (porcentaje, asignado, gastado, por cargar, libre), próximos abonos de ingresos fijos y gastos fijos aún por cargar, con fechas; también los ingresos y gastos fijos con su id y las etiquetas (tags) que ya usa, con su bloque habitual.',
     input_schema: { type: 'object', properties: {} },
   },
   {
     name: 'check_purchase',
     description:
       'Calcula de forma determinista si al usuario le alcanza para una compra y, si no, desde qué fecha podría hacerla (considera próximos abonos y el siguiente periodo). ' +
-      'Úsalo SIEMPRE para preguntas de "¿me alcanza?" en lugar de calcular tú. Indica block (needs = Necesidades, wants = Gustos, savings = Ahorro / Inversión) o una category existente; sin ninguno se mira el disponible general. ' +
+      'Úsalo SIEMPRE para preguntas de "¿me alcanza?" en lugar de calcular tú. Indica block (needs = Necesidades, wants = Gustos, savings = Ahorro / Inversión) o una tag que el usuario ya use; sin ninguno se mira el disponible general. ' +
       'Monto en unidades normales de la moneda (400, no centavos).',
     input_schema: {
       type: 'object',
       properties: {
         amount: { type: 'number', exclusiveMinimum: 0 },
         block: { type: 'string', enum: BLOCKS.map((b) => b.id) },
-        category: { type: 'string', description: 'Nombre de una categoría existente de Finanzas.' },
+        tag: { type: 'string', description: 'Etiqueta existente de tags en get_finance_snapshot.' },
         description: { type: 'string', maxLength: 120 },
       },
       required: ['amount'],
@@ -274,17 +275,17 @@ export const TOOL_DEFS = [
   {
     name: 'propose_expense',
     description:
-      'Propone registrar un GASTO PUNTUAL ya hecho ("gasté 20 en cerveza", "tuve un accidente y gasté 300"). NO guarda nada: el usuario confirma en una tarjeta donde puede cambiar monto, concepto y categoría. Una llamada por gasto. ' +
+      'Propone registrar un GASTO PUNTUAL ya hecho ("gasté 20 en cerveza", "tuve un accidente y gasté 300"). NO guarda nada: el usuario confirma en una tarjeta donde puede cambiar monto, concepto, bloque y etiqueta. Una llamada por gasto. ' +
       'Monto: el que dijo, en unidades normales (300, no centavos). Si no lo dijo pero acaba de confirmar un ingreso extra en este chat, omite amount y usa use_recent_income: el sistema calcula el monto y lo marca como sugerido; si no, pregunta cuánto gastó. Nunca lo inventes ni uses el disponible total. ' +
-      'Categoría: ocio, alcohol, antojos y extras van en Gustos; salud, emergencias, vivienda, transporte y comida básica en Necesidades. Si es ambiguo, omite category y block: el usuario la elige en la tarjeta. No sirve para gastos fijos ni para dinero que el usuario prestó.',
+      'Bloque: ocio, alcohol, antojos y extras van en Gustos; salud, emergencias, vivienda, transporte y comida básica en Necesidades; ahorro e inversión en Ahorro / Inversión. Si es ambiguo, omite block: el usuario lo elige en la tarjeta. No sirve para gastos fijos ni para dinero que el usuario prestó.',
     input_schema: {
       type: 'object',
       properties: {
         amount: { type: 'number', exclusiveMinimum: 0, description: 'Monto que dijo el usuario. Omítelo si no lo dijo.' },
         use_recent_income: { type: 'string', enum: ['all', 'half'], description: 'Solo si no dijo el monto: todo ("lo gasté") o la mitad del ingreso extra que acaba de confirmar.' },
         description: { type: 'string', maxLength: MAX_CONCEPT, description: 'En qué lo gastó, con sus palabras: "Cerveza", "Accidente".' },
-        category: { type: 'string', description: 'Nombre exacto de una categoría de categories en get_finance_snapshot.' },
-        block: { type: 'string', enum: BLOCKS.map((b) => b.id), description: 'Si no sabes la categoría pero sí el bloque.' },
+        tag: { type: 'string', maxLength: MAX_TAG, description: 'Etiqueta breve y coherente ("Bebidas", "Salud"): mejor una de tags en get_finance_snapshot; si ninguna encaja, una nueva. Omítela si no aporta.' },
+        block: { type: 'string', enum: BLOCKS.map((b) => b.id), description: 'needs = Necesidades, wants = Gustos, savings = Ahorro / Inversión.' },
         date: { ...dateProp, description: 'Fecha YYYY-MM-DD del gasto; por defecto hoy. Nunca futura.' },
       },
       required: ['description'],
@@ -365,22 +366,16 @@ export function getSchedule(habits, isDone, { from, to }) {
 
 // ---------- get_finance_snapshot ----------
 
-const catBlock = (finance) => {
-  const map = new Map(finance.categories.map((c) => [c.id, c.block]))
-  return (categoryId) => map.get(categoryId) || 'needs'
-}
-
 export function financeSnapshot(finance, todayKey) {
   const money = (c) => formatMoney(c, finance.currency)
   const period = periodOf(finance.period, fromKey(todayKey))
   const s = periodSummary(finance, period, todayKey)
-  const blockOfCat = catBlock(finance)
   const horizon = toKey(addDays(fromKey(todayKey), 62))
   const upcomingIncomes = finance.fixedIncomes
     .flatMap((r) => projectedBetween(incomeRule(r), nextKey(todayKey), horizon, todayKey).map((o) => ({ name: r.name, date: o.date, amount: units(o.amount), amount_text: money(o.amount) })))
     .sort((a, b) => (a.date < b.date ? -1 : 1))
   const pendingFixedExpenses = finance.fixedExpenses
-    .flatMap((r) => projectedBetween(expenseRule(r), period.start, period.end, todayKey).map((o) => ({ name: r.name, date: o.date, amount: units(o.amount), amount_text: money(o.amount), block: blockOf(blockOfCat(r.categoryId)).label })))
+    .flatMap((r) => projectedBetween(expenseRule(r), period.start, period.end, todayKey).map((o) => ({ name: r.name, date: o.date, amount: units(o.amount), amount_text: money(o.amount), block: blockOf(r.block).label })))
     .sort((a, b) => (a.date < b.date ? -1 : 1))
   return {
     currency: finance.currency,
@@ -397,8 +392,8 @@ export function financeSnapshot(finance, todayKey) {
     upcoming_fixed_incomes_next_62_days: upcomingIncomes.slice(0, 20),
     pending_fixed_expenses_this_period: pendingFixedExpenses.slice(0, 30),
     fixed_incomes: finance.fixedIncomes.slice(0, 30).map((r) => ({ id: r.id, name: r.name, day: r.day, amount: units(r.amount), amount_text: money(r.amount), active: r.active, next_date: nextOccurrence(incomeRule(r), todayKey)?.date || null })),
-    fixed_expenses: finance.fixedExpenses.slice(0, 40).map((r) => ({ id: r.id, name: r.name, day: r.day, amount: units(r.amount), amount_text: money(r.amount), category: finance.categories.find((c) => c.id === r.categoryId)?.name || '', active: r.active })),
-    categories: finance.categories.slice(0, 40).map((c) => ({ name: c.name, block: c.block })),
+    fixed_expenses: finance.fixedExpenses.slice(0, 40).map((r) => ({ id: r.id, name: r.name, day: r.day, amount: units(r.amount), amount_text: money(r.amount), block: blockOf(r.block).label, tag: r.tag, active: r.active })),
+    tags: finance.tags.slice(-40).map((t) => ({ name: t.name, block: t.block })),
     has_fixed_incomes: finance.fixedIncomes.some((r) => r.active),
     notes: 'free = asignado − gastado − gastos fijos por cargar. Cada periodo es independiente (lo que sobra no pasa al siguiente). Montos en unidades de la moneda.',
   }
@@ -419,7 +414,7 @@ export function financeSnapshot(finance, todayKey) {
 //     presupuesto es ese mismo porcentaje de esos ingresos menos sus gastos fijos del bloque.
 //  4. No se suponen ingresos extra ni otros gastos variables futuros; los ingresos o gastos fijos
 //     pausados no cuentan; los días 29–31 siguen la regla de fin de mes de la app.
-//  5. Sin bloque ni categoría solo se mira el dinero (disponible), sin límite de presupuesto.
+//  5. Sin bloque ni etiqueta solo se mira el dinero (disponible), sin límite de presupuesto.
 // Candidatos a fecha: hoy, y cada día con un abono de ingreso fijo (solo ahí sube el saldo); en el
 // siguiente periodo, su primer día y sus días de abono. Se informa la primera fecha que cumple.
 
@@ -463,9 +458,8 @@ function firstCashDate(startCash, events, start, amount) {
   return { date: null, bestCash: best }
 }
 
-export function checkPurchase(finance, todayKey, { amount, block, category, description }) {
+export function checkPurchase(finance, todayKey, { amount, block, tag, description }) {
   const money = (c) => formatMoney(c, finance.currency)
-  const blockOfCat = catBlock(finance)
   const target = block ? blockOf(block) : null
   const targetLabel = target ? target.label : 'Disponible'
   const period = periodOf(finance.period, fromKey(todayKey))
@@ -490,7 +484,7 @@ export function checkPurchase(finance, todayKey, { amount, block, category, desc
     amount_text: money(amount),
     currency: finance.currency,
     target: targetLabel,
-    ...(category ? { category: category.name } : {}),
+    ...(tag ? { tag } : {}),
     ...(description ? { description } : {}),
     budget_method: method,
     ...(target ? { block_pct: s.split[target.id] } : {}),
@@ -533,7 +527,7 @@ export function checkPurchase(finance, todayKey, { amount, block, category, desc
   if (target) {
     let pendingBlock = 0
     for (const r of finance.fixedExpenses) {
-      if (blockOfCat(r.categoryId) !== target.id) continue
+      if (r.block !== target.id) continue
       pendingBlock += projectedBetween(expenseRule(r), next.start, next.end, todayKey).reduce((a, o) => a + o.amount, 0)
     }
     nextBudgetFree = nextAlloc[target.id] - pendingBlock
@@ -887,7 +881,7 @@ export function buildIncomeProposal(value, finance) {
   const dup = isDuplicateExtra(finance, value)
   return {
     kind: 'income',
-    items: [{ key: itemKey(), amount: value.amount, description: value.description, date: value.date, currency: finance?.currency || 'MXN', include: true, ...(dup ? { warning: DUPLICATE_WARNING } : {}) }],
+    items: [{ key: itemKey(), amount: value.amount, description: value.description, date: value.date, currency: finance?.currency, include: true, ...(dup ? { warning: DUPLICATE_WARNING } : {}) }],
   }
 }
 
@@ -926,30 +920,29 @@ export function incomeOps(proposal, finance, todayKey) {
 
 // v: de validateExpense. suggested: el monto no lo dijo el usuario, sale de `income` (ver recentIncome).
 export function buildExpenseProposal(v, finance, { text = '', suggested = null } = {}) {
-  const { category, note } = pickCategory({ description: v.description, text, suggested: v.category, block: v.block }, finance.categories)
+  const { block, tag, note } = placeExpense({ description: v.description, text, tag: v.tag, block: v.block }, finance.tags)
   return {
     kind: 'expense',
     items: [{
-      key: itemKey(), amount: v.amount, description: v.description, date: v.date, currency: finance.currency, categoryId: category?.id || '', category: category?.name || '', include: true,
+      key: itemKey(), amount: v.amount, description: v.description, date: v.date, currency: finance.currency, block, tag, include: true,
       ...(suggested ? { suggested: `Monto sugerido: ${suggested.amount === suggested.total && v.amount === suggested.total ? 'es' : 'sale de'} tu ingreso «${suggested.description}» de ${formatMoney(suggested.total, finance.currency)}.` } : {}),
       ...(note ? { warning: note } : {}),
     }],
   }
 }
 
-// Al confirmar: revalida monto, fecha y que la categoría siga existiendo. -> { expense, summary } o Error.
+// Al confirmar: revalida monto, fecha y bloque. -> { expense, summary } o Error.
 export function expenseOps(proposal, finance, todayKey) {
   const item = proposal.items.find((i) => i.include)
   if (!item) return { expense: null, summary: null }
   const v = validateExpense({ amount: item.amount / 100, description: item.description, date: item.date }, todayKey)
   if (!v.ok) throw new Error(v.error.replace(/ Si el usuario no lo dijo.*$/, ''))
-  if (!item.categoryId) throw new Error('Elige una categoría para el gasto.')
-  const category = finance.categories.find((c) => c.id === item.categoryId)
-  if (!category) throw new Error(`La categoría «${item.category}» ya no existe: elige otra.`)
+  if (!BLOCK_IDS.includes(item.block)) throw new Error('Elige un bloque para el gasto.')
+  const tag = cleanTag(item.tag)
   const { amount, date, description } = v.value
   return {
-    expense: { amount, date, description, categoryId: category.id },
-    summary: { gasto: { amount: units(amount), amount_text: formatMoney(amount, finance.currency), description, date, category: category.name, block: blockOf(category.block).label }, duplicado: isDuplicateExpense(finance, v.value) },
+    expense: { amount, date, description, block: item.block, tag },
+    summary: { gasto: { amount: units(amount), amount_text: formatMoney(amount, finance.currency), description, date, block: blockOf(item.block).label, tag }, duplicado: isDuplicateExpense(finance, v.value) },
   }
 }
 
@@ -958,10 +951,7 @@ export function expenseOps(proposal, finance, todayKey) {
 export function buildDeleteFixedProposal(rules, finance) {
   return {
     kind: 'delete_fixed',
-    items: rules.map((r) => {
-      const c = finance.categories.find((x) => x.id === r.categoryId)
-      return { key: itemKey(), id: r.id, name: r.name, amount: r.amount, day: r.day, active: r.active, category: c ? `${c.name} (${blockOf(c.block).label})` : '', currency: finance.currency, include: true }
-    }),
+    items: rules.map((r) => ({ key: itemKey(), id: r.id, name: r.name, amount: r.amount, day: r.day, active: r.active, place: [blockOf(r.block).label, r.tag].filter(Boolean).join(' · '), currency: finance.currency, include: true })),
   }
 }
 
@@ -986,7 +976,7 @@ export function spendGuard(name, input, { turnText = '', userText = '', today, f
   const drop = parseDropFixed(turnText, day)
   if (name === 'propose_delete_fixed_expense') {
     if (drop?.mass) return 'No se borran todos los gastos fijos de golpe: lístalos y pregunta cuáles exactamente.'
-    const hits = drop ? matchFixedExpenses(turnText, finance.fixedExpenses, drop.explicit ? finance.categories : []) : []
+    const hits = drop ? matchFixedExpenses(turnText, finance.fixedExpenses, drop.explicit) : []
     const ids = Array.isArray(input?.ids) ? input.ids : []
     if (hits.length > 1 && ids.length < hits.length) return `Coinciden varios gastos fijos (${hits.map((r) => `${r.name}, día ${r.day}`).join('; ')}): pregunta cuál, no elijas tú.`
     return ''
@@ -1110,7 +1100,7 @@ export function createToolRunner(ctx) {
           return { type: 'result', content: financeSnapshot(ctx.getFinance(), today) }
         case 'check_purchase': {
           const finance = ctx.getFinance()
-          const v = validatePurchase(input, finance.categories)
+          const v = validatePurchase(input, finance.tags)
           return v.ok ? { type: 'result', content: checkPurchase(finance, today, v.value) } : err(v.error)
         }
         case 'propose_events': {
@@ -1168,7 +1158,7 @@ export function createToolRunner(ctx) {
             if (!suggested) return err('No hay ningún ingreso extra reciente confirmado en este chat: pregunta al usuario cuánto gastó.')
             amount = (input.use_recent_income === 'half' ? Math.round(suggested.amount / 2) : suggested.amount) / 100
           }
-          const v = validateExpense({ ...input, amount }, today, finance.categories)
+          const v = validateExpense({ ...input, amount }, today)
           return v.ok ? { type: 'proposal', proposal: buildExpenseProposal(v.value, finance, { text: ctx.getTurnText?.() || '', suggested }) } : err(v.error)
         }
         case 'propose_delete_fixed_expense': {

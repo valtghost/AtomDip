@@ -11,7 +11,7 @@ export const habit = (id, name, freq, goal = '') => ({ id, name, goal, color: 's
 export const once = (date) => ({ type: 'once', date })
 export const weekly = (...days) => ({ type: 'weekly', days })
 export const daily = { type: 'daily' }
-export const finance = { currency: 'PEN', extras: [], incomes: [], expenses: [], categories: [], fixedIncomes: [], fixedExpenses: [], period: 'monthly' }
+export const finance = { currency: 'PEN', extras: [], incomes: [], expenses: [], tags: [], fixedIncomes: [], fixedExpenses: [], period: 'monthly' }
 
 export const runner = (habits, userText = '', fin = finance, turnText = userText) => createToolRunner({
   getHabits: () => habits, getCompletions: () => ({}), isDone: () => false, getFinance: () => fin, getToday: () => TODAY, getUserText: () => userText, getTurnText: () => turnText,
@@ -24,7 +24,7 @@ export function chat(habits = [], messages = [], fin = finance) {
     log,
     // -> { text, call: { name, input } | undefined, proposal | undefined }
     say(text) {
-      const out = route(text, { today: TODAY, habits, dialog, categories: [], currency: 'PEN', last: lastMentioned(log, habits), fixedIncomes: fin.fixedIncomes, recent: [...log] })
+      const out = route(text, { today: TODAY, habits, dialog, tags: fin.tags || [], currency: 'PEN', last: lastMentioned(log, habits), fixedIncomes: fin.fixedIncomes, recent: [...log] })
       const call = out.toolCalls[0]
       log.push({ role: 'user', text })
       if (out.text) log.push({ role: 'assistant', text: out.text })

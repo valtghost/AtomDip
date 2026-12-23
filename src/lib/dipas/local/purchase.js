@@ -2,6 +2,7 @@
 // que usa el modelo; el cálculo lo hace siempre checkPurchase en código, aquí solo se interpreta).
 import { parseAmount } from '../../finance.js'
 import { normName } from '../schemas.js'
+import { classify } from '../spending.js'
 import { findDate } from './dates.js'
 import { fold } from './text.js'
 
@@ -37,19 +38,19 @@ export function findAmounts(text, today) {
   return out
 }
 
-// Categoría existente mencionada (nombre completo, sin tildes; admite singular/plural simple).
-export function findCategory(text, categories = []) {
+// Etiqueta del usuario mencionada (nombre completo, sin tildes; admite singular/plural simple).
+export function findTag(text, tags = []) {
   const f = ` ${fold(text).replace(/[^a-z0-9 ]+/g, ' ')} `
   let best = null
-  for (const c of categories) {
-    const n = normName(c.name).replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim()
+  for (const t of tags) {
+    const n = normName(t.name).replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim()
     if (!n) continue
     const variants = new Set([n, n.replace(/s$/, ''), `${n}s`])
     // "Renta / Servicios": también cada parte por separado
     for (const part of n.split(' ')) if (part.length >= 4) variants.add(part)
-    for (const v of variants) if (v.length >= 3 && f.includes(` ${v} `) && (!best || v.length > best.len)) best = { cat: c, len: v.length }
+    for (const v of variants) if (v.length >= 3 && f.includes(` ${v} `) && (!best || v.length > best.len)) best = { tag: t, len: v.length }
   }
-  return best?.cat || null
+  return best?.tag || null
 }
 
 export function findBlock(text) {
@@ -58,13 +59,14 @@ export function findBlock(text) {
   return null
 }
 
-// -> null | { kind:'check', amount (unidades), block?, category?, otherAmounts, unknownCategory? }
+// -> null | { kind:'check', amount (unidades), block?, tag?, otherAmounts, unknownTag? }
 //         | { kind:'snapshot', focus:'block'|'available'|'summary', block? }
-export function parsePurchase(text, { categories = [], today } = {}) {
+export function parsePurchase(text, { tags = [], today } = {}) {
   const f = fold(text)
   const amounts = findAmounts(text, today)
-  const category = findCategory(text, categories)
-  const block = category ? category.block : findBlock(text)
+  const tag = findTag(text, tags)
+  // Sin decirlo, por lo que es: «400 en cerveza» -> Gustos, «300 en la clínica» -> Necesidades.
+  const block = tag ? tag.block : findBlock(text) || classify(text)?.block || null
   const snapshotAsk = /\bcuanto\s+(?:me\s+)?(?:queda|quedan|tengo|sobra|sobran|hay|llevo)\b|\b(?:resumen|estado)\s+(?:de\s+)?(?:mis\s+)?finanzas\b|\bcomo\s+(?:van|estan|voy\s+con)\s+(?:mis\s+)?finanzas\b|\bmi\s+(?:saldo|disponible|presupuesto)\b|\bque\s+(?:tengo|hay)\s+disponible\b/.test(f)
 
   if (amounts.length && MONEY_INTENT.test(f)) {
@@ -75,21 +77,21 @@ export function parsePurchase(text, { categories = [], today } = {}) {
     let main = null
     for (const a of anchors) { main = amounts.find((x) => x.start > a); if (main) break }
     if (!main) main = amounts[amounts.length - 1]
-    let unknownCategory = null
-    if (!category && !findBlock(text)) {
-      const u = /\ben\s+(?:la\s+categoria\s+)?(?:mis\s+|los\s+|las\s+)?([a-z]{3,})\b/.exec(f.slice(main.end)) || /\ben\s+(?:la\s+categoria\s+)?(?:mis\s+|los\s+|las\s+)?([a-z]{3,})\b/.exec(f)
-      if (u && !/^(?:algo|total|efectivo|cash|tarjeta|linea|oferta|descuento|cuotas|soles|pesos|dolares|euros)$/.test(u[1])) unknownCategory = text.slice(f.indexOf(u[1]), f.indexOf(u[1]) + u[1].length)
+    let unknownTag = null
+    if (!block) {
+      const u = /\ben\s+(?:la\s+(?:categoria|etiqueta)\s+)?(?:mis\s+|los\s+|las\s+)?([a-z]{3,})\b/.exec(f.slice(main.end)) || /\ben\s+(?:la\s+(?:categoria|etiqueta)\s+)?(?:mis\s+|los\s+|las\s+)?([a-z]{3,})\b/.exec(f)
+      if (u && !/^(?:algo|total|efectivo|cash|tarjeta|linea|oferta|descuento|cuotas|soles|pesos|dolares|euros)$/.test(u[1])) unknownTag = text.slice(f.indexOf(u[1]), f.indexOf(u[1]) + u[1].length)
     }
     return {
       kind: 'check',
       amount: main.cents / 100,
-      ...(category ? { category: category.name } : block ? { block } : {}),
+      ...(tag ? { tag: tag.name } : block ? { block } : {}),
       otherAmounts: amounts.filter((x) => x !== main).map((x) => x.text),
-      ...(unknownCategory ? { unknownCategory } : {}),
+      ...(unknownTag ? { unknownTag } : {}),
     }
   }
   if (snapshotAsk || (/\b(?:disponible|saldo|presupuesto)\b/.test(f) && /[?¿]|\bcuanto\b/.test(text + f))) {
-    if (block) return { kind: 'snapshot', focus: 'block', block, ...(category ? { category: category.name } : {}) }
+    if (block) return { kind: 'snapshot', focus: 'block', block, ...(tag ? { tag: tag.name } : {}) }
     if (/\b(?:resumen|estado|como\s+van|como\s+estan|como\s+voy)\b/.test(f)) return { kind: 'snapshot', focus: 'summary' }
     return { kind: 'snapshot', focus: 'available' }
   }

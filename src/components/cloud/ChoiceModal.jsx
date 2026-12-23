@@ -81,7 +81,7 @@ export default function ChoiceModal({ cloud, onExport }) {
             Borrar también las claves de IA guardadas aquí
           </label>
         )}
-        {cloud.sync.error && <p className="text-sm text-rose-500" role="alert">{syncError(cloud.sync.error)}</p>}
+        {cloud.sync.error && <p className="text-sm text-rose-600 dark:text-rose-400" role="alert">{syncError(cloud.sync.error)}</p>}
         <div className="flex flex-col gap-2">
           {t.local && <button type="button" disabled={busy} onClick={() => pick('local')} className={btn('local')}>{t.local}</button>}
           {t.cloud && <button type="button" disabled={busy || (c.kind === 'first' && c.cloudEmpty)} onClick={() => pick('cloud')} className={btn('cloud')}>{t.cloud}</button>}

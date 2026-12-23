@@ -15,7 +15,7 @@ import { collapse, fold } from './text.js'
 const FIXED = /\bgastos?\s+(?:fijos?|mensual(?:es)?|recurrentes?)\b/
 const ORDER = /\b(?:elimin|borr|quit|suprim|remuev)[a-z]*\b|\b(?:cancela|saca|da\s+de\s+baja)(?:me|lo|la|r)?\b/
 const LEFT = /\bme\s+(?:sali|retire|di\s+de\s+baja|desafilie|desuscribi)\s+del?\b|\b(?:cancele|di\s+de\s+baja|deje|dejamos)\s+(?:el|la|los|las|mi|a|de|[a-z]+)\b|\bya\s+no\s+(?:voy\s+al?|pago|pagare|uso|tengo|estoy\s+en|quiero\s+pagar)\b/
-const NOT_MINE = /\b(?:ingresos?|sueldo|salario|habitos?|eventos?|categorias?|movimientos?|conversacion|chat|temporizador|carpetas?|subtareas?|recordatorios?)\b/
+const NOT_MINE = /\b(?:ingresos?|sueldo|salario|habitos?|eventos?|categorias?|etiquetas?|movimientos?|conversacion|chat|temporizador|carpetas?|subtareas?|recordatorios?)\b/
 const MASS = /\b(?:todos?|todas?)\b(?!\s+los\s+meses)|\b(?:elimin|borr|quit)[a-z]*\s+(?:mis|los)\s+gastos\s+fijos\s*[.!]*$/
 
 export function parseDropFixed(rawText, today) {
@@ -33,14 +33,14 @@ export function parseDropFixed(rawText, today) {
 
 const which = (options) => `¿Cuál elimino?\n${options.map((o, i) => `${i + 1}. ${o.label}`).join('\n')}\nResponde con el número o el nombre.`
 const ask = (options, pre = '', all = true) => ({ ask: { kind: 'dropFixed', need: 'choice', options, all }, text: `${pre}${which(options)}` })
-const optionOf = (env) => (r) => ({ id: r.id, name: r.name, label: fixedLabel(r, env.currency || 'MXN') })
+const optionOf = (env) => (r) => ({ id: r.id, name: r.name, label: fixedLabel(r, env.currency) })
 const propose = (ids) => tool('propose_delete_fixed_expense', { ids }, {}, ids.length === 1 ? 'Revisa la tarjeta y confirma para eliminar el gasto fijo.' : `Revisa los ${ids.length} gastos fijos y confirma para eliminarlos.`)
 
 // Último gasto fijo del que se habló, para «elimina ese gasto fijo».
-function lastFixed(recent, rules, categories) {
+function lastFixed(recent, rules) {
   for (const m of (recent || []).slice(-8).reverse()) {
     if (m.role !== 'user' && m.role !== 'assistant') continue
-    const hits = matchFixedExpenses(m.text || '', rules, [])
+    const hits = matchFixedExpenses(m.text || '', rules)
     if (hits.length) return hits
   }
   return []
@@ -52,7 +52,7 @@ export function handleDropFixed(d, text, env, today) {
   if (!rules.length) return d.explicit ? reply('No tienes gastos fijos registrados.') : null
   const opt = optionOf(env)
   if (d.mass) return ask(rules.slice(0, 10).map(opt), 'No borro todos de golpe. ', false)
-  let hits = matchFixedExpenses(text, rules, d.explicit ? env.categories : [])
+  let hits = matchFixedExpenses(text, rules, d.explicit)
   // «Elimina gym»: si también hay un hábito con ese nombre, hay que preguntar.
   if (!d.explicit && !/\bgastos?\b/.test(fold(text)) && d.order) {
     const del = parseDelete(text, today)

@@ -2,7 +2,6 @@
 // check_purchase y el resultado de una propuesta) en texto breve. Solo usa cifras que vienen del
 // resultado calculado en código: no inventa datos.
 import { fromKey } from '../../dates.js'
-import { blockOf } from '../../finance.js'
 
 const dayLabel = (k) => fromKey(k).toLocaleDateString('es', { weekday: 'long', day: 'numeric', month: 'long' })
 const cap = (s) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s)
@@ -24,7 +23,7 @@ export function formatSnapshot(s, meta = {}) {
     if (!b) return 'No encontré ese bloque en Finanzas.'
     const money = (n) => new Intl.NumberFormat('es', { style: 'currency', currency: s.currency, minimumFractionDigits: 2 }).format(n)
     const parts = [`En **${b.label}** te quedan **${b.free_text}** libres este periodo (${s.period.label}).`, `Asignado ${money(b.assigned)} (${b.pct}% del ingreso esperado), gastado ${money(b.spent)}${b.pending_fixed ? `, gastos fijos por cargar ${money(b.pending_fixed)}` : ''}.`]
-    if (meta.category) parts.push(`(${meta.category} pertenece a ${b.label}.)`)
+    if (meta.tag) parts.push(`(«${meta.tag}» suele ir en ${b.label}.)`)
     return parts.join(' ')
   }
   if (meta.focus === 'available') {
@@ -48,7 +47,7 @@ const fmt = (s, n) => new Intl.NumberFormat('es', { style: 'currency', currency:
 export function formatPurchase(r, meta = {}) {
   const target = r.target === 'Disponible' ? 'tu disponible' : r.target
   const lines = []
-  if (meta.unknownCategory) lines.push(`No encontré la categoría «${meta.unknownCategory}» en Finanzas: miro el disponible general.`)
+  if (meta.unknownTag) lines.push(`Aún no usas la etiqueta «${meta.unknownTag}»: miro tu disponible general.`)
   if (meta.assumedBlock) lines.push('Lo calculo con Gustos (dime otro bloque si no es así).')
   if (meta.otherAmounts?.length) lines.push(`Uso los datos reales de Finanzas (no la cifra ${meta.otherAmounts.join(', ')} que mencionaste).`)
   const now = r.now.block_free_text ? `Libre ahora en ${r.target}: ${r.now.block_free_text}.` : `Dinero libre ahora (tras gastos fijos pendientes): ${r.now.cash_free_after_pending_fixed_text}.`
@@ -82,7 +81,7 @@ export function formatProposalResult(c) {
     if (c.missing?.length) parts.push(`Ya no existía: ${c.missing.map((n) => `«${n}»`).join(', ')}.`)
     return parts.join(' ') || 'No había nada que eliminar.'
   }
-  if (c?.gasto) return `Listo: registré ${c.gasto.amount_text} en ${c.gasto.category} (${c.gasto.block}) por «${c.gasto.description}». Ya se refleja en Finanzas.`
+  if (c?.gasto) return `Listo: registré ${c.gasto.amount_text} en ${c.gasto.block}${c.gasto.tag ? ` · ${c.gasto.tag}` : ''} por «${c.gasto.description}». Ya se refleja en Finanzas.`
   if (c?.fijos_eliminados) {
     const q = (list) => list.map((n) => `«${n}»`).join(', ')
     return [
@@ -109,5 +108,3 @@ export function formatProposalResult(c) {
   }
   return 'Listo.'
 }
-
-export function blockLabel(id) { return blockOf(id).label }

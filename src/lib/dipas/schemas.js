@@ -7,6 +7,7 @@
 import { addDays, fromKey, isValidKey, toKey, weekdayIndex, DAY_NAMES } from '../dates.js'
 import { COLORS } from '../habits.js'
 import { BLOCKS, MAX_CENTS, parseAmount } from '../finance.js'
+import { cleanTag, MAX_TAG, tagKey } from '../tags.js'
 import { isDay } from '../recurrence.js'
 import { isFolder, MAX_SUBTASK_NAME, MAX_SUBTASKS } from '../folders.js'
 import { fmtDuration, isDuration, MAX_TIMER } from '../timers.js'
@@ -264,9 +265,9 @@ export function validateExtraIncome(input, todayKey) {
 
 export const DEFAULT_EXPENSE = 'Gasto'
 
-// value: { amount (centavos), description, date, category (nombre propuesto), block }. La categoría
-// definitiva la elige pickCategory (spending.js).
-export function validateExpense(input, todayKey, categories = []) {
+// value: { amount (centavos), description, date, tag, block } (tag y block: propuestos;
+// los definitivos los elige placeExpense, en spending.js).
+export function validateExpense(input, todayKey) {
   if (!isObj(input)) return fail('Faltan "amount" y "description".')
   const amount = toCents(input.amount)
   if (!amount) return fail('"amount" debe ser un monto positivo en unidades de la moneda. Si el usuario no lo dijo, pregúntale cuánto gastó.')
@@ -278,9 +279,9 @@ export function validateExpense(input, todayKey, categories = []) {
     if (input.date > todayKey) return fail('No se registran gastos con fecha futura: ofrece un recordatorio con propose_events.')
     date = input.date
   }
-  const v = validatePurchase({ amount: input.amount, block: input.block, category: input.category }, categories)
-  if (!v.ok) return fail(v.error)
-  return ok({ amount, description: cleanText(input.description, MAX_CONCEPT) || DEFAULT_EXPENSE, date, category: v.value.category?.name || '', block: v.value.block || '' })
+  const b = readBlock(input.block)
+  if (b.error) return fail(b.error)
+  return ok({ amount, description: cleanText(input.description, MAX_CONCEPT) || DEFAULT_EXPENSE, date, tag: cleanTag(cleanText(input.tag, MAX_TAG)), block: b.block || '' })
 }
 
 // ---------- propose_delete_fixed_expense ----------
@@ -363,27 +364,27 @@ const BLOCK_ALIASES = {
   savings: 'savings', ahorro: 'savings', inversion: 'savings', 'ahorro / inversion': 'savings', 'ahorro/inversion': 'savings', 'ahorro e inversion': 'savings',
 }
 
-// categories: lista de Finanzas (para resolver "category" a su bloque).
-export function validatePurchase(input, categories = []) {
+function readBlock(raw) {
+  if (raw == null || raw === '') return { block: null }
+  const block = BLOCK_ALIASES[normName(String(raw))]
+  return block ? { block } : { block: null, error: `"block" debe ser uno de: ${BLOCKS.map((b) => `${b.id} (${b.label})`).join(', ')}.` }
+}
+
+// tags: las del usuario. Con "tag" y sin "block", cuenta el bloque donde usa esa etiqueta.
+export function validatePurchase(input, tags = []) {
   if (!isObj(input)) return fail('Falta "amount".')
   const amount = toCents(input.amount)
   if (amount == null || amount <= 0) return fail('"amount" debe ser un monto positivo en unidades de la moneda (p. ej. 400 o 399.90).')
   if (amount > MAX_CENTS) return fail('"amount" es demasiado grande.')
-  let block = null
-  let category = null
-  if (input.block != null && input.block !== '') {
-    block = BLOCK_ALIASES[normName(String(input.block))] || null
-    if (!block) return fail(`"block" debe ser uno de: ${BLOCKS.map((b) => `${b.id} (${b.label})`).join(', ')}.`)
+  let { block, error } = readBlock(input.block)
+  if (error) return fail(error)
+  let tag = ''
+  if (input.tag != null && input.tag !== '') {
+    const known = tags.find((t) => tagKey(t.name) === tagKey(input.tag))
+    if (!known && !block) return fail(`El usuario no tiene la etiqueta "${cleanText(String(input.tag), MAX_TAG)}": indica block. Etiquetas: ${tags.slice(0, 40).map((t) => t.name).join(', ') || '(ninguna)'}.`)
+    if (known) { tag = known.name; block = block || known.block }
   }
-  if (input.category != null && input.category !== '') {
-    const wanted = normName(String(input.category))
-    const cat = categories.find((c) => normName(c.name) === wanted)
-    if (!cat) return fail(`No existe la categoría "${cleanText(String(input.category), 40)}". Categorías: ${categories.map((c) => c.name).join(', ') || '(ninguna)'}.`)
-    category = cat
-    if (block && block !== cat.block) return fail(`La categoría "${cat.name}" pertenece a otro bloque; indica solo uno de los dos.`)
-    block = cat.block
-  }
-  return ok({ amount, block, category, description: cleanText(input.description, 120) })
+  return ok({ amount, block, tag, description: cleanText(input.description, 120) })
 }
 
 // ---------- propose_folders ----------

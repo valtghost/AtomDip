@@ -1,5 +1,5 @@
 // Lectura y escritura de la fila del usuario en Supabase (tabla user_data, ver supabase/schema.sql).
-import { MAX_BYTES, SCHEMA, toRow } from './document.js'
+import { checkedRow, MAX_BYTES, SCHEMA, toRow } from './document.js'
 
 const TABLE = 'user_data'
 
@@ -28,6 +28,7 @@ export function createRemote(client) {
     async write(uid, doc, version, prev) {
       const row = { data: toRow(doc), schema_version: SCHEMA, version }
       if (new TextEncoder().encode(JSON.stringify(row)).length > MAX_BYTES) throw Object.assign(new Error('sync'), { kind: 'size' })
+      try { checkedRow(doc) } catch { throw Object.assign(new Error('sync'), { kind: 'local' }) }
       if (prev !== null) return check(await table().update(row).eq('user_id', uid).eq('version', prev).select('version')).length > 0
       const res = await table().insert({ user_id: uid, ...row }).select('version')
       if (res.error?.code === '23505') return false

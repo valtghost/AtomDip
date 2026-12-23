@@ -44,7 +44,7 @@ export function Field({ label, error, hint, children }) {
       <span className="text-xs muted">{label}</span>
       {children}
       {hint && !error && <span className="block text-xs muted">{hint}</span>}
-      {error && <span className="block text-xs text-rose-500">{error}</span>}
+      {error && <span className="block text-xs text-rose-600 dark:text-rose-400">{error}</span>}
     </label>
   )
 }

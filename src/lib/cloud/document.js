@@ -7,14 +7,15 @@
 // SCHEMA: subirlo SIEMPRE que se añada o cambie un campo. Una app con un número menor deja de
 // sincronizar (no podría conservar lo que no conoce) hasta que se actualice.
 import { validateData } from '../useStore.js'
-import { BLOCK_IDS, defaultFinance, validateFinance } from '../finance.js'
+import { DEFAULT_CURRENCY, defaultFinance, validateFinance } from '../finance.js'
 import { sanitizeDipas } from '../dipas/history.js'
 import { redactKeys } from '../dipas/providers/config.js'
 import { allRules, nextKey, occurrenceKey, occurrencesBetween } from '../recurrence.js'
 import { isDefaultSplit } from '../budgetSplit.js'
 import { isFolder } from '../folders.js'
 
-export const SCHEMA = 1
+// 1: con categorías · 2: bloque + etiqueta (los documentos 1 se migran al leerlos)
+export const SCHEMA = 2
 export const MAX_BYTES = 3_000_000
 export const SECTIONS = ['habits', 'finance', 'dipas']
 export const SECTION_LABEL = { habits: 'Hábitos', finance: 'Finanzas', dipas: 'Dipas' }
@@ -38,6 +39,18 @@ export function buildDoc(raw) {
 }
 
 export const toRow = (doc) => ({ app: 'atomdip', ...doc })
+
+// Última comprobación antes de subir: exactamente los campos de la lista blanca, válidos y sin claves.
+// Devuelve la fila o lanza Error.
+const SHAPE = { habits: ['habits', 'completions'], finance: Object.keys(defaultFinance()), dipas: ['provider', 'models', 'messages'] }
+const only = (x, keys) => x && typeof x === 'object' && !Array.isArray(x) && Object.keys(x).every((k) => keys.includes(k))
+export function checkedRow(doc) {
+  const row = toRow(doc)
+  if (!only(row, ['app', ...SECTIONS]) || !SECTIONS.every((s) => only(row[s], SHAPE[s]))) throw new Error('Documento con campos inesperados.')
+  parseRow(row)
+  if (JSON.stringify(redact(row, [])) !== JSON.stringify(row)) throw new Error('Documento con una clave.')
+  return row
+}
 
 // Lee lo descargado. Lanza Error si no sirve.
 export function parseRow(data) {
@@ -78,7 +91,7 @@ function financeView(f, processed) {
   const after = (m) => m.ruleId in processed && m.occurrence > processed[m.ruleId]
   const untouched = (m) => {
     const r = rules.get(m.ruleId)
-    return r && m.date === m.occurrence && m.amount === r.amounts[0] && m.description === (r.src.name || 'Ingreso fijo') && (m.categoryId ?? r.src.categoryId) === r.src.categoryId
+    return r && m.date === m.occurrence && m.amount === r.amounts[0] && m.description === (r.src.name || 'Ingreso fijo') && ['block', 'tag', 'categoryId'].every((k) => (m[k] ?? r.src[k]) === r.src[k])
   }
   const view = (list) => list.filter((m) => !m.ruleId || !after(m) || !untouched(m))
     .map((m) => { if (!m.ruleId) return stable(m); const { id: _i, createdAt: _c, ...rest } = m; return stable(rest) }).sort()
@@ -106,6 +119,19 @@ export function changedSections(doc, base) {
   return SECTIONS.filter((s) => now[s] !== base.prints[s])
 }
 
+// Ficha escrita por una versión con categorías: si las finanzas antiguas (raw) no habían cambiado desde esa
+// versión común, su huella pasa a ser la de esas mismas finanzas migradas. Así migrar no cuenta como un
+// cambio del usuario ni provoca un conflicto con otro dispositivo.
+export function rebaseMeta(meta, raw) {
+  const print = (f) => hash(stable(financeView(f, meta.processed)))
+  try {
+    if (print(raw) !== meta.prints.finance) return meta
+    return { ...meta, prints: { ...meta.prints, finance: print(buildDoc({ finance: raw }).finance) } }
+  } catch {
+    return meta
+  }
+}
+
 export const baseOf = (doc) => ({ prints: fingerprint(doc), processed: processedOf(doc) })
 export const differing = (a, b) => changedSections(a, baseOf(b))
 
@@ -123,13 +149,11 @@ export function summarize(doc) {
   }
 }
 
-const catShape = (list) => list.map((c) => [c.name, c.color, BLOCK_IDS.indexOf(c.block)].join()).join('|')
-
-// Sin nada que el usuario haya creado (los ajustes de Dipas por sí solos no cuentan).
+// Sin nada que el usuario haya creado (los ajustes de Dipas por sí solos no cuentan). MXN era la moneda
+// inicial de las versiones anteriores.
 export function isEmptyDoc(doc) {
   const f = doc.finance
-  const d = defaultFinance()
-  return !Object.values(summarize(doc)).some(Boolean) && f.currency === d.currency && f.period === d.period && isDefaultSplit(f.budgetSplit) && catShape(f.categories) === catShape(d.categories)
+  return !Object.values(summarize(doc)).some(Boolean) && ['MXN', DEFAULT_CURRENCY].includes(f.currency) && f.period === 'monthly' && isDefaultSplit(f.budgetSplit) && !f.tags.length
 }
 
 export function summaryText(s) {

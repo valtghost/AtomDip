@@ -83,7 +83,7 @@ test('periodSummary y plan de fijos usan los porcentajes guardados (también en 
   const plan = fixedPlan(load(CUSTOM))
   assert.deepEqual(byId(plan.month.blocks, 'assigned'), split(180000, 60000, 60000))
   assert.equal(plan.month.blocks[0].over, 30000 - 180000)
-  const draft = fixedPlan(load(CUSTOM), { amount: 70000, categoryId: 'w', day: 3, active: true })
+  const draft = fixedPlan(load(CUSTOM), { amount: 70000, block: 'wants', day: 3, active: true })
   assert.equal(draft.month.blocks[1].over, 10000)
 })
 

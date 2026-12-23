@@ -84,7 +84,7 @@ export default function HabitModal({ habit, onSave, onClose }) {
           </span>
         </div>
 
-        {error && <p className="text-sm text-rose-500">{error}</p>}
+        {error && <p className="text-sm text-rose-600 dark:text-rose-400">{error}</p>}
 
         <div className="flex justify-end gap-2 pt-1">
           <button type="button" onClick={onClose} className="rounded-lg px-4 py-2 text-sm muted hover:bg-stone-100 dark:hover:bg-ink-700">Cancelar</button>

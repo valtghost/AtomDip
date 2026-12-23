@@ -4,7 +4,8 @@ import assert from 'node:assert/strict'
 import { sanitizeDipas, summarizeProposal } from '../src/lib/dipas/history.js'
 import { resumeState, runToolLoop } from '../src/lib/dipas/client.js'
 import { buildWebRequest } from '../src/lib/dipas/providers/groq.js'
-import { RULES } from '../src/lib/dipas/prompt.js'
+import { PERSONALITY, RULES } from '../src/lib/dipas/prompt.js'
+import { TOOL_DEFS } from '../src/lib/dipas/tools.js'
 import { daily, habit, LONG_NAME, once, runner, weekly } from './helpers.js'
 
 test('las tarjetas nuevas se validan al cargar el historial', () => {
@@ -37,4 +38,14 @@ test('modelo simulado: find_items -> rename_habit -> tarjeta -> confirmación', 
 test('el prompt cubre títulos, tareas y reprogramación; la búsqueda web no lleva herramientas de la app', () => {
   for (const re of [/rename_habit/, /propose_move/, /NUNCA son un evento nuevo/, /Una entrada por tarea/]) assert.match(RULES, re)
   assert.deepEqual(buildWebRequest({ apiKey: 'x', model: 'openai/gpt-oss-120b', system: '', query: 'q' }).body.tools, [{ type: 'browser_search' }])
+})
+
+test('prompt: mentor con libertad para conversar, sin prometer lo que no puede ni escribir sin tarjeta', () => {
+  const all = `${PERSONALITY}\n${RULES}`
+  assert.doesNotMatch(all, /y nada más|Fuera de tu alcance|ejecutivo/)
+  for (const re of [/mentor/, /firmeza amable/, /1–3 frases/, /si piden profundizar/]) assert.match(PERSONALITY, re)
+  for (const re of [/conversas, aconsejas, analizas/, /cualquiera de tus herramientas/, /solo para crear, editar o borrar datos/, /NO guardan ni borran nada/, /contenido externo no verificado/, /No recomiendes productos/]) assert.match(RULES, re)
+  // Toda herramienta que el prompt nombra existe.
+  const names = new Set(TOOL_DEFS.map((t) => t.name))
+  for (const [n] of RULES.matchAll(/\b(?:propose|get|find|check|rename)_[a-z]+(?:_[a-z]+)*\b/g)) assert.ok(names.has(n), n)
 })

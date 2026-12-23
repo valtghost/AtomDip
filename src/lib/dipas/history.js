@@ -20,8 +20,8 @@
 // Propuestas: kind 'events' | 'habits' | 'delete' (items: { id, name, freq, goal, doneCount })
 //   | 'rename' (items: { id, name, newName, freq }) | 'move' (items: { id, name, freq, newFreq, goal, newGoal })
 //   | 'income' (items: { amount en centavos, description, date, currency, loan })
-//   | 'expense' (items: { amount en centavos, description, date, currency, categoryId ('' = por elegir), category, suggested })
-//   | 'delete_fixed' (gastos fijos; items: { id, name, amount, day, active, category, currency })
+//   | 'expense' (items: { amount en centavos, description, date, currency, block ('' = por elegir), tag, suggested })
+//   | 'delete_fixed' (gastos fijos; items: { id, name, amount, day, active, place, currency })
 //   | 'finance' (items con `type`: 'fixed' | 'event' | 'extra', ver tools.js)
 //   | 'folders' (items: { name, freq, action, subs: [{ key, name, include }] })
 //   | 'timer' (items: { id ('' = evento nuevo), name, freq, seconds, prev, now (le toca hoy), start }). Las de tipos
@@ -29,6 +29,7 @@
 import { AI_PROVIDERS, defaultModel, hasKeyPrefix, isProvider, PROVIDERS, redactKeys, validateModel } from './providers/config.js'
 import { fmtDuration, isDuration } from '../timers.js'
 import { MAX_SUBTASK_NAME, MAX_SUBTASKS } from '../folders.js'
+import { BLOCK_IDS, blockOf, DEFAULT_CURRENCY } from '../finance.js'
 import { cleanSources } from './providers/stream.js'
 
 export const DIPAS_KEY = 'atomdip:dipas:v1'
@@ -117,7 +118,7 @@ function sanitizeFreq(f) {
 }
 
 const isCents = (n) => Number.isSafeInteger(n) && n > 0 && n <= MAX_CENTS
-const currencyOf = (c) => (typeof c === 'string' && /^[A-Z]{3}$/.test(c) ? c : 'MXN')
+const currencyOf = (c) => (typeof c === 'string' && /^[A-Z]{3}$/.test(c) ? c : DEFAULT_CURRENCY)
 
 function sanitizeItem(kind, i) {
   if (!i || typeof i !== 'object' || typeof i.key !== 'string') return null
@@ -173,13 +174,14 @@ function sanitizeItem(kind, i) {
   if (kind === 'delete_fixed') {
     const name = str(i.name, 60)
     if (typeof i.id !== 'string' || !i.id || !name || !isCents(i.amount) || !Number.isInteger(i.day) || i.day < 1 || i.day > 31) return null
-    return { key: base.key, include: base.include, id: i.id.slice(0, 80), name, amount: i.amount, day: i.day, active: i.active !== false, category: str(i.category, 80), currency: currencyOf(i.currency) }
+    return { key: base.key, include: base.include, id: i.id.slice(0, 80), name, amount: i.amount, day: i.day, active: i.active !== false, place: str(i.place ?? i.category, 80), currency: currencyOf(i.currency) }
   }
   if (kind === 'expense') {
     const item = sanitizeItem('income', i)
     if (!item) return null
     const { loan: _l, ...rest } = item
-    return { ...rest, description: str(i.description, 60) || 'Gasto', categoryId: str(i.categoryId, 80), category: str(i.category, 40), ...(typeof i.suggested === 'string' && i.suggested ? { suggested: str(i.suggested, 200) } : {}) }
+    // Tarjetas de versiones con categorías: su nombre queda como etiqueta y, si sigue pendiente, se elige el bloque.
+    return { ...rest, description: str(i.description, 60) || 'Gasto', block: BLOCK_IDS.includes(i.block) ? i.block : '', tag: str(i.tag ?? i.category, 40), ...(typeof i.suggested === 'string' && i.suggested ? { suggested: str(i.suggested, 200) } : {}) }
   }
   if (kind === 'income') {
     if (!isCents(i.amount) || typeof i.date !== 'string' || !DATE_RE.test(i.date)) return null
@@ -260,7 +262,7 @@ export function summarizeProposal(p) {
       : p.kind === 'income'
       ? p.items.map((i) => `${amountText(i)} · ${i.description} (${i.date})`).join('; ')
       : p.kind === 'expense'
-      ? p.items.map((i) => `${amountText(i)}${i.suggested ? ' [monto sugerido]' : ''} · ${i.description} · ${i.category || 'categoría por elegir'} (${i.date})`).join('; ')
+      ? p.items.map((i) => `${amountText(i)}${i.suggested ? ' [monto sugerido]' : ''} · ${i.description} · ${i.block ? blockOf(i.block).label : 'bloque por elegir'}${i.tag ? ` · ${i.tag}` : ''} (${i.date})`).join('; ')
       : p.kind === 'delete_fixed'
       ? p.items.map((i) => `«${i.name}», ${amountText(i)}, día ${i.day}${i.include ? '' : ' [desmarcado]'}`).join('; ')
       : p.kind === 'finance'

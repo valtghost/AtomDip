@@ -1,35 +1,35 @@
 // Gastos puntuales y borrado de gastos fijos desde Dipas (lógica pura). La usan el modo Local, la
 // herramienta de los modelos y la tarjeta, así que los tres clasifican y calculan igual.
 //
-// Clasificar = elegir una CATEGORÍA del usuario (son suyas: puede haberlas renombrado, movido de bloque
-// o borrado). Lo claro se decide aquí y no lo cambia un modelo:
+// Clasificar = elegir el BLOQUE (Necesidades, Gustos, Ahorro / Inversión) y sugerir una etiqueta, mejor una
+// que el usuario ya use. El bloque de lo claro se decide aquí y no lo cambia un modelo:
 //   ocio, alcohol y extras -> Gustos (nunca Necesidades); salud, emergencias, vivienda, transporte y
-//   comida básica -> Necesidades. Lo que no está claro se queda sin categoría y se elige en la tarjeta.
+//   comida básica -> Necesidades. Lo que no está claro se queda sin bloque y se elige en la tarjeta.
 import { fromKey } from '../dates.js'
-import { blockOf, formatMoney, periodLabel, periodOf, periodSummary } from '../finance.js'
+import { formatMoney, periodLabel, periodOf, periodSummary } from '../finance.js'
 import { splitText } from '../budgetSplit.js'
 import { expenseRule, projectedBetween } from '../recurrence.js'
 import { normName } from './schemas.js'
-import { findBlock, findCategory } from './local/purchase.js'
+import { cleanTag, tagKey } from '../tags.js'
+import { findBlock, findTag } from './local/purchase.js'
 import { nameTokens, tokenScore, words } from './local/match.js'
 
 // ---------- Clasificación ----------
 
-// [bloque, palabras del gasto, nombres de categoría que le van (los primeros, preferidos)]
+// [bloque, palabras del gasto, etiquetas del usuario que le van (las primeras, preferidas), etiqueta si no hay]
 const CLASSES = [
-  ['wants', /\b(?:cervezas?|cervecitas?|chelas?|chelitas?|birras?|tragos?|traguitos?|licor(?:es)?|pisco|whisky|ron|vodka|tequila|sangria|cocteles|coctel|alcohol|(?:el|un|de|en)\s+vino|^vino|vinos|cigarr(?:o|os|illos?)|vapes?)\b/, /bebida|alcohol|antojo|gusto|ocio|fiesta|salida|divers|entreten/],
-  ['wants', /\b(?:antojos?|antojitos?|golosinas?|dulces?|chocolates?|helados?|postres?|snacks?|chucherias?)\b/, /antojo|gusto|dulce|snack/],
-  ['wants', /\b(?:bar|bares|discotecas?|juergas?|fiestas?|cine|conciertos?|videojuegos?|netflix|spotify|disney|hbo|karaoke|casino|apuestas?|loteria|parque\s+de\s+diversiones|vacaciones)\b/, /salida|ocio|entreten|divers|fiesta|gusto|suscrip|juego|viaje/],
-  ['needs', /\b(?:accidentes?|emergencias?|urgencias?|clinicas?|hospital(?:es)?|medic[oa]s?|doctor(?:a|es)?|medicinas?|medicamentos?|farmacias?|boticas?|pastillas|dentistas?|ambulancias?|operacion|cirugia|radiografias?|inyecci?on(?:es)?|vacunas?|salud)\b/, /salud|medic|farmacia|emergencia|imprevisto|seguro/],
-  ['needs', /\b(?:alquiler|arriendo|hipoteca|vivienda|(?:recibo|pago)s?\s+de\s+(?:la\s+|el\s+)?(?:luz|agua|gas|internet)|electricidad|(?:la|de|en)\s+luz|^luz|(?:el|de|en)\s+(?:agua|gas)|gasfitero|electricista)\b/, /renta|alquiler|vivienda|casa|hogar|servicio/],
-  ['needs', /\b(?:taxis?|bus|buses|micros?|combis?|mototaxis?|colectivo|metro|metropolitano|pasajes?|gasolina|combustible|peajes?|transporte)\b/, /transporte|movilidad|pasaje|auto|carro/],
-  ['needs', /\b(?:supermercado|mercado|viveres|abarrotes|verduras?|frutas?|arroz|pan|leche|huevos|almuerzos?|menu|comida)\b/, /comida|aliment|mercado|super|despensa/],
-  ['needs', /\b(?:colegio|universidad|matricula|pension\s+escolar|utiles\s+escolares)\b/, /educa|estudio|colegio|universidad/],
-  ['savings', /\b(?:ahorros?|inversion(?:es)?|acciones|deposito\s+a\s+plazo|fondo\s+de\s+(?:emergencia|inversion|ahorro)s?)\b/, /ahorro|inversion/],
+  ['wants', /\b(?:cervezas?|cervecitas?|chelas?|chelitas?|birras?|tragos?|traguitos?|licor(?:es)?|pisco|whisky|ron|vodka|tequila|sangria|cocteles|coctel|alcohol|(?:el|un|de|en)\s+vino|^vino|vinos|cigarr(?:o|os|illos?)|vapes?)\b/, /bebida|alcohol|antojo|gusto|ocio|fiesta|salida|divers|entreten/, 'Bebidas'],
+  ['wants', /\b(?:antojos?|antojitos?|golosinas?|dulces?|chocolates?|helados?|postres?|snacks?|chucherias?)\b/, /antojo|gusto|dulce|snack/, 'Antojos'],
+  ['wants', /\b(?:bar|bares|discotecas?|juergas?|fiestas?|cine|conciertos?|videojuegos?|netflix|spotify|disney|hbo|karaoke|casino|apuestas?|loteria|parque\s+de\s+diversiones|vacaciones)\b/, /salida|ocio|entreten|divers|fiesta|gusto|suscrip|juego|viaje/, 'Salidas'],
+  ['needs', /\b(?:accidentes?|emergencias?|urgencias?|clinicas?|hospital(?:es)?|medic[oa]s?|doctor(?:a|es)?|medicinas?|medicamentos?|farmacias?|boticas?|pastillas|dentistas?|ambulancias?|operacion|cirugia|radiografias?|inyecci?on(?:es)?|vacunas?|salud)\b/, /salud|medic|farmacia|emergencia|imprevisto|seguro/, 'Salud'],
+  ['needs', /\b(?:alquiler|arriendo|hipoteca|vivienda|(?:recibo|pago)s?\s+de\s+(?:la\s+|el\s+)?(?:luz|agua|gas|internet)|electricidad|(?:la|de|en)\s+luz|^luz|(?:el|de|en)\s+(?:agua|gas)|gasfitero|electricista)\b/, /renta|alquiler|vivienda|casa|hogar|servicio/, 'Hogar'],
+  ['needs', /\b(?:taxis?|bus|buses|micros?|combis?|mototaxis?|colectivo|metro|metropolitano|pasajes?|gasolina|combustible|peajes?|transporte)\b/, /transporte|movilidad|pasaje|auto|carro/, 'Transporte'],
+  ['needs', /\b(?:supermercado|mercado|viveres|abarrotes|verduras?|frutas?|arroz|pan|leche|huevos|almuerzos?|menu|comida)\b/, /comida|aliment|mercado|super|despensa/, 'Comida'],
+  ['needs', /\b(?:colegio|universidad|matricula|pension\s+escolar|utiles\s+escolares)\b/, /educa|estudio|colegio|universidad/, 'Educación'],
+  ['savings', /\b(?:ahorros?|inversion(?:es)?|acciones|deposito\s+a\s+plazo|fondo\s+de\s+(?:emergencia|inversion|ahorro)s?)\b/, /ahorro|inversion/, 'Ahorro'],
 ]
-const GENERIC_CATEGORY = /\b(?:otros?|varios|general|imprevistos?)\b/
 
-// -> { block, hint } | { mixed: true, leisure } (toca varios bloques) | null
+// -> { block, hint, tag } | { mixed: true, leisure } (toca varios bloques) | null
 export function classify(text) {
   const f = normName(text)
   let hits = CLASSES.filter(([, re]) => re.test(f))
@@ -37,52 +37,51 @@ export function classify(text) {
   if (/\bfondo\s+de\s+emergencias?\b/.test(f)) hits = hits.filter(([b]) => b === 'savings')
   if (!hits.length) return null
   if (hits.some(([b]) => b !== hits[0][0])) return { mixed: true, leisure: hits.some(([b]) => b === 'wants') }
-  return { block: hits[0][0], hint: hits[0][2] }
+  return { block: hits[0][0], hint: hits[0][2], tag: hits[0][3] }
 }
 
-const EXPLICIT = /\b(?:pon(?:lo|la|er)?|registral[oa]|anotal[oa]|clasifical[oa]|guardal[oa]|va|como|es)\s+(?:un\s+|una\s+)?(?:(?:en|a|de)\s+)?|\bcategoria\s+(?:de\s+)?/g
+const EXPLICIT = /\b(?:pon(?:lo|la|er)?|registral[oa]|anotal[oa]|clasifical[oa]|guardal[oa]|va|como|es)\s+(?:un\s+|una\s+)?(?:(?:en|a|de)\s+)?|\b(?:categoria|etiqueta)\s+(?:de\s+)?/g
 
-// Bloque o categoría que el usuario pidió expresamente («…, ponlo en Salidas», «es una necesidad»).
-function asked(text, categories) {
+// Bloque o etiqueta que el usuario pidió expresamente («…, ponlo en Salidas», «es una necesidad»).
+function asked(text, tags) {
   const f = normName(text)
   for (const m of f.matchAll(EXPLICIT)) {
     const tail = f.slice(m.index + m[0].length).split(/[,.;]/)[0]
-    const category = findCategory(tail, categories)
-    if (category) return { category }
     const block = findBlock(tail)
     if (block) return { block }
+    const tag = findTag(tail, tags)
+    if (tag) return { block: tag.block, tag: tag.name }
   }
   return null
 }
 
 const byHint = (list, hint) => {
-  for (const part of hint ? hint.source.split('|') : []) { const c = list.find((x) => normName(x.name).includes(part)); if (c) return c }
+  for (const part of hint ? hint.source.split('|') : []) { const t = list.find((x) => normName(x.name).includes(part)); if (t) return t }
   return null
 }
 
-// Categoría para un gasto. suggested: nombre de categoría, y block: bloque, que propone un modelo.
-// -> { category | null, note }
-export function pickCategory({ description = '', text = '', suggested = '', block = '' }, categories = []) {
-  const inBlock = (id, hint) => {
-    const list = categories.filter((c) => c.block === id)
-    if (!list.length) return { category: null, note: `No tienes categorías de ${blockOf(id).label}: elige una, o créala en Finanzas.` }
-    const own = list.find((c) => normName(c.name) === normName(suggested)) || findCategory(description, list)
-      || byHint(list, hint)
-    if (own) return { category: own, note: '' }
-    const c = list.find((x) => GENERIC_CATEGORY.test(normName(x.name))) || list[0]
-    return { category: c, note: list.length > 1 ? `No tienes una categoría específica: puse una de ${blockOf(id).label}. Cámbiala si quieres.` : '' }
-  }
+// Dónde va un gasto. tag y block: lo que propone un modelo; tags: las etiquetas del usuario ({ name, block }).
+// -> { block ('' = lo elige el usuario), tag ('' = ninguna), note }
+export function placeExpense({ description = '', text = '', tag = '', block = '' }, tags = []) {
+  const known = (name) => tags.find((t) => tagKey(t.name) === tagKey(name))
   const cls = classify(description) || classify(text)
+  const want = asked(text, tags)
+  const label = (id) => {
+    if (want?.tag) return want.tag
+    if (tag) return known(tag)?.name || cleanTag(tag)
+    const own = tags.filter((t) => t.block === id)
+    return (findTag(description, own) || byHint(own, cls?.hint) || findTag(description, tags) || byHint(tags, cls?.hint))?.name || (cls?.block === id ? cls.tag : '')
+  }
+  const at = (id) => ({ block: id, tag: label(id), note: '' })
   const leisure = cls && (cls.block === 'wants' || cls.leisure)
-  const want = asked(text, categories)
-  if (want?.category && !(leisure && want.category.block === 'needs')) return { category: want.category, note: '' }
-  if (want?.block && !(leisure && want.block === 'needs')) return inBlock(want.block, cls?.hint)
-  const unsure = { category: null, note: 'No me queda claro qué tipo de gasto es: elige la categoría.' }
+  if (want && !(leisure && want.block === 'needs')) return at(want.block)
+  const unsure = { block: '', tag: label(''), note: 'No me queda claro qué tipo de gasto es: elige el bloque.' }
   if (cls?.mixed) return unsure
-  if (cls) return inBlock(cls.block, cls.hint)
-  const named = findCategory(description, categories) || findCategory(text, categories) || categories.find((c) => normName(c.name) === normName(suggested))
-  if (named) return { category: named, note: '' }
-  return block ? inBlock(block) : unsure
+  if (cls) return at(cls.block)
+  const near = findTag(description, tags) || findTag(text, tags)
+  if (near) return { ...at(near.block), tag: tag ? label('') : near.name }
+  if (block) return at(block)
+  return known(tag) ? at(known(tag).block) : unsure
 }
 
 // ---------- Monto que se deduce del chat ----------
@@ -114,18 +113,17 @@ export const isDuplicateExpense = (finance, { amount, date, description }) =>
   finance.expenses.some((x) => x.date === date && x.amount === amount && normName(x.description) === normName(description))
 
 // Efecto previsto (centavos), con el mismo periodSummary que usa Finanzas.
-export function expensePreview(finance, todayKey, { amount, date, description, categoryId }) {
+export function expensePreview(finance, todayKey, { amount, date, description, block, tag = '' }) {
   const period = periodOf(finance.period, fromKey(date))
-  const category = finance.categories.find((c) => c.id === categoryId)
   const before = periodSummary(finance, period, todayKey)
-  const after = periodSummary({ ...finance, expenses: [...finance.expenses, { id: '__preview__', amount, date, description, categoryId, createdAt: 0 }] }, period, todayKey)
-  const at = category ? before.blocks.findIndex((b) => b.id === category.block) : -1
+  const after = periodSummary({ ...finance, expenses: [...finance.expenses, { id: '__preview__', amount, date, description, block: block || 'needs', tag, createdAt: 0 }] }, period, todayKey)
+  const at = before.blocks.findIndex((x) => x.id === block)
   const b = at >= 0 ? after.blocks[at] : null
   const money = (c) => formatMoney(c, finance.currency)
   const warnings = []
   if (after.available < 0) warnings.push(`Supera tu disponible: quedarías en ${money(after.available)}.`)
   if (b && b.free < 0) warnings.push(`Te pasas de ${b.label} (${b.pct} %) por ${money(-b.free)}.`)
-  if (category?.block === 'needs' && classify(description)?.block === 'wants') warnings.push('Este gasto suele ir en Gustos, no en Necesidades.')
+  if (block === 'needs' && classify(description)?.block === 'wants') warnings.push('Este gasto suele ir en Gustos, no en Necesidades.')
   if (isDuplicateExpense(finance, { amount, date, description })) warnings.push('Ya registraste uno igual ese día (mismo monto y concepto).')
   const fixed = finance.fixedExpenses.find((r) => r.active && namesRule(r, description))
   if (fixed) warnings.push(`Ya tienes el gasto fijo «${fixed.name}» (día ${fixed.day}), que se carga solo: confirma solo si este es aparte.`)
@@ -146,15 +144,15 @@ const strong = (text) => nameTokens(text).filter((w) => !WEAK.has(w))
 const hitsOf = (name, text) => { const said = strong(text); return strong(name).filter((n) => said.some((w) => same(w, n))).length }
 const namesRule = (r, text) => { const n = strong(r.name).length; return n > 0 && hitsOf(r.name, text) === n }
 
-// Gastos fijos de los que habla un texto: por palabras del nombre y, si no hay, por su categoría.
+// Gastos fijos de los que habla un texto: por palabras del nombre y, si no hay (y `byTag`), por su etiqueta.
 // Con varios igual de probables los devuelve todos: hay que preguntar.
-export function matchFixedExpenses(text, rules, categories = []) {
+export function matchFixedExpenses(text, rules, byTag = false) {
   const scored = rules.map((r) => ({ r, n: hitsOf(r.name, text) }))
   const best = Math.max(0, ...scored.map((x) => x.n))
   if (best) return scored.filter((x) => x.n === best).map((x) => x.r)
+  if (!byTag) return []
   const said = words(text)
-  const cats = categories.filter((c) => nameTokens(c.name).some((n) => !/^(?:gastos?|fijos?)$/.test(n) && said.some((w) => same(w, n)))).map((c) => c.id)
-  return rules.filter((r) => cats.includes(r.categoryId))
+  return rules.filter((r) => nameTokens(r.tag || '').some((n) => !/^(?:gastos?|fijos?)$/.test(n) && said.some((w) => same(w, n))))
 }
 
 export const fixedLabel = (r, currency) => `${r.name} (${formatMoney(r.amount, currency)} · día ${r.day}${r.active ? '' : ' · pausado'})`

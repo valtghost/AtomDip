@@ -20,7 +20,7 @@ const YA_NO = /^ya\s+no\s+(?:quiero|voy\s+a\s+hacer|hare)\s+(?=(?:el|la|mi)\s+(?
 const NOTHING = /^\s*(?:nada|ninguno|ninguna)\b/
 const CHAT = /\b(?:conversacion|chat|mensajes?|historial\s+del?\s+chat)\b/
 // Palabras de Finanzas: si además no hay ningún hábito parecido, se explica que eso va en Finanzas.
-export const FINANCE_TARGET = /\b(?:gastos?|ingresos?|movimientos?|categorias?|pagos?|sueldo|salario|finanzas|presupuesto|deudas?|ahorros?|extras?)\b/
+export const FINANCE_TARGET = /\b(?:gastos?|ingresos?|movimientos?|categorias?|etiquetas?|pagos?|sueldo|salario|finanzas|presupuesto|deudas?|ahorros?|extras?)\b/
 const MASS = /\b(?:todo|todos|todas|toda)\b/
 const FILLER = /\b(?:de\s+(?:mi|la|las|los|mis)\s+(?:agenda|lista|calendario|habitos|eventos|app)|del\s+calendario|por\s+favor|porfa|que\s+(?:tengo|tenia|tenia\s+agendado|agende|programe|hay)|agendad[oa]s?|programad[oa]s?|lo\s+de|lo\s+que)\b/g
 

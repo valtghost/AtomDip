@@ -61,7 +61,7 @@ export default function AuthForm({ cloud }) {
         </>
       )}
       {msg && (
-        <p className={`text-sm ${msg.tone === 'error' ? 'text-rose-500' : 'text-emerald-600 dark:text-emerald-400'}`} role={msg.tone === 'error' ? 'alert' : 'status'}>
+        <p className={`text-sm ${msg.tone === 'error' ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-600 dark:text-emerald-400'}`} role={msg.tone === 'error' ? 'alert' : 'status'}>
           {msg.text} {msg.resend && <button type="button" disabled={busy} onClick={resend} className="underline underline-offset-2">Reenviar enlace</button>}
         </p>
       )}

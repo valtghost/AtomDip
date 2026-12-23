@@ -162,7 +162,7 @@ export function recentLoan(messages, today) {
 
 // ---------- Diálogo ----------
 
-const money = (cents, env) => formatMoney(cents, env.currency || 'MXN')
+const money = (cents, env) => formatMoney(cents, env.currency)
 export const LOAN_LINES = {
   amount: '¿De cuánto fue el préstamo?',
   due: '¿Qué día lo tienes que devolver?',

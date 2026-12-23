@@ -36,12 +36,12 @@ function browser(net, map = new Map()) {
     put: (k, v) => map.set(k, JSON.stringify(v)),
     habits: (...names) => b.put('atomdip:v1', { habits: names.map((n) => ({ id: n, name: n, freq: { type: 'daily' } })), completions: {} }),
     names: () => JSON.parse(map.get('atomdip:v1')).habits.map((h) => h.name),
-    spend: (...ids) => b.put('atomdip:finance:v1', { ...JSON.parse(map.get('atomdip:finance:v1')), extras: ids.map((id) => ({ id, amount: 100, date: '2026-12-01', description: id })) }),
+    spend: (...ids) => b.put('atomdip:finance:v2', { ...JSON.parse(map.get('atomdip:finance:v2')), extras: ids.map((id) => ({ id, amount: 100, date: '2026-12-01', description: id })) }),
     async login(uid) { b.put(AUTH_KEY, { user: { id: uid, email: `${uid}@x.co` } }); b.engine.setUser(uid); await b.engine.sync() },
     logout() { b.engine.setUser(null); map.delete(AUTH_KEY) },
     kind: () => b.engine.state.choice?.kind,
   }
-  if (!map.has('atomdip:finance:v1')) b.put('atomdip:finance:v1', defaultFinance())
+  if (!map.has('atomdip:finance:v2')) b.put('atomdip:finance:v2', defaultFinance())
   if (!map.has('atomdip:dipas:v1')) b.put('atomdip:dipas:v1', { settings: { v: 3, keys: { gemini: KEY }, proxyOk: true }, messages: [] })
   b.engine = createEngine({ remote: net, local: b.local, canApply: () => b.free, timers: { setTimeout: () => 0, clearTimeout() {} } })
   return b

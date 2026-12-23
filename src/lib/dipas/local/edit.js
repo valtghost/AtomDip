@@ -151,7 +151,7 @@ const sameDays = (a, b) => [...a].sort().join() === [...b].sort().join()
 
 // Un elemento -> { item } para propose_move, o una salida (explicación / pregunta).
 function planMove(opt, op, env) {
-  if (opt.draft) return planDraft(opt, op, env)
+  if (opt.draft) return planDraft(opt, op)
   const h = (env.habits || []).find((x) => x.id === opt.id)
   if (!h) return reply(`«${opt.name}» ya no existe.`)
   const note = mergeNote(h.goal, op)
@@ -180,7 +180,7 @@ function planMove(opt, op, env) {
   }
 }
 
-function planDraft(opt, op, env) {
+function planDraft(opt, op) {
   const d = opt.draft
   const again = 'No estaba guardado: te lo propongo de nuevo con el cambio.'
   const note = mergeNote(d.note, op) ?? d.note

@@ -5,7 +5,7 @@
 //    monto reales. Es lo único que muestran los días pasados y hoy.
 //  - Programado: próximas fechas de los ingresos y gastos fijos activos (projectedBetween: después de
 //    hoy, desde su fecha de inicio, sin las pausadas, día 29–31 -> último día en meses cortos).
-import { inRange } from './finance.js'
+import { expenseTitle, inRange } from './finance.js'
 import { expenseRule, incomeRule, occurrenceKey, projectedBetween } from './recurrence.js'
 
 // Ítem: { key, kind: 'income'|'expense', source: 'fixed'|'extra'|'expense', name, amount (centavos),
@@ -13,7 +13,6 @@ import { expenseRule, incomeRule, occurrenceKey, projectedBetween } from './recu
 // Devuelve Map 'YYYY-MM-DD' -> ítems (ingresos primero; dentro de cada tipo, registrados primero).
 export function financeByDay(state, { from, to, today }) {
   const items = []
-  const catName = new Map(state.categories.map((c) => [c.id, c.name]))
   const registered = new Set()
 
   const addMovements = (list, kind, sourceOf, fallback) => {
@@ -26,7 +25,7 @@ export function financeByDay(state, { from, to, today }) {
   // Sin descripción: el mismo título que en las listas de Finanzas (MovementList).
   addMovements(state.incomes, 'income', () => 'fixed', () => 'Ingreso fijo')
   addMovements(state.extras, 'income', () => 'extra', () => 'Ingreso extra')
-  addMovements(state.expenses, 'expense', (x) => (x.ruleId ? 'fixed' : 'expense'), (x) => catName.get(x.categoryId) || 'Gasto')
+  addMovements(state.expenses, 'expense', (x) => (x.ruleId ? 'fixed' : 'expense'), expenseTitle)
 
   const addRules = (rules, toRule) => {
     for (const r of rules) {

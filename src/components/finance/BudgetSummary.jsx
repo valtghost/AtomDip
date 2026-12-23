@@ -1,6 +1,6 @@
 import { SlidersHorizontal } from 'lucide-react'
 import { formatMoney } from '../../lib/finance.js'
-import { DEFAULT_SPLIT, isDefaultSplit, splitText } from '../../lib/budgetSplit.js'
+import { splitText } from '../../lib/budgetSplit.js'
 
 const OVER = '#fb7185'
 // Rayado para lo comprometido (gastos fijos aún por cargar): mismo color, más tenue.
@@ -43,7 +43,7 @@ function Status({ remaining, pending, color, money, suffix = '', overText }) {
         : `Restan ${money(remaining)}${suffix}`
   return (
     <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 text-xs tabular-nums">
-      <p className={warn ? 'text-rose-500 dark:text-rose-400' : 'muted'}>{text}</p>
+      <p className={warn ? 'text-rose-600 dark:text-rose-400' : 'muted'}>{text}</p>
       {pending > 0 && (
         <p className="flex items-center gap-1.5 muted"><PendingSwatch color={color} />Por cargar: {money(pending)}</p>
       )}
@@ -56,7 +56,7 @@ function Status({ remaining, pending, color, money, suffix = '', overText }) {
 // + los que aún llegan en el periodo + extras; el Disponible, en cambio, solo cuenta lo ya acreditado.
 // "Gastado" es solo lo ya cargado; los gastos fijos activos que aún faltan en el periodo se muestran
 // aparte como "Por cargar" (tramo rayado) y se descuentan de lo que queda libre en cada bloque.
-export default function BudgetSummary({ summary, currency, onEdit, onReset }) {
+export default function BudgetSummary({ summary, currency, onEdit }) {
   const money = (c) => formatMoney(c, currency)
   const left = summary.total - summary.spent
   const pending = summary.pendingExpenses
@@ -64,23 +64,15 @@ export default function BudgetSummary({ summary, currency, onEdit, onReset }) {
     <div className="card space-y-5 px-5 py-4">
       <div>
         <div className="flex items-center gap-3">
-          <h2 className="min-w-0 flex-1 text-base font-medium tabular-nums">Método {splitText(summary.split, ' / ')}</h2>
+          <h2 className="min-w-0 flex-1 section-title tabular-nums">Método {splitText(summary.split, ' / ')}</h2>
           <span className="text-right text-xs tabular-nums muted">sobre {money(summary.total)}</span>
           <button type="button" onClick={onEdit} className="icon-btn -my-2 -mr-2 h-11 w-11 shrink-0 sm:h-9 sm:w-9" aria-label="Ajustar porcentajes del método" title="Ajustar porcentajes"><SlidersHorizontal size={18} /></button>
         </div>
-        {!isDefaultSplit(summary.split) && (
-          <button type="button" onClick={onReset} className="-mb-2 min-h-11 text-xs muted hover:text-stone-900 hover:underline dark:hover:text-stone-100 sm:mb-0 sm:min-h-0">Restablecer {splitText(DEFAULT_SPLIT)}</button>
-        )}
       </div>
       {(summary.expectedFixed > 0 || pending > 0) && (
-        <div className="-mt-3 space-y-0.5 text-xs muted">
-          {summary.expectedFixed > 0 && (
-            <p>Base: ingreso esperado del periodo (ingresos fijos{summary.projected > 0 ? ', incluidos los que aún no llegan,' : ''} + extras).</p>
-          )}
-          {pending > 0 && (
-            <p>Rayado: gastos fijos que aún se cargarán en el periodo. Ya cuentan para lo que te queda, pero no se descuentan del disponible hasta su día.</p>
-          )}
-        </div>
+        <p className="-mt-3 text-xs muted">
+          Sobre tu ingreso esperado del periodo.{pending > 0 && ' Lo rayado son gastos fijos por cargar: ya cuentan en lo que te queda.'}
+        </p>
       )}
 
       {summary.total === 0 && (

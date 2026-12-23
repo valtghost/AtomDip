@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
 import { syncError } from '../../lib/cloud/auth.js'
+import { forgetLegacy, legacyFinance } from '../../lib/financeStorage.js'
+import { downloadJson } from '../../lib/useStore.js'
 import { summaryText } from '../../lib/cloud/document.js'
 import Modal from '../finance/Modal.jsx'
 import HoldToDeleteButton from '../HoldToDeleteButton.jsx'
@@ -53,7 +55,7 @@ function DeleteCloud({ cloud, onDone }) {
   return (
     <div className="space-y-3 rounded-xl border border-rose-500/30 p-3.5">
       <p className="text-sm">Se borrarán de la nube tus hábitos, finanzas y conversaciones, y se cerrará la sesión. No se puede deshacer. Los datos de este navegador se quedan. Para eliminar también tu correo y tu cuenta, pídelo a quien administra AtomDip.</p>
-      {error && <p className="text-sm text-rose-500" role="alert">{error}</p>}
+      {error && <p className="text-sm text-rose-600 dark:text-rose-400" role="alert">{error}</p>}
       <div className="flex justify-end gap-2">
         <button type="button" disabled={busy} className={plainBtn} onClick={() => onDone()}>Cancelar</button>
         <button type="button" disabled={busy} className={dangerBtn} onClick={go}>{busy ? 'Borrando…' : 'Borrar de la nube'}</button>
@@ -75,7 +77,7 @@ function Account({ cloud, onExport }) {
         <span>{look.label}{sync.phase === 'synced' && sync.at ? <span className="muted"> · {new Date(sync.at).toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit' })}</span> : ''}</span>
       </p>
       {sync.error && <p className="text-sm text-amber-700 dark:text-amber-300">{syncError(sync.error)}</p>}
-      {error && <p className="text-sm text-rose-500" role="alert">{error}</p>}
+      {error && <p className="text-sm text-rose-600 dark:text-rose-400" role="alert">{error}</p>}
       {view === 'main' && (
         <div className="flex flex-wrap items-center gap-2">
           {sync.choice
@@ -104,7 +106,7 @@ function Backups({ cloud }) {
     <section className="space-y-3 border-t border-stone-200 pt-4 dark:border-ink-700">
       <h3 className="text-sm font-medium">Copias de seguridad</h3>
       <p className="text-xs muted">Se guardan solas en este navegador antes de reemplazar datos (las 3 últimas).</p>
-      {msg && <p className={`text-sm ${msg.tone === 'ok' ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-500'}`} role={msg.tone === 'ok' ? 'status' : 'alert'}>{msg.text}</p>}
+      {msg && <p className={`text-sm ${msg.tone === 'ok' ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`} role={msg.tone === 'ok' ? 'status' : 'alert'}>{msg.text}</p>}
       <ul className="space-y-2">
         {cloud.backups.map((b) => (
           <li key={b.id} className="rounded-xl border border-stone-200 p-3 text-sm dark:border-ink-700">
@@ -125,6 +127,22 @@ function Backups({ cloud }) {
   )
 }
 
+// Finanzas tal como estaban antes de pasar de categorías a bloques y etiquetas.
+function LegacyFinance() {
+  const [raw, setRaw] = useState(legacyFinance)
+  if (!raw) return null
+  return (
+    <section className="space-y-3 border-t border-stone-200 pt-4 dark:border-ink-700">
+      <h3 className="text-sm font-medium">Finanzas antes de la actualización</h3>
+      <p className="text-xs muted">Tus categorías pasaron a ser bloques y etiquetas. Aquí queda una copia de cómo estaban; si todo se ve bien, puedes eliminarla.</p>
+      <div className="flex items-center gap-2">
+        <button type="button" className={plainBtn} onClick={() => downloadJson('atomdip-finanzas-anteriores.json', raw)}>Descargar copia</button>
+        <HoldToDeleteButton className="icon-btn hover:!text-rose-500" exitTarget={null} onConfirm={() => { forgetLegacy(); setRaw(null) }} label="Eliminar la copia anterior de Finanzas" confirmText="¿Eliminar la copia anterior de Finanzas?" />
+      </div>
+    </section>
+  )
+}
+
 export default function SettingsModal({ cloud, onExport, onClose }) {
   return (
     <div data-cloud>
@@ -141,6 +159,7 @@ export default function SettingsModal({ cloud, onExport, onClose }) {
               )}
         </section>
         <Backups cloud={cloud} />
+        <LegacyFinance />
       </Modal>
     </div>
   )

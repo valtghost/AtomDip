@@ -28,7 +28,7 @@ export default function RecoveryModal({ cloud }) {
         <input type="email" autoComplete="username" value={cloud.user?.email || ''} readOnly hidden />
         <PasswordField label={`Contraseña nueva (mínimo ${MIN_PASSWORD} caracteres)`} value={password} onChange={setPassword} autoComplete="new-password" autoFocus />
         <PasswordField label="Repítela" value={repeat} onChange={setRepeat} autoComplete="new-password" />
-        {error && <p className="text-sm text-rose-500" role="alert">{error}</p>}
+        {error && <p className="text-sm text-rose-600 dark:text-rose-400" role="alert">{error}</p>}
         <p className="text-xs muted">Se cerrará la sesión en tus otros dispositivos.</p>
         <div className="flex justify-end gap-2">
           <button type="button" onClick={cancel} disabled={busy} className={plainBtn}>Cancelar y salir</button>

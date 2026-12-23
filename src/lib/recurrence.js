@@ -116,7 +116,7 @@ export function processRecurring(state, today, { now = Date.now() } = {}) {
       existing.add(key)
       const base = { id: movementId(rule.id, o.date), amount: o.amount, date: o.date, ruleId: rule.id, occurrence: o.date, createdAt: now }
       if (rule.kind === 'income') newIncomes.push({ ...base, description: rule.src.name || 'Ingreso fijo' })
-      else newExpenses.push({ ...base, description: rule.src.name, categoryId: rule.src.categoryId })
+      else newExpenses.push({ ...base, description: rule.src.name, block: rule.src.block, tag: rule.src.tag })
     }
     return rule.lastProcessed !== today
   }

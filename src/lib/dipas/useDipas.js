@@ -6,7 +6,6 @@ import { buildSystemPrompt, buildWebPrompt } from './prompt.js'
 import { createToolRunner, deleteFixedOps, deleteOps, expenseOps, financeOps, folderOps, incomeOps, incomePreview, moveOps, proposalOps, renameOps, timerOps, TOOL_DEFS } from './tools.js'
 import { fixedPreview } from './fixedIncome.js'
 import { expensePreview, fixedDeletePreview, recentIncome } from './spending.js'
-import { formatMoney } from '../finance.js'
 import { splitOf } from '../budgetSplit.js'
 import { fmtOnceLong } from '../habits.js'
 import { buildContext, defaultDipas, DIPAS_KEY, keyHint, looksLikeKey, MAX_INPUT, MAX_MESSAGES, sanitizeDipas, validateApiKey } from './history.js'
@@ -202,8 +201,8 @@ export function useDipas(store) {
             // env solo lo usa el modo Local (no sale del navegador; los proveedores de red lo ignoran).
             env: {
               userText, today: toKey(new Date()), dialog: dialogRef.current,
-              categories: (storeRef.current.finance?.categories || []).map((c) => ({ id: c.id, name: c.name, block: c.block })),
-              habits: storeRef.current.habits || [], currency: storeRef.current.finance?.currency || 'MXN',
+              tags: storeRef.current.finance?.tags || [],
+              habits: storeRef.current.habits || [], currency: storeRef.current.finance?.currency,
               fixedIncomes: storeRef.current.finance?.fixedIncomes || [],
               fixedExpenses: storeRef.current.finance?.fixedExpenses || [],
               recentIncome: recentIncome(job.history, storeRef.current.finance),
@@ -376,7 +375,6 @@ export function useDipas(store) {
       return null
     }
   }, [])
-  const money = useCallback((cents, currency) => formatMoney(cents, currency || storeRef.current.finance?.currency), [])
 
   // Cambios hechos en la propia tarjeta (casillas, nombre, monto): solo mientras está pendiente.
   const editProposal = useCallback((id, items) => {
@@ -425,7 +423,7 @@ export function useDipas(store) {
         resolvedRef.current.add(id)
         storeRef.current.saveExpense(res.expense)
         const g = res.summary.gasto
-        resultText = `Registrado: −${g.amount_text} · ${g.description} · ${g.category} (${g.block}) · ${g.date === today ? 'hoy' : fmtOnceLong(g.date)}.`
+        resultText = `Registrado: −${g.amount_text} · ${g.description} · ${g.block}${g.tag ? ` · ${g.tag}` : ''} · ${g.date === today ? 'hoy' : fmtOnceLong(g.date)}.`
         content = { estado: 'confirmado', tipo: 'expense', ...res.summary }
       } else if (msg.kind === 'income') {
         // Misma acción que Finanzas › Ingreso extra: el disponible, el presupuesto y el historial se
@@ -576,8 +574,7 @@ export function useDipas(store) {
     resolveProposal,
     editProposal,
     preview,
-    categories: store.finance?.categories || [],
-    money,
+    finance: store.finance,
     clear,
     saveKey,
     clearKey,

@@ -39,7 +39,11 @@
 }
 @layer components {
   .card { @apply rounded-2xl border border-stone-200 bg-white dark:border-ink-700 dark:bg-ink-900; }
-  .muted { @apply text-stone-500 dark:text-stone-400; }
+  .muted { @apply text-stone-600 dark:text-stone-400; }
+  /* jerarquía: título de pestaña, título de sección, estado vacío */
+  .page-title { @apply text-2xl font-semibold tracking-tight sm:text-3xl; }
+  .section-title { @apply text-base font-medium; }
+  .empty { @apply card px-6 py-8 text-center text-sm leading-relaxed muted; text-wrap: balance; }
   .icon-btn { @apply inline-flex h-9 w-9 items-center justify-center rounded-lg text-stone-500 hover:bg-stone-100 hover:text-stone-900 dark:text-stone-400 dark:hover:bg-ink-700 dark:hover:text-stone-100; }
 }
 @keyframes fadeUp { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
@@ -82,10 +86,6 @@
   --pill-lag: calc(var(--dur) * .12);   /* retraso del borde trasero */
   --pill-ease-lead: cubic-bezier(.25, 1, .5, 1);   /* salida rápida, frenado largo */
   --pill-ease-trail: cubic-bezier(.65, 0, .35, 1); /* se queda atrás y luego alcanza */
-
-  /* skeleton / reveal (componente listo, ver src/components/Reveal.jsx) */
-  --skeleton-shimmer: 1.4s;             /* vuelta del brillo sobre los bloques grises */
-  --reveal-dur: .6s;                    /* barrido que descubre el contenido real */
 
   /* búsqueda expandible (Finanzas > Historial) */
   --search-dur: var(--dur);             /* desenrollar / plegar el campo */
@@ -258,38 +258,6 @@ button[data-magnet] {
   transition: left var(--pill-lead) var(--pill-ease-lead), right var(--pill-trail) var(--pill-ease-trail) var(--pill-lag);
 }
 
-/* --- skeleton / reveal: Reveal.jsx --------------------------------------- */
-.skeleton { position: relative; overflow: hidden; border-radius: .375rem; @apply bg-stone-200 dark:bg-ink-700; }
-.skeleton::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  transform: translateX(-100%);
-  background: linear-gradient(90deg, transparent, rgb(255 255 255 / .55), transparent);
-  animation: skeletonShine var(--skeleton-shimmer) cubic-bezier(.45, .05, .55, .95) infinite;
-}
-.dark .skeleton::after { background: linear-gradient(90deg, transparent, rgb(255 255 255 / .07), transparent); }
-@keyframes skeletonShine { to { transform: translateX(100%); } }
-.reveal { position: relative; display: grid; }
-.reveal > * { grid-area: 1 / 1; min-width: 0; }
-.reveal[data-phase="loading"] > .reveal-content { visibility: hidden; }
-.reveal[data-phase="revealing"] > .reveal-content { animation: revealIn var(--reveal-dur) var(--ease) both; }
-.reveal[data-phase="revealing"] > .reveal-skeleton { animation: revealOut var(--reveal-dur) var(--ease) both; }
-/* el mismo brillo, ahora como borde del barrido: su centro sigue exactamente al borde del recorte */
-.reveal-shine { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
-.reveal-shine::after {
-  content: '';
-  position: absolute;
-  top: 0; bottom: 0; left: 0;
-  width: 40%;
-  background: linear-gradient(90deg, transparent, rgb(255 255 255 / .5), transparent);
-  animation: revealShine var(--reveal-dur) var(--ease) both;
-}
-.dark .reveal-shine::after { background: linear-gradient(90deg, transparent, rgb(255 255 255 / .1), transparent); }
-@keyframes revealIn { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
-@keyframes revealOut { from { clip-path: inset(0 0 0 0); } to { clip-path: inset(0 0 0 100%); } }
-@keyframes revealShine { from { transform: translateX(-50%); } to { transform: translateX(200%); } }
-
 /* --- búsqueda expandible: ExpandingSearch.jsx (Historial de Finanzas) ---- */
 /* Cerrado: solo se ve un cuadrado con la lupa (clip-path). Abierto: el campo se desenrolla
    hacia la izquierda, la lupa viaja al borde izquierdo y aparecen texto y atajo. */
@@ -334,12 +302,9 @@ button[data-magnet] {
     --hold-exit-dur: .01ms;
     --magnet-pull: 0px;
     --magnet-pull-inner: 0px;
-    --reveal-dur: .01ms;
   }
   .hold-fill { transform: none; opacity: 0; transition: opacity var(--hold-release) var(--ease); }
   .hold-btn[data-hold="holding"] .hold-fill,
   .hold-btn[data-hold="done"] .hold-fill { transform: none; opacity: 1; transition: opacity var(--hold-dur) var(--hold-ease); }
   .hold-leaving { animation: none; opacity: 0; }
-  .skeleton::after { animation: none; opacity: 0; }
-  .reveal-shine { display: none; }
 }

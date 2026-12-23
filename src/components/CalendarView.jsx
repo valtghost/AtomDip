@@ -60,7 +60,7 @@ export default function CalendarView({ habits, isDone, onToggle, timers, finance
     <section className="space-y-5 lg:grid lg:grid-cols-[minmax(0,1fr)_18rem] lg:items-start lg:gap-x-8 lg:gap-y-5 xl:grid-cols-[minmax(0,1fr)_20rem] lg:space-y-0">
       {/* < lg: título y flechas arriba; filtro y Mes/Semana en una segunda fila. lg+: todo en una fila. */}
       <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-3 lg:col-span-2">
-        <h1 className="text-xl font-semibold tracking-tight sm:text-2xl lg:mr-auto">{title}</h1>
+        <h1 className="page-title lg:mr-auto">{title}</h1>
         {/* pastillas deslizantes (SlidingPill) */}
         <div className="order-last flex w-full flex-wrap items-center justify-between gap-2 lg:order-none lg:w-auto">
           <PillGroup index={CALENDAR_FILTERS.findIndex(([k]) => k === filter)} pillClassName="rounded-md bg-stone-200 dark:bg-ink-700" role="radiogroup" aria-label="Mostrar en el calendario" className={SEG_CLS}>
@@ -137,11 +137,11 @@ export default function CalendarView({ habits, isDone, onToggle, timers, finance
       </div>
 
       <div className="space-y-3 lg:sticky lg:top-6 lg:col-start-2 lg:row-start-2">
-        <h2 className="text-base font-medium">{fmtLong(selected)}</h2>
+        <h2 className="section-title">{fmtLong(selected)}</h2>
         {withHabits && (
           <>
             <h3 className="text-xs font-medium muted">Hábitos</h3>
-            <HabitList habits={selList} date={selected} isDone={isDone} onToggle={onToggle} timers={timers} empty={habits.length ? 'Sin hábitos programados este día.' : NO_HABITS} />
+            <HabitList habits={selList} date={selected} isDone={isDone} onToggle={onToggle} timers={timers} empty={habits.length ? 'Sin hábitos este día.' : NO_HABITS} />
           </>
         )}
         {withFinance && (

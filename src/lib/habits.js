@@ -11,7 +11,7 @@ export const COLORS = {
   slate: '#94a3b8',
 }
 
-export const colorOf = (name) => COLORS[name] || COLORS.emerald
+export const colorOf = (name) => (Object.hasOwn(COLORS, name) ? COLORS[name] : COLORS.emerald)
 
 export const uid = () => (crypto.randomUUID ? crypto.randomUUID() : String(Date.now() + Math.random()))
 
@@ -42,4 +42,4 @@ export const freqLabel = (freq) => {
 }
 
 // Lista sin hábitos (primer inicio o todos borrados).
-export const NO_HABITS = 'Aún no tienes hábitos. Crea uno o pídeselo a Dipas.'
+export const NO_HABITS = 'Todo empieza con un hábito pequeño. Crea el primero o cuéntale tu meta a Dipas.'

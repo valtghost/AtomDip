@@ -3,8 +3,7 @@ import MovementList from './MovementList.jsx'
 import ExpandingSearch from '../ExpandingSearch.jsx'
 import { Bar } from './BudgetSummary.jsx'
 import { fieldCls, selectCls } from './Modal.jsx'
-import { colorOf } from '../../lib/habits.js'
-import { BLOCKS, blockOf, byDateDesc, filterMovements, formatMoney, groupByCategory, periodLabel, sumCents } from '../../lib/finance.js'
+import { BLOCKS, blockOf, byDateDesc, filterMovements, formatMoney, groupByTag, NO_TAG, periodLabel, sumCents } from '../../lib/finance.js'
 import { toKey } from '../../lib/dates.js'
 
 const PRESETS = [
@@ -29,22 +28,22 @@ function rangeFor(preset, today, period, custom) {
   }
 }
 
-// Historial con filtros, agrupación por categoría y lista cronológica.
+// Historial con filtros, resumen por etiqueta y lista cronológica.
 export default function FinanceHistory({ finance, period, today, onEdit, onDelete }) {
-  const { categories, currency } = finance
+  const { currency } = finance
   const [preset, setPreset] = useState('period')
   const [custom, setCustom] = useState(() => ({ from: period.start, to: period.end }))
   const [kind, setKind] = useState('expenses')
-  const [categoryId, setCategoryId] = useState('')
+  const [tag, setTag] = useState('')
   const [block, setBlock] = useState('')
   const [query, setQuery] = useState('')
 
   const { from, to } = rangeFor(preset, today, period, custom)
   const { expenses, extras, incomes } = useMemo(
-    () => filterMovements(finance, { from, to, kind, categoryId, block, query }),
-    [finance, from, to, kind, categoryId, block, query]
+    () => filterMovements(finance, { from, to, kind, tag, block, query }),
+    [finance, from, to, kind, tag, block, query]
   )
-  const groups = useMemo(() => groupByCategory(expenses, categories), [expenses, categories])
+  const groups = useMemo(() => groupByTag(expenses), [expenses])
   const rows = useMemo(
     () => [
       ...expenses.map((item) => ({ kind: 'expense', item })),
@@ -56,10 +55,11 @@ export default function FinanceHistory({ finance, period, today, onEdit, onDelet
   const spent = sumCents(expenses)
   const earned = sumCents(extras) + sumCents(incomes)
   const money = (c) => formatMoney(c, currency)
-  const hasFilters = kind !== 'expenses' || categoryId || block || query || preset !== 'period'
+  const hasFilters = kind !== 'expenses' || tag || block || query || preset !== 'period'
 
-  const reset = () => { setPreset('period'); setKind('expenses'); setCategoryId(''); setBlock(''); setQuery('') }
-  const visibleCats = block ? categories.filter((c) => c.block === block) : categories
+  const reset = () => { setPreset('period'); setKind('expenses'); setTag(''); setBlock(''); setQuery('') }
+  // Solo las que tienen gastos: las demás no filtrarían nada.
+  const tags = useMemo(() => groupByTag(finance.expenses).filter((g) => g.tag).map((g) => g.tag).sort((a, b) => a.localeCompare(b, 'es')), [finance.expenses])
 
   return (
     <div className="space-y-5">
@@ -101,16 +101,17 @@ export default function FinanceHistory({ finance, period, today, onEdit, onDelet
           <div className="grid grid-cols-2 gap-3 lg:contents">
             <label className="block space-y-1.5">
               <span className="text-xs muted">Bloque</span>
-              <select className={selectCls} value={block} onChange={(e) => { setBlock(e.target.value); setCategoryId('') }}>
+              <select className={selectCls} value={block} onChange={(e) => { setBlock(e.target.value) }}>
                 <option value="">Todos</option>
                 {BLOCKS.map((b) => <option key={b.id} value={b.id}>{b.label}</option>)}
               </select>
             </label>
             <label className="block space-y-1.5">
-              <span className="text-xs muted">Categoría</span>
-              <select className={selectCls} value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
+              <span className="text-xs muted">Etiqueta</span>
+              <select className={selectCls} value={tag} onChange={(e) => setTag(e.target.value)}>
                 <option value="">Todas</option>
-                {visibleCats.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                {tags.map((t) => <option key={t} value={t}>{t}</option>)}
+                <option value={NO_TAG}>Sin etiqueta</option>
               </select>
             </label>
           </div>
@@ -119,8 +120,8 @@ export default function FinanceHistory({ finance, period, today, onEdit, onDelet
         {hasFilters && <button type="button" onClick={reset} className="text-xs muted hover:text-stone-900 dark:hover:text-stone-100 lg:col-span-4 lg:justify-self-start">Limpiar filtros</button>}
       </div>
 
-      {/* escritorio (lg+): la lista de movimientos, ancha, a la izquierda; totales y agrupación por
-          categoría en una columna a su lado. En móvil este envoltorio no cambia nada (mismo espaciado). */}
+      {/* escritorio (lg+): la lista de movimientos, ancha, a la izquierda; totales y resumen por
+          etiqueta en una columna a su lado. En móvil este envoltorio no cambia nada (mismo espaciado). */}
       <div className="space-y-5 lg:grid lg:grid-cols-[minmax(0,1fr)_26rem] lg:items-start lg:gap-x-8 lg:space-y-0">
         <div className="space-y-5 lg:col-start-2 lg:row-start-1">
           <div className="grid grid-cols-2 gap-3">
@@ -136,21 +137,24 @@ export default function FinanceHistory({ finance, period, today, onEdit, onDelet
 
           {groups.length > 0 && (
             <div className="card space-y-4 px-5 py-4">
-              <h2 className="text-base font-medium">Por categoría</h2>
+              <h2 className="section-title">Por etiqueta</h2>
               <ul className="space-y-3.5">
                 {groups.map((g) => {
-                  const c = colorOf(g.category.color)
+                  const { label, color } = blockOf(g.block)
+                  const name = g.tag || 'Sin etiqueta'
                   return (
-                    <li key={g.category.id} className="space-y-1.5">
+                    <li key={name}>
+                      <button type="button" aria-pressed={!!tag} title={tag ? 'Ver todas las etiquetas' : `Ver solo ${name}`} onClick={() => setTag(tag ? '' : g.tag || NO_TAG)} className="block w-full space-y-1.5 rounded-md text-left">
                       <div className="flex items-baseline justify-between gap-3 text-sm">
                         <span className="flex min-w-0 items-center gap-2">
-                          <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: c }} />
-                          <span className="truncate font-medium">{g.category.name}</span>
-                          <span className="hidden shrink-0 text-xs muted sm:inline">{blockOf(g.category.block).label} · {g.count} mov.</span>
+                          <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: color }} />
+                          <span className="truncate font-medium">{name}</span>
+                          <span className="hidden shrink-0 text-xs muted sm:inline">{label} · {g.count} mov.</span>
                         </span>
                         <span className="shrink-0 tabular-nums">{money(g.total)} <span className="text-xs muted">{g.pct.toFixed(1).replace('.', ',')}%</span></span>
                       </div>
-                      <Bar value={g.total} max={spent} color={c} label={`${g.category.name}: ${g.pct.toFixed(1)}% del gasto`} />
+                      <Bar value={g.total} max={spent} color={color} label={`${name}: ${g.pct.toFixed(1)}% del gasto`} />
+                      </button>
                     </li>
                   )
                 })}
@@ -162,10 +166,10 @@ export default function FinanceHistory({ finance, period, today, onEdit, onDelet
         <div className="space-y-3 lg:col-start-1 lg:row-start-1">
           {/* búsqueda expandible: ocupa el espacio libre junto al título y se desenrolla hacia la izquierda */}
           <div className="flex items-center gap-3">
-            <h2 className="shrink-0 text-base font-medium">Movimientos <span className="text-sm font-normal muted">({rows.length})</span></h2>
+            <h2 className="shrink-0 section-title">Movimientos <span className="text-sm font-normal muted">({rows.length})</span></h2>
             <ExpandingSearch value={query} onChange={setQuery} className="min-w-0 flex-1" />
           </div>
-          <MovementList rows={rows} categories={categories} currency={currency} onEdit={onEdit} onDelete={onDelete} empty="No hay movimientos con estos filtros." />
+          <MovementList rows={rows} currency={currency} onEdit={onEdit} onDelete={onDelete} empty="No hay movimientos con estos filtros. Prueba con otro rango o quita alguno." />
         </div>
       </div>
     </div>

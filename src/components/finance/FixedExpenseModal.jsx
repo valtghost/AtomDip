@@ -1,22 +1,23 @@
 import { useState } from 'react'
 import { Trash2 } from 'lucide-react'
 import HoldToDeleteButton from '../HoldToDeleteButton.jsx'
-import Modal, { Field, ModalFooter, Switch, fieldCls, selectCls } from './Modal.jsx'
-import { BLOCKS, DATE_RE, blocksOf, centsToInput, fixedPlan, formatMoney, halfLabel, halfOfDay, parseAmount, pctText } from '../../lib/finance.js'
+import { BlockPicker, TagField } from './ExpenseFields.jsx'
+import Modal, { Field, ModalFooter, Switch, fieldCls } from './Modal.jsx'
+import { DATE_RE, blocksOf, centsToInput, fixedPlan, formatMoney, halfLabel, halfOfDay, parseAmount, pctText } from '../../lib/finance.js'
 import { isDay } from '../../lib/recurrence.js'
 
-const NEG = 'text-rose-500 dark:text-rose-400'
+const NEG = 'text-rose-600 dark:text-rose-400'
 
-// Vista previa del efecto del gasto (se recalcula al escribir monto, día o categoría): cómo quedaría
+// Vista previa del efecto del gasto (se recalcula al escribir monto, día o bloque): cómo quedaría
 // su bloque del método al mes y el total de fijos frente al ingreso; en vista quincenal, también la
 // quincena donde cae su día. Usa fixedPlan con este gasto como borrador (sustituye al original si se edita).
-function Preview({ finance, periodType, rule, amount, cat, dayNum, active, currency }) {
+function Preview({ finance, periodType, rule, amount, block, dayNum, active }) {
   const cents = parseAmount(amount)
-  if (!finance || !cat || !cents) return null
-  const money = (c) => formatMoney(c, currency)
+  if (!block || !cents) return null
+  const money = (c) => formatMoney(c, finance.currency)
   const box = (children) => <div aria-live="polite" className="space-y-0.5 rounded-xl bg-stone-100 px-3 py-2.5 text-xs tabular-nums dark:bg-ink-800">{children}</div>
   if (!active) return box(<p className="muted">Pausado: no cuenta en tus gastos fijos hasta que lo actives.</p>)
-  const plan = fixedPlan(finance, { id: rule?.id, amount: cents, categoryId: cat.id, day: isDay(dayNum) ? dayNum : rule?.day, active: true })
+  const plan = fixedPlan(finance, { id: rule?.id, amount: cents, block, day: isDay(dayNum) ? dayNum : rule?.day, active: true })
   const line = (b, where) => b.over > 0
     ? <p className={NEG}>Con este gasto, {b.label} quedaría en {money(b.fixed)} de {money(b.assigned)}{where}: te excedes por {money(b.over)}.</p>
     : <p>Con este gasto, {b.label} quedaría en {money(b.fixed)} de {money(b.assigned)}{where}.</p>
@@ -26,30 +27,30 @@ function Preview({ finance, periodType, rule, amount, cat, dayNum, active, curre
   const h = half ? plan.halves[half - 1] : null
   return box(
     <>
-      {line(m.blocks.find((b) => b.id === cat.block), ' al mes')}
+      {line(m.blocks.find((b) => b.id === block), ' al mes')}
       <p className={m.over > 0 ? NEG : 'muted'}>
         Tus gastos fijos sumarían {money(m.fixed)}/mes, el {pctText(m.pct)} de tus ingresos fijos ({money(m.income)}/mes){m.over > 0 ? `: los superan en ${money(m.over)}` : ''}.
       </p>
       {h && (h.income > 0
-        ? line(h.blocks.find((b) => b.id === cat.block), ` en la ${halfLabel(half)}`)
+        ? line(h.blocks.find((b) => b.id === block), ` en la ${halfLabel(half)}`)
         : <p className={NEG}>Cae en la {halfLabel(half)}, donde no tienes ingresos fijos.</p>)}
     </>
   )
 }
 
 // Crear / editar un gasto fijo recurrente (alquiler, servicios, suscripciones...).
-export default function FixedExpenseModal({ rule, finance, periodType, categories, currency, today, onSave, onDelete, onClose }) {
+export default function FixedExpenseModal({ rule, finance, periodType, today, onSave, onDelete, onClose }) {
   const [name, setName] = useState(rule?.name || '')
   const [amount, setAmount] = useState(centsToInput(rule?.amount))
-  const [categoryId, setCategoryId] = useState(rule?.categoryId || categories.find((c) => c.block === 'needs')?.id || categories[0]?.id || '')
+  const [block, setBlock] = useState(rule?.block || 'needs')
+  const [tag, setTag] = useState(rule?.tag || '')
   const [day, setDay] = useState(rule ? String(rule.day) : '')
   const [startDate, setStartDate] = useState(rule?.startDate || today)
   const [active, setActive] = useState(rule ? rule.active : true)
   const [errors, setErrors] = useState({})
   const clear = (k) => setErrors((x) => ({ ...x, [k]: '' }))
 
-  const cat = categories.find((c) => c.id === categoryId)
-  const block = cat && blocksOf(finance).find((b) => b.id === cat.block)
+  const { label, pct } = blocksOf(finance).find((b) => b.id === block)
   const dayNum = /^\d{1,2}$/.test(day.trim()) ? Number(day) : NaN
 
   const submit = (e) => {
@@ -58,12 +59,11 @@ export default function FixedExpenseModal({ rule, finance, periodType, categorie
     const errs = {}
     if (!name.trim()) errs.name = 'Ponle un nombre (ej. Alquiler).'
     if (cents == null || cents <= 0) errs.amount = 'Escribe un monto mayor a 0 (ej. 450 o 39.90).'
-    if (!cat) errs.category = 'Elige una categoría.'
     if (!isDay(dayNum)) errs.day = 'Escribe un día del 1 al 31.'
     if (!DATE_RE.test(startDate)) errs.startDate = 'Elige una fecha de inicio válida.'
     setErrors(errs)
     if (Object.keys(errs).length) return
-    onSave({ ...(rule ? { id: rule.id } : {}), name: name.trim(), amount: cents, categoryId, day: dayNum, startDate, active })
+    onSave({ ...(rule ? { id: rule.id } : {}), name: name.trim(), amount: cents, block, tag, day: dayNum, startDate, active })
     onClose()
   }
 
@@ -79,7 +79,7 @@ export default function FixedExpenseModal({ rule, finance, periodType, categorie
             <HoldToDeleteButton variant="label" exitTarget={null} onConfirm={() => { onDelete(rule.id); onClose() }} label={`Eliminar ${rule.name}`}
               hint="Mantén pulsado para eliminar (los cargos ya registrados se quedan)"
               confirmText={`¿Eliminar el gasto fijo "${rule.name}"? Dejará de descontarse; los cargos ya registrados se quedan en el historial.`}
-              className="inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm text-rose-500 hover:bg-rose-500/10">
+              className="inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm text-rose-600 dark:text-rose-400 hover:bg-rose-500/10">
               <Trash2 size={15} />Eliminar
             </HoldToDeleteButton>
           )}
@@ -92,7 +92,7 @@ export default function FixedExpenseModal({ rule, finance, periodType, categorie
       </Field>
 
       <div className="grid grid-cols-2 gap-4">
-        <Field label={`Monto (${currency})`} error={errors.amount}>
+        <Field label={`Monto (${finance.currency})`} error={errors.amount}>
           <input inputMode="decimal" className={`${fieldCls} tabular-nums`} value={amount} placeholder="0.00" aria-invalid={!!errors.amount}
             onChange={(e) => { setAmount(e.target.value); clear('amount') }} />
         </Field>
@@ -102,20 +102,10 @@ export default function FixedExpenseModal({ rule, finance, periodType, categorie
         </Field>
       </div>
 
-      <Field label="Categoría" error={errors.category} hint={block ? `Cuenta en el bloque ${block.label} (${block.pct}% de tus ingresos).` : undefined}>
-        <select className={selectCls} value={categoryId} aria-invalid={!!errors.category} onChange={(e) => { setCategoryId(e.target.value); clear('category') }}>
-          {BLOCKS.map((b) => {
-            const list = categories.filter((c) => c.block === b.id)
-            return list.length ? (
-              <optgroup key={b.id} label={b.label}>
-                {list.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-              </optgroup>
-            ) : null
-          })}
-        </select>
-      </Field>
+      <BlockPicker value={block} onChange={setBlock} hint={`Cuenta en ${label}: ${pct} % de tus ingresos.`} />
+      <TagField finance={finance} block={block} value={tag} onChange={setTag} />
 
-      <Preview finance={finance} periodType={periodType} rule={rule} amount={amount} cat={cat} dayNum={dayNum} active={active} currency={currency} />
+      <Preview finance={finance} periodType={periodType} rule={rule} amount={amount} block={block} dayNum={dayNum} active={active} />
 
       <Field label="Empieza el" error={errors.startDate} hint={rule ? 'Los cambios solo afectan a los próximos cargos.' : 'Si el día de este mes ya pasó, el primer cargo será el próximo mes (salvo que elijas una fecha anterior).'}>
         <input type="date" className={fieldCls} value={startDate} aria-invalid={!!errors.startDate} onChange={(e) => { setStartDate(e.target.value); clear('startDate') }} />

@@ -54,7 +54,7 @@ const typeLabel = (x) => (x.source === 'fixed' ? (x.kind === 'income' ? 'Ingreso
 
 // Detalle del día: cada fila lleva a Finanzas (onOpen). Sin casilla ni borrar.
 export function FinanceDayList({ items, currency, onOpen }) {
-  if (!items.length) return <div className="card px-5 py-5 text-center text-sm muted">Sin movimientos este día.</div>
+  if (!items.length) return <div className="empty">Sin movimientos este día.</div>
   const balance = dayBalance(items)
   return (
     <>

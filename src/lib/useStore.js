@@ -96,6 +96,17 @@ export function buildBackup(state, extra = {}, now = new Date()) {
   return { app: EXPORT_APP, version: EXPORT_VERSION, exportedAt: now.toISOString(), ...safeExtra, habits: state.habits, completions: state.completions }
 }
 
+export function downloadJson(name, text) {
+  const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }))
+  const a = document.createElement('a')
+  a.href = url
+  a.download = name
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
 // ---------- Persistencia ----------
 
 const empty = () => ({ habits: [], completions: {} })
@@ -193,16 +204,7 @@ export function useStore() {
   // Descarga un respaldo JSON de todos los datos. `extra` añade secciones adicionales
   // (p. ej. { finance }); los respaldos sin ellas siguen siendo válidos al importar.
   const exportData = useCallback((extra = {}) => {
-    const payload = buildBackup(state, extra)
-    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' })
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = `atomdip-respaldo-${toKey(new Date())}.json`
-    document.body.appendChild(a)
-    a.click()
-    a.remove()
-    setTimeout(() => URL.revokeObjectURL(url), 1000)
+    downloadJson(`atomdip-respaldo-${toKey(new Date())}.json`, JSON.stringify(buildBackup(state, extra), null, 2))
   }, [state])
 
   // Lee y valida un respaldo (texto JSON). Devuelve los datos normalizados o lanza Error.

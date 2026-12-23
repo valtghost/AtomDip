@@ -32,6 +32,8 @@ const TABS = [
   { id: 'habits', label: 'Hábitos', icon: ListChecks },
 ]
 
+const MAX_IMPORT = 20_000_000 // bytes
+
 export default function App() {
   const { habits, completions, isDone, toggle, saveHabits: storeHabits, deleteHabit: removeHabit, exportData, parseBackup, replaceData, storageError, dismissStorageError } = useStore()
   const fin = useFinance()
@@ -101,6 +103,7 @@ export default function App() {
     e.target.value = ''
     if (!file) return
     try {
+      if (file.size > MAX_IMPORT) throw new Error('el archivo es demasiado grande para ser un respaldo de AtomDip.')
       const text = await file.text()
       const data = parseBackup(text)
       // Respaldos antiguos (solo hábitos) no traen "finance": en ese caso las finanzas no se tocan.
@@ -179,7 +182,7 @@ export default function App() {
             {id === 'habits' && (
               <section className="space-y-5">
                 <div className="flex items-start justify-between gap-3">
-                  <h1 className="text-2xl font-semibold tracking-tight">Tus hábitos</h1>
+                  <h1 className="page-title">Tus hábitos</h1>
                   <NewFolderButton onClick={newFolder} />
                 </div>
                 <HabitList habits={habits} mode="manage" onEdit={(h, e) => openModal({ habit: h, folder: isFolder(h) }, e?.currentTarget.closest('li')?.querySelector('[data-habit-title]'))} onDelete={askDelete} empty={NO_HABITS} />
@@ -197,7 +200,7 @@ export default function App() {
 
       <nav className="fixed inset-x-0 bottom-0 z-40 flex border-t border-stone-200 bg-stone-50/90 pb-[env(safe-area-inset-bottom)] backdrop-blur dark:border-ink-700 dark:bg-ink-950/90 sm:hidden">
         {TABS.map(({ id, label, icon: Icon }) => (
-          <button key={id} onClick={() => setTab(id)} className={`flex flex-1 flex-col items-center gap-1 py-2.5 text-xs ${tab === id ? 'text-emerald-500' : 'muted'}`}>
+          <button key={id} onClick={() => setTab(id)} className={`flex flex-1 flex-col items-center gap-1 py-2.5 text-xs ${tab === id ? 'font-medium text-emerald-700 dark:text-emerald-400' : 'muted'}`}>
             <Icon size={20} />{label}
           </button>
         ))}
