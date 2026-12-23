@@ -21,9 +21,14 @@ const QUERY = /^\W*(?:que|cual(?:es)?|cuant[oa]s?|cuando|muestra\w*|dime)\b/
 const ELSE = /\b(?:nombre|gast\w*|ingres\w*|pag(?:o|ue|os|ar)|sueldo|soles|dinero|plata|monto|finanzas)\b/
 const CALENDAR = /\b(?:calendario|agenda)\b/
 
+// «anota una recaída», «quita la recaída de ayer», «ayer recaí»: también solo hoy, y en Hoy.
+const SLIP = /\brecaidas?\b|\brecai\b|\bocurrencias?\b/
+const SLIP_VERB = /\b(?:registr|anot|marc|pon|agreg|sum|borr|quit|elimin|deshaz|deshac|corri[gj])\w*\b|\brecai\b/
+
 export function parseMark(text, today, habits = []) {
   const f = fold(String(text || '').normalize('NFC')).replace(/\b(?:(?:de|por|en|a)\s+la|esta)\s+manana\b/g, ' ')
   if (QUERY.test(f) || ELSE.test(f)) return null
+  if (SLIP.test(f) && SLIP_VERB.test(f)) return PAST.test(f) ? 'past' : FUTURE.test(f) ? 'future' : 'slip'
   const done = PUT.test(f) && DONE.test(f)
   const mark = MARK.test(f) || UNMARK.test(f) || done
   if (PAST.test(f)) return mark || FIX.test(f) ? 'past' : null
@@ -45,6 +50,7 @@ export const MARK_LINES = {
   past: `${PAST_LINE} ¿Qué cumples antes de que termine el día?`,
   future: FUTURE_LINE,
   other: 'Solo se marca el día en curso: lo que ya cerró no se reescribe y lo que no llega se marca cuando toque.',
+  slip: 'Eso lo anotas tú en Hoy, en «Dejar y moderar», y hoy mismo se puede deshacer. Un tropiezo no borra los días limpios que ya llevas.',
   today: 'Eso lo marcas tú, con un toque en Hoy. Es tu palabra, no la mía.',
 }
 

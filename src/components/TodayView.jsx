@@ -1,13 +1,17 @@
 import { useMemo } from 'react'
 import HabitList from './HabitList.jsx'
+import QuitList from './QuitList.jsx'
 import { NewFolderButton } from './FolderModal.jsx'
-import { fmtLong } from '../lib/dates.js'
+import { fmtLong, toKey } from '../lib/dates.js'
 import { isScheduled, NO_HABITS } from '../lib/habits.js'
+import { quitsOn } from '../lib/quit.js'
 import { useToday } from '../lib/useToday.js'
 
-export default function TodayView({ habits, isDone, onToggle, timers, onNewFolder }) {
+export default function TodayView({ habits, slips, quitRows, onSlip, isDone, onToggle, timers, onNewFolder }) {
   const today = useToday()
   const list = useMemo(() => habits.filter((h) => isScheduled(h, today)), [habits, today])
+  const key = toKey(today)
+  const quits = useMemo(() => quitsOn(habits, [], slips, key, key), [habits, slips, key])
   const done = list.filter((h) => isDone(h.id, today)).length
   const pct = list.length ? Math.round((done / list.length) * 100) : 0
 
@@ -35,7 +39,10 @@ export default function TodayView({ habits, isDone, onToggle, timers, onNewFolde
         </div>
       )}
 
-      <HabitList className="lg:col-start-1 lg:row-start-2" habits={list} date={today} isDone={isDone} onToggle={onToggle} timers={timers} empty={habits.length ? 'Hoy no hay nada programado. Descansar también es parte de la constancia.' : NO_HABITS} />
+      <div className="space-y-6 lg:col-start-1 lg:row-start-2">
+        {(list.length > 0 || !quits.length) && <HabitList habits={list} date={today} isDone={isDone} onToggle={onToggle} timers={timers} empty={habits.length ? 'Hoy no hay nada programado. Descansar también es parte de la constancia.' : NO_HABITS} />}
+        <QuitList quits={quits} rows={quitRows} dayKey={key} today={key} date={today} onSlip={onSlip} />
+      </div>
     </section>
   )
 }

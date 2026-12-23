@@ -86,10 +86,36 @@ export function formatMonth(r, meta = {}) {
   const now = r.estado === 'en curso'
   if (r.porcentaje == null) return [`${month}: sin nota, porque ${now ? 'aún no hay' : 'no hubo'} nada programado que contar.`, now ? r.plan_sugerido[0] : ''].filter(Boolean).join(' ')
   const lines = [`**${month}: ${r.porcentaje} %** (${r.cumplidos} de ${r.programados}${r.desde.endsWith('-01') ? '' : `, desde el ${dayText(r.desde)}`}${now ? ', hasta hoy' : r.estado === 'cerrado' ? ', cerrado' : ', sin cerrar'}${r.recalculado ? `; recalculado, antes ${r.nota_original} %` : ''}). ${r.rango}`, now ? streak : `Racha al terminar: ${r.racha_al_cerrar == null ? 'se guarda al cerrar el mes' : days(r.racha_al_cerrar)}.`]
+  if (r.puntos_restados) lines.push(`Restan ${r.puntos_restados} puntos: ${r.dejar_o_moderar.filter((q) => q.puntos_que_resta).map((q) => `${q.nombre} (${q.limite_del_ciclo == null ? `${q.registros_en_el_ciclo} con recaída` : `${q.registros_en_el_ciclo} de ${q.limite_del_ciclo}`})`).join(', ')}.`)
   const weak = r.habitos.filter((h) => h.porcentaje < 85).slice(0, 3)
   if (weak.length) lines.push('Lo que más costó:', ...weak.map((h) => `- ${h.nombre}: ${h.porcentaje} % (${h.cumplidos} de ${h.programados})`))
   lines.push(weak.length ? 'Plan para esta semana:' : 'Para sostenerlo:', ...r.plan_sugerido.map((p) => `- ${p}`))
   if (due) lines.push(due)
+  return lines.join('\n')
+}
+
+export function formatFinanceMonth(r) {
+  const month = cap(monthName(r.mes))
+  if (r.porcentaje == null) return `${month} en Finanzas: sin nota. Hace falta al menos un ingreso y un gasto en el periodo.`
+  return [
+    `**${month} en Finanzas: ${r.porcentaje} %** (plan ${r.plan}, ${r.estado}). ${r.rango}`,
+    `Racha: ${r.racha_ciclos} ${r.racha_ciclos === 1 ? 'ciclo' : 'ciclos'} dentro del presupuesto.`,
+    ...r.desviados.map((b) => `- ${b.bloque}: ${b.motivo === 'exceso' ? `${b.monto} de más` : `faltaron ${b.monto}`}`),
+    r.desviados.length ? 'Para ajustar:' : 'Para sostenerlo:', ...r.plan_sugerido.map((p) => `- ${p}`),
+    r.falta_cerrar ? `Falta cerrar ${monthName(r.falta_cerrar)}: dime «cierra el mes de finanzas».` : '',
+  ].filter(Boolean).join('\n')
+}
+
+// get_improvement_plan. note: false si el respaldo web va aparte.
+export function formatPlan(r, { note = true } = {}) {
+  const where = r.mes ? `${monthName(r.mes)}${r.alcance === 'finanzas' ? ' en Finanzas' : ''}` : ''
+  if (!r.areas.length) return r.porcentaje == null ? `De ${where} no hay datos para un plan todavía. Registra unos días y lo vemos.` : `${cap(where)} cerró sin puntos flojos (${r.porcentaje} %). Sostén lo mismo un ciclo más antes de sumar algo.`
+  const lines = [where ? `**Plan a partir de ${where} (${r.porcentaje} %)**` : '**Plan**']
+  for (const a of r.areas) {
+    lines.push(`**${a.nombre}**${a.situacion ? `: ${a.situacion}` : ''}`, ...a.pasos.map((p) => `- ${p}`), `Principio: ${a.principio}`)
+    if (a.apoyo) lines.push(a.apoyo)
+  }
+  if (note) lines.push(r.nota)
   return lines.join('\n')
 }
 

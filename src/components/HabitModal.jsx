@@ -4,15 +4,19 @@ import { toKey } from '../lib/dates.js'
 import { closedError } from '../lib/timeline.js'
 import { SHARED_NAME } from '../lib/motion.js'
 import { fmtDuration } from '../lib/timers.js'
-import { ColorField, draftFreq, fieldInput as field, FreqField, readFreq } from './HabitFields.jsx'
+import { DEFAULT_LIMIT, DEFAULT_MAX, habitKindOf, isQuitKind, limitError } from '../lib/quit.js'
+import { ColorField, draftFreq, fieldInput as field, FreqField, KindField, LimitField, readFreq } from './HabitFields.jsx'
 import { Switch } from './finance/Modal.jsx'
 import TimerPicker from './TimerPicker.jsx'
 
-export default function HabitModal({ habit, onSave, onClose }) {
+export default function HabitModal({ habit, check, onSave, onClose }) {
   const [name, setName] = useState(habit?.name || '')
   const [goal, setGoal] = useState(habit?.goal || '')
   const [color, setColor] = useState(habit?.color || 'emerald')
   const [freq, setFreq] = useState(() => draftFreq(habit?.freq))
+  const [kind, setKind] = useState(() => habitKindOf(habit))
+  const [limits, setLimits] = useState({ limit: String(habit?.monthlyLimit ?? DEFAULT_LIMIT), max: String(habit?.maxMonthlyLimit ?? DEFAULT_MAX) })
+  const quit = isQuitKind(kind)
   const [timed, setTimed] = useState(!!habit?.timer)
   const [seconds, setSeconds] = useState(habit?.timer || 0)
   // Selector de temporizador: sustituye al formulario dentro del mismo recuadro, con su mismo alto.
@@ -32,18 +36,23 @@ export default function HabitModal({ habit, onSave, onClose }) {
   const submit = (e) => {
     e.preventDefault()
     if (!name.trim()) return setError('Ponle un nombre al hábito.')
-    const f = readFreq(freq)
+    const f = quit ? { freq: { type: 'daily' } } : readFreq(freq)
     if (f.error) return setError(f.error)
-    if (timed && !seconds) return setError('Elige la duración con el botón del reloj, o apaga «Tiempo».')
+    const [monthlyLimit, maxMonthlyLimit] = [limits.limit, limits.max].map((v) => (v === '' ? NaN : Number(v)))
+    const bad = kind === 'quit_limit' && limitError(monthlyLimit, maxMonthlyLimit)
+    if (bad) return setError(bad)
+    if (!quit && timed && !seconds) return setError('Elige la duración con el botón del reloj, o apaga «Tiempo».')
     const next = {
       ...(habit?.id ? { id: habit.id } : {}),
       name: name.trim(),
       goal: goal.trim(),
       color,
       freq: f.freq,
-      timer: timed ? seconds : 0,
+      timer: timed && !quit ? seconds : 0,
+      ...(quit ? { habitKind: kind } : {}),
+      ...(kind === 'quit_limit' ? { monthlyLimit, maxMonthlyLimit } : {}),
     }
-    const closed = closedError(habit, next, toKey(new Date()))
+    const closed = closedError(habit, next, toKey(new Date())) || check?.(next)
     if (closed) return setError(closed)
     onSave(next)
     onClose()
@@ -63,20 +72,23 @@ export default function HabitModal({ habit, onSave, onClose }) {
           <button type="button" className="icon-btn" onClick={onClose} aria-label="Cerrar"><X size={18} /></button>
         </div>
 
+        {(!habit || quit) && <KindField value={kind} onChange={(k) => { setKind(k); setError('') }} options={habit ? ['quit_strict', 'quit_limit'] : undefined} />}
+
         <label className="block space-y-1.5">
           <span className="text-xs muted">Nombre</span>
-          <input autoFocus className={field} style={habit ? shared : undefined} value={name} onChange={(e) => { setName(e.target.value); setError('') }} placeholder="¿Qué vas a construir hoy?" maxLength={60} />
+          <input autoFocus className={field} style={habit ? shared : undefined} value={name} onChange={(e) => { setName(e.target.value); setError('') }} placeholder={kind === 'quit_strict' ? '¿Qué quieres dejar?' : kind === 'quit_limit' ? '¿Qué quieres moderar?' : '¿Qué vas a construir hoy?'} maxLength={60} />
         </label>
 
         <label className="block space-y-1.5">
-          <span className="text-xs muted">Meta o nota (opcional)</span>
-          <input className={field} value={goal} onChange={(e) => setGoal(e.target.value)} placeholder="¿Cuál es tu estándar mínimo hoy?" maxLength={40} />
+          <span className="text-xs muted">{quit ? 'Motivo o nota' : 'Meta o nota'} (opcional)</span>
+          <input className={field} value={goal} onChange={(e) => setGoal(e.target.value)} placeholder={quit ? '¿Por qué te importa?' : '¿Cuál es tu estándar mínimo hoy?'} maxLength={40} />
         </label>
 
         <ColorField value={color} onChange={setColor} />
-        <FreqField value={freq} onChange={(f) => { setFreq(f); setError('') }} />
+        {kind === 'quit_limit' && <LimitField {...limits} editing={!!habit} onChange={(v) => { setLimits(v); setError('') }} />}
+        {!quit && <FreqField value={freq} onChange={(f) => { setFreq(f); setError('') }} />}
 
-        <div className="flex min-h-9 items-center justify-between gap-3">
+        {!quit && <div className="flex min-h-9 items-center justify-between gap-3">
           <span className="text-sm">Tiempo</span>
           <span className="flex items-center gap-3">
             {timed && (
@@ -87,7 +99,7 @@ export default function HabitModal({ habit, onSave, onClose }) {
             )}
             <Switch checked={timed} onChange={(v) => { setTimed(v); setError('') }} label="Tiempo" />
           </span>
-        </div>
+        </div>}
 
         {error && <p role="alert" className="text-sm text-rose-600 dark:text-rose-400">{error}</p>}
 

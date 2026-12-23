@@ -1,7 +1,44 @@
 // Campos comunes de los modales de hábito y de carpeta.
 import { COLORS } from '../lib/habits.js'
 import { DAY_LABELS, DAY_NAMES, isValidKey, toKey } from '../lib/dates.js'
+import { DEFAULT_LIMIT } from '../lib/quit.js'
 import PillGroup from './SlidingPill.jsx'
+
+// Tipo de hábito. Uno por construir no se convierte en uno a dejar (ni al revés): su historial no significa lo mismo.
+const KINDS = [['build', 'Construir'], ['quit_strict', 'Dejar'], ['quit_limit', 'Moderar']]
+const KIND_HINT = {
+  quit_strict: 'Cada día sin recaída suma a tu racha limpia. Si ocurre, lo anotas ese mismo día.',
+  quit_limit: 'Anotas cada ocurrencia el día que pasa. Pasar del límite baja la nota del mes.',
+}
+export function KindField({ value, onChange, options = KINDS.map(([k]) => k) }) {
+  const list = KINDS.filter(([k]) => options.includes(k))
+  return (
+    <div className="space-y-2">
+      <span className="text-xs muted">¿Qué quieres hacer?</span>
+      <PillGroup index={list.findIndex(([k]) => k === value)} pillClassName="rounded-md bg-stone-200 dark:bg-ink-700" className="flex rounded-lg border border-stone-200 p-0.5 text-sm dark:border-ink-700" role="radiogroup" aria-label="Tipo de hábito">
+        {list.map(([k, l]) => <button type="button" role="radio" aria-checked={value === k} key={k} onClick={() => onChange(k)} className={`relative flex-1 whitespace-nowrap rounded-md px-1.5 py-1.5 sm:px-3 ${value === k ? 'font-medium' : 'muted'}`}>{l}</button>)}
+      </PillGroup>
+      {KIND_HINT[value] && <p className="text-xs muted">{KIND_HINT[value]}</p>}
+    </div>
+  )
+}
+
+const wholeNumber = (v) => v.replace(/\D/g, '').slice(0, 2)
+export function LimitField({ limit, max, onChange, editing }) {
+  const input = (label, value, key) => (
+    <label className="block min-w-0 flex-1 space-y-1.5">
+      <span className="text-xs muted">{label}</span>
+      <input inputMode="numeric" className={fieldInput} value={value} onChange={(e) => onChange({ limit, max, [key]: wholeNumber(e.target.value) })} />
+    </label>
+  )
+  return (
+    <div className="space-y-2">
+      <div className="flex gap-3">{input('Límite al mes', limit, 'limit')}{input('Tope del límite', max, 'max')}</div>
+      <p className="text-xs muted">El {DEFAULT_LIMIT} inicial es solo una referencia que puedes cambiar: no es consejo médico ni una cantidad segura. El tope evita que subas el límite por impulso.</p>
+      {editing && <p className="text-xs muted">Un límite nuevo vale desde el próximo ciclo. Si subes el tope, podrás usarlo desde mañana.</p>}
+    </div>
+  )
+}
 
 const FREQS = [['daily', 'Diario'], ['weekly', 'Días específicos'], ['once', 'Un solo día']]
 export const fieldInput = 'w-full rounded-lg border border-stone-300 bg-transparent px-3 py-2 text-sm placeholder:text-stone-400 dark:border-ink-600'

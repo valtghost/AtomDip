@@ -6,6 +6,7 @@
 // y el futuro, siempre con los hábitos actuales. Lo hecho está en `completions`, que no cambia en el pasado.
 import { addDays, fromKey, toKey, weekdayIndex } from './dates.js'
 import { fallsOn, isScheduled } from './habits.js'
+import { habitKindOf, isQuit } from './quit.js'
 
 export const LOCK_TEXT = { past: 'Día cerrado · solo lectura', future: 'Aún no llega · se marca ese mismo día' }
 export const PAST_LINE = 'El día cerrado no se reescribe; la nota y la racha se construyen hoy.'
@@ -14,7 +15,7 @@ export const FUTURE_LINE = 'Ese día aún no llega: se marca cuando toque, no an
 export const startOf = (h) => h.since || h.createdAt
 export const yesterdayOf = (today) => toKey(addDays(fromKey(today), -1))
 
-// Lo programado un día, como estaba ese día. Sin repetidos y en el orden actual; lo eliminado, al final.
+// Lo programado un día, como estaba ese día (sin los hábitos a dejar o moderar: ver quitsOn en quit.js). Sin repetidos y en el orden actual; lo eliminado, al final.
 export function scheduledOn(habits, archive, date, today) {
   const k = toKey(date)
   if (k >= today) return habits.filter((h) => isScheduled(h, date))
@@ -22,13 +23,13 @@ export function scheduledOn(habits, archive, date, today) {
   const order = new Map(habits.map((h, i) => [h.id, i]))
   const seen = new Set()
   return [...habits, ...archive]
-    .filter((v) => (v.freq.type === 'once' || k >= startOf(v)) && (!v.to || k <= v.to) && fallsOn(v.freq, k, wd) && !seen.has(v.id) && seen.add(v.id))
+    .filter((v) => !isQuit(v) && (v.freq.type === 'once' || k >= startOf(v)) && (!v.to || k <= v.to) && fallsOn(v.freq, k, wd) && !seen.has(v.id) && seen.add(v.id))
     .map((v) => (v.to && order.has(v.id) ? { ...v, color: habits[order.get(v.id)].color } : v))
     .sort((a, b) => (order.get(a.id) ?? Infinity) - (order.get(b.id) ?? Infinity) || 0)
 }
 
 // ¿Cambia lo que se ve o se cuenta? El color y el temporizador no.
-const shape = (h) => JSON.stringify([h.name, h.goal || '', h.freq.type, h.freq.date || h.freq.days || '', h.items?.map((i) => [i.id, i.name]) || null])
+const shape = (h) => JSON.stringify([h.name, h.goal || '', h.freq.type, h.freq.date || h.freq.days || '', h.items?.map((i) => [i.id, i.name]) || null, habitKindOf(h), h.monthlyLimit, h.maxMonthlyLimit])
 export const changesHistory = (a, b) => shape(a) !== shape(b)
 
 // Versión que hay que archivar al cambiar o eliminar `h` hoy; null si no tiene ningún día pasado.

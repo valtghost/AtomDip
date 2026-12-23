@@ -24,7 +24,7 @@ const SHOW = /\bestadisticas?\b|\bresumen\s+(?:mensual|del?\s+mes)\b|\bcumplimie
 const WEAK = /\b(?:en\s+que|donde)\s+(?:me\s+(?:fue|va|esta\s+yendo)\s+(?:mal|peor)|estoy\s+(?:fallando|flojeando)|falle|fallo|voy\s+(?:mal|peor)|flaqueo)\b|\bque\s+(?:me\s+cuesta|habitos?\s+(?:me\s+cuestan?|llevo\s+(?:mal|peor)|fallo|estoy\s+fallando))\b|\bhabitos?\s+(?:mas\s+)?(?:flojos?|bajos?|debiles?)\b/
 const STREAK = /\bmi\s+(?:mejor\s+)?racha\b|\bque\s+racha\b|\bracha\s+(?:actual|maxima|llevo|tengo)\b|^\s*[¿]?\s*racha\s*[?]?\s*$/
 
-function monthIn(f, today, now) {
+export function monthIn(f, today, now) {
   if (/\bmes\s+(?:pasado|anterior)\b/.test(f)) return shiftMonth(now, -1)
   const m = MONTH.exec(f)
   if (!m) return ''
@@ -41,9 +41,20 @@ function dayIn(f) {
 }
 const dayResult = (day) => (day === null ? { kind: 'askDay' } : day === 'last' || (day >= 1 && day <= 28) ? { kind: 'day', day } : { kind: 'badDay' })
 
+// «cierra el mes de finanzas», «estadísticas de finanzas»: aquí sí se habla de la nota de Finanzas.
+const FINANCE = /\b(?:finanzas|presupuesto)\b/
+const FINANCE_CLOSE = /\b(?:cierra|cerrar|cierrame)\s+(?:(?:mis|las)\s+)?finanzas\b/
+function parseFinance(f, month) {
+  if (RECALC.test(f)) return { kind: 'close', month, recalc: true, scope: 'finance' }
+  if (CLOSE.test(f) || FINANCE_CLOSE.test(f)) return { kind: 'close', month, recalc: false, scope: 'finance' }
+  return /\b(?:estadisticas?|cumplimiento|nota|racha)\b/.test(f) ? { kind: 'show', month, scope: 'finance' } : null
+}
+
 export function parseMonthly(text, today, current = toKey(today).slice(0, 7)) {
   const f = fold(String(text || '').normalize('NFC'))
-  if (OTHER_ORDER.test(f) || MONEY.test(f)) return null
+  if (OTHER_ORDER.test(f)) return null
+  if (FINANCE.test(f)) return parseFinance(f, monthIn(f, today, current))
+  if (MONEY.test(f)) return null
   const month = monthIn(f, today, current)
   if (CUT_DAY.test(f)) {
     if (CHANGE.test(f) && /\bdia\b|\d|\bcambi/.test(f)) return dayResult(dayIn(f.replace(CUT_DAY, ' ')))
@@ -63,11 +74,12 @@ export const CLOSING_DAY_ASK = '¿A qué día lo cambio? Del 1 al 28, o «últim
 
 // env.monthDue: el mes terminado que falta cerrar ('' si no hay).
 export function handleMonthly(p, env) {
+  const scope = p.scope ? { scope: p.scope } : {}
   if (p.kind === 'askDay') return ask(CLOSING_DAY_ASK)
   if (p.kind === 'badDay') return ask(BAD_DAY)
   if (p.kind === 'day') return tool('propose_closing_day', { day: String(p.day) }, {}, 'Revisa la tarjeta y confirma para cambiar el día de cierre.')
-  if (p.kind === 'close' && !(p.orShow && !p.month && !env.monthDue)) return tool('propose_month_closing', { ...(p.month ? { month: p.month } : {}), ...(p.recalc ? { recalculate: true } : {}) }, {}, p.recalc ? 'Revisa la tarjeta: recalcular reemplaza la nota guardada.' : 'Revisa la tarjeta y confirma para cerrar el mes.')
-  return tool('get_month_stats', p.month ? { month: p.month } : {}, { focus: p.focus || '' })
+  if (p.kind === 'close' && !(p.orShow && !p.month && !env.monthDue)) return tool('propose_month_closing', { ...scope, ...(p.month ? { month: p.month } : {}), ...(p.recalc ? { recalculate: true } : {}) }, {}, p.recalc ? 'Revisa la tarjeta: recalcular reemplaza la nota guardada.' : 'Revisa la tarjeta y confirma para cerrar el mes.')
+  return tool('get_month_stats', { ...scope, ...(p.month ? { month: p.month } : {}) }, { focus: p.focus || '' })
 }
 
 export function fillMonthly(body) {

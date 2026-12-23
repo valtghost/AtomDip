@@ -4,7 +4,9 @@ import { colorOf, fmtOnceLong, freqLabel } from '../../lib/habits.js'
 import { blockOf, centsToInput, formatMoney, parseAmount } from '../../lib/finance.js'
 import { toKey } from '../../lib/dates.js'
 import { fmtDuration } from '../../lib/timers.js'
+import { splitText } from '../../lib/budgetSplit.js'
 import { paydayText } from '../../lib/dipas/fixedIncome.js'
+import { DEFAULT_LIMIT, limitText } from '../../lib/quit.js'
 import { closingDayText, dayText, monthName, rangeOf } from '../../lib/stats.js'
 import { BlockPicker, TagField } from '../finance/ExpenseFields.jsx'
 
@@ -68,7 +70,7 @@ export default function ProposalCard({ msg, onResolve, onEdit, preview, finance 
     expense: 'Registrar gasto',
     delete_fixed: batch ? `Eliminar ${items.length} gastos fijos` : 'Eliminar gasto fijo',
     finance: financeTitle(items),
-    stats: items[0]?.type === 'day' ? 'Cambiar día de cierre' : `${items[0]?.recalc ? 'Recalcular' : 'Cerrar'} ${items[0]?.month ? monthName(items[0].month) : ''}`,
+    stats: items[0]?.type === 'day' ? 'Cambiar día de cierre' : `${items[0]?.recalc ? 'Recalcular' : 'Cerrar'} ${items[0]?.month ? monthName(items[0].month) : ''}${items[0]?.scope ? ' · Finanzas' : ''}`,
   }[kind]
   const tone = destructive ? 'border-rose-500/40 bg-rose-500/5' : 'border-emerald-500/40 bg-emerald-500/5'
 
@@ -185,7 +187,7 @@ export default function ProposalCard({ msg, onResolve, onEdit, preview, finance 
 
 function rowDetail(kind, i) {
   if (kind === 'events') return `${fmtOnceLong(i.date)}${i.note ? ` · ${i.note}` : ''}`
-  if (kind === 'habits') return `${freqLabel(i.freq)}${i.goal ? ` · ${i.goal}` : ''}${i.timer ? ` · temporizador de ${fmtDuration(i.timer)}` : ''}`
+  if (kind === 'habits') return `${i.habitKind ? `${limitText(i)}${i.monthlyLimit === DEFAULT_LIMIT ? ' · referencia editable, no es consejo médico' : ''}` : freqLabel(i.freq)}${i.goal ? ` · ${i.goal}` : ''}${i.timer ? ` · temporizador de ${fmtDuration(i.timer)}` : ''}`
   if (kind === 'folders') return whenText(i.freq)
   if (kind === 'timer') return `${i.id ? `Ya está en tu lista · ${whenText(i.freq)}` : `Evento nuevo · ${whenText(i.freq)}`}${i.prev && i.prev !== i.seconds ? ` · ahora: ${fmtDuration(i.prev)}` : ''}`
   if (kind === 'move') return `Ahora: ${whenText(i.freq)}${i.newGoal !== i.goal && i.goal ? ` · ${i.goal}` : ''}`
@@ -436,8 +438,8 @@ function StatsBody({ item: i, pending, preview }) {
     <div className="space-y-1 px-1">
       <p className="text-base font-semibold tabular-nums">{i.recalc && p?.old ? `${p.old.pct} % → ` : ''}{pct} %</p>
       <p className="text-xs">{rangeOf(pct).phrase}</p>
-      {p && <p className="text-xs muted">{p.closing.done} de {p.closing.total} cumplidos, del {dayText(p.closing.start)} al {dayText(p.closing.end)}.</p>}
-      {pending && <p className={`text-xs ${i.recalc ? amber : 'muted'}`}>{i.recalc ? 'Vuelve a calcular la nota con el historial guardado y reemplaza la anterior.' : 'Guarda la nota tal como está: lo que cambies después no la altera.'}</p>}
+      {p && <p className="text-xs muted">{i.scope ? `Plan ${splitText(p.closing.split)}` : `${p.closing.done} de ${p.closing.total} cumplidos`}, del {dayText(p.closing.start)} al {dayText(p.closing.end)}.</p>}
+      {pending && <p className={`text-xs ${i.recalc ? amber : 'muted'}`}>{i.recalc ? 'Vuelve a calcular la nota con los datos de ahora y reemplaza la anterior.' : 'Guarda la nota tal como está: lo que cambies después no la altera.'}</p>}
     </div>
   )
 }

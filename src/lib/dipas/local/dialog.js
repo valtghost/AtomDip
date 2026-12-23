@@ -54,6 +54,7 @@ import { fillTimer, handleTimer, parseTimer, recentTimer, timerPrompt } from './
 import { expensePrompt, expenseRetry, EXPENSE_LINES, fillExpense, handleExpense, parseExpense } from './spend.js'
 import { dropFixedPrompt, fillDropFixed, handleDropFixed, parseDropFixed } from './dropFixed.js'
 import { MARK_LINES, parseMark } from './mark.js'
+import { handlePlan, parsePlan } from './plan.js'
 import { CLOSING_DAY_ASK, fillMonthly, handleMonthly, parseMonthly } from './monthly.js'
 import { DEFAULT_CONCEPT } from '../schemas.js'
 
@@ -278,6 +279,8 @@ export function converse(rawText, env, core) {
   if (pending?.kind === 'loan') { const r0 = fillLoan(pending, body, c, env); if (r0) return out(r0) }
   if (pending?.kind === 'fixed') { const r0 = fillFixed(pending, body, c, env); if (r0) return out(r0) }
   if (pending?.kind === 'closingDay') { const r0 = fillMonthly(body); if (r0) return out(r0) }
+  const plan = seguro && !wantsRoutine(body) && parsePlan(body, day, { habits: env.habits || [], current: env.month })
+  if (plan) return done(handlePlan(plan))
   const monthly = seguro && parseMonthly(body, day, env.month)
   if (monthly) return out(handleMonthly(monthly, env))
   const loan = seguro && parseLoan(body, day)

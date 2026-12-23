@@ -1,4 +1,5 @@
 import { fromKey, toKey, weekdayIndex } from './dates.js'
+import { isQuit } from './quit.js'
 
 export const COLORS = {
   emerald: '#10b981',
@@ -19,9 +20,10 @@ export const uid = () => (crypto.randomUUID ? crypto.randomUUID() : String(Date.
 //     | { type: 'once', date: 'YYYY-MM-DD' }  (evento de un solo día)
 // Un evento 'once' aparece SOLO en su fecha, nunca antes ni repetido. No depende de createdAt:
 // se puede agendar algo para el futuro (o anotar algo pasado) y se ve en su día.
+// Los hábitos a dejar o moderar (quit.js) no son algo por cumplir: nunca están programados.
 export const isScheduled = (habit, date) => {
   const k = toKey(date)
-  return (habit.freq.type === 'once' || k >= habit.createdAt) && fallsOn(habit.freq, k, weekdayIndex(date))
+  return !isQuit(habit) && (habit.freq.type === 'once' || k >= habit.createdAt) && fallsOn(habit.freq, k, weekdayIndex(date))
 }
 // ¿La frecuencia cae en ese día? (k: 'YYYY-MM-DD', weekday: 0 = lunes)
 export const fallsOn = (freq, k, weekday) => (freq.type === 'once' ? k === freq.date : freq.type === 'daily' || freq.days.includes(weekday))

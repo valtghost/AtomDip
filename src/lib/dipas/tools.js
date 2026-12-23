@@ -1,7 +1,7 @@
 // Herramientas de Dipas (lógica pura, sin React ni red).
 //
 // - Lectura (se ejecutan al momento): get_schedule, get_finance_snapshot, check_purchase, find_items,
-//   get_month_stats.
+//   get_month_stats, get_improvement_plan.
 // - Escritura (SOLO PROPONEN): propose_events, propose_habits, rename_habit, propose_move,
 //   propose_delete, propose_folders, propose_timer, propose_extra_income, propose_expense,
 //   propose_delete_fixed_expense, propose_fixed_income, propose_loan, propose_month_closing y
@@ -17,11 +17,12 @@
 import { addDays, DAY_NAMES, fromKey, toKey, weekdayIndex } from '../dates.js'
 import { fmtOnceLong, freqLabel, isScheduled, uid } from '../habits.js'
 import { scheduledOn } from '../timeline.js'
+import { isQuit, limitText, quitFields } from '../quit.js'
 import { pastGuard } from './local/mark.js'
 import { allocate, isDefaultSplit, splitOf, splitText } from '../budgetSplit.js'
 import { BLOCK_IDS, BLOCKS, blockOf, formatMoney, periodLabel, periodOf, periodSummary, shiftPeriod } from '../finance.js'
 import { expenseRule, incomeRule, nextKey, nextOccurrence, projectedBetween } from '../recurrence.js'
-import { COLOR_NAMES, MAX_CONCEPT, MAX_DELETE, MAX_FOLDERS, MAX_ITEMS, MAX_NOTE, MAX_QUERY, MAX_TITLE, normName, validateClosingDay, validateDelete, validateDeleteFixed, validateEvents, validateExpense, validateExtraIncome, validateFind, validateFixedIncome, validateFolders, validateHabits, validateLoan, validateMonth, validateMove, validatePurchase, validateRange, validateRename, validateTimer } from './schemas.js'
+import { cleanText, COLOR_NAMES, MAX_CONCEPT, MAX_DELETE, MAX_FOLDERS, MAX_ITEMS, MAX_NOTE, MAX_QUERY, MAX_TITLE, normName, validateClosingDay, validateDelete, validateDeleteFixed, validateEvents, validateExpense, validateExtraIncome, validateFind, validateFixedIncome, validateFolders, validateHabits, validateLoan, validateMonth, validateMove, validatePurchase, validateRange, validateRename, validateTimer } from './schemas.js'
 import { fixedPreview } from './fixedIncome.js'
 import { fixedDeletePreview, isDuplicateExpense, matchFixedExpenses, placeExpense } from './spending.js'
 import { describeItem, findMatches } from './local/match.js'
@@ -38,11 +39,13 @@ import { wantsRoutine } from './local/routine.js'
 import { isFolder, kindOf, MAX_SUBTASK_NAME, MAX_SUBTASKS } from '../folders.js'
 import { fmtDuration } from '../timers.js'
 import { cleanTag, MAX_TAG } from '../tags.js'
-import { buildClosingDayProposal, buildClosingProposal, monthReport, StatsError } from './monthly.js'
+import { buildClosingDayProposal, buildClosingProposal, financeReport, monthReport, planReport, StatsError } from './monthly.js'
 
 // ---------- Definiciones para la API (tools) ----------
 
 const dateProp = { type: 'string', description: 'Fecha YYYY-MM-DD (ya resuelta por ti a partir de la fecha de hoy).' }
+
+const SCOPE = { type: 'string', enum: ['habits', 'finance'], description: '"finance" para Finanzas (cumplimiento del presupuesto). Omítelo para hábitos.' }
 
 export const TOOL_DEFS = [
   {
@@ -96,6 +99,9 @@ export const TOOL_DEFS = [
               days: { type: 'array', items: { type: 'integer', minimum: 0, maximum: 6 }, description: 'Días: 0 = lunes, 1 = martes, … 6 = domingo.' },
               daily: { type: 'boolean', description: 'true si es todos los días (en lugar de days).' },
               timer_minutes: { type: 'number', exclusiveMinimum: 0, description: 'Temporizador en minutos, solo si lo pidió.' },
+              kind: { type: 'string', enum: ['build', 'quit_strict', 'quit_limit'], description: 'Omítelo o "build" para construir. "quit_strict": dejar algo del todo (fumar). "quit_limit": moderarlo con un límite mensual (alcohol). En estos dos no van days ni timer_minutes.' },
+              monthly_limit: { type: 'integer', minimum: 0, description: 'Solo quit_limit: veces al mes que dijo el usuario. Si no lo dijo, omítelo (se usa 4, una referencia editable; no es consejo médico ni una cantidad segura).' },
+              max_monthly_limit: { type: 'integer', minimum: 1, description: 'Solo quit_limit: tope que no podrá superar su límite, si lo dijo.' },
             },
             required: ['name'],
           },
@@ -352,7 +358,19 @@ export const TOOL_DEFS = [
     name: 'get_month_stats',
     description:
       'Lee el cumplimiento de hábitos de un mes (solo lectura): porcentaje (la nota), rango, rachas, cada hábito con lo cumplido y lo programado (los más flojos primero), un plan sugerido, qué meses están cerrados y cuál falta cerrar. Úsalo para "¿en qué me fue mal?", "mi nota", "el resumen de noviembre". Las cifras son exactas: no las recalcules.',
-    input_schema: { type: 'object', properties: { month: { type: 'string', description: 'YYYY-MM. Omítelo para el periodo en curso.' } } },
+    input_schema: { type: 'object', properties: { month: { type: 'string', description: 'YYYY-MM. Omítelo para el periodo en curso.' }, scope: SCOPE } },
+  },
+  {
+    name: 'get_improvement_plan',
+    description: 'Lee un plan de mejora ya preparado (solo lectura) para lo más flojo de un mes o para un hábito: situación, principio de cambio de conducta, pasos y, si procede, una nota de apoyo profesional. Úsalo cuando pidan un plan, un consejo para su cierre, retomar un hábito o reducir algo.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        scope: SCOPE,
+        month: { type: 'string', description: 'YYYY-MM. Omítelo para el último mes terminado.' },
+        habit: { type: 'string', maxLength: MAX_TITLE, description: 'Nombre del hábito, si pide uno concreto.' },
+      },
+    },
   },
   {
     name: 'propose_month_closing',
@@ -361,6 +379,7 @@ export const TOOL_DEFS = [
     input_schema: {
       type: 'object',
       properties: {
+        scope: SCOPE,
         month: { type: 'string', description: 'YYYY-MM. Omítelo para el último mes terminado sin cerrar.' },
         recalculate: { type: 'boolean' },
       },
@@ -626,6 +645,7 @@ export function buildHabitsProposal(items, habits) {
     kind: 'habits',
     items: merged.map((h) => {
       const ex = habits.find((x) => x.freq.type !== 'once' && !isFolder(x) && normName(x.name) === normName(h.name))
+      if (ex && (isQuit(ex) || isQuit(h))) return { key: itemKey(), ...h, include: false, action: 'skip', existing: { id: ex.id, name: ex.name, freq: isQuit(ex) ? limitText(ex) : freqLabel(ex.freq) }, warning: `Ya existe «${ex.name}»: se omitirá. Su tipo y su límite se cambian en Hábitos.` }
       if (!ex) return { key: itemKey(), ...h, include: true, action: 'create' }
       const sameTimer = !h.timer || h.timer === ex.timer
       const same = sameFreq(ex.freq, h.freq) && sameTimer
@@ -648,7 +668,7 @@ export function proposalOps(proposal, habits, todayKey) {
     const ops = v.value.map((e) => ({ name: e.title, goal: e.note, color: e.color, freq: { type: 'once', date: e.date } }))
     return { ops, summary: { scheduled: v.value.map((e) => ({ title: e.title, date: e.date })), skipped: proposal.items.filter((i) => !i.include).map((i) => i.title) } }
   }
-  const v = validateHabits({ habits: chosen.map((i) => ({ name: i.name, goal: i.goal, color: i.color, ...(i.freq.type === 'daily' ? { daily: true } : { days: i.freq.days }), ...(i.timer ? { timer_minutes: i.timer / 60 } : {}) })) })
+  const v = validateHabits({ habits: chosen.map((i) => ({ name: i.name, goal: i.goal, color: i.color, ...(i.habitKind ? { kind: i.habitKind, monthly_limit: i.monthlyLimit, max_monthly_limit: i.maxMonthlyLimit } : i.freq.type === 'daily' ? { daily: true } : { days: i.freq.days }), ...(i.timer ? { timer_minutes: i.timer / 60 } : {}) })) })
   if (!v.ok) throw new Error(v.error)
   const ops = []
   const created = []
@@ -656,12 +676,13 @@ export function proposalOps(proposal, habits, todayKey) {
   v.value.forEach((h, idx) => {
     const item = chosen[idx]
     const ex = item.existing && habits.find((x) => x.id === item.existing.id)
+    if (ex && (isQuit(ex) || isQuit(h))) throw new Error(`Ya existe «${ex.name}»: su tipo y su límite se cambian en Hábitos.`)
     if (ex) {
       ops.push({ id: ex.id, freq: h.freq, ...(h.goal ? { goal: h.goal } : {}), ...(h.timer ? { timer: h.timer } : {}) })
       updated.push({ name: ex.name, days: freqLabel(h.freq) })
     } else {
-      ops.push({ name: h.name, goal: h.goal, color: h.color, freq: h.freq, ...(h.timer ? { timer: h.timer } : {}) })
-      created.push({ name: h.name, days: freqLabel(h.freq) })
+      ops.push({ name: h.name, goal: h.goal, color: h.color, freq: h.freq, ...(h.timer ? { timer: h.timer } : {}), ...quitFields(h) })
+      created.push({ name: h.name, days: isQuit(h) ? limitText(h) : freqLabel(h.freq) })
     }
   })
   return { ops, summary: { created, updated, skipped: proposal.items.filter((i) => !i.include).map((i) => i.name) } }
@@ -1099,7 +1120,7 @@ export function loanGuard(name, input, { turnText = '', userText = '', today }) 
 }
 
 // ---------- Ejecutor ----------
-// ctx: { getRecentIncome() (opcional: ver recentIncome en spending.js), getTurnText() (opcional: mensaje del usuario de este turno), getUserText() (opcional: últimos mensajes del usuario, para respetar títulos entre comillas), getHabits(), getArchive() (opcional), getCompletions(), isDone(id, date), getFinance(), getToday(), getStats(): { habits, completions, archive, today, stats } } — se leen en cada llamada (datos actuales).
+// ctx: { getRecentIncome() (opcional: ver recentIncome en spending.js), getTurnText() (opcional: mensaje del usuario de este turno), getUserText() (opcional: últimos mensajes del usuario, para respetar títulos entre comillas), getHabits(), getArchive() (opcional), getCompletions(), isDone(id, date), getFinance(), getToday(), getStats(): { habits, completions, archive, slips, finance, today, stats } } — se leen en cada llamada (datos actuales).
 // Devuelve { type: 'result', content, isError } o { type: 'proposal', proposal }.
 export function createToolRunner(ctx) {
   const err = (message) => ({ type: 'result', content: { error: message }, isError: true })
@@ -1200,12 +1221,18 @@ export function createToolRunner(ctx) {
         }
         case 'get_month_stats': {
           const v = validateMonth(input)
-          const r = v.ok && monthReport(ctx.getStats(), v.value)
+          const r = v.ok && (input?.scope === 'finance' ? financeReport : monthReport)(ctx.getStats(), v.value)
           return v.ok ? (r.error ? err(r.error) : { type: 'result', content: r }) : err(v.error)
+        }
+        case 'get_improvement_plan': {
+          const v = validateMonth(input)
+          if (!v.ok) return err(v.error)
+          const { temas: _t, ...r } = planReport(ctx.getStats(), { scope: input?.scope === 'finance' ? 'finance' : 'habits', month: v.value, habit: cleanText(input?.habit, MAX_TITLE) })
+          return r.error ? err(r.error) : { type: 'result', content: r }
         }
         case 'propose_month_closing': {
           const v = validateMonth(input)
-          return v.ok ? { type: 'proposal', proposal: buildClosingProposal(ctx.getStats(), v.value, input?.recalculate === true) } : err(v.error)
+          return v.ok ? { type: 'proposal', proposal: buildClosingProposal(ctx.getStats(), v.value, input?.recalculate === true, input?.scope === 'finance' ? 'finance' : 'habits') } : err(v.error)
         }
         case 'propose_closing_day': {
           const v = validateClosingDay(input)

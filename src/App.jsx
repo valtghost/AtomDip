@@ -41,9 +41,9 @@ const PANELS = [...TABS.map((t) => t.id), 'stats']
 const MAX_IMPORT = 20_000_000 // bytes
 
 export default function App() {
-  const { habits, archive, completions, isDone, toggle, saveHabits: storeHabits, deleteHabit: removeHabit, exportData, parseBackup, replaceData, storageError, dismissStorageError } = useStore()
+  const { habits, archive, slips, slip, completions, isDone, toggle, saveError, saveHabits: storeHabits, deleteHabit: removeHabit, exportData, parseBackup, replaceData, storageError, dismissStorageError } = useStore()
   const fin = useFinance()
-  const stats = useStats({ habits, completions, archive })
+  const stats = useStats({ habits, completions, archive, slips, finance: fin.finance })
   const timers = useTimers(habits)
   // Editar la duración, apagar «Tiempo» o eliminar descarta la cuenta que hubiera en curso.
   const saveHabits = (list) => {
@@ -58,15 +58,18 @@ export default function App() {
   // Hábitos, Calendario y Finanzas se actualizan solos). Todo pasa por Confirmar / Cancelar.
   const dipas = useDipas({ habits, archive, completions, isDone, saveHabits, deleteHabit, finance: fin.finance, saveExtra: fin.saveExtra, saveExpense: fin.saveExpense, deleteFixedExpense: fin.deleteFixedExpense, saveFixedIncome: fin.saveFixedIncome, startTimer: timers.start, stats })
   // Cuenta y copia en la nube (opcional). Los datos se guardan siempre antes en este navegador.
-  const cloud = useCloud({ data: [habits, completions, fin.finance, dipas.streaming ? null : dipas.messages, dipas.models, dipas.auto, dipas.provider, stats.stats], dipas, clearTimers: timers.clearAll })
+  const cloud = useCloud({ data: [habits, completions, slips, fin.finance, dipas.streaming ? null : dipas.messages, dipas.models, dipas.auto, dipas.provider, stats.stats], dipas, clearTimers: timers.clearAll })
   const look = syncLook(cloud)
-  const { due } = stats.metrics
+  const due = [[stats.metrics.due, 'Hábitos'], [stats.money.due, 'Finanzas']].filter(([d]) => d).map(([d, l]) => `${monthName(d.month)} en ${l}`).join(' y ')
   const exportAll = () => exportData({ finance: fin.finance, stats: stats.stats })
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [dipasOpen, setDipasOpen] = useState(false)
+  const [draft, setDraft] = useState('') // mensaje escrito al abrir Dipas desde un cierre
+  const askDipas = (text) => { setDraft(text); setDipasOpen(true) }
   const launcherRef = useRef(null)
   const closeDipas = useCallback(() => {
     setDipasOpen(false)
+    setDraft('')
     requestAnimationFrame(() => launcherRef.current?.focus())
   }, [])
   const fileRef = useRef(null)
@@ -121,7 +124,7 @@ export default function App() {
       const closings = rawStats != null ? validateStats(rawStats) : null // los antiguos tampoco traen cierres mensuales
       const folders = data.habits.filter(isFolder).length
       const what = `${data.habits.length - folders} hábito(s)${folders ? ` y ${folders} carpeta(s)` : ''}`
-      const note = closings ? `Estadísticas: se reemplazan por las del respaldo (${Object.keys(closings.closings).length} mes(es) cerrado(s)).` : 'Estadísticas: se conservan tus meses cerrados.'
+      const note = closings ? `Estadísticas: se reemplazan por las del respaldo (${Object.keys(closings.closings).length + Object.keys(closings.financeClosings || {}).length} mes(es) cerrado(s)).` : 'Estadísticas: se conservan tus meses cerrados.'
       const msg = finance
         ? `Se importarán ${what} con su historial y tus finanzas (${finance.fixedIncomes.length} ingreso(s) fijo(s), ${finance.expenses.length} gasto(s), ${finance.extras.length} ingreso(s) extra).\n${note}\nEsto reemplazará todos tus datos actuales. ¿Continuar?`
         : `Se importarán ${what} y su historial.\nEl respaldo no incluye finanzas: esas se conservan.\n${note}\nEsto reemplazará tus hábitos actuales. ¿Continuar?`
@@ -162,7 +165,7 @@ export default function App() {
 
         <div className="flex items-center gap-1">
           <button className={`icon-btn relative lg:w-auto lg:gap-1.5 lg:px-2.5 ${tab === 'stats' ? '!text-emerald-700 dark:!text-emerald-400' : ''}`} onClick={() => setTab('stats')} aria-current={tab === 'stats' ? 'page' : undefined}
-            aria-label={due ? `Estadísticas. Falta cerrar ${monthName(due.month)}` : 'Estadísticas'} title={due ? `Estadísticas · Falta cerrar ${monthName(due.month)}` : 'Estadísticas'}>
+            aria-label={due ? `Estadísticas. Falta cerrar ${due}` : 'Estadísticas'} title={due ? `Estadísticas · Falta cerrar ${due}` : 'Estadísticas'}>
             <ChartNoAxesColumn size={18} /><span className="hidden text-sm lg:inline">Estadísticas</span>
             {due && <span aria-hidden="true" className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-amber-500" />}
           </button>
@@ -196,10 +199,10 @@ export default function App() {
         {/* crossfade: los paneles de pestaña se funden entre sí (ver CrossfadePanels) */}
         <CrossfadePanels active={tab} order={PANELS} render={(id) => (
           <>
-            {id === 'today' && <TodayView habits={habits} isDone={isDone} onToggle={toggle} timers={timers} onNewFolder={newFolder} />}
-            {id === 'calendar' && <CalendarView habits={habits} archive={archive} isDone={isDone} onToggle={toggle} timers={timers} finance={fin.finance} onOpenFinance={openInFinance} />}
+            {id === 'today' && <TodayView habits={habits} slips={slips} quitRows={stats.metrics.quits} onSlip={slip} isDone={isDone} onToggle={toggle} timers={timers} onNewFolder={newFolder} />}
+            {id === 'calendar' && <CalendarView habits={habits} archive={archive} slips={slips} quitRows={stats.metrics.quits} onSlip={slip} isDone={isDone} onToggle={toggle} timers={timers} finance={fin.finance} onOpenFinance={openInFinance} />}
             {id === 'finance' && <FinanceView fin={fin} focus={financeFocus} onFocused={clearFinanceFocus} />}
-            {id === 'stats' && <StatsView stats={stats} />}
+            {id === 'stats' && <StatsView stats={stats} onAsk={askDipas} />}
             {id === 'habits' && (
               <section className="space-y-5">
                 <div className="flex items-start justify-between gap-3">
@@ -229,12 +232,12 @@ export default function App() {
 
       {/* Dipas: botón flotante (abajo a la derecha) y panel de chat */}
       <DipasLauncher ref={launcherRef} onOpen={() => setDipasOpen(true)} hidden={dipasOpen} raised={tab === 'finance'} attention={!dipasOpen && (dipas.busy || dipas.hasPending)} />
-      {dipasOpen && <DipasPanel dipas={dipas} synced={!!cloud.user} onClose={closeDipas} />}
+      {dipasOpen && <DipasPanel dipas={dipas} synced={!!cloud.user} draft={draft} onClose={closeDipas} />}
 
       <TimerAlerts timers={timers} isDone={isDone} onToggle={toggle} />
 
       {modal?.folder && <FolderModal folder={modal.habit} onSave={saveHabit} onClose={closeModal} />}
-      {modal && !modal.folder && <HabitModal habit={modal.habit} onSave={saveHabit} onClose={closeModal} />}
+      {modal && !modal.folder && <HabitModal habit={modal.habit} check={saveError} onSave={saveHabit} onClose={closeModal} />}
 
       {settingsOpen && !cloud.recovery && (!cloud.sync.choice || cloud.sync.choice.dismissed) && <SettingsModal cloud={cloud} onExport={exportAll} onClose={() => setSettingsOpen(false)} />}
       {cloud.recovery ? <RecoveryModal cloud={cloud} /> : cloud.sync.choice && !cloud.sync.choice.dismissed && <ChoiceModal key={cloud.sync.choice.kind} cloud={cloud} onExport={exportAll} />}

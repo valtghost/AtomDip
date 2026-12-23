@@ -185,5 +185,8 @@ export async function webSearch({ apiKey, model, system, query, signal, fetchImp
   if (!res.ok) throw errorFromResponse(res.status, json, model)
   const msg = Array.isArray(json?.choices) ? json.choices[0]?.message : null
   if (!msg) throw new DipasError('bad_response', 'Respuesta inesperada de Groq.')
-  return { ...parseWebText(msg.content), queries: [], entryHtml: '' }
+  // Los enlaces los escribe el modelo: solo son fuentes comprobadas los que aparecen en lo que devolvió la búsqueda.
+  const out = parseWebText(msg.content)
+  const seen = JSON.stringify(msg.executed_tools || '')
+  return { ...out, verified: out.sources.filter((s) => seen.includes(s.url.replace(/\/$/, ''))), queries: [], entryHtml: '' }
 }

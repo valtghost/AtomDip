@@ -152,3 +152,17 @@ export function cleanSources(list) {
   }
   return out
 }
+
+// Quita de un texto las URL que no estén entre las conocidas (fuentes reales de la búsqueda, o las que escribió
+// el usuario): un modelo puede inventar enlaces. [título](url) deja el título. Sin nada que quitar, el mismo texto.
+const TEXT_URL = /(?:https?:\/\/|www\.)[^\s<>"'()\[\]{}]+/gi
+const urlKey = (u) => u.replace(/^https?:\/\//i, '').replace(/^www\./i, '').replace(/[.,;:!?…*_]+$/, '').replace(/\/$/, '').toLowerCase()
+export const urlsIn = (text) => String(text || '').match(TEXT_URL) || []
+export function keepKnownUrls(text, known = []) {
+  const ok = new Set(known.map(urlKey))
+  const good = (u) => ok.has(urlKey(u))
+  if (!urlsIn(text).some((u) => !good(u))) return text
+  return text
+    .replace(/\[([^\]]+)\]\(\s*((?:https?:\/\/|www\.)[^)\s]+)[^)]*\)/gi, (m, title, u) => (good(u) ? m : title))
+    .replace(TEXT_URL, (u) => (good(u) ? u : '[enlace no verificado]'))
+}

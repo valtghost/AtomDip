@@ -4,6 +4,7 @@ import { isToday, isValidKey, toKey } from './dates.js'
 import { idsOf, normalizeItems, syncFolders, toggleDone } from './folders.js'
 import { changesHistory, closedError, pastVersion, startOf } from './timeline.js'
 import { isDuration } from './timers.js'
+import { DEFAULT_LIMIT, DEFAULT_MAX, isQuit, limitError, MAX_SLIPS, normalizeSlips, quitFields, slipsOn, withSlip } from './quit.js'
 import { markSuspect } from './cloud/suspect.js'
 
 export const HABITS_KEY = 'atomdip:v1'
@@ -22,8 +23,9 @@ function normalizeHabit(h, taken) {
   if (!id) throw new Error('Hay un hábito sin identificador.')
   if (!name) throw new Error('Hay un hábito sin nombre.')
 
+  const quit = quitFields(h) // hábito a dejar o moderar: cada día, sin subtareas ni temporizador
   let freq
-  if (h.freq?.type === 'daily') freq = { type: 'daily' }
+  if (quit.habitKind || h.freq?.type === 'daily') freq = { type: 'daily' }
   else if (h.freq?.type === 'once') {
     // Evento de un solo día (versiones nuevas). Los respaldos antiguos no lo traen: nada que migrar.
     if (!isValidKey(h.freq.date)) throw new Error(`"${name}" no tiene una fecha válida.`)
@@ -36,7 +38,7 @@ function normalizeHabit(h, taken) {
 
   // Campos opcionales (los datos antiguos no los traen): `items` = carpeta con subtareas; `timer` =
   // duración en segundos. Lo que no valga se omite sin perder el hábito.
-  const items = normalizeItems(h.items, taken)
+  const items = quit.habitKind ? [] : normalizeItems(h.items, taken)
   const createdAt = typeof h.createdAt === 'string' && DATE_RE.test(h.createdAt) ? h.createdAt : '2000-01-01'
   return {
     id,
@@ -46,7 +48,8 @@ function normalizeHabit(h, taken) {
     freq,
     createdAt,
     ...(isValidKey(h.since) && h.since > createdAt ? { since: h.since } : {}), // desde cuándo es así (timeline.js)
-    ...(items.length ? { items } : isDuration(h.timer) ? { timer: h.timer } : {}),
+    ...(items.length ? { items } : isDuration(h.timer) && !quit.habitKind ? { timer: h.timer } : {}),
+    ...quit,
   }
 }
 
@@ -61,7 +64,9 @@ function normalizeArchive(list) {
 }
 const withArchive = (archive) => (archive?.length ? { archive } : {})
 
-// Valida y normaliza { habits, completions, archive? }. Lanza Error con mensaje legible si no es válido.
+const withSlips = (slips) => (slips && Object.keys(slips).length ? { slips } : {})
+
+// Valida y normaliza { habits, completions, archive?, slips? }. Lanza Error con mensaje legible si no es válido.
 export function validateData(data) {
   if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('El archivo no contiene datos de AtomDip.')
   if (data.app && data.app !== EXPORT_APP) throw new Error('El archivo no es un respaldo de AtomDip.')
@@ -85,15 +90,27 @@ export function validateData(data) {
     const valid = [...new Set(list.filter((x) => typeof x === 'string' && ids.has(x)))]
     if (valid.length) completions[k] = valid
   }
-  return { habits, completions, ...withArchive(archive) }
+  const slips = normalizeSlips(data.slips, new Set([...habits, ...archive].filter(isQuit).map((h) => h.id)))
+  return { habits, completions, ...withArchive(archive), ...withSlips(slips) }
 }
 
 // ---------- Cambios ----------
 
 // Marca o desmarca, SOLO si `key` es hoy. Pasado, futuro o algo que ya no existe: el mismo estado, sin tocar.
 export function applyToggle(state, id, key, today) {
-  if (key !== today || !idsOf(state.habits).includes(id)) return state
+  if (key !== today || !idsOf(state.habits.filter((h) => !isQuit(h))).includes(id)) return state
   return { ...state, completions: toggleDone(state.completions, state.habits, key, id) }
+}
+
+// Anota (+1) o deshace (-1) una recaída u ocurrencia de un hábito a dejar o moderar. Misma regla: SOLO hoy.
+export function applySlip(state, id, key, today, delta) {
+  const h = state.habits.find((x) => x.id === id)
+  if (key !== today || !isQuit(h) || (delta !== 1 && delta !== -1)) return state
+  const now = slipsOn(state.slips, key, id)
+  const n = Math.max(0, Math.min(h.habitKind === 'quit_strict' ? 1 : MAX_SLIPS, now + delta))
+  if (n === now) return state
+  const { slips = {}, ...rest } = state
+  return { ...rest, ...withSlips(withSlip(slips, key, id, n)) }
 }
 
 // Elimina desde hoy. Los días pasados conservan el hábito y sus marcas.
@@ -102,7 +119,8 @@ export function applyDelete(state, id, today) {
   if (!old) return state
   const habits = state.habits.filter((h) => h.id !== id)
   const past = pastVersion(old, today)
-  return { ...state, habits, completions: syncFolders(state.completions, habits, [], today), ...withArchive([...(state.archive || []), ...(past ? [past] : [])]) }
+  const { slips, ...rest } = state
+  return { ...rest, ...withSlips(slips && withSlip(slips, today, id, 0)), habits, completions: syncFolders(state.completions, habits, [], today), ...withArchive([...(state.archive || []), ...(past ? [past] : [])]) }
 }
 
 // Aplica una lista de altas y cambios, que valen desde hoy: si cambia el nombre, la meta, los días o las
@@ -112,8 +130,20 @@ export function applySave(state, list, today) {
   let archive = state.archive || []
   const touched = []
   const open = (prev, next) => { const e = closedError(prev, next, today); if (e) throw new Error(e); return next }
+  // El tope vigente al empezar el día: subirlo no sirve para subir el límite ese mismo día.
+  const capOf = (h) => (startOf(h) < today ? h : state.archive?.filter((v) => v.id === h.id && v.habitKind === 'quit_limit').at(-1))?.maxMonthlyLimit
+  const check = (old, raw) => {
+    if (old && isQuit(old) !== isQuit(raw)) throw new Error('Un hábito por construir no se convierte en uno a dejar, ni al revés: crea otro.')
+    if (raw.habitKind !== 'quit_limit') return raw
+    const [limit, max] = [raw.monthlyLimit ?? DEFAULT_LIMIT, raw.maxMonthlyLimit ?? DEFAULT_MAX]
+    const e = limitError(limit, max)
+    if (e) throw new Error(e)
+    const top = old && capOf(old)
+    if (top != null && limit > top) throw new Error(`Tu tope era ${top}. Si lo subes hoy, podrás subir el límite desde mañana.`)
+    return raw
+  }
   const update = (old, patch) => {
-    const next = open(old, normalizeHabit({ ...old, ...patch, createdAt: old.createdAt, since: old.since }))
+    const next = open(old, normalizeHabit({ ...check(old, { ...old, ...patch }), createdAt: old.createdAt, since: old.since }))
     if (!changesHistory(old, next)) return next
     const past = pastVersion(old, today)
     if (past) archive = [...archive, past]
@@ -122,7 +152,7 @@ export function applySave(state, list, today) {
   }
   for (const { newId, ...habit } of list) {
     if (habit.id) habits = habits.map((h) => (h.id === habit.id ? update(h, habit) : h))
-    else habits = [...habits, open(undefined, normalizeHabit({ ...habit, id: newId || uid(), createdAt: today, since: undefined }))]
+    else habits = [...habits, open(undefined, normalizeHabit({ ...check(null, habit), id: newId || uid(), createdAt: today, since: undefined }))]
     if (habit.items) touched.push(habit.id)
   }
   if (touched.some(Boolean)) completions = syncFolders(completions, habits, touched, today)
@@ -136,7 +166,7 @@ export function applySave(state, list, today) {
 // por si acaso, se descarta cualquier sección `dipas` o con claves que llegue en `extra`.
 export function buildBackup(state, extra = {}, now = new Date()) {
   const { dipas: _d, settings: _s, keys: _k, apiKey: _a, ...safeExtra } = extra || {}
-  return { app: EXPORT_APP, version: EXPORT_VERSION, exportedAt: now.toISOString(), ...safeExtra, habits: state.habits, completions: state.completions, ...withArchive(state.archive) }
+  return { app: EXPORT_APP, version: EXPORT_VERSION, exportedAt: now.toISOString(), ...safeExtra, habits: state.habits, completions: state.completions, ...withArchive(state.archive), ...withSlips(state.slips) }
 }
 
 export function downloadJson(name, text) {
@@ -154,6 +184,7 @@ export function downloadJson(name, text) {
 
 const empty = () => ({ habits: [], completions: {} })
 const NONE = []
+const NO_SLIPS = {}
 
 // Sin datos previos: lista vacía. Quien ya tiene la clave conserva lo suyo tal cual (también los
 // hábitos de ejemplo que creaban las versiones anteriores). Datos dañados: copia aparte y aviso.
@@ -227,6 +258,14 @@ export function useStore() {
     return true
   }, [])
 
+  // Una recaída u ocurrencia (+1) o deshacerla (-1). También solo hoy.
+  const slip = useCallback((habitId, date, delta) => {
+    const k = toKey(date)
+    if (!isToday(k)) return false
+    setState((s) => applySlip(s, habitId, k, k, delta))
+    return true
+  }, [])
+
   // Uno o varios: crea los que no traen id (`newId`: id que tendrá el nuevo) y actualiza los que sí, en
   // una sola escritura.
   // Cada resultado se valida como cualquier hábito; si alguno es inválido no se aplica nada.
@@ -240,6 +279,11 @@ export function useStore() {
       }
     })
   }, [])
+
+  // Por qué no se podría guardar, o ''. Para avisar en el formulario antes de cerrarlo.
+  const saveError = useCallback((habit) => {
+    try { applySave(state, [habit], toKey(new Date())); return '' } catch (e) { return e.message }
+  }, [state])
 
   const deleteHabit = useCallback((id) => {
     const today = toKey(new Date())
@@ -271,9 +315,12 @@ export function useStore() {
     habits: state.habits,
     completions: state.completions, // solo lectura
     archive: state.archive || NONE, // cómo eran los hábitos en días pasados (timeline.js)
+    slips: state.slips || NO_SLIPS, // recaídas y ocurrencias (quit.js), solo lectura
+    slip,
     isDone,
     toggle,
     saveHabits,
+    saveError,
     deleteHabit,
     exportData,
     parseBackup,

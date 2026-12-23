@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { toKey } from './dates.js'
 import { useToday } from './useToday.js'
+import { closeFinanceMonth, financeStats } from './financeStats.js'
 import { closeMonth, defaultStats, monthStats, setClosingDay, validateStats } from './stats.js'
 import { markSuspect } from './cloud/suspect.js'
 
@@ -21,14 +22,14 @@ export function readStats(store = localStorage) {
   }
 }
 
-export function useStats({ habits, completions, archive }) {
+export function useStats({ habits, completions, archive, slips, finance }) {
   const today = toKey(useToday())
   const initial = useRef(null)
   if (!initial.current) initial.current = readStats()
   const [stats, setStats] = useState(initial.current.stats)
   const [storageError, setStorageError] = useState(initial.current.error)
   const live = useRef({})
-  live.current = { habits, completions, archive, today, stats }
+  live.current = { habits, completions, archive, slips, finance, today, stats }
 
   // Siempre parte de lo guardado, no de lo que hay en pantalla: otra pestaña o la sincronización pueden
   // haberlo cambiado (incluso por los datos de otra cuenta). -> { ok, error? }
@@ -58,7 +59,8 @@ export function useStats({ habits, completions, archive }) {
     }
   }, [])
 
-  const metrics = useMemo(() => monthStats(habits, completions, stats, today, archive), [habits, completions, stats, today, archive])
+  const metrics = useMemo(() => monthStats(habits, completions, stats, today, archive, slips), [habits, completions, stats, today, archive, slips])
+  const money = useMemo(() => financeStats(finance, stats, today), [finance, stats, today])
 
   // La racha máxima solo sube.
   useEffect(() => {
@@ -66,13 +68,17 @@ export function useStats({ habits, completions, archive }) {
   }, [metrics.settled, stats.best, update])
 
   return {
-    stats, metrics, storageError,
+    stats, metrics, money, storageError,
     dismissStorageError: useCallback(() => setStorageError(null), []),
     // Datos del momento, también justo después de un cambio y antes de volver a pintar (Dipas).
     current: useCallback(() => live.current, []),
     close: useCallback((month, { force = false } = {}) => {
       const r = update((s) => closeMonth(s, live.current, month, { force }))
       return r.ok ? { ok: true, closing: r.stats.closings[month] } : r
+    }, [update]),
+    closeFinance: useCallback((month, { force = false } = {}) => {
+      const r = update((s) => closeFinanceMonth(s, live.current, month, { force }))
+      return r.ok ? { ok: true, closing: r.stats.financeClosings[month] } : r
     }, [update]),
     setDay: useCallback((day) => update((s) => setClosingDay(s, day)), [update]),
     replace: useCallback((next) => update(() => validateStats(next)), [update]),

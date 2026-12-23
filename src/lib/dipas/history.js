@@ -32,6 +32,7 @@ import { fmtDuration, isDuration } from '../timers.js'
 import { MAX_SUBTASK_NAME, MAX_SUBTASKS } from '../folders.js'
 import { BLOCK_IDS, blockOf, DEFAULT_CURRENCY } from '../finance.js'
 import { cleanSources } from './providers/stream.js'
+import { quitFields } from '../quit.js'
 import { closingDayText, isClosingDay, isMonth, monthName } from '../stats.js'
 
 export const DIPAS_KEY = 'atomdip:dipas:v1'
@@ -127,7 +128,7 @@ function sanitizeItem(kind, i) {
   if (kind === 'stats') {
     const item = { key: i.key.slice(0, 40), include: true, type: i.type }
     if (i.type === 'day') return isClosingDay(i.day) && isClosingDay(i.prevDay) ? { ...item, day: i.day, prevDay: i.prevDay } : null
-    return i.type === 'close' && isMonth(i.month) && Number.isInteger(i.pct) && i.pct >= 0 && i.pct <= 100 ? { ...item, month: i.month, recalc: i.recalc === true, pct: i.pct } : null
+    return i.type === 'close' && isMonth(i.month) && Number.isInteger(i.pct) && i.pct >= 0 && i.pct <= 100 ? { ...item, ...(i.scope === 'finance' ? { scope: 'finance' } : {}), month: i.month, recalc: i.recalc === true, pct: i.pct } : null
   }
   if (kind === 'finance') {
     if (i.type === 'event' || i.type === 'extra') {
@@ -202,7 +203,7 @@ function sanitizeItem(kind, i) {
   if (typeof i.name !== 'string' || !i.freq || typeof i.freq !== 'object') return null
   const freq = i.freq.type === 'daily' ? { type: 'daily' } : Array.isArray(i.freq.days) ? { type: 'weekly', days: i.freq.days.filter((d) => Number.isInteger(d) && d >= 0 && d <= 6) } : null
   if (!freq) return null
-  const out = { ...base, name: str(i.name, 60), goal: str(i.goal, 60), freq, ...(isDuration(i.timer) ? { timer: i.timer } : {}), action: ['create', 'update', 'skip'].includes(i.action) ? i.action : 'create' }
+  const out = { ...base, name: str(i.name, 60), goal: str(i.goal, 60), freq, ...(isDuration(i.timer) ? { timer: i.timer } : {}), ...quitFields(i), action: ['create', 'update', 'skip'].includes(i.action) ? i.action : 'create' }
   if (i.existing && typeof i.existing.id === 'string') out.existing = { id: i.existing.id, name: str(i.existing.name, 120), freq: str(i.existing.freq, 80) }
   return out
 }
@@ -277,7 +278,7 @@ export function summarizeProposal(p) {
       : p.kind === 'folders'
       ? p.items.map((i) => `${i.name} (${freqText(i.freq)}): ${i.subs.filter((s) => s.include).map((s) => s.name).join(', ')}${i.include ? '' : ' [desmarcada]'}`).join('; ')
       : p.kind === 'stats'
-      ? p.items.map((i) => (i.type === 'day' ? `día de cierre ${closingDayText(i.prevDay)} → ${closingDayText(i.day)}` : `${i.recalc ? 'recalcular' : 'cerrar'} ${monthName(i.month)} con ${i.pct} %`)).join('; ')
+      ? p.items.map((i) => (i.type === 'day' ? `día de cierre ${closingDayText(i.prevDay)} → ${closingDayText(i.day)}` : `${i.recalc ? 'recalcular' : 'cerrar'} ${monthName(i.month)}${i.scope ? ' en Finanzas' : ''} con ${i.pct} %`)).join('; ')
       : p.kind === 'timer'
       ? p.items.map((i) => `${i.name} (${freqText(i.freq)}), ${fmtDuration(i.seconds)}`).join('; ')
       : p.items.map((i) => `${i.name} (${freqText(i.freq)})`).join('; ')

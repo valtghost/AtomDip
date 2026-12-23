@@ -1,11 +1,13 @@
 import { useMemo, useState } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import HabitList from './HabitList.jsx'
+import QuitList from './QuitList.jsx'
 import { FinanceDayList, FinanceLines, FinanceMarks } from './CalendarFinance.jsx'
 import { DAY_LABELS, addDays, fmtLong, fmtMonth, fmtShort, isSameDay, monthGrid, toKey, weekDays } from '../lib/dates.js'
 import { colorOf, NO_HABITS } from '../lib/habits.js'
 import { isFolder } from '../lib/folders.js'
 import { scheduledOn } from '../lib/timeline.js'
+import { quitsOn } from '../lib/quit.js'
 import { CALENDAR_FILTERS, compactOrder, financeByDay, normalizeFilter, showsFinance, showsHabits } from '../lib/calendarFinance.js'
 import { useToday } from '../lib/useToday.js'
 import PillGroup from './SlidingPill.jsx'
@@ -20,7 +22,7 @@ const segBtn = (on) => `relative rounded-md px-2 py-1 sm:px-3 ${on ? 'font-mediu
 
 // `finance` es el estado de Finanzas (solo lectura); `onOpenFinance(item)` lleva a la pestaña Finanzas.
 // `archive`: cómo eran los hábitos antes (los días pasados se ven como fueron). Solo se marca hoy.
-export default function CalendarView({ habits, archive, isDone, onToggle, timers, finance, onOpenFinance }) {
+export default function CalendarView({ habits, archive, slips, quitRows, onSlip, isDone, onToggle, timers, finance, onOpenFinance }) {
   const [mode, setMode] = useState('month')
   const [cursor, setCursor] = useState(() => new Date())
   const [selected, setSelected] = useState(() => new Date())
@@ -57,6 +59,8 @@ export default function CalendarView({ habits, archive, isDone, onToggle, timers
   const countOf = (h, d) => (isFolder(h) ? `${h.items.filter((i) => isDone(i.id, d)).length}/${h.items.length}` : '')
   const dueOn = (d) => scheduledOn(habits, archive, d, todayKey)
   const selList = dueOn(selected)
+  const selKey = toKey(selected)
+  const selQuits = withHabits ? quitsOn(habits, archive, slips, selKey, todayKey) : []
 
   return (
     // escritorio (lg+): calendario ancho a la izquierda y detalle del día en un panel lateral (sticky).
@@ -144,7 +148,8 @@ export default function CalendarView({ habits, archive, isDone, onToggle, timers
         {withHabits && (
           <>
             <h3 className="text-xs font-medium muted">Hábitos</h3>
-            <HabitList habits={selList} date={selected} isDone={isDone} onToggle={onToggle} timers={timers} empty={habits.length ? 'Sin hábitos este día.' : NO_HABITS} />
+            {(selList.length > 0 || !selQuits.length) && <HabitList habits={selList} date={selected} isDone={isDone} onToggle={onToggle} timers={timers} empty={habits.length ? 'Sin hábitos este día.' : NO_HABITS} />}
+            <QuitList quits={selQuits} rows={quitRows} dayKey={selKey} today={todayKey} date={selected} onSlip={onSlip} />
           </>
         )}
         {withFinance && (

@@ -1,7 +1,7 @@
 // Documento que se sincroniza (lógica pura). Es una LISTA BLANCA: solo sale de aquí lo que se nombra
 // abajo, en cuatro secciones:
-//   habits:  { habits, completions, archive? }   finance: Finanzas completas   dipas: { provider, models, messages }
-//   stats: día de cierre, cierres mensuales y racha máxima (se unen solas, ver mergeStats)
+//   habits:  { habits, completions, archive?, slips? }   finance: Finanzas completas   dipas: { provider, models, messages }
+//   stats: día de cierre, cierres mensuales (de Hábitos y de Finanzas) y racha máxima (se unen solas, ver mergeStats)
 // Nunca salen: claves de IA, la aceptación del Gemini compartido (es por navegador), la cuenta en curso
 // de los temporizadores, el tema ni la sesión de Supabase.
 //
@@ -17,8 +17,8 @@ import { isFolder } from '../folders.js'
 import { defaultStats, validateStats } from '../stats.js'
 
 // 1: con categorías · 2: bloque + etiqueta (los documentos 1 se migran al leerlos) · 3: estadísticas · 4: versiones
-// pasadas de los hábitos (archive, since)
-export const SCHEMA = 4
+// pasadas de los hábitos (archive, since) · 5: hábitos a dejar o moderar (habitKind, slips) y cierres de Finanzas
+export const SCHEMA = 5
 export const MAX_BYTES = 3_000_000
 export const SECTIONS = ['habits', 'finance', 'dipas', 'stats']
 export const SECTION_LABEL = { habits: 'Hábitos', finance: 'Finanzas', dipas: 'Dipas', stats: 'Estadísticas' }
@@ -45,7 +45,7 @@ export const toRow = (doc) => ({ app: 'atomdip', ...doc })
 
 // Última comprobación antes de subir: exactamente los campos de la lista blanca, válidos y sin claves.
 // Devuelve la fila o lanza Error.
-const SHAPE = { habits: ['habits', 'completions', 'archive'], finance: Object.keys(defaultFinance()), dipas: ['provider', 'models', 'messages'], stats: Object.keys(defaultStats()) }
+const SHAPE = { habits: ['habits', 'completions', 'archive', 'slips'], finance: Object.keys(defaultFinance()), dipas: ['provider', 'models', 'messages'], stats: [...Object.keys(defaultStats()), 'financeClosings'] }
 const only = (x, keys) => x && typeof x === 'object' && !Array.isArray(x) && Object.keys(x).every((k) => keys.includes(k))
 export function checkedRow(doc) {
   const row = toRow(doc)
@@ -150,7 +150,7 @@ export function summarize(doc) {
     rules: f.fixedIncomes.length + f.fixedExpenses.length,
     movements: f.incomes.length + f.expenses.length + f.extras.length,
     messages: doc.dipas.messages.length,
-    closings: Object.keys(doc.stats?.closings || {}).length, // las copias antiguas no traen estadísticas
+    closings: Object.keys(doc.stats?.closings || {}).length + Object.keys(doc.stats?.financeClosings || {}).length, // las copias antiguas no traen estadísticas
   }
 }
 

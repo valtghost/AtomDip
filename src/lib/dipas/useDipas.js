@@ -5,7 +5,11 @@ import { callStreaming, resumeState, runToolLoop, webStreaming } from './client.
 import { buildSystemPrompt, buildWebPrompt } from './prompt.js'
 import { createToolRunner, deleteFixedOps, deleteOps, expenseOps, financeOps, folderOps, incomeOps, incomePreview, moveOps, proposalOps, renameOps, timerOps, TOOL_DEFS } from './tools.js'
 import { fixedPreview } from './fixedIncome.js'
-import { statsPreview, statsSnapshot } from './monthly.js'
+import { planReport, statsPreview, statsSnapshot } from './monthly.js'
+import { keepKnownUrls, urlsIn } from './providers/stream.js'
+import { GENERAL_NOTE } from '../plans.js'
+import { parsePlan } from './local/plan.js'
+import { formatPlan } from './local/format.js'
 import { closingDayText, monthName, periodAt, rangeOf } from '../stats.js'
 import { expensePreview, fixedDeletePreview, recentIncome } from './spending.js'
 import { splitOf } from '../budgetSplit.js'
@@ -49,6 +53,10 @@ const PENDING_ERROR = 'Confirma o cancela la propuesta antes de seguir (o corrí
 // Tras presentar una rutina de la web. El «sí» va en un turno normal, sin web y con herramientas.
 const WEB_ROUTINE_ASK = '¿La agrego como carpetas, una por día, con sus ejercicios o pasos dentro? Responde «sí» y te muestro una tarjeta para confirmar.'
 const NO_WEB_NOTE = '\n\n[Nota de AtomDip: en este turno no hay búsqueda web.]'
+
+// Consulta web de un plan: temas genéricos escritos en código (lib/plans.js). Nunca lleva el mensaje del usuario,
+// nombres de sus hábitos, meses ni cifras.
+export const planQuery = (topics) => `Consejos prácticos con respaldo de fuentes confiables sobre: ${topics.join('; y ')}. Indica qué principio de cambio de conducta respalda cada uno.`
 
 const newMsg = (role, fields) => ({ id: uid(), role, ts: Date.now(), ...fields })
 
@@ -191,6 +199,7 @@ export function useDipas(store) {
     const s = settingsRef.current
     const route = routeFor(s, job)
     let gotText = false
+    let saidGeneral = false
     let liveIteration = null
     const onNotice = (text) => push(newMsg('notice', { tone: 'info', text, provider }))
     try {
@@ -224,7 +233,10 @@ export function useDipas(store) {
           if (delta.trim()) sawText = true
           liveToken(delta, { provider })
         },
-        onText: (text, { streamed }) => {
+        onText: (raw, { streamed }) => {
+          // Sin búsqueda en este turno: un enlace que no venga del usuario ni de fuentes ya mostradas no es de fiar.
+          const text = provider === 'local' ? raw : keepKnownUrls(raw, [userText, ...(job.history || []).filter((m) => m.role === 'user').map((m) => m.text)].flatMap(urlsIn).concat((job.history || []).flatMap((m) => (m.sources || []).map((x) => x.url))))
+          if (/sin fuente web verificada/i.test(text)) saidGeneral = true
           if (text.trim()) gotText = sawText = true
           if (streamed) endLive({ text })
           else if (text) push(newMsg('assistant', { text, provider }))
@@ -243,7 +255,7 @@ export function useDipas(store) {
         push(newMsg('notice', { tone: 'info', text: 'La respuesta se cortó por ser demasiado larga.', provider }))
       } else if (!gotText) {
         push(newMsg('notice', { tone: 'info', text: 'Dipas no devolvió texto.', provider }))
-      }
+      } else if (job.plan && provider !== 'local' && !saidGeneral) push(newMsg('notice', { tone: 'info', text: GENERAL_NOTE, provider }))
     } catch (e) {
       loopRef.current = null
       const err = e instanceof DipasError ? e : new DipasError('bad_response', 'Ocurrió un error inesperado con Dipas.')
@@ -266,6 +278,8 @@ export function useDipas(store) {
   // la app y sin herramientas de escritura (el contenido web no puede disparar acciones).
   // job.routine: pidió una rutina; se presenta y se pregunta si agregarla. Si la búsqueda no da nada,
   // `job.fallback` sigue con un turno normal.
+  // job.query: consulta propia de la app en lugar del mensaje (planes de mejora). Entonces solo valen fuentes
+  // comprobadas, no se muestra nada hasta tenerlas y, si no hay, se dice que el plan es general.
   const runWeb = useCallback(async (job) => {
     const controller = new AbortController()
     controllerRef.current = controller
@@ -280,17 +294,18 @@ export function useDipas(store) {
         streamState: streamStateRef.current,
         onNotice: (text) => push(newMsg('notice', { tone: 'info', text, provider })),
         opts: {
-          apiKey: s.keys[provider], model: s.models[provider], system: buildWebPrompt(new Date(), { listSources: provider === 'groq', routine: !!job.routine }),
-          query: userText, signal: controller.signal, onToken: (d) => liveToken(d, fields),
+          apiKey: s.keys[provider], model: s.models[provider], system: buildWebPrompt(new Date(), { listSources: provider === 'groq', routine: !!job.routine, plan: !!job.query }),
+          query: job.query || userText, signal: controller.signal, onToken: job.query ? () => {} : (d) => liveToken(d, fields),
         },
       })
-      if (!res.sources.length || !res.text.trim()) {
+      const sources = job.query ? res.verified || res.sources : res.sources
+      if (!sources.length || !res.text.trim()) {
         endLive({}, true)
         push(newMsg('notice', { tone: 'info', text: res.text.trim() ? 'La búsqueda web no devolvió fuentes; no muestro contenido sin verificar.' : 'La búsqueda web no devolvió resultados.', provider }))
         failed = true
         return
       }
-      const final = { text: res.text, web: true, sources: res.sources, ...(res.entryHtml ? { searchHtml: res.entryHtml } : {}) }
+      const final = { text: keepKnownUrls(res.text, sources.map((x) => x.url)), web: true, sources, ...(res.entryHtml ? { searchHtml: res.entryHtml } : {}) }
       if (!endLive(final)) push(newMsg('assistant', { ...final, provider }))
       if (job.routine) push(newMsg('assistant', { text: WEB_ROUTINE_ASK, provider }))
     } catch (e) {
@@ -305,6 +320,7 @@ export function useDipas(store) {
       const mine = controllerRef.current === controller
       if (mine) controllerRef.current = null
       setBusy(false)
+      if (failed && job.query) push(newMsg('assistant', { text: GENERAL_NOTE, provider }))
       if (failed && mine && job.fallback) job.fallback()
     }
   }, [push, liveToken, endLive, failLive])
@@ -338,11 +354,19 @@ export function useDipas(store) {
     const asked = !!opts.web || wantsWeb(clean)
     const routine = wantsRoutine(clean)
     const sup = webSupport(provider, s.models[provider], via)
+    // Un plan de mejora sale de la app (lib/plans.js) y, si el motor puede, se busca respaldo en la web.
+    const plan = !asked && !routine && provider !== 'local' ? parsePlan(clean, new Date(), { habits: storeRef.current.habits || [], current: storeRef.current.stats.metrics.period.month }) : null
+    const planned = plan && sup.ok ? planReport(storeRef.current.stats.current(), plan) : null
     const web = asked || (routine && sup.ok)
     const userMsg = newMsg('user', { text: clean, ...(truncated ? { truncated: true } : {}), ...(web ? { web: true } : {}) })
     push(userMsg)
     loopRef.current = null
-    const normal = () => run({ messages: buildContext(history, routine ? clean + NO_WEB_NOTE : clean), iterations: 0 }, { provider, via, userText: clean, userMsgId: userMsg.id, history })
+    const normal = () => run({ messages: buildContext(history, routine ? clean + NO_WEB_NOTE : clean), iterations: 0 }, { provider, via, userText: clean, userMsgId: userMsg.id, history, plan: !!plan })
+    if (planned?.areas?.length) {
+      push(newMsg('assistant', { text: formatPlan(planned, { note: false }), provider }))
+      runWeb({ provider, userText: clean, query: planQuery(planned.temas) })
+      return { ok: true, truncated }
+    }
     if (web && sup.ok) {
       runWeb({ provider, userText: clean, routine, fallback: routine ? normal : null })
       return { ok: true, truncated }
@@ -464,7 +488,7 @@ export function useDipas(store) {
         // Mismas acciones que Estadísticas: se calcula todo de nuevo al confirmar.
         const item = proposal.items[0]
         const api = storeRef.current.stats
-        const r = item.type === 'day' ? api.setDay(item.day) : api.close(item.month, { force: item.recalc })
+        const r = item.type === 'day' ? api.setDay(item.day) : (item.scope === 'finance' ? api.closeFinance : api.close)(item.month, { force: item.recalc })
         if (!r.ok) return r
         resolvedRef.current.add(id)
         if (item.type === 'day') {
@@ -473,8 +497,8 @@ export function useDipas(store) {
           content = { estado: 'confirmado', tipo: 'stats', dia_de_cierre: closingDayText(item.day), periodo_en_curso: { mes: p.month, desde: p.start, hasta: p.end } }
         } else {
           const c = r.closing
-          resultText = `${c.recalculatedAt ? 'Recalculado' : 'Cerrado'}: ${monthName(c.month)}, ${c.pct} %.`
-          content = { estado: 'confirmado', tipo: 'stats', mes_cerrado: { mes: c.month, porcentaje: c.pct, rango: rangeOf(c.pct).phrase, racha: c.streak, ...(c.recalculatedAt ? { recalculado: true } : {}) } }
+          resultText = `${c.recalculatedAt ? 'Recalculado' : 'Cerrado'}: ${monthName(c.month)}${item.scope ? ' en Finanzas' : ''}, ${c.pct} %.`
+          content = { estado: 'confirmado', tipo: 'stats', mes_cerrado: { mes: c.month, porcentaje: c.pct, rango: rangeOf(c.pct).phrase, racha: c.streak, ...(item.scope ? { alcance: 'finanzas' } : {}), ...(c.recalculatedAt ? { recalculado: true } : {}) } }
         }
       } else if (msg.kind === 'folders' || msg.kind === 'timer') {
         let res

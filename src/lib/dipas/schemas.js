@@ -13,6 +13,7 @@ import { isFolder, MAX_SUBTASK_NAME, MAX_SUBTASKS } from '../folders.js'
 import { fmtDuration, isDuration, MAX_TIMER } from '../timers.js'
 import { isClosingDay, isMonth, LAST } from '../stats.js'
 import { closedError } from '../timeline.js'
+import { DEFAULT_LIMIT, DEFAULT_MAX, isQuit, isQuitKind, limitError } from '../quit.js'
 
 export const MAX_ITEMS = 60 // máximo de eventos/hábitos por propuesta de creación
 export const MAX_TITLE = 60 // como el campo Nombre del modal de hábitos
@@ -101,6 +102,14 @@ export function validateHabits(input) {
     if (!isObj(h)) return fail(`${n}: formato inválido.`)
     const name = cleanText(h.name, MAX_TITLE)
     if (!name) return fail(`${n}: falta el nombre.`)
+    if (isQuitKind(h.kind)) {
+      const limit = h.monthly_limit ?? Math.min(DEFAULT_LIMIT, h.max_monthly_limit ?? DEFAULT_LIMIT)
+      const max = h.max_monthly_limit ?? Math.max(DEFAULT_MAX, Number.isInteger(limit) ? limit : 0)
+      const bad = h.kind === 'quit_limit' && limitError(limit, max)
+      if (bad) return fail(`${n} ("${name}"): ${bad}`)
+      out.push({ name, goal: cleanText(h.goal, MAX_NOTE), color: COLOR_NAMES.includes(h.color) ? h.color : 'slate', freq: { type: 'daily' }, habitKind: h.kind, ...(h.kind === 'quit_limit' ? { monthlyLimit: limit, maxMonthlyLimit: max } : {}) })
+      continue
+    }
     let freq
     if (h.daily === true) {
       if (Array.isArray(h.days) && h.days.length && h.days.length < 7) return fail(`${n} ("${name}"): usa "daily" o "days", no ambos.`)
@@ -218,6 +227,7 @@ export function validateMove(input, habits, todayKey) {
     const { habit, error } = findById(it, habits, `Elemento ${i + 1}: `)
     if (error) return fail(error)
     if (out.some((x) => x.habit.id === habit.id)) return fail(`Elemento ${i + 1}: «${habit.name}» está repetido.`)
+    if (isQuit(habit)) return fail(`«${habit.name}» es un hábito a dejar o moderar: no tiene días que mover. Su límite se cambia en Hábitos.`)
     const hasDays = it.daily === true || (Array.isArray(it.days) && it.days.length > 0)
     const hasDate = it.date != null && it.date !== ''
     const hasNote = typeof it.note === 'string'
@@ -477,6 +487,7 @@ export function validateTimer(input, habits, todayKey) {
   if (input.id != null && input.id !== '') {
     const { habit, error } = findById(input, habits)
     if (error) return fail(error)
+    if (isQuit(habit)) return fail(`«${habit.name}» es un hábito a dejar o moderar: no lleva temporizador.`)
     if (isFolder(habit)) return fail(`«${habit.name}» es una carpeta: el temporizador es solo para hábitos y eventos.`)
     return ok({ habit, name: habit.name, seconds, date })
   }

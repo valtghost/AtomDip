@@ -22,7 +22,7 @@ import { findDate } from './dates.js'
 import { parseEvents } from './events.js'
 import { parseSchedule } from './schedule.js'
 import { parsePurchase } from './purchase.js'
-import { formatMonth, formatProposalResult, formatPurchase, formatSchedule, formatSnapshot } from './format.js'
+import { formatFinanceMonth, formatMonth, formatPlan, formatProposalResult, formatPurchase, formatSchedule, formatSnapshot } from './format.js'
 import { fold } from './text.js'
 import { isInstructionTitle, quotedTexts } from './titles.js'
 import { findTime, findDayPart } from './dates.js'
@@ -181,7 +181,8 @@ export function finish(messages) {
     if (r.name === 'get_schedule') out.push(formatSchedule(r.content, meta))
     else if (r.name === 'get_finance_snapshot') out.push(formatSnapshot(r.content, meta))
     else if (r.name === 'check_purchase') out.push(formatPurchase(r.content, meta))
-    else if (r.name === 'get_month_stats') out.push(formatMonth(r.content, meta))
+    else if (r.name === 'get_month_stats') out.push(r.content.alcance === 'finanzas' ? formatFinanceMonth(r.content) : formatMonth(r.content, meta))
+    else if (r.name === 'get_improvement_plan') out.push(formatPlan(r.content))
     else if (/^(?:propose_|rename_)/.test(r.name)) out.push(formatProposalResult(r.content))
   }
   return { text: out.join('\n\n') || 'Listo.', toolCalls: [], stop: 'end' }

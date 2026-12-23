@@ -16,52 +16,28 @@
 // RACHA. Días con todo lo programado cumplido. Los días sin nada programado ni suman ni rompen; hoy, si
 // falta algo, tampoco rompe. La máxima se guarda, sin contar hoy, que aún se puede desmarcar.
 //
+// DEJAR Y MODERAR (quit.js). No son actividades por cumplir: no suman a lo cumplido, restan puntos.
+//    nota = máx(0, % cumplido − puntos)
+//  Si solo hay hábitos de este tipo, se parte de 100 desde que termina el primer día o hay un registro.
+//  Un día con recaída, o con una ocurrencia por encima del límite, rompe la racha general. Esos hábitos por sí
+//  solos no la alargan: cada uno tiene su propia racha de días sin registro.
+//
 // CIERRE. Se puede cerrar un periodo cuando ya terminó (desde el día siguiente al de cierre). El cierre es
 // una copia: no cambia salvo que se recalcule a propósito, y entonces queda anotado.
 import { addDays, fromKey, isValidKey, toKey, weekdayIndex } from './dates.js'
+import { cap, dayText, isClosingDay, isMonth, LAST, monthName, pctOf, periodAt, periodOf, rangeOf, shiftDay, shiftMonth } from './periods.js'
+import { failedDays, isQuit, isQuitKind, penaltyOf, quitStats } from './quit.js'
+import { validateFinanceClosing } from './financeStats.js'
 import { fallsOn } from './habits.js'
 import { isFolder, kindOf } from './folders.js'
 import { startOf } from './timeline.js'
 
-export const LAST = 'last' // último día del mes
+export * from './periods.js'
 export const MAX_CLOSINGS = 120
 export const MAX_ITEMS = 30 // actividades guardadas por cierre
-const PENDING_MONTHS = 12 // hasta cuántos periodos atrás se ofrece cerrar
+export const PENDING_MONTHS = 12 // hasta cuántos periodos atrás se ofrece cerrar
 const MAX_DAYS = 3660 // la racha mira como mucho 10 años
 const UNKNOWN = '2000-01-01' // createdAt que useStore pone cuando falta
-
-export const RANGES = [
-  { id: 'low', min: 0, max: 59, phrase: 'Deuda abierta con tu palabra.' },
-  { id: 'mid', min: 60, max: 84, phrase: 'Buen pulso, pero aún dejas margen al azar.' },
-  { id: 'high', min: 85, max: 100, phrase: 'Estándar sostenido; ahora toca defenderlo.' },
-]
-// Siempre sobre el entero que se muestra: 59,5 % se ve como 60 y está en el rango de 60.
-export const rangeOf = (pct) => (pct == null ? null : RANGES.find((r) => pct <= r.max))
-// 100 solo si está todo.
-export const pctOf = (done, total) => (!total ? null : done === total ? 100 : Math.min(99, Math.round((done / total) * 100)))
-
-// ---------- Periodos ----------
-
-export const isMonth = (m) => typeof m === 'string' && /^\d{4}-(?:0[1-9]|1[0-2])$/.test(m)
-export const isClosingDay = (d) => d === LAST || (Number.isInteger(d) && d >= 1 && d <= 28)
-export const closingDayText = (d) => (d === LAST ? 'último día del mes' : `día ${d}`)
-export const monthName = (m) => fromKey(`${m}-01`).toLocaleDateString('es', { month: 'long', year: 'numeric' })
-export const dayText = (k) => fromKey(k).toLocaleDateString('es', { day: 'numeric', month: 'long' })
-
-export const shiftMonth = (m, n) => { const d = fromKey(`${m}-01`); return toKey(new Date(d.getFullYear(), d.getMonth() + n, 1)).slice(0, 7) }
-const shiftDay = (k, n) => toKey(addDays(fromKey(k), n))
-const cutOf = (m, day) => (day === LAST ? shiftDay(`${shiftMonth(m, 1)}-01`, -1) : `${m}-${String(day).padStart(2, '0')}`)
-
-function endOf(m, { closingDay, closings }) {
-  if (closings[m]) return closings[m].end
-  const next = closings[shiftMonth(m, 1)]
-  return next ? shiftDay(next.start, -1) : cutOf(m, closingDay)
-}
-export const periodOf = (m, stats) => ({ month: m, start: stats.closings[m]?.start ?? shiftDay(endOf(shiftMonth(m, -1), stats), 1), end: endOf(m, stats) })
-export function periodAt(day, stats) {
-  const m = day.slice(0, 7)
-  return periodOf(day > endOf(m, stats) ? shiftMonth(m, 1) : m, stats)
-}
 
 // ---------- Cálculo ----------
 
@@ -69,7 +45,7 @@ export function periodAt(day, stats) {
 function tracked(habits, completions, archive) {
   let first = ''
   for (const [k, list] of Object.entries(completions)) if (list.length && (!first || k < first)) first = k
-  return [...habits, ...archive].map((h) => {
+  return [...habits, ...archive].filter((h) => !isQuit(h)).map((h) => {
     const start = startOf(h)
     const known = start > UNKNOWN
     if (h.freq.type === 'once') return { h, to: h.to, from: known && h.freq.date < start ? '' : h.freq.date }
@@ -92,10 +68,17 @@ function eachDay(list, completions, start, end, fn) {
 
 const byWeakest = (a, b) => a.pct - b.pct || b.total - a.total || (a.name < b.name ? -1 : 1)
 
-// -> { pct|null, done, total, items: [{ id, name, kind, done, total, pct, partial }], events: { done, total } }
+// Nota: lo cumplido menos los puntos de los hábitos a dejar o moderar. quits: [{ days, used, penalty }]
+const scoreOf = (done, total, quits) => {
+  const base = total ? pctOf(done, total) : quits.some((q) => q.days || q.used) ? 100 : null
+  return base == null ? null : Math.max(0, base - penaltyTotal(quits))
+}
+export const penaltyTotal = (quits) => quits.reduce((a, q) => a + q.penalty, 0)
+
+// -> { pct|null, done, total, penalty, quits (ver quitStats), items: [{ id, name, kind, done, total, pct, partial }], events: { done, total } }
 // items: hábitos y carpetas que se repiten, los más flojos primero. partial: días con la carpeta a medias.
 // gone: ya no está en la lista. El nombre es el actual o, si se eliminó, el último que tuvo.
-export function periodStats(habits, completions, { start, end }, today, archive = []) {
+export function periodStats(habits, completions, { start, end }, today, archive = [], slips = {}) {
   const by = new Map()
   const now = new Map(habits.map((h) => [h.id, h]))
   const events = { done: 0, total: 0 }
@@ -119,39 +102,45 @@ export function periodStats(habits, completions, { start, end }, today, archive 
       if (ok) row.done++
     }
   })
-  return { pct: pctOf(done, total), done, total, items: [...by.values()].map((i) => ({ ...i, pct: pctOf(i.done, i.total) })).sort(byWeakest), events }
+  const quits = quitStats(habits, slips, { start, end }, today, archive)
+  return { pct: scoreOf(done, total, quits), done, total, penalty: penaltyTotal(quits), quits, items: [...by.values()].map((i) => ({ ...i, pct: pctOf(i.done, i.total) })).sort(byWeakest), events }
 }
 
-// Racha hasta el día `to`. settled: la máxima sin contar hoy.
-export function streaks(habits, completions, to, today, archive = []) {
+// Racha hasta el día `to`. settled: la máxima sin contar hoy. failed: días que la rompen aunque todo esté hecho
+// (failedDays, en orden).
+export function streaks(habits, completions, to, today, archive = [], failed = []) {
   let current = 0
   let best = 0
   let settled = 0
+  let f = 0
   eachDay(tracked(habits, completions, archive), completions, shiftDay(to, -MAX_DAYS), to, (k, due, has) => {
     const all = due.every((h) => has(h.id))
-    if (all) current++
+    for (; failed[f] < k; f++) current = 0
+    if (failed[f] === k) current = 0
+    else if (all) current++
     else if (k !== today) current = 0
     best = Math.max(best, current)
     if (k !== today) settled = best
   })
+  if (failed[f] <= to) current = 0
   return { current, best, settled }
 }
 
 // Todo lo que muestran Estadísticas y Dipas.
 // due: el último periodo terminado, si falta cerrarlo. pending: ese y los anteriores sin cerrar.
-export function monthStats(habits, completions, stats, today, archive = []) {
+export function monthStats(habits, completions, stats, today, archive = [], slips = {}) {
   const period = periodAt(today, stats)
-  const s = streaks(habits, completions, today, today, archive)
+  const s = streaks(habits, completions, today, today, archive, failedDays(habits, slips, (d) => periodAt(d, stats), today, archive))
   const pending = []
   for (let i = 1; i <= PENDING_MONTHS; i++) {
     const p = periodOf(shiftMonth(period.month, -i), stats)
     if (stats.closings[p.month]) continue
-    const { pct } = periodStats(habits, completions, p, today, archive)
+    const { pct } = periodStats(habits, completions, p, today, archive, slips)
     if (pct != null) pending.push({ ...p, pct })
   }
   const last = Object.keys(stats.closings).sort().at(-1)
   return {
-    today, period, ...periodStats(habits, completions, period, today, archive),
+    today, period, ...periodStats(habits, completions, period, today, archive, slips),
     streak: s.current, best: Math.max(s.best, stats.best), settled: s.settled,
     pending, due: pending[0]?.month === shiftMonth(period.month, -1) ? pending[0] : null,
     last: last ? stats.closings[last] : null, closingDay: stats.closingDay,
@@ -161,18 +150,19 @@ export function monthStats(habits, completions, stats, today, archive = []) {
 // ---------- Cambios ----------
 
 // Cierra un mes, o lo recalcula si ya lo estaba y force es true. -> stats nuevo, o lanza Error legible.
-export function closeMonth(stats, { habits, completions, today, archive = [] }, month, { force = false, now = Date.now() } = {}) {
+export function closeMonth(stats, { habits, completions, today, archive = [], slips = {} }, month, { force = false, now = Date.now() } = {}) {
   if (!isMonth(month)) throw new Error('Ese mes no es válido.')
   const old = stats.closings[month]
   const p = periodOf(month, stats)
   if (old && !force) throw new Error(`${cap(monthName(month))} ya está cerrado con ${old.pct} %.`)
   if (p.end >= today) throw new Error(`El periodo de ${monthName(month)} termina el ${dayText(p.end)}: se puede cerrar desde el ${dayText(shiftDay(p.end, 1))}.`)
-  const s = periodStats(habits, completions, p, today, archive)
+  const s = periodStats(habits, completions, p, today, archive, slips)
   if (s.pct == null) throw new Error(`No hubo nada programado en ${monthName(month)}: ${old ? 'se conserva el cierre que tenías' : 'queda sin nota'}.`)
-  const run = streaks(habits, completions, p.end, today, archive)
+  const run = streaks(habits, completions, p.end, today, archive, failedDays(habits, slips, (d) => periodAt(d, stats), p.end, archive))
   const closing = {
     month, start: p.start, end: p.end, pct: s.pct, range: rangeOf(s.pct).id, done: s.done, total: s.total, streak: run.current, best: run.best,
     items: s.items.slice(0, MAX_ITEMS).map(({ name, kind, done, total }) => ({ name, kind, done, total })), events: s.events,
+    ...(s.quits.length ? { quits: s.quits.slice(0, MAX_ITEMS).map(({ name, kind, used, limit, days }) => ({ name, kind, used, limit, days })) } : {}),
     closedAt: old?.closedAt ?? now, ...(old ? { recalculatedAt: now, was: old.was ?? old.pct } : {}),
   }
   return validateStats({ ...stats, best: Math.max(stats.best, run.best), closings: { ...stats.closings, [month]: closing } })
@@ -183,8 +173,6 @@ export function setClosingDay(stats, day, now = Date.now()) {
   return day === stats.closingDay ? stats : { ...stats, closingDay: day, closingDayAt: now }
 }
 
-const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1)
-
 // ---------- Validación y unión ----------
 
 export const defaultStats = () => ({ closingDay: LAST, closingDayAt: 0, best: 0, closings: {} })
@@ -193,21 +181,32 @@ const count = (n, max = 1e6) => (Number.isInteger(n) && n >= 0 && n <= max ? n :
 const time = (n) => (Number.isSafeInteger(n) && n > 0 ? n : 0)
 const tally = (x) => { const total = count(x?.total); const done = count(x?.done); return total == null || done == null || done > total ? null : { done, total } }
 
-// El porcentaje y el rango salen siempre de lo cumplido y lo programado: no pueden contradecirse.
+const text = (s) => (typeof s === 'string' ? s.trim().slice(0, 120) : '')
+
+function validateQuit(q) {
+  const [used, days, limit] = [count(q?.used), count(q?.days), count(q?.limit)]
+  const name = text(q?.name)
+  if (!name || !isQuitKind(q.kind) || used == null || days == null || (q.kind === 'quit_limit' && limit == null)) return null
+  const x = { name, kind: q.kind, used, ...(q.kind === 'quit_limit' ? { limit } : {}), days }
+  return { ...x, penalty: penaltyOf(x) }
+}
+
+// El porcentaje y el rango salen siempre de lo cumplido, lo programado y los puntos: no pueden contradecirse.
 function validateClosing(month, c) {
   const t = tally(c)
-  if (!isMonth(month) || !t?.total || !isValidKey(c.start) || !isValidKey(c.end) || c.end.slice(0, 7) !== month) return null
+  const quits = (Array.isArray(c?.quits) ? c.quits : []).slice(0, MAX_ITEMS).map(validateQuit).filter(Boolean)
+  const pct = t && scoreOf(t.done, t.total, quits)
+  if (!isMonth(month) || pct == null || !isValidKey(c.start) || !isValidKey(c.end) || c.end.slice(0, 7) !== month) return null
   if (c.start > `${month}-01` || c.start <= `${shiftMonth(month, -1)}-01`) return null
-  const pct = pctOf(t.done, t.total)
   const items = (Array.isArray(c.items) ? c.items : []).slice(0, MAX_ITEMS).map((i) => {
     const n = tally(i)
-    const name = typeof i?.name === 'string' ? i.name.trim().slice(0, 120) : ''
+    const name = text(i?.name)
     return n?.total && name ? { name, kind: i.kind === 'carpeta' ? 'carpeta' : 'hábito', ...n } : null
   }).filter(Boolean)
   const recalculatedAt = time(c.recalculatedAt)
   return {
     month, start: c.start, end: c.end, pct, range: rangeOf(pct).id, ...t, streak: count(c.streak) ?? 0, best: count(c.best) ?? 0, items,
-    events: tally(c.events) || { done: 0, total: 0 }, closedAt: time(c.closedAt), ...(recalculatedAt ? { recalculatedAt, was: count(c.was, 100) ?? pct } : {}),
+    events: tally(c.events) || { done: 0, total: 0 }, ...(quits.length ? { quits } : {}), closedAt: time(c.closedAt), ...(recalculatedAt ? { recalculatedAt, was: count(c.was, 100) ?? pct } : {}),
   }
 }
 
@@ -215,9 +214,13 @@ function validateClosing(month, c) {
 export function validateStats(raw) {
   if (raw === undefined || raw === null) return defaultStats()
   if (typeof raw !== 'object' || Array.isArray(raw)) throw new Error('Las estadísticas no tienen un formato válido.')
-  const src = raw.closings && typeof raw.closings === 'object' && !Array.isArray(raw.closings) ? raw.closings : {}
-  const closings = Object.fromEntries(Object.keys(src).sort().map((m) => [m, validateClosing(m, src[m])]).filter(([, c]) => c).slice(-MAX_CLOSINGS))
-  return { closingDay: isClosingDay(raw.closingDay) ? raw.closingDay : LAST, closingDayAt: time(raw.closingDayAt), best: count(raw.best) ?? 0, closings }
+  const list = (x, validate) => {
+    const src = x && typeof x === 'object' && !Array.isArray(x) ? x : {}
+    return Object.fromEntries(Object.keys(src).sort().map((m) => [m, validate(m, src[m])]).filter(([, c]) => c).slice(-MAX_CLOSINGS))
+  }
+  const closings = list(raw.closings, validateClosing)
+  const finance = list(raw.financeClosings, validateFinanceClosing) // solo se guarda si hay alguno
+  return { closingDay: isClosingDay(raw.closingDay) ? raw.closingDay : LAST, closingDayAt: time(raw.closingDayAt), best: count(raw.best) ?? 0, closings, ...(Object.keys(finance).length ? { financeClosings: finance } : {}) }
 }
 
 // Une lo de dos dispositivos sin preguntar; da lo mismo en qué orden. El mismo mes cerrado en los dos: manda
@@ -230,8 +233,8 @@ export function mergeStats(a, b) {
     const d = p[0] - q[0] || p[1] - q[1] || (JSON.stringify(x) < JSON.stringify(y) ? 1 : -1)
     return d > 0 ? x : y
   }
-  const months = new Set([...Object.keys(a.closings), ...Object.keys(b.closings)])
+  const join = (x = {}, y = {}) => Object.fromEntries([...new Set([...Object.keys(x), ...Object.keys(y)])].map((m) => [m, pick(x[m], y[m])]))
   const newer = a.closingDayAt - b.closingDayAt || (String(a.closingDay) > String(b.closingDay) ? 1 : -1)
   const day = newer > 0 ? a : b
-  return validateStats({ closingDay: day.closingDay, closingDayAt: day.closingDayAt, best: Math.max(a.best, b.best), closings: Object.fromEntries([...months].map((m) => [m, pick(a.closings[m], b.closings[m])])) })
+  return validateStats({ closingDay: day.closingDay, closingDayAt: day.closingDayAt, best: Math.max(a.best, b.best), closings: join(a.closings, b.closings), financeClosings: join(a.financeClosings, b.financeClosings) })
 }

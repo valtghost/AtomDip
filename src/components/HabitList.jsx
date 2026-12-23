@@ -7,6 +7,7 @@ import { dayState, isToday, toKey } from '../lib/dates.js'
 import { isFolder } from '../lib/folders.js'
 import { LOCK_TEXT } from '../lib/timeline.js'
 import { useToday } from '../lib/useToday.js'
+import { isQuit, limitText } from '../lib/quit.js'
 import { fmtDuration } from '../lib/timers.js'
 
 // mode="day": checkboxes para una fecha (las carpetas muestran sus subtareas). mode="manage": editar / eliminar.
@@ -140,14 +141,14 @@ function ManageRow({ h, onEdit, onDelete }) {
   const folder = isFolder(h)
   return (
     <div className="card flex items-center gap-3 px-4 py-3">
-      {folder ? <Folder size={16} className="shrink-0" style={{ color: c }} aria-hidden="true" /> : <span className="h-3 w-3 shrink-0 rounded-full" style={{ backgroundColor: c }} />}
+      {folder ? <Folder size={16} className="shrink-0" style={{ color: c }} aria-hidden="true" /> : <span className={`h-3 w-3 shrink-0 ${isQuit(h) ? 'rounded-sm' : 'rounded-full'}`} style={{ backgroundColor: c }} />}
       <div className="min-w-0 flex-1">
         <p className="truncate font-medium">
           <span data-habit-title>{h.name}</span>
           {h.goal && <span className="ml-2 text-xs font-normal muted">{h.goal}</span>}
         </p>
         <p className="flex flex-wrap items-center gap-x-2 text-xs muted">
-          {freqLabel(h.freq)}
+          {isQuit(h) ? limitText(h) : freqLabel(h.freq)}
           {h.timer && <span className="inline-flex items-center gap-1"><Clock size={12} aria-hidden="true" />{fmtDuration(h.timer)}</span>}
         </p>
         {folder && <p className="truncate text-xs muted">{h.items.length === 1 ? '1 subtarea' : `${h.items.length} subtareas`}: {h.items.map((i) => i.name).join(', ')}</p>}

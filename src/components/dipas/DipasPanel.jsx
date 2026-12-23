@@ -11,6 +11,7 @@ import HoldToDeleteButton from '../HoldToDeleteButton.jsx'
 const CHIPS = [
   { label: '¿Qué tengo hoy?', send: '¿Qué tengo hoy?' },
   { label: '¿En qué me fue mal este mes?', send: '¿En qué me fue mal este mes?' },
+  { label: 'Dame un plan de mejora', send: 'Dame un plan para mejorar mis hábitos de este mes' },
   { label: 'Agenda algo para mañana', template: 'Mañana tengo ' },
   { label: '¿Me alcanza para una compra?', template: '¿Me alcanza para  en gustos?', caret: 17 },
   { label: 'Convertir mi horario en hábitos', template: 'Mi horario:\n' },
@@ -31,7 +32,7 @@ function Welcome({ dipas }) {
   const p = dipas.providerInfo
   const engine = p.id === 'local'
     ? 'Modo Local: respuesta inmediata y sin conexión. Entiendo frases cortas y te pregunto lo que falte.'
-    : `Motor: ${p.label}${dipas.viaProxy ? ' (compartido)' : ''}.${dipas.web.ok ? ' Busca en la web si activas Web o pides una rutina.' : dipas.viaProxy ? ' No busca en la web.' : ' Este modelo no busca en la web.'}`
+    : `Motor: ${p.label}${dipas.viaProxy ? ' (compartido)' : ''}.${dipas.web.ok ? ' Busca en la web si activas Web o pides una rutina o un plan de mejora.' : dipas.viaProxy ? ' No busca en la web.' : ' Este modelo no busca en la web.'}`
   return (
     <div className="space-y-1.5 text-sm">
       <p className="text-base font-medium">Soy Dipas. La disciplina se construye en pasos pequeños; te ayudo a dar el de hoy.</p>
@@ -48,7 +49,7 @@ function ProxyNotice({ dipas, synced }) {
   return (
     <div role="region" aria-label="Aviso de privacidad" className="space-y-2.5 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3.5 text-sm">
       <p className="font-medium">Antes de empezar: ¿Gemini o Local?</p>
-      <p>Con Gemini, tus mensajes y los datos de hábitos y finanzas que Dipas consulte, con el resumen de tu mes (nota, racha y nombres de los hábitos más flojos) en cada mensaje, van a Google, a través del servidor del autor de AtomDip. En la capa gratuita, Google puede usarlos para mejorar sus productos y personas pueden revisarlos: no escribas nada sensible.</p>
+      <p>Con Gemini, tus mensajes y los datos de hábitos y finanzas que Dipas consulte, con el resumen de tu mes (notas de Hábitos y Finanzas, racha, nombres de los hábitos más flojos y lo que registraste en los que quieres dejar o moderar, como fumar o beber) en cada mensaje, van a Google, a través del servidor del autor de AtomDip. En la capa gratuita, Google puede usarlos para mejorar sus productos y personas pueden revisarlos: no escribas nada sensible.</p>
       <p className="muted">Con Local, {synced ? 'los mensajes se interpretan aquí y solo se copian en tu cuenta' : 'nada sale de tu navegador'}. Puedes cambiar en Ajustes.</p>
       <div className="flex flex-wrap gap-2">
         <button type="button" onClick={dipas.acceptProxy} className="rounded-lg bg-emerald-500 px-3 py-2 text-sm font-medium text-ink-950 hover:bg-emerald-400">Usar Gemini</button>
@@ -65,7 +66,7 @@ function footerText(p, web, webOk, viaProxy, synced) {
     return `Web: solo este mensaje se envía a ${vendor(p.id)} para buscar; no incluye tus datos de la app.`
   }
   if (p.id === 'local') return synced ? 'Modo Local: se interpreta aquí; la conversación se copia en tu cuenta.' : 'Modo Local: nada sale de tu navegador.'
-  return `Se envían a ${vendor(p.id)}${viaProxy ? ' (vía el servidor del autor)' : ''} tus mensajes, el resumen de tu mes y los datos que Dipas consulte.${synced ? ' La conversación se copia en tu cuenta.' : ''}`
+  return `Se envían a ${vendor(p.id)}${viaProxy ? ' (vía el servidor del autor)' : ''} tus mensajes, el resumen de tu mes (con lo que registras para dejar o moderar) y los datos que Dipas consulte.${synced ? ' La conversación se copia en tu cuenta.' : ''}`
 }
 
 const useIsMobile = () => {
@@ -83,11 +84,11 @@ const useIsMobile = () => {
 // Panel de chat de Dipas. Móvil: hoja casi a pantalla completa desde abajo (con fondo, como los
 // modales). Desde sm: popover anclado abajo a la derecha, sin fondo, para seguir usando la app.
 // Queda por debajo de los modales (z-50): editar un hábito con el panel abierto funciona igual.
-export default function DipasPanel({ dipas, synced = false, onClose }) {
+export default function DipasPanel({ dipas, synced = false, draft = '', onClose }) {
   const mobile = useIsMobile()
   const titleId = useId()
   const [view, setView] = useState(dipas.ready ? 'chat' : 'settings')
-  const [text, setText] = useState('')
+  const [text, setText] = useState(draft)
   const [error, setError] = useState('')
   const [web, setWeb] = useState(false) // búsqueda web solo para el próximo mensaje
   const listRef = useRef(null)
