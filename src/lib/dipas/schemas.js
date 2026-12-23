@@ -12,6 +12,7 @@ import { isDay } from '../recurrence.js'
 import { isFolder, MAX_SUBTASK_NAME, MAX_SUBTASKS } from '../folders.js'
 import { fmtDuration, isDuration, MAX_TIMER } from '../timers.js'
 import { isClosingDay, isMonth, LAST } from '../stats.js'
+import { closedError } from '../timeline.js'
 
 export const MAX_ITEMS = 60 // máximo de eventos/hábitos por propuesta de creación
 export const MAX_TITLE = 60 // como el campo Nombre del modal de hábitos
@@ -43,6 +44,9 @@ export function checkDate(k, todayKey, label = 'La fecha') {
   return null
 }
 
+// Igual, y además hoy o futura: en un día cerrado no se agenda ni se cambia nada (lib/timeline.js).
+export const checkOpenDate = (k, todayKey, label = 'La fecha') => checkDate(k, todayKey, label) || (k < todayKey ? `${label} ${k} ya pasó y un día cerrado no se reescribe: elige hoy o una fecha futura.` : null)
+
 // Montos: unidades normales de moneda (número o texto) -> centavos enteros con parseAmount de finance.js.
 // Los números se fijan antes a 2 decimales ("400.5" -> "400.50") para que parseAmount no lea un
 // tercer decimal como separador de miles.
@@ -67,7 +71,7 @@ export function validateEvents(input, todayKey) {
     if (!isObj(e)) return fail(`${n}: formato inválido.`)
     const title = cleanText(e.title, MAX_TITLE)
     if (!title) return fail(`${n}: falta el título.`)
-    const dateErr = checkDate(e.date, todayKey, `${n}: la fecha`)
+    const dateErr = checkOpenDate(e.date, todayKey, `${n}: la fecha`)
     if (dateErr) return fail(dateErr)
     // Verificación determinista del día de la semana que dijo el usuario ("el lunes 21 de enero"):
     // si no coincide con la fecha, se rechaza para que el modelo pregunte en vez de adivinar.
@@ -189,13 +193,16 @@ const findById = (input, habits, n = '') => {
   return habit ? { habit } : { error: `${n}No existe ningún hábito o evento con id "${id}". Usa find_items para obtener los ids reales; no los inventes.` }
 }
 
-export function validateRename(input, habits) {
+// todayKey: sin él no se comprueba si es un evento de un día cerrado.
+export function validateRename(input, habits, todayKey = '') {
   const { habit, error } = findById(input, habits)
   if (error) return fail(error)
   const raw = cleanText(input.new_name, 400)
   if (!raw) return fail('Falta "new_name": pregunta al usuario qué nombre quiere.')
   if (raw.length > MAX_TITLE) return fail(`"new_name" es demasiado largo (máximo ${MAX_TITLE} caracteres): propón uno corto.`)
   if (raw === habit.name) return fail(`«${habit.name}» ya se llama así: no hay nada que cambiar.`)
+  const closed = closedError(habit, { ...habit, name: raw }, todayKey)
+  if (closed) return fail(closed)
   return ok({ habit, newName: raw })
 }
 
@@ -219,7 +226,7 @@ export function validateMove(input, habits, todayKey) {
     if (habit.freq.type === 'once') {
       if (hasDays) return fail(`«${habit.name}» es un evento de un solo día: usa "date", no "days".`)
       if (hasDate) {
-        const err = checkDate(it.date, todayKey, `«${habit.name}»: la fecha`)
+        const err = checkOpenDate(it.date, todayKey, `«${habit.name}»: la fecha`)
         if (err) return fail(err)
         if (it.stated_weekday != null && weekdayIndex(fromKey(it.date)) !== it.stated_weekday) return fail(`${it.date} cae en ${DAY_NAMES[weekdayIndex(fromKey(it.date))].toLowerCase()}, no en el día que dijo el usuario. No propongas nada: pregunta qué fecha quiere.`)
         freq = { type: 'once', date: it.date }
@@ -234,6 +241,8 @@ export function validateMove(input, habits, todayKey) {
     }
     const goal = hasNote ? cleanText(it.note, MAX_NOTE) : habit.goal || ''
     if (JSON.stringify(freq) === JSON.stringify(habit.freq) && goal === (habit.goal || '')) return fail(`«${habit.name}» ya está así: no hay nada que mover.`)
+    const closed = closedError(habit, { ...habit, freq, goal }, todayKey)
+    if (closed) return fail(closed)
     out.push({ habit, freq, goal })
   }
   return ok(out)
@@ -421,7 +430,7 @@ export function validateFolders(input, todayKey) {
     let freq
     if (f.date != null && f.date !== '') {
       if (f.daily === true || (Array.isArray(f.days) && f.days.length)) return fail(`${n} ("${name}"): usa "date" (un solo día) o "days"/"daily", no ambos.`)
-      const err = checkDate(f.date, todayKey, `${n}: la fecha`) || weekdayError(f.date, f.stated_weekday)
+      const err = checkOpenDate(f.date, todayKey, `${n}: la fecha`) || weekdayError(f.date, f.stated_weekday)
       if (err) return fail(err)
       freq = { type: 'once', date: f.date }
     } else {

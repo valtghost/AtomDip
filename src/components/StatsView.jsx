@@ -64,7 +64,7 @@ function Items({ items, events }) {
         return (
           <li key={i.id || k}>
             <div className="mb-1 flex items-baseline justify-between gap-3 text-sm">
-              <span className="min-w-0 truncate">{i.name}</span>
+              <span className="min-w-0 truncate">{i.name}{i.gone && <span className="text-xs muted"> · eliminado</span>}</span>
               <span className="shrink-0 text-xs tabular-nums muted">{i.partial > 0 && `${days(i.partial)} a medias · `}{i.done} de {i.total} · <span className="font-medium text-stone-900 dark:text-stone-100">{pct}%</span></span>
             </div>
             <Bar pct={pct} />
@@ -98,7 +98,7 @@ function Closing({ c, open, onToggle, onRecalc }) {
           <Items items={c.items} events={c.events} />
           {asking ? (
             <div className="flex flex-wrap items-center gap-3 text-xs">
-              <span className="basis-full text-amber-700 dark:text-amber-400">Reemplaza esta nota con tus hábitos y marcas de ahora: lo que hayas borrado ya no cuenta. Quedará anotado que se recalculó.</span>
+              <span className="basis-full text-amber-700 dark:text-amber-400">Vuelve a calcular la nota con el historial guardado. Quedará anotado que se recalculó.</span>
               <button type="button" className={linkBtn} onClick={() => { setAsking(false); onRecalc() }}>Recalcular</button>
               <button type="button" className={linkBtn} onClick={() => setAsking(false)}>Cancelar</button>
             </div>
@@ -189,7 +189,7 @@ export default function StatsView({ stats: api }) {
                 <li>Cada actividad programada un día cuenta como una. Una carpeta cuenta cuando completas todas sus subtareas, igual que en Hoy.</li>
                 <li>Solo cuentan los días transcurridos desde que creaste cada hábito. Hoy suma lo que marques y no resta lo pendiente.</li>
                 <li>Los días sin nada programado no suman ni rompen la racha.</li>
-                <li>Mientras un mes no se cierra, borrar o editar un hábito cambia su nota. Lo cerrado no cambia.</li>
+                <li>Solo se marca hoy; los días pasados no se reescriben. Editar o eliminar un hábito cuenta desde hoy: antes sigue contando como era.</li>
               </ul>
             </details>
           </section>

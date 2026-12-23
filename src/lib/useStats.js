@@ -21,14 +21,14 @@ export function readStats(store = localStorage) {
   }
 }
 
-export function useStats({ habits, completions }) {
+export function useStats({ habits, completions, archive }) {
   const today = toKey(useToday())
   const initial = useRef(null)
   if (!initial.current) initial.current = readStats()
   const [stats, setStats] = useState(initial.current.stats)
   const [storageError, setStorageError] = useState(initial.current.error)
   const live = useRef({})
-  live.current = { habits, completions, today, stats }
+  live.current = { habits, completions, archive, today, stats }
 
   // Siempre parte de lo guardado, no de lo que hay en pantalla: otra pestaña o la sincronización pueden
   // haberlo cambiado (incluso por los datos de otra cuenta). -> { ok, error? }
@@ -58,7 +58,7 @@ export function useStats({ habits, completions }) {
     }
   }, [])
 
-  const metrics = useMemo(() => monthStats(habits, completions, stats, today), [habits, completions, stats, today])
+  const metrics = useMemo(() => monthStats(habits, completions, stats, today, archive), [habits, completions, stats, today, archive])
 
   // La racha máxima solo sube.
   useEffect(() => {

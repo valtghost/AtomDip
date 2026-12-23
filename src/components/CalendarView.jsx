@@ -3,8 +3,9 @@ import { ChevronLeft, ChevronRight } from 'lucide-react'
 import HabitList from './HabitList.jsx'
 import { FinanceDayList, FinanceLines, FinanceMarks } from './CalendarFinance.jsx'
 import { DAY_LABELS, addDays, fmtLong, fmtMonth, fmtShort, isSameDay, monthGrid, toKey, weekDays } from '../lib/dates.js'
-import { colorOf, isScheduled, NO_HABITS } from '../lib/habits.js'
+import { colorOf, NO_HABITS } from '../lib/habits.js'
 import { isFolder } from '../lib/folders.js'
+import { scheduledOn } from '../lib/timeline.js'
 import { CALENDAR_FILTERS, compactOrder, financeByDay, normalizeFilter, showsFinance, showsHabits } from '../lib/calendarFinance.js'
 import { useToday } from '../lib/useToday.js'
 import PillGroup from './SlidingPill.jsx'
@@ -18,7 +19,8 @@ const SEG_CLS = 'flex rounded-lg border border-stone-200 p-0.5 text-sm dark:bord
 const segBtn = (on) => `relative rounded-md px-2 py-1 sm:px-3 ${on ? 'font-medium' : 'muted'}`
 
 // `finance` es el estado de Finanzas (solo lectura); `onOpenFinance(item)` lleva a la pestaña Finanzas.
-export default function CalendarView({ habits, isDone, onToggle, timers, finance, onOpenFinance }) {
+// `archive`: cómo eran los hábitos antes (los días pasados se ven como fueron). Solo se marca hoy.
+export default function CalendarView({ habits, archive, isDone, onToggle, timers, finance, onOpenFinance }) {
   const [mode, setMode] = useState('month')
   const [cursor, setCursor] = useState(() => new Date())
   const [selected, setSelected] = useState(() => new Date())
@@ -53,7 +55,8 @@ export default function CalendarView({ habits, isDone, onToggle, timers, finance
   const title = mode === 'month' ? fmtMonth(cursor) : `${fmtShort(days[0])} – ${fmtShort(days[6])}`
   // Carpeta: subtareas hechas ese día, p. ej. «2/5».
   const countOf = (h, d) => (isFolder(h) ? `${h.items.filter((i) => isDone(i.id, d)).length}/${h.items.length}` : '')
-  const selList = habits.filter((h) => isScheduled(h, selected))
+  const dueOn = (d) => scheduledOn(habits, archive, d, todayKey)
+  const selList = dueOn(selected)
 
   return (
     // escritorio (lg+): calendario ancho a la izquierda y detalle del día en un panel lateral (sticky).
@@ -88,7 +91,7 @@ export default function CalendarView({ habits, isDone, onToggle, timers, finance
         {/* imán: en la rejilla (42 celdas juntas) se atenúa para que las celdas vecinas no se pisen */}
         <div className="grid grid-cols-7 gap-1" style={{ '--magnet-strength': 0.6 }}>
           {days.map((d) => {
-            const list = withHabits ? habits.filter((h) => isScheduled(h, d)) : []
+            const list = withHabits ? dueOn(d) : []
             const fins = withFinance ? compactOrder(finByDay.get(toKey(d)) || []) : []
             const outside = mode === 'month' && d.getMonth() !== cursor.getMonth()
             const isSel = isSameDay(d, selected)

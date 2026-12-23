@@ -27,6 +27,7 @@
 //    dropFixed.js): preguntan lo que falta y terminan en su tarjeta.
 //  - Ingresos fijos («cambia mi sueldo a los 20», fixed.js) y préstamos («me prestaron 135…», loan.js:
 //    pregunta si agregar el dinero, agendar la devolución o ambas, y propone solo lo elegido).
+//  - Marcar o corregir un día («márcame leer de ayer», mark.js): no lo hace y lo dice.
 //  - Estadísticas («¿en qué me fue mal este mes?», «cierra el mes», monthly.js).
 //  - Renombrar («cámbiale el nombre a…»), mover («pásalo para mañana mejor») y crear hábitos sin días
 //    (edit.js). «lo» es lo último mencionado (env.last, de context.js); si no hay, pregunta cuál.
@@ -52,6 +53,7 @@ import { fillRoutine, handleRoutine, recentRoutine, ROUTINE_ASK, wantsRoutine } 
 import { fillTimer, handleTimer, parseTimer, recentTimer, timerPrompt } from './timer.js'
 import { expensePrompt, expenseRetry, EXPENSE_LINES, fillExpense, handleExpense, parseExpense } from './spend.js'
 import { dropFixedPrompt, fillDropFixed, handleDropFixed, parseDropFixed } from './dropFixed.js'
+import { MARK_LINES, parseMark } from './mark.js'
 import { CLOSING_DAY_ASK, fillMonthly, handleMonthly, parseMonthly } from './monthly.js'
 import { DEFAULT_CONCEPT } from '../schemas.js'
 
@@ -269,6 +271,9 @@ export function converse(rawText, env, core) {
   // Renombrar, mover o crear un hábito: órdenes completas, ganan a lo pendiente y nunca se agendan.
   const seguro = !META.test(c)
   const day = fromKey(env.today)
+  // «Márcame leer de ayer», «corrige lo de ayer»: Dipas no marca, y lo pasado no se reescribe.
+  const mark = seguro && parseMark(body, day, env.habits || [])
+  if (mark) return done(reply(MARK_LINES[mark]))
   // Ingresos fijos y préstamos, antes que mover y agendar: «cambia mi sueldo al 20» no es un evento.
   if (pending?.kind === 'loan') { const r0 = fillLoan(pending, body, c, env); if (r0) return out(r0) }
   if (pending?.kind === 'fixed') { const r0 = fillFixed(pending, body, c, env); if (r0) return out(r0) }

@@ -4,7 +4,7 @@
 // Marcado: es por fecha, en el mismo `completions` ({ 'YYYY-MM-DD': [ids] }), con el id de cada subtarea.
 // La carpeta cuenta como UN elemento del progreso y está hecha cuando lo están todas sus subtareas:
 // entonces su id también queda en `completions`. Al editar sus subtareas se recalcula de hoy en
-// adelante; los días pasados no cambian de estado.
+// adelante; los días pasados no cambian de estado ni pierden marcas (ver timeline.js).
 import { uid } from './habits.js'
 
 export const MAX_SUBTASKS = 30
@@ -38,7 +38,7 @@ const withDay = (completions, key, list) => {
   return next
 }
 
-// Marca o desmarca `id` ese día: un hábito, una subtarea, o una carpeta entera.
+// Marca o desmarca `id` ese día (que sea hoy lo comprueba applyToggle, en useStore): un hábito, una subtarea, o una carpeta entera.
 export function toggleDone(completions, habits, key, id) {
   const cur = completions[key] || []
   const folder = habits.find((h) => isFolder(h) && (h.id === id || h.items.some((i) => i.id === id)))
@@ -51,19 +51,20 @@ export function toggleDone(completions, habits, key, id) {
   return withDay(completions, key, [...rest, ...marked, ...(marked.length === own.length ? [folder.id] : [])])
 }
 
-// Tras guardar hábitos: quita marcas de subtareas que ya no existen y recalcula las carpetas `ids`
-// desde hoy.
+export const idsOf = (list) => list.flatMap((h) => [h.id, ...(isFolder(h) ? h.items.map((i) => i.id) : [])])
+
+// Tras guardar o eliminar: desde hoy, quita las marcas de lo que ya no existe y recalcula las carpetas `ids`.
+// Los días pasados se quedan como están.
 export function syncFolders(completions, habits, ids, todayKey) {
-  const known = new Set(habits.flatMap((h) => [h.id, ...(isFolder(h) ? h.items.map((i) => i.id) : [])]))
+  const known = new Set(idsOf(habits))
   const folders = habits.filter((h) => isFolder(h) && ids.includes(h.id))
   const out = {}
   for (const [key, list] of Object.entries(completions)) {
+    if (key < todayKey) { out[key] = list; continue }
     let next = list.filter((x) => known.has(x))
-    if (key >= todayKey) {
-      for (const f of folders) {
-        next = next.filter((x) => x !== f.id)
-        if (allDone(f, next)) next.push(f.id)
-      }
+    for (const f of folders) {
+      next = next.filter((x) => x !== f.id)
+      if (allDone(f, next)) next.push(f.id)
     }
     if (next.length) out[key] = next
   }

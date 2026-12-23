@@ -62,7 +62,7 @@ const quote = (name) => `«${name.length > 40 ? `${name.slice(0, 39).trimEnd()}�
 
 const phrasesOf = (i) => (i.kind === 'carpeta' ? FOLDER : ANCHORS.find(([re]) => re.test(fold(i.name)))?.[1] || GENERIC).map((p) => p.replace('{n}', () => quote(i.name)))
 
-export const weakOf = (items) => items.filter((i) => i.pct < GOAL).slice(0, MAX_WEAK)
+export const weakOf = (items) => items.filter((i) => i.pct < GOAL && !i.gone).slice(0, MAX_WEAK)
 
 // items: de periodStats (los más flojos primero). -> [texto], sin repetidos: la primera frase de cada hábito
 // flojo, una que une los dos primeros y luego las segundas.

@@ -21,6 +21,9 @@ export const weekdayIndex = (d) => (d.getDay() + 6) % 7
 
 export const addDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n)
 export const startOfWeek = (d) => addDays(d, -weekdayIndex(d))
+// Hoy, según la fecha local del dispositivo. Es la única puerta para marcar o desmarcar.
+export const isToday = (key, now = new Date()) => key === toKey(now)
+export const dayState = (key, today) => (key === today ? 'today' : key < today ? 'past' : 'future')
 export const isSameDay = (a, b) => toKey(a) === toKey(b)
 
 export const monthGrid = (year, month) => {

@@ -41,9 +41,9 @@ const PANELS = [...TABS.map((t) => t.id), 'stats']
 const MAX_IMPORT = 20_000_000 // bytes
 
 export default function App() {
-  const { habits, completions, isDone, toggle, saveHabits: storeHabits, deleteHabit: removeHabit, exportData, parseBackup, replaceData, storageError, dismissStorageError } = useStore()
+  const { habits, archive, completions, isDone, toggle, saveHabits: storeHabits, deleteHabit: removeHabit, exportData, parseBackup, replaceData, storageError, dismissStorageError } = useStore()
   const fin = useFinance()
-  const stats = useStats({ habits, completions })
+  const stats = useStats({ habits, completions, archive })
   const timers = useTimers(habits)
   // Editar la duración, apagar «Tiempo» o eliminar descarta la cuenta que hubiera en curso.
   const saveHabits = (list) => {
@@ -56,7 +56,7 @@ export default function App() {
   // Dipas: asistente (modo Local o IA con la clave del propio usuario). Solo PROPONE: crear o
   // borrar hábitos/eventos, añadir ingresos y gastos o eliminar un gasto fijo (con las mismas funciones de la app, así
   // Hábitos, Calendario y Finanzas se actualizan solos). Todo pasa por Confirmar / Cancelar.
-  const dipas = useDipas({ habits, completions, isDone, saveHabits, deleteHabit, finance: fin.finance, saveExtra: fin.saveExtra, saveExpense: fin.saveExpense, deleteFixedExpense: fin.deleteFixedExpense, saveFixedIncome: fin.saveFixedIncome, startTimer: timers.start, stats })
+  const dipas = useDipas({ habits, archive, completions, isDone, saveHabits, deleteHabit, finance: fin.finance, saveExtra: fin.saveExtra, saveExpense: fin.saveExpense, deleteFixedExpense: fin.deleteFixedExpense, saveFixedIncome: fin.saveFixedIncome, startTimer: timers.start, stats })
   // Cuenta y copia en la nube (opcional). Los datos se guardan siempre antes en este navegador.
   const cloud = useCloud({ data: [habits, completions, fin.finance, dipas.streaming ? null : dipas.messages, dipas.models, dipas.auto, dipas.provider, stats.stats], dipas, clearTimers: timers.clearAll })
   const look = syncLook(cloud)
@@ -197,7 +197,7 @@ export default function App() {
         <CrossfadePanels active={tab} order={PANELS} render={(id) => (
           <>
             {id === 'today' && <TodayView habits={habits} isDone={isDone} onToggle={toggle} timers={timers} onNewFolder={newFolder} />}
-            {id === 'calendar' && <CalendarView habits={habits} isDone={isDone} onToggle={toggle} timers={timers} finance={fin.finance} onOpenFinance={openInFinance} />}
+            {id === 'calendar' && <CalendarView habits={habits} archive={archive} isDone={isDone} onToggle={toggle} timers={timers} finance={fin.finance} onOpenFinance={openInFinance} />}
             {id === 'finance' && <FinanceView fin={fin} focus={financeFocus} onFocused={clearFinanceFocus} />}
             {id === 'stats' && <StatsView stats={stats} />}
             {id === 'habits' && (

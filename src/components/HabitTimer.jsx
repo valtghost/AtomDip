@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { BellRing, Check, Clock, Pause, Play, RotateCcw, X } from 'lucide-react'
 import { fromKey, toKey } from '../lib/dates.js'
+import { useToday } from '../lib/useToday.js'
 import { fmtClock, fmtDuration, leftMs } from '../lib/timers.js'
 
 // Contador junto al hábito (iniciar / pausar / reiniciar). Solo se puede iniciar en el día de hoy; en
@@ -38,8 +39,9 @@ export default function HabitTimer({ habit, date, timers }) {
 const hour = (ms) => new Date(ms).toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit' })
 
 // Avisos de cuentas terminadas: por encima de todo y en cualquier sección. Terminar no marca el hábito:
-// se ofrece con un botón.
+// se ofrece con un botón, salvo que el día en que empezó ya haya cerrado (pasó la medianoche).
 export function TimerAlerts({ timers, isDone, onToggle }) {
+  const today = toKey(useToday())
   if (!timers.alerts.length) return null
   return (
     <div className="pointer-events-none fixed inset-x-0 top-0 z-[60] flex flex-col items-center gap-2 px-4 pt-[calc(1rem+env(safe-area-inset-top))]">
@@ -52,9 +54,10 @@ export function TimerAlerts({ timers, isDone, onToggle }) {
               <span className="block text-xs muted">{fmtDuration(run.duration)}{run.late ? ` · terminó a las ${hour(run.endedAt)}, sin alarma: AtomDip estaba cerrada o en pausa` : timers.muted ? ' · el navegador no dejó sonar la alarma' : ''}</span>
             </span>
           </p>
+          {run.day < today && <p className="mt-2 pl-7 text-xs muted">Empezó un día que ya cerró: no se puede marcar.</p>}
           <div className="mt-3 flex justify-end gap-2">
             <button type="button" onClick={() => timers.ack(habit.id)} className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 muted hover:bg-stone-100 dark:hover:bg-ink-700"><X size={14} />{run.late || timers.muted ? 'Cerrar' : 'Detener'}</button>
-            {!isDone(habit.id, fromKey(run.day)) && (
+            {run.day === today && !isDone(habit.id, fromKey(run.day)) && (
               <button type="button" onClick={() => { onToggle(habit.id, fromKey(run.day)); timers.ack(habit.id) }} className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500 px-3 py-1.5 font-medium text-ink-950 hover:bg-emerald-400"><Check size={14} strokeWidth={2.5} />Marcar como hecho</button>
             )}
           </div>

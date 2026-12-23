@@ -24,14 +24,14 @@ Botón **Nueva carpeta** (en *Hoy* y *Hábitos*, debajo de *Nuevo hábito*): nom
 - En *Hoy* y en el detalle del *Calendario* se despliega con sus subtareas; el círculo marca o desmarca todas. En las celdas del calendario, con espacio, se ve «Brazo 2/5».
 - **El marcado es por fecha**: el lunes que viene empieza sin marcar.
 - **Progreso**: una carpeta cuenta como un elemento, hecho cuando lo están todas sus subtareas.
-- **Editar y eliminar** en *Hábitos*, manteniendo pulsada la papelera (también en cada subtarea guardada; borra sus marcas al guardar). Los días pasados conservan su estado; de hoy en adelante se recalcula.
+- **Editar y eliminar** en *Hábitos*, manteniendo pulsada la papelera (también en cada subtarea guardada; desaparece desde hoy al guardar). Los días pasados se siguen viendo como fueron; de hoy en adelante se recalcula.
 
 ## Temporizador
 
 En *Nuevo hábito* / *Editar hábito*, el interruptor **Tiempo** (apagado por defecto) muestra un botón de reloj que abre el selector de horas, minutos y segundos (de 1 s a 23 h 59 min 59 s). Junto al hábito aparece el contador, con iniciar, pausar y reiniciar; se inicia el día que toca. Las carpetas no llevan temporizador.
 
 - La cuenta se guarda por su **hora de fin**: sobrevive a cambiar de sección o de pestaña, recargar y suspender el equipo.
-- **Al terminar** suena una alarma (sintetizada con Web Audio, sin archivos) de unos 12 s y sale un aviso en cualquier sección, con *Detener* y *Marcar como hecho*. Terminar **no** marca el hábito por sí solo. Con varias pestañas abiertas suena en una.
+- **Al terminar** suena una alarma (sintetizada con Web Audio, sin archivos) de unos 12 s y sale un aviso en cualquier sección, con *Detener* y *Marcar como hecho* (este último solo si sigue siendo el día en que empezó: pasada la medianoche ya no se puede marcar). Terminar **no** marca el hábito por sí solo. Con varias pestañas abiertas suena en una.
 - **Límites**: no hay notificaciones. Con la app cerrada no suena: al volver a abrirla ese mismo día verás que terminó y a qué hora, en silencio (igual si el equipo estuvo suspendido). En el móvil, con la pantalla bloqueada o la app en segundo plano, el sistema puede pausarla y no sonar. Si recargas, el navegador exige tocar la página una vez para permitir el sonido; si no pudo sonar, el aviso lo dice.
 
 ## Finanzas
@@ -81,6 +81,18 @@ El *Calendario* muestra los ingresos y gastos junto a los hábitos, con el nombr
 - **Detalle del día**: secciones *Hábitos* y *Finanzas*, con monto, estado y balance del día si hay más de un movimiento. Al pulsar un movimiento se abre *Finanzas* en el periodo de esa fecha con su fila resaltada (si está programado, la del ingreso o gasto fijo).
 - **Filtro** *Todo / Hábitos / Finanzas*: afecta a las celdas y al detalle; se recuerda en `atomdip:calendar-filter` (no entra en los respaldos).
 
+## Integridad temporal
+
+Los hábitos, carpetas y subtareas **solo se marcan y desmarcan hoy**, según la fecha local del dispositivo. El resto es de solo lectura.
+
+- **Calendario**: los días pasados se abren para ver qué se hizo y qué faltó. Un candado indica «Día cerrado · solo lectura» y el mismo texto sale al intentar marcar, con ratón, dedo o teclado. En días futuros: «Aún no llega · se marca ese mismo día». Si pasa la medianoche con la app abierta, *Hoy* cambia de día.
+- **Editar o eliminar cuenta desde hoy**: al cambiar el nombre, la meta, los días o las subtareas, o al eliminar, se archiva cómo era antes (`archive`, y `since` en el hábito vigente). Calendario, nota y racha leen los días pasados con esa versión. El color y el temporizador no se archivan.
+- **Eventos de un día**: no se crean, mueven ni editan en una fecha pasada. Uno pasado sí se puede llevar a hoy o más adelante; en su día queda lo que hubo.
+- **Dipas** no tiene herramienta para marcar. Si le pides marcar o corregir otro día, responde: «El día cerrado no se reescribe; la nota y la racha se construyen hoy.» Una tarjeta de ayer confirmada hoy se vuelve a validar.
+- **Lo que aún puede cambiar el pasado**: cambiar el reloj o la zona horaria del dispositivo; importar un respaldo, restaurar una copia o elegir la versión de la nube (son restauraciones y reemplazan los datos); y editar los datos del navegador a mano. Lo editado o eliminado antes de esta versión no se guardó y no se puede reconstruir.
+
+La regla está en `src/lib/timeline.js` y en `applyToggle`, `applySave` y `applyDelete` de `src/lib/useStore.js`.
+
 ## Estadísticas
 
 Botón de barras en la cabecera; un punto ámbar avisa de que hay un mes por cerrar. La lógica está en `src/lib/stats.js` y las frases en `src/lib/advice.js`.
@@ -89,8 +101,8 @@ Botón de barras en la cabecera; un punto ámbar avisa de que hay un mes por cer
 - **Rangos**, siempre sobre el número que se ve: 0-59 «Deuda abierta con tu palabra.», 60-84 «Buen pulso, pero aún dejas margen al azar.», 85-100 «Estándar sostenido; ahora toca defenderlo.» El 100 solo sale si está todo.
 - **Racha**: días con todo lo programado cumplido. Los días libres ni suman ni rompen, y hoy a medias tampoco rompe. La máxima se guarda y no baja al borrar hábitos.
 - **Día de cierre**: del 1 al 28 o el último día del mes (por defecto). Cada periodo lleva el nombre del mes en que termina: con cierre el 15, «enero» va del 16 de diciembre al 15 de enero. Cambiarlo mueve solo los periodos sin cerrar, sin dejar huecos ni repetir días; por eso el periodo contiguo a uno cerrado puede quedar más corto o más largo.
-- **Cerrar mes**: desde el día siguiente al de cierre, una vez por mes. Guarda una copia (nota, racha y detalle por hábito) que ya no cambia. *Recalcular* pide confirmación, usa los hábitos de ahora y deja anotada la nota original. También se pueden cerrar los meses atrasados del último año. Se guardan 120 cierres.
-- **Mientras un mes no se cierra**, borrar o editar un hábito cambia su nota, porque se calcula con los hábitos actuales.
+- **Cerrar mes**: desde el día siguiente al de cierre, una vez por mes. Guarda una copia (nota, racha y detalle por hábito) que ya no cambia. *Recalcular* pide confirmación, usa el historial guardado y deja anotada la nota original. También se pueden cerrar los meses atrasados del último año. Se guardan 120 cierres.
+- **Editar o eliminar un hábito** no cambia los días pasados: siguen contando como eran (lo eliminado sale como «eliminado»). Ver *Integridad temporal*.
 - **Frases**: salen de los hábitos por debajo de 85 %. Rotan solas, con botones y pausa; no avanzan solas si el sistema pide menos movimiento.
 
 ## Dipas (asistente)
@@ -131,7 +143,7 @@ Botón flotante **Dipas** (abajo a la derecha). En el móvil abre una hoja casi 
 
 - **Renombrar**: encuentra el nombre parcial, con una errata o cortado («…»). Varias coincidencias: pregunta cuál; ninguna: lo dice. La tarjeta muestra *nombre actual → nuevo nombre* y solo cambia el nombre: se conservan historial, días, color y meta.
 - **Mover**: «pásalo…», «muévelo…», «cámbialo al 28» o «mejor el sábado» se refieren al **último hábito o evento mencionado** (se deduce de las tarjetas y mensajes del chat, así que funciona tras recargar). Si no hay uno claro, o eran varios, pregunta cuál. Nunca se agenda la frase. Si lo último fue una propuesta cancelada, se vuelve a proponer con el cambio.
-- **Evento de un día**: tarjeta con fecha actual → nueva; también vale solo la hora («pásalo a las 5 pm»). Una fecha pasada lleva un aviso.
+- **Evento de un día**: tarjeta con fecha actual → nueva; también vale solo la hora («pásalo a las 5 pm»). Una fecha pasada se rechaza.
 - **Hábito semanal**: «muévelo al viernes» cambia su día si solo tenía uno (o el que digas: «del lunes al viernes»); con varios, pregunta los días. «Para mañana» pregunta si es **solo esta vez** (agenda un evento aparte) o cambia sus días. Un hábito diario no se mueve: lo explica en una línea.
 - Con IA: herramientas `rename_habit` y `propose_move`, con ids de `find_items` y validación en código (id existente, nombre de 1 a 60 caracteres, fecha real; un hábito recurrente no acepta una fecha suelta).
 
@@ -140,7 +152,7 @@ Botón flotante **Dipas** (abajo a la derecha). En el móvil abre una hoja casi 
 - **Qué puede borrar**: hábitos, eventos de un solo día y gastos fijos (estos, en su propia sección abajo). **No** borra movimientos, ni ingresos de Finanzas (lo dice en una línea) ni la conversación (eso es la papelera del chat).
 - **Búsqueda** (`src/lib/dipas/local/match.js`, determinista y la misma para todos los motores): sin tildes ni mayúsculas, ignora artículos y palabras genéricas («el hábito de», «la clase de»), compara por palabras, prefijos y raíz («correr» encuentra «Salir a correr»; «dibujo», «Dibujar» y «Dibujo libre»). Si dices una fecha («del lunes 21», «de mañana») busca eventos de ese día y hábitos que caen ese día.
 - **Si hay varias coincidencias** pregunta cuál con una lista numerada (`1. Dibujo libre (hábito · Sáb)`, `2. Dibujar (hábito · Vie)`) y acepta el número, «el segundo», parte del nombre o «todos»/«los dos» (solo entre los listados). Si no hay ninguna lo dice en una línea y, si hay un nombre parecido, pregunta «¿Te refieres a…?». «borra todo», «elimina mis hábitos» y similares se rechazan: no hay borrado en bloque.
-- **Tarjeta** (roja): nombre, tipo y días o fecha, meta y, si lo tiene, «También se borrará su historial: N días completados» (como al borrar desde la app). Si mencionaste una fecha y es un hábito semanal, avisa de que se borra entero, no solo ese día. *Esta acción no se puede deshacer*. Al confirmar se comprueba que siga existiendo y se usa el mismo borrado de la app; si ya no existe, lo dice.
+- **Tarjeta** (roja): nombre, tipo y días o fecha, meta y, si lo tiene, un aviso de que se elimina desde hoy y sus N días completados se conservan en el Calendario y en tu nota. Si mencionaste una fecha y es un hábito semanal, avisa de que se borra entero, no solo ese día. *Esta acción no se puede deshacer*. Al confirmar se comprueba que siga existiendo y se usa el mismo borrado de la app; si ya no existe, lo dice.
 - Con IA, el modelo usa `find_items` (lectura: devuelve todos los candidatos con su id) y `propose_delete` (máx. 10; ids inexistentes o repetidos se rechazan y el modelo recibe el error). Debe preguntar si hay más de un candidato.
 
 ### Gastos desde el chat
@@ -347,7 +359,7 @@ Para desarrollo, copia `.env.example` como `.env.local` (git lo ignora) y comple
 
 **Plan gratuito**: un proyecto con poca actividad durante unos 7 días se pausa; se reactiva desde el panel ([detalles](https://supabase.com/docs/guides/platform/free-project-pausing)). Mientras tanto la app sigue con los datos del navegador y los cambios quedan pendientes.
 
-**Al cambiar el formato de los datos**, sube `SCHEMA` en `src/lib/cloud/document.js`: así una app antigua deja de sincronizar en vez de borrar campos que no conoce. Ahora es la 3 (estadísticas; la 2 trajo bloques y etiquetas); los documentos anteriores se convierten al leerlos y **no hace falta volver a ejecutar el SQL**. Un dispositivo con la app antigua abierta avisará de que hay que recargarla.
+**Al cambiar el formato de los datos**, sube `SCHEMA` en `src/lib/cloud/document.js`: así una app antigua deja de sincronizar en vez de borrar campos que no conoce. Ahora es la 4 (versiones pasadas de los hábitos; la 3 trajo estadísticas y la 2, bloques y etiquetas); los documentos anteriores se convierten al leerlos y **no hace falta volver a ejecutar el SQL**. Un dispositivo con la app antigua abierta avisará de que hay que recargarla.
 
 ## Correr en local
 
@@ -430,9 +442,10 @@ AtomDip/
 │       │   │                      # fixedIncome.js (efecto de crear o cambiar un ingreso fijo), spending.js (clasificar gastos, monto sugerido, gastos fijos), monthly.js (estadísticas y tarjetas de cierre), engine.js (motor inicial y respaldo a Local), useDipas.js
 │       │   │                      # providers/ (adaptadores, stream.js: SSE y fuentes web), local/ (modo Local: dialog.js + reglas)
 │       │   ├── providers/         # config.js (proveedores y modelos), gemini.js, groq.js, anthropic.js, local.js, errors.js
-│       │   └── local/             # Modo Local: text.js, dates.js, events.js, schedule.js, purchase.js, format.js, router.js, match.js (búsqueda difusa), delete.js (borrar), income.js (ingresos extra), spend.js (gastos), dropFixed.js (eliminar un gasto fijo), fixed.js (ingresos fijos), loan.js (préstamos), monthly.js (estadísticas), folder.js (carpetas), routine.js (rutinas), timer.js y duration.js (temporizadores),
+│       │   └── local/             # Modo Local: text.js, dates.js, events.js, schedule.js, purchase.js, format.js, router.js, match.js (búsqueda difusa), delete.js (borrar), income.js (ingresos extra), spend.js (gastos), dropFixed.js (eliminar un gasto fijo), fixed.js (ingresos fijos), loan.js (préstamos), monthly.js (estadísticas), mark.js (pedidos de marcar o corregir un día), folder.js (carpetas), routine.js (rutinas), timer.js y duration.js (temporizadores),
 │       │                          # titles.js (títulos), tasks.js (separar tareas), habit.js, rename.js, move.js, edit.js (diálogo), context.js (lo último mencionado), amend.js (corregir la tarjeta pendiente)
 │       ├── useStore.js            # Estado, persistencia en localStorage, validación y respaldo
+│       ├── timeline.js            # Integridad temporal: cómo era cada hábito en un día pasado y textos de día cerrado
 │       ├── stats.js               # Estadísticas: periodos, porcentaje, racha, cierres, validación y unión (useStats.js: estado y guardado)
 │       ├── advice.js              # Frases ligadas a los hábitos más flojos
 │       ├── folders.js             # Carpetas: subtareas, marcado por fecha
@@ -448,7 +461,7 @@ AtomDip/
 │       ├── useToday.js            # Fecha de hoy que se actualiza al pasar la medianoche
 │       ├── habits.js              # Colores, frecuencia, texto de lista vacía
 │       └── dates.js               # Utilidades de fechas
-├── tests/                         # Pruebas de Dipas, carpetas, temporizadores, el proxy, Finanzas, la migración, Calendario, estadísticas, sincronización y seguridad (npm test)
+├── tests/                         # Pruebas de Dipas, carpetas, temporizadores, el proxy, Finanzas, la migración, Calendario, estadísticas, integridad temporal, sincronización y seguridad (npm test)
 ├── index.html
 ├── vite.config.js
 ├── tailwind.config.js

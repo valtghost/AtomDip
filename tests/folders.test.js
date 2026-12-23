@@ -30,14 +30,14 @@ test('subtareas: se marcan por fecha y la carpeta está hecha cuando lo están t
   assert.deepEqual(toggleDone({ [MON]: ['L'] }, hs, MON, 'L'), {}) // un hábito normal, como siempre
 })
 
-test('editar: quita las marcas de lo borrado y recalcula de hoy en adelante, no el pasado', () => {
+test('editar: desde hoy quita las marcas de lo borrado y recalcula; el pasado no cambia', () => {
   const state = { habits: [brazo()], completions: { '2026-12-14': ['a', 'b', 'F'], [MON]: ['a'] } }
   const added = applySave(state, [{ id: 'F', items: [...brazo().items, { name: 'Press' }] }], MON)
   assert.equal(added.habits[0].items.length, 3)
   assert.ok(added.habits[0].items[2].id)
   assert.deepEqual(sorted(added.completions), { '2026-12-14': ['F', 'a', 'b'], [MON]: ['a'] })
   const cut = applySave(state, [{ id: 'F', items: [{ id: 'a', name: 'Curl' }] }], MON)
-  assert.deepEqual(sorted(cut.completions), { '2026-12-14': ['F', 'a'], [MON]: ['F', 'a'] })
+  assert.deepEqual(sorted(cut.completions), { '2026-12-14': ['F', 'a', 'b'], [MON]: ['F', 'a'] })
 })
 
 test('persistencia: el respaldo conserva carpetas, subtareas y marcas; lo antiguo no cambia', () => {

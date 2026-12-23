@@ -62,8 +62,8 @@ test('hábito semanal: cambia días solo si está claro; una fecha suelta pregun
   assert.match(chat(habits, last('Tomar agua')).say('pásalo para mañana').text, /es diario/)
 })
 
-test('fecha pasada: avisa en la tarjeta', () => {
-  assert.match(chat(habits, [CV]).say('muévelo a ayer').proposal.items[0].warning, /ya pasó/)
+test('fecha pasada: no se mueve nada a un día cerrado', () => {
+  assert.throws(() => chat(habits, [CV]).say('muévelo a ayer'), /un día cerrado no se reescribe/)
 })
 
 test('propose_move: valida ids, tipo y fecha; al confirmar solo cambia fecha o días', () => {

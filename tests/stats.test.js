@@ -146,7 +146,7 @@ test('cierre: solo un mes terminado, una vez, y no cambia con lo que pase despu√
   const c = ctx()
   assert.throws(() => closeMonth(defaultStats(), c, '2026-12'), /termina el 31 de diciembre: se puede cerrar desde el 1 de enero/)
   assert.throws(() => closeMonth(defaultStats(), ctx('2026-11-30'), '2026-11'), /desde el 1 de diciembre/)
-  assert.throws(() => closeMonth(defaultStats(), c, '2026-10'), /No hay nada programado/)
+  assert.throws(() => closeMonth(defaultStats(), c, '2026-10'), /No hubo nada programado/)
   for (const m of ['__proto__', '2026-13', '', null]) assert.throws(() => closeMonth(defaultStats(), c, m), /no es v√°lido/)
   const s = closeMonth(defaultStats(), c, '2026-11', { now: 5 })
   assert.deepEqual(s.closings['2026-11'], {

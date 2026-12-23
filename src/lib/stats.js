@@ -10,17 +10,18 @@
 //  - Nada cuenta antes de crearse. Si no se sabe cuándo se creó (datos antiguos), desde la primera marca
 //    de todo el historial.
 //  - Sin nada programado no hay nota (null), que no es 0 %.
-//  - Se calcula con los hábitos de ahora: borrar o editar uno cambia los periodos sin cerrar.
+//  - Cada día pasado cuenta con los hábitos como eran entonces (`archive`, ver timeline.js): editar o
+//    eliminar uno solo cambia de hoy en adelante.
 //
 // RACHA. Días con todo lo programado cumplido. Los días sin nada programado ni suman ni rompen; hoy, si
-// falta algo, tampoco rompe. La máxima se guarda (sin contar hoy, que aún se puede desmarcar), así no baja
-// al borrar hábitos.
+// falta algo, tampoco rompe. La máxima se guarda, sin contar hoy, que aún se puede desmarcar.
 //
 // CIERRE. Se puede cerrar un periodo cuando ya terminó (desde el día siguiente al de cierre). El cierre es
 // una copia: no cambia salvo que se recalcule a propósito, y entonces queda anotado.
 import { addDays, fromKey, isValidKey, toKey, weekdayIndex } from './dates.js'
 import { fallsOn } from './habits.js'
 import { isFolder, kindOf } from './folders.js'
+import { startOf } from './timeline.js'
 
 export const LAST = 'last' // último día del mes
 export const MAX_CLOSINGS = 120
@@ -64,14 +65,15 @@ export function periodAt(day, stats) {
 
 // ---------- Cálculo ----------
 
-// Desde qué día cuenta cada actividad ('' = no cuenta).
-function tracked(habits, completions) {
+// Desde qué día cuenta cada versión de cada actividad ('' = no cuenta) y hasta cuál (`to`, si ya cambió).
+function tracked(habits, completions, archive) {
   let first = ''
   for (const [k, list] of Object.entries(completions)) if (list.length && (!first || k < first)) first = k
-  return habits.map((h) => {
-    const known = h.createdAt > UNKNOWN
-    if (h.freq.type === 'once') return { h, from: known && h.freq.date < h.createdAt ? '' : h.freq.date }
-    return { h, from: known ? h.createdAt : first }
+  return [...habits, ...archive].map((h) => {
+    const start = startOf(h)
+    const known = start > UNKNOWN
+    if (h.freq.type === 'once') return { h, to: h.to, from: known && h.freq.date < start ? '' : h.freq.date }
+    return { h, to: h.to, from: known ? start : first }
   }).filter((x) => x.from)
 }
 
@@ -81,7 +83,7 @@ function eachDay(list, completions, start, end, fn) {
   if (!min) return
   for (let d = fromKey(start > min ? start : min), k = toKey(d); k <= end; d = addDays(d, 1), k = toKey(d)) {
     const wd = weekdayIndex(d)
-    const due = list.filter((x) => k >= x.from && fallsOn(x.h.freq, k, wd)).map((x) => x.h)
+    const due = list.filter((x) => k >= x.from && (!x.to || k <= x.to) && fallsOn(x.h.freq, k, wd)).map((x) => x.h)
     if (!due.length) continue
     const marks = new Set(completions[k] || [])
     fn(k, due, (id) => marks.has(id))
@@ -92,12 +94,14 @@ const byWeakest = (a, b) => a.pct - b.pct || b.total - a.total || (a.name < b.na
 
 // -> { pct|null, done, total, items: [{ id, name, kind, done, total, pct, partial }], events: { done, total } }
 // items: hábitos y carpetas que se repiten, los más flojos primero. partial: días con la carpeta a medias.
-export function periodStats(habits, completions, { start, end }, today) {
+// gone: ya no está en la lista. El nombre es el actual o, si se eliminó, el último que tuvo.
+export function periodStats(habits, completions, { start, end }, today, archive = []) {
   const by = new Map()
+  const now = new Map(habits.map((h) => [h.id, h]))
   const events = { done: 0, total: 0 }
   let done = 0
   let total = 0
-  eachDay(tracked(habits, completions), completions, start, end < today ? end : today, (k, due, has) => {
+  eachDay(tracked(habits, completions, archive), completions, start, end < today ? end : today, (k, due, has) => {
     for (const h of due) {
       const ok = has(h.id)
       if (!ok && k === today) continue
@@ -105,7 +109,9 @@ export function periodStats(habits, completions, { start, end }, today) {
       if (ok) done++
       let row = events
       if (h.freq.type !== 'once') {
-        row = by.get(h.id) || { id: h.id, name: h.name, kind: kindOf(h), done: 0, total: 0, partial: 0 }
+        row = by.get(h.id) || { id: h.id, done: 0, total: 0, partial: 0, ...(now.has(h.id) ? {} : { gone: true }) }
+        row.name = (now.get(h.id) || h).name
+        row.kind = kindOf(h)
         by.set(h.id, row)
         if (!ok && isFolder(h) && h.items.some((i) => has(i.id))) row.partial++
       }
@@ -117,11 +123,11 @@ export function periodStats(habits, completions, { start, end }, today) {
 }
 
 // Racha hasta el día `to`. settled: la máxima sin contar hoy.
-export function streaks(habits, completions, to, today) {
+export function streaks(habits, completions, to, today, archive = []) {
   let current = 0
   let best = 0
   let settled = 0
-  eachDay(tracked(habits, completions), completions, shiftDay(to, -MAX_DAYS), to, (k, due, has) => {
+  eachDay(tracked(habits, completions, archive), completions, shiftDay(to, -MAX_DAYS), to, (k, due, has) => {
     const all = due.every((h) => has(h.id))
     if (all) current++
     else if (k !== today) current = 0
@@ -133,19 +139,19 @@ export function streaks(habits, completions, to, today) {
 
 // Todo lo que muestran Estadísticas y Dipas.
 // due: el último periodo terminado, si falta cerrarlo. pending: ese y los anteriores sin cerrar.
-export function monthStats(habits, completions, stats, today) {
+export function monthStats(habits, completions, stats, today, archive = []) {
   const period = periodAt(today, stats)
-  const s = streaks(habits, completions, today, today)
+  const s = streaks(habits, completions, today, today, archive)
   const pending = []
   for (let i = 1; i <= PENDING_MONTHS; i++) {
     const p = periodOf(shiftMonth(period.month, -i), stats)
     if (stats.closings[p.month]) continue
-    const { pct } = periodStats(habits, completions, p, today)
+    const { pct } = periodStats(habits, completions, p, today, archive)
     if (pct != null) pending.push({ ...p, pct })
   }
   const last = Object.keys(stats.closings).sort().at(-1)
   return {
-    today, period, ...periodStats(habits, completions, period, today),
+    today, period, ...periodStats(habits, completions, period, today, archive),
     streak: s.current, best: Math.max(s.best, stats.best), settled: s.settled,
     pending, due: pending[0]?.month === shiftMonth(period.month, -1) ? pending[0] : null,
     last: last ? stats.closings[last] : null, closingDay: stats.closingDay,
@@ -155,15 +161,15 @@ export function monthStats(habits, completions, stats, today) {
 // ---------- Cambios ----------
 
 // Cierra un mes, o lo recalcula si ya lo estaba y force es true. -> stats nuevo, o lanza Error legible.
-export function closeMonth(stats, { habits, completions, today }, month, { force = false, now = Date.now() } = {}) {
+export function closeMonth(stats, { habits, completions, today, archive = [] }, month, { force = false, now = Date.now() } = {}) {
   if (!isMonth(month)) throw new Error('Ese mes no es válido.')
   const old = stats.closings[month]
   const p = periodOf(month, stats)
   if (old && !force) throw new Error(`${cap(monthName(month))} ya está cerrado con ${old.pct} %.`)
   if (p.end >= today) throw new Error(`El periodo de ${monthName(month)} termina el ${dayText(p.end)}: se puede cerrar desde el ${dayText(shiftDay(p.end, 1))}.`)
-  const s = periodStats(habits, completions, p, today)
-  if (s.pct == null) throw new Error(`No hay nada programado en ${monthName(month)} con tus hábitos actuales: ${old ? 'se conserva el cierre que tenías' : 'queda sin nota'}.`)
-  const run = streaks(habits, completions, p.end, today)
+  const s = periodStats(habits, completions, p, today, archive)
+  if (s.pct == null) throw new Error(`No hubo nada programado en ${monthName(month)}: ${old ? 'se conserva el cierre que tenías' : 'queda sin nota'}.`)
+  const run = streaks(habits, completions, p.end, today, archive)
   const closing = {
     month, start: p.start, end: p.end, pct: s.pct, range: rangeOf(s.pct).id, done: s.done, total: s.total, streak: run.current, best: run.best,
     items: s.items.slice(0, MAX_ITEMS).map(({ name, kind, done, total }) => ({ name, kind, done, total })), events: s.events,

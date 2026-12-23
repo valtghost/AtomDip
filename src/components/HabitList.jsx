@@ -1,50 +1,88 @@
-import { useState } from 'react'
-import { Check, ChevronDown, Clock, Folder, Pencil } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { Check, ChevronDown, Clock, Folder, Lock, Pencil } from 'lucide-react'
 import HoldToDeleteButton from './HoldToDeleteButton.jsx'
 import HabitTimer from './HabitTimer.jsx'
 import { colorOf, freqLabel } from '../lib/habits.js'
+import { dayState, isToday, toKey } from '../lib/dates.js'
 import { isFolder } from '../lib/folders.js'
+import { LOCK_TEXT } from '../lib/timeline.js'
+import { useToday } from '../lib/useToday.js'
 import { fmtDuration } from '../lib/timers.js'
 
 // mode="day": checkboxes para una fecha (las carpetas muestran sus subtareas). mode="manage": editar / eliminar.
+// Solo se marca hoy: en otro día los botones quedan con aria-disabled (no `disabled`, para que se puedan
+// enfocar y expliquen por qué al pulsarlos con ratón, dedo o teclado) y arriba se ve si está cerrado.
 // blur: la clase .habit-list desenfoca las demás filas al pasar el cursor o enfocar con teclado (src/index.css).
 // shared element: [data-habit-title] es el título que viaja al modal de editar (App.jsx / lib/motion.js).
 // hold-to-delete: la papelera se mantiene pulsada para eliminar (HoldToDeleteButton).
 // `className`: clases extra (colocación en la rejilla de escritorio), en la lista o en el aviso vacío.
 export default function HabitList({ habits, mode = 'day', date, isDone, onToggle, timers, onEdit, onDelete, empty, className = '' }) {
+  const today = toKey(useToday())
+  const [hint, setHint] = useState(null) // { id, key, n }: dónde se intentó marcar un día cerrado
+  useEffect(() => {
+    if (!hint) return
+    const t = setTimeout(() => setHint(null), 4000)
+    return () => clearTimeout(t)
+  }, [hint])
   if (!habits.length) {
     return <div className={`empty${className ? ` ${className}` : ''}`}>{empty || 'Nada por aquí.'}</div>
   }
-  return (
+  const key = mode === 'day' ? toKey(date) : today
+  const state = dayState(key, today)
+  const lock = LOCK_TEXT[state]
+  const press = (id) => {
+    if (isToday(key) && onToggle(id, date) !== false) return setHint(null)
+    setHint((h) => ({ id, key, n: (h?.n || 0) + 1 }))
+  }
+  const day = { press, lock, hintFor: (id) => hint?.id === id && hint.key === key && <LockHint key={hint.n} text={lock || LOCK_TEXT.past} /> }
+  const list = (
     // escritorio (lg+): la gestión de hábitos va en cuadrícula de 2 columnas.
-    <ul className={`habit-list space-y-2${mode === 'manage' ? ' lg:grid lg:grid-cols-2 lg:gap-2 lg:space-y-0' : ''}${className ? ` ${className}` : ''}`}>
+    <ul className={`habit-list space-y-2${mode === 'manage' ? ' lg:grid lg:grid-cols-2 lg:gap-2 lg:space-y-0' : ''}${className && !lock ? ` ${className}` : ''}`}>
       {habits.map((h, i) => (
         <li key={h.id} className="fade-up" style={{ animationDelay: `${i * 30}ms` }}>
           {mode === 'manage' ? <ManageRow h={h} onEdit={onEdit} onDelete={onDelete} />
-            : isFolder(h) ? <FolderRow h={h} date={date} isDone={isDone} onToggle={onToggle} />
-            : <DayRow h={h} date={date} done={isDone(h.id, date)} onToggle={onToggle} timers={timers} />}
+            : isFolder(h) ? <FolderRow h={h} date={date} isDone={isDone} day={day} />
+            : <DayRow h={h} date={date} done={isDone(h.id, date)} day={day} timers={timers} />}
         </li>
       ))}
     </ul>
   )
+  if (!lock) return list
+  return (
+    <div className={`space-y-2${className ? ` ${className}` : ''}`}>
+      <p className="flex items-center gap-1.5 text-xs muted">
+        <Lock size={12} className="shrink-0" aria-hidden="true" />
+        <span>{lock}{state === 'past' && ` · ${habits.filter((h) => isDone(h.id, date)).length} de ${habits.length} cumplidos`}</span>
+      </p>
+      {list}
+    </div>
+  )
 }
+
+// role="alert" y una `key` nueva en cada intento: el lector de pantalla lo anuncia también si se repite.
+function LockHint({ text }) {
+  return <p role="alert" className="flex items-center gap-1.5 px-4 pb-3 text-xs text-amber-700 dark:text-amber-400"><Lock size={12} className="shrink-0" aria-hidden="true" />{text}</p>
+}
+const lockProps = (lock) => (lock ? { 'aria-disabled': true, title: lock } : {})
+const lockCls = (lock) => (lock ? 'cursor-not-allowed' : '')
 
 const doneText = (done) => (done ? 'text-stone-500 line-through dark:text-stone-400' : '')
 
-function Tick({ color, done, small }) {
+function Tick({ color, done, small, lock }) {
   return (
-    <span className={`flex shrink-0 items-center justify-center border-2 ${small ? 'h-5 w-5 rounded-md' : 'h-6 w-6 rounded-full'}`} style={{ borderColor: color, backgroundColor: done ? color : 'transparent' }}>
+    <span className={`flex shrink-0 items-center justify-center border-2 ${lock ? 'opacity-50' : ''} ${small ? 'h-5 w-5 rounded-md' : 'h-6 w-6 rounded-full'}`} style={{ borderColor: color, backgroundColor: done ? color : 'transparent' }}>
       <Check size={small ? 12 : 14} strokeWidth={3} className={`text-ink-950 transition-opacity ${done ? 'opacity-100' : 'opacity-0'}`} />
     </span>
   )
 }
 
-function DayRow({ h, date, done, onToggle, timers }) {
+function DayRow({ h, date, done, day, timers }) {
   const timed = h.timer && timers
   return (
-    <div className="card flex items-center hover:border-stone-300 dark:hover:border-ink-600">
-      <button onClick={() => onToggle(h.id, date)} aria-pressed={done} className={`flex min-w-0 flex-1 items-center gap-4 rounded-2xl py-3.5 pl-4 text-left ${timed ? 'pr-2' : 'pr-4'}`}>
-        <Tick color={colorOf(h.color)} done={done} />
+    <div className={`card ${day.lock ? '' : 'hover:border-stone-300 dark:hover:border-ink-600'}`}>
+    <div className="flex items-center">
+      <button onClick={() => day.press(h.id)} aria-pressed={done} {...lockProps(day.lock)} className={`${lockCls(day.lock)} flex min-w-0 flex-1 items-center gap-4 rounded-2xl py-3.5 pl-4 text-left ${timed ? 'pr-2' : 'pr-4'}`}>
+        <Tick color={colorOf(h.color)} done={done} lock={day.lock} />
         <span className="min-w-0 flex-1">
           <span className={`block truncate font-medium transition-colors ${doneText(done)}`}>{h.name}</span>
           {h.goal && <span className="block truncate text-xs muted">{h.goal}</span>}
@@ -52,20 +90,22 @@ function DayRow({ h, date, done, onToggle, timers }) {
       </button>
       {timed && <HabitTimer habit={h} date={date} timers={timers} />}
     </div>
+    {day.hintFor(h.id)}
+    </div>
   )
 }
 
 // El círculo marca o desmarca todas; el resto de la cabecera pliega la lista.
-function FolderRow({ h, date, isDone, onToggle }) {
+function FolderRow({ h, date, isDone, day }) {
   const [open, setOpen] = useState(true)
   const c = colorOf(h.color)
   const done = isDone(h.id, date)
   const n = h.items.filter((i) => isDone(i.id, date)).length
   return (
-    <div className="card hover:border-stone-300 dark:hover:border-ink-600">
+    <div className={`card ${day.lock ? '' : 'hover:border-stone-300 dark:hover:border-ink-600'}`}>
       <div className="flex items-center">
-        <button type="button" onClick={() => onToggle(h.id, date)} aria-pressed={done} aria-label={`${done ? 'Desmarcar' : 'Marcar'} todo en ${h.name}`} className="rounded-2xl py-3.5 pl-4 pr-2">
-          <Tick color={c} done={done} />
+        <button type="button" onClick={() => day.press(h.id)} aria-pressed={done} {...lockProps(day.lock)} aria-label={day.lock ? `Todo en ${h.name}` : `${done ? 'Desmarcar' : 'Marcar'} todo en ${h.name}`} className={`${lockCls(day.lock)} rounded-2xl py-3.5 pl-4 pr-2`}>
+          <Tick color={c} done={done} lock={day.lock} />
         </button>
         <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="flex min-w-0 flex-1 items-center gap-2 rounded-2xl py-3.5 pl-2 pr-4 text-left">
           <Folder size={16} className="shrink-0" style={{ color: c }} aria-hidden="true" />
@@ -74,16 +114,18 @@ function FolderRow({ h, date, isDone, onToggle }) {
           <ChevronDown size={16} className={`shrink-0 muted transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden="true" />
         </button>
       </div>
+      {day.hintFor(h.id)}
       {open && (
         <ul className="pb-2 pl-10 pr-2" aria-label={`Subtareas de ${h.name}`}>
           {h.items.map((i) => {
             const on = isDone(i.id, date)
             return (
               <li key={i.id}>
-                <button type="button" onClick={() => onToggle(i.id, date)} aria-pressed={on} className="flex w-full items-center gap-3 rounded-lg px-2 py-2 text-left text-sm hover:bg-stone-100 dark:hover:bg-ink-800">
-                  <Tick color={c} done={on} small />
+                <button type="button" onClick={() => day.press(i.id)} aria-pressed={on} {...lockProps(day.lock)} className={`flex w-full items-center gap-3 rounded-lg px-2 py-2 text-left text-sm ${day.lock ? 'cursor-not-allowed' : 'hover:bg-stone-100 dark:hover:bg-ink-800'}`}>
+                  <Tick color={c} done={on} small lock={day.lock} />
                   <span className={`min-w-0 flex-1 break-words transition-colors ${doneText(on)}`}>{i.name}</span>
                 </button>
+                {day.hintFor(i.id)}
               </li>
             )
           })}
@@ -112,7 +154,7 @@ function ManageRow({ h, onEdit, onDelete }) {
       </div>
       <button className="icon-btn" onClick={(e) => onEdit(h, e)} aria-label={`Editar ${h.name}`}><Pencil size={16} /></button>
       <HoldToDeleteButton className="icon-btn hover:!text-rose-500" iconSize={16} onConfirm={() => onDelete(h)} label={`Eliminar ${h.name}`}
-        hint="Mantén pulsado para eliminar (borra también su historial)" confirmText={`¿Eliminar "${h.name}"? Se borrará también su historial${folder ? ' y sus subtareas' : ''}.`} />
+        hint="Mantén pulsado para eliminar (lo que ya pasó se conserva)" confirmText={`¿Eliminar "${h.name}"? Desaparece desde hoy${folder ? ', con sus subtareas' : ''}; los días pasados se conservan en el Calendario y en tu nota.`} />
     </div>
   )
 }

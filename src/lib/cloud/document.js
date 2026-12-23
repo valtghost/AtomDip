@@ -1,6 +1,6 @@
 // Documento que se sincroniza (lógica pura). Es una LISTA BLANCA: solo sale de aquí lo que se nombra
 // abajo, en cuatro secciones:
-//   habits:  { habits, completions }   finance: Finanzas completas   dipas: { provider, models, messages }
+//   habits:  { habits, completions, archive? }   finance: Finanzas completas   dipas: { provider, models, messages }
 //   stats: día de cierre, cierres mensuales y racha máxima (se unen solas, ver mergeStats)
 // Nunca salen: claves de IA, la aceptación del Gemini compartido (es por navegador), la cuenta en curso
 // de los temporizadores, el tema ni la sesión de Supabase.
@@ -16,8 +16,9 @@ import { isDefaultSplit } from '../budgetSplit.js'
 import { isFolder } from '../folders.js'
 import { defaultStats, validateStats } from '../stats.js'
 
-// 1: con categorías · 2: bloque + etiqueta (los documentos 1 se migran al leerlos) · 3: estadísticas
-export const SCHEMA = 3
+// 1: con categorías · 2: bloque + etiqueta (los documentos 1 se migran al leerlos) · 3: estadísticas · 4: versiones
+// pasadas de los hábitos (archive, since)
+export const SCHEMA = 4
 export const MAX_BYTES = 3_000_000
 export const SECTIONS = ['habits', 'finance', 'dipas', 'stats']
 export const SECTION_LABEL = { habits: 'Hábitos', finance: 'Finanzas', dipas: 'Dipas', stats: 'Estadísticas' }
@@ -33,18 +34,18 @@ function redact(x, secrets) {
 // raw: { habits: { habits, completions }, finance, dipas: { settings, messages }, stats } (null = sin datos).
 // Pasa por la misma validación que un respaldo.
 export function buildDoc(raw) {
-  const { habits, completions } = validateData(raw.habits || { habits: [] })
+  const habits = validateData(raw.habits || { habits: [] })
   const finance = validateFinance(raw.finance || defaultFinance())
   const { settings, messages } = sanitizeDipas(raw.dipas || {})
   const secrets = Object.values(settings.keys).filter(Boolean)
-  return redact({ habits: { habits, completions }, finance, dipas: { provider: settings.provider, models: settings.models, messages }, stats: validateStats(raw.stats) }, secrets)
+  return redact({ habits, finance, dipas: { provider: settings.provider, models: settings.models, messages }, stats: validateStats(raw.stats) }, secrets)
 }
 
 export const toRow = (doc) => ({ app: 'atomdip', ...doc })
 
 // Última comprobación antes de subir: exactamente los campos de la lista blanca, válidos y sin claves.
 // Devuelve la fila o lanza Error.
-const SHAPE = { habits: ['habits', 'completions'], finance: Object.keys(defaultFinance()), dipas: ['provider', 'models', 'messages'], stats: Object.keys(defaultStats()) }
+const SHAPE = { habits: ['habits', 'completions', 'archive'], finance: Object.keys(defaultFinance()), dipas: ['provider', 'models', 'messages'], stats: Object.keys(defaultStats()) }
 const only = (x, keys) => x && typeof x === 'object' && !Array.isArray(x) && Object.keys(x).every((k) => keys.includes(k))
 export function checkedRow(doc) {
   const row = toRow(doc)
@@ -157,7 +158,7 @@ export function summarize(doc) {
 // inicial de las versiones anteriores.
 export function isEmptyDoc(doc) {
   const f = doc.finance
-  return !Object.values(summarize(doc)).some(Boolean) && ['MXN', DEFAULT_CURRENCY].includes(f.currency) && f.period === 'monthly' && isDefaultSplit(f.budgetSplit) && !f.tags.length
+  return !Object.values(summarize(doc)).some(Boolean) && !doc.habits.archive?.length && ['MXN', DEFAULT_CURRENCY].includes(f.currency) && f.period === 'monthly' && isDefaultSplit(f.budgetSplit) && !f.tags.length
 }
 
 export function summaryText(s) {

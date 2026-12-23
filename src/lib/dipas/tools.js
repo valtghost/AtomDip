@@ -12,9 +12,12 @@
 //   propose_extra_income solo AÑADE un ingreso extra; propose_fixed_income crea un ingreso fijo o cambia
 //   su día o monto; propose_loan propone SOLO lo que el usuario eligió (dinero y/o recordatorio);
 //   propose_expense AÑADE un gasto puntual y propose_delete_fixed_expense elimina gastos fijos, sin tocar
-//   lo ya registrado. Nada puede borrar ingresos fijos ni movimientos, ni cambiar porcentajes.
+//   lo ya registrado. No hay ninguna para marcar hábitos, y ninguna cambia un día que ya pasó
+//   (lib/timeline.js): editar, mover o eliminar vale desde hoy. Nada puede borrar ingresos fijos ni movimientos, ni cambiar porcentajes.
 import { addDays, DAY_NAMES, fromKey, toKey, weekdayIndex } from '../dates.js'
 import { fmtOnceLong, freqLabel, isScheduled, uid } from '../habits.js'
+import { scheduledOn } from '../timeline.js'
+import { pastGuard } from './local/mark.js'
 import { allocate, isDefaultSplit, splitOf, splitText } from '../budgetSplit.js'
 import { BLOCK_IDS, BLOCKS, blockOf, formatMoney, periodLabel, periodOf, periodSummary, shiftPeriod } from '../finance.js'
 import { expenseRule, incomeRule, nextKey, nextOccurrence, projectedBetween } from '../recurrence.js'
@@ -243,7 +246,7 @@ export const TOOL_DEFS = [
     name: 'propose_delete',
     description:
       'Propone ELIMINAR hábitos o eventos de un solo día ya existentes, por su id (de find_items). NO borra nada: el usuario verá una tarjeta y decidirá si confirma. ' +
-      'Borrar un hábito borra también su historial de días completados. Solo hábitos y eventos: un gasto fijo se elimina con propose_delete_fixed_expense. ' +
+      'Desaparece desde hoy; los días pasados y sus marcas se conservan. Solo hábitos y eventos: un gasto fijo se elimina con propose_delete_fixed_expense. ' +
       `Máximo ${MAX_DELETE} elementos; nunca propongas borrar todo sin que el usuario haya elegido cada elemento.`,
     input_schema: {
       type: 'object',
@@ -378,12 +381,11 @@ const weekdayOf = (k) => DAY_NAMES[weekdayIndex(fromKey(k))].toLowerCase()
 
 // ---------- get_schedule ----------
 
-// isDone(habitId, date: Date) -> boolean (el de useStore).
-export function getSchedule(habits, isDone, { from, to }) {
+// isDone(habitId, date: Date) -> boolean (el de useStore). Los días pasados, con los hábitos de entonces.
+export function getSchedule(habits, isDone, { from, to }, { archive = [], today = '' } = {}) {
   const days = []
   for (let d = fromKey(from), k = from; k <= to; d = addDays(d, 1), k = toKey(d)) {
-    const items = habits
-      .filter((h) => isScheduled(h, d))
+    const items = scheduledOn(habits, archive, d, today)
       .map((h) => ({ name: h.name, ...(h.goal ? { note: h.goal } : {}), kind: kindOf(h), done: !!isDone(h.id, d), ...(h.timer ? { timer: fmtDuration(h.timer) } : {}), ...(isFolder(h) ? { subtasks: h.items.map((i) => ({ name: i.name, done: !!isDone(i.id, d) })) } : {}) }))
     if (items.length) days.push({ date: k, weekday: weekdayOf(k), items })
   }
@@ -587,16 +589,16 @@ export function checkPurchase(finance, todayKey, { amount, block, tag, descripti
 let seq = 0
 const itemKey = () => `i${Date.now().toString(36)}${(seq++).toString(36)}`
 
-// Aviso de un evento propuesto: ya agendado (mismo nombre y fecha) o con fecha pasada.
+// Aviso de un evento propuesto: ya agendado (mismo nombre y fecha).
 const isDupEvent = (e, habits) => habits.some((h) => h.freq.type === 'once' && h.freq.date === e.date && normName(h.name) === normName(e.title))
-export const eventWarning = (e, habits, todayKey) => (isDupEvent(e, habits) ? 'Ya está agendado ese día.' : todayKey && e.date < todayKey ? PAST_WARNING : '')
+export const eventWarning = (e, habits) => (isDupEvent(e, habits) ? 'Ya está agendado ese día.' : '')
 
 // Eventos: marca los que ya existen idénticos (mismo nombre y fecha) para que no se dupliquen.
-export function buildEventsProposal(items, habits, todayKey = '') {
+export function buildEventsProposal(items, habits) {
   return {
     kind: 'events',
     items: items.map((e) => {
-      const warning = eventWarning(e, habits, todayKey)
+      const warning = eventWarning(e, habits)
       return { key: itemKey(), ...e, include: !isDupEvent(e, habits), ...(warning ? { warning } : {}) }
     }),
   }
@@ -671,7 +673,7 @@ export function proposalOps(proposal, habits, todayKey) {
 const twinFolder = (f, habits) => habits.find((h) => isFolder(h) && normName(h.name) === normName(f.name) && sameFreq(h.freq, f.freq))
 const missingItems = (folder, names) => names.filter((n) => !folder.items.some((i) => normName(i.name) === normName(n)))
 
-export function buildFoldersProposal(list, habits, todayKey) {
+export function buildFoldersProposal(list, habits) {
   return {
     kind: 'folders',
     items: list.map((f) => {
@@ -681,7 +683,6 @@ export function buildFoldersProposal(list, habits, todayKey) {
       const other = !ex && habits.find((h) => isFolder(h) && normName(h.name) === normName(f.name))
       const warning = action === 'skip' ? 'Ya la tienes con esas subtareas: se omitirá.'
         : ex ? `Ya existe: solo se añade${fresh.length === 1 ? '' : 'n'} ${fresh.length === 1 ? 'la subtarea que falta' : 'las que faltan'}.`
-        : f.freq.type === 'once' && f.freq.date < todayKey ? PAST_WARNING
         : other ? `Ya tienes otra carpeta «${other.name}» (${freqLabel(other.freq)}); esta será aparte.` : ''
       return {
         key: itemKey(), name: ex?.name || f.name, color: ex?.color || f.color, freq: f.freq, include: action !== 'skip', action,
@@ -779,17 +780,11 @@ export function buildRenameProposal({ habit, newName }, habits) {
   }
 }
 
-export const PAST_WARNING = 'Ojo: esa fecha ya pasó.'
-export const moveWarning = (freq, todayKey) => (freq.type === 'once' && freq.date < todayKey ? PAST_WARNING : '')
-
 // list: [{ habit, freq, goal }] ya validada.
-export function buildMoveProposal(list, todayKey) {
+export function buildMoveProposal(list) {
   return {
     kind: 'move',
-    items: list.map(({ habit, freq, goal }) => {
-      const warning = JSON.stringify(freq) !== JSON.stringify(habit.freq) ? moveWarning(freq, todayKey) : ''
-      return { key: itemKey(), id: habit.id, name: habit.name, color: habit.color, freq: habit.freq, newFreq: freq, goal: habit.goal || '', newGoal: goal, include: true, ...(warning ? { warning } : {}) }
-    }),
+    items: list.map(({ habit, freq, goal }) => ({ key: itemKey(), id: habit.id, name: habit.name, color: habit.color, freq: habit.freq, newFreq: freq, goal: habit.goal || '', newGoal: goal, include: true })),
   }
 }
 
@@ -797,10 +792,10 @@ export const whenOf = (freq) => (freq.type === 'once' ? fmtOnceLong(freq.date) :
 
 // Al confirmar: revalidan contra los datos actuales. saveHabits({ id, name }) o ({ id, freq, goal })
 // solo cambia esos campos: el id, el historial, el color y lo demás se conservan.
-export function renameOps(proposal, habits) {
+export function renameOps(proposal, habits, todayKey) {
   const item = proposal.items.find((i) => i.include)
   if (!item) return { ops: [], summary: null }
-  const v = validateRename({ id: item.id, new_name: item.newName }, habits)
+  const v = validateRename({ id: item.id, new_name: item.newName }, habits, todayKey)
   if (!v.ok) throw new Error(habits.some((h) => h.id === item.id) ? v.error : `«${item.name}» ya no existe.`)
   return { ops: [{ id: v.value.habit.id, name: v.value.newName }], summary: { renombrado: { antes: v.value.habit.name, ahora: v.value.newName } } }
 }
@@ -841,14 +836,14 @@ export function instructionTitleError(titles, { userText = '', habits = [] } = {
 
 // ---------- Borrar hábitos / eventos ----------
 
-// Días completados de un hábito (su historial, que deleteHabit también borra).
+// Días completados de un hábito (su historial, que se conserva al eliminarlo).
 export function countDone(completions, id) {
   let n = 0
   for (const list of Object.values(completions || {})) if (Array.isArray(list) && list.includes(id)) n++
   return n
 }
 
-export const historyWarning = (n) => (n > 0 ? `También se borrará su historial: ${n === 1 ? '1 día completado' : `${n} días completados`}.` : '')
+export const historyWarning = (n) => (n > 0 ? `Se elimina desde hoy: ${n === 1 ? 'el día que cumpliste se conserva' : `los ${n} días que cumpliste se conservan`} en el Calendario y en tu nota.` : '')
 
 export function findItems(habits, completions, { query, date }) {
   const r = findMatches(habits, query, { date })
@@ -1027,8 +1022,8 @@ export function spendGuard(name, input, { turnText = '', userText = '', today, f
 //   event: { title, date, note, color }          recordatorio en el Calendario
 //   extra: { amount, description, date, currency, loan }
 
-const eventItem = (title, date, note, habits, todayKey) => {
-  const [item] = buildEventsProposal([{ title: title.slice(0, MAX_TITLE), date, note, color: 'amber' }], habits, todayKey).items
+const eventItem = (title, date, note, habits) => {
+  const [item] = buildEventsProposal([{ title: title.slice(0, MAX_TITLE), date, note, color: 'amber' }], habits).items
   return { ...item, type: 'event' }
 }
 
@@ -1041,13 +1036,13 @@ export function buildFixedProposal(v, finance, habits, todayKey) {
   }
   const items = [fixed]
   // Un pago suelto que no es el próximo abono: solo recordatorio, porque ese dinero aún no llega.
-  if (payment && payment !== fixedPreview(finance, todayKey, fixed)?.next) items.push(eventItem(`Cobro de ${name}`, payment, formatMoney(amount, finance.currency), habits, todayKey))
+  if (payment && payment !== fixedPreview(finance, todayKey, fixed)?.next) items.push(eventItem(`Cobro de ${name}`, payment, formatMoney(amount, finance.currency), habits))
   return { kind: 'finance', items }
 }
 
-export function buildLoanProposal(v, finance, habits, todayKey) {
+export function buildLoanProposal(v, finance, habits) {
   const dup = { amount: v.amount, date: v.received, description: `Préstamo${v.lender ? ` de ${v.lender}` : ''}` }
-  const event = () => eventItem(`Devolver préstamo${v.lender ? ` a ${v.lender}` : ''}`, v.due, formatMoney(v.repay, finance.currency), habits, todayKey)
+  const event = () => eventItem(`Devolver préstamo${v.lender ? ` a ${v.lender}` : ''}`, v.due, formatMoney(v.repay, finance.currency), habits)
   if (!v.addMoney) { const { type: _t, ...e } = event(); return { kind: 'events', items: [e] } }
   const income = buildIncomeProposal(dup, finance)
   income.items[0].loan = true
@@ -1104,7 +1099,7 @@ export function loanGuard(name, input, { turnText = '', userText = '', today }) 
 }
 
 // ---------- Ejecutor ----------
-// ctx: { getRecentIncome() (opcional: ver recentIncome en spending.js), getTurnText() (opcional: mensaje del usuario de este turno), getUserText() (opcional: últimos mensajes del usuario, para respetar títulos entre comillas), getHabits(), getCompletions(), isDone(id, date), getFinance(), getToday(), getStats(): { habits, completions, today, stats } } — se leen en cada llamada (datos actuales).
+// ctx: { getRecentIncome() (opcional: ver recentIncome en spending.js), getTurnText() (opcional: mensaje del usuario de este turno), getUserText() (opcional: últimos mensajes del usuario, para respetar títulos entre comillas), getHabits(), getArchive() (opcional), getCompletions(), isDone(id, date), getFinance(), getToday(), getStats(): { habits, completions, archive, today, stats } } — se leen en cada llamada (datos actuales).
 // Devuelve { type: 'result', content, isError } o { type: 'proposal', proposal }.
 export function createToolRunner(ctx) {
   const err = (message) => ({ type: 'result', content: { error: message }, isError: true })
@@ -1117,10 +1112,12 @@ export function createToolRunner(ctx) {
       if (flow) return err(flow)
       const spend = spendGuard(name, input, { turnText: ctx.getTurnText?.(), userText: ctx.getUserText?.(), today, finance: ctx.getFinance() })
       if (spend) return err(spend)
+      const closed = pastGuard(name, ctx.getTurnText?.(), fromKey(today))
+      if (closed) return err(closed)
       switch (name) {
         case 'get_schedule': {
           const v = validateRange(input, today)
-          return v.ok ? { type: 'result', content: getSchedule(ctx.getHabits(), ctx.isDone, v.value) } : err(v.error)
+          return v.ok ? { type: 'result', content: getSchedule(ctx.getHabits(), ctx.isDone, v.value, { archive: ctx.getArchive?.() || [], today }) } : err(v.error)
         }
         case 'get_finance_snapshot':
           return { type: 'result', content: financeSnapshot(ctx.getFinance(), today) }
@@ -1133,7 +1130,7 @@ export function createToolRunner(ctx) {
           const v = validateEvents(input, today)
           const bad = v.ok && instructionTitleError(v.value.map((e) => e.title), { userText: ctx.getUserText?.() })
           if (bad) return err(bad)
-          return v.ok ? { type: 'proposal', proposal: buildEventsProposal(v.value, ctx.getHabits(), today) } : err(v.error)
+          return v.ok ? { type: 'proposal', proposal: buildEventsProposal(v.value, ctx.getHabits()) } : err(v.error)
         }
         case 'propose_habits': {
           const v = validateHabits(input)
@@ -1145,7 +1142,7 @@ export function createToolRunner(ctx) {
           const v = validateFolders(input, today)
           const bad = v.ok && instructionTitleError(v.value.map((f) => f.name), { userText: ctx.getUserText?.(), habits: ctx.getHabits() })
           if (bad) return err(bad)
-          return v.ok ? { type: 'proposal', proposal: buildFoldersProposal(v.value, ctx.getHabits(), today) } : err(v.error)
+          return v.ok ? { type: 'proposal', proposal: buildFoldersProposal(v.value, ctx.getHabits()) } : err(v.error)
         }
         case 'propose_timer': {
           const v = validateTimer(input, ctx.getHabits(), today)
@@ -1158,14 +1155,14 @@ export function createToolRunner(ctx) {
           return v.ok ? { type: 'result', content: findItems(ctx.getHabits(), ctx.getCompletions?.() || {}, v.value) } : err(v.error)
         }
         case 'rename_habit': {
-          const v = validateRename(input, ctx.getHabits())
+          const v = validateRename(input, ctx.getHabits(), today)
           const bad = v.ok && instructionTitleError([v.value.newName], { userText: ctx.getUserText?.() })
           if (bad) return err(bad)
           return v.ok ? { type: 'proposal', proposal: buildRenameProposal(v.value, ctx.getHabits()) } : err(v.error)
         }
         case 'propose_move': {
           const v = validateMove(input, ctx.getHabits(), today)
-          return v.ok ? { type: 'proposal', proposal: buildMoveProposal(v.value, today) } : err(v.error)
+          return v.ok ? { type: 'proposal', proposal: buildMoveProposal(v.value) } : err(v.error)
         }
         case 'propose_delete': {
           const v = validateDelete(input, ctx.getHabits(), today)
@@ -1199,7 +1196,7 @@ export function createToolRunner(ctx) {
         }
         case 'propose_loan': {
           const v = validateLoan(input, today)
-          return v.ok ? { type: 'proposal', proposal: buildLoanProposal(v.value, ctx.getFinance(), ctx.getHabits(), today) } : err(v.error)
+          return v.ok ? { type: 'proposal', proposal: buildLoanProposal(v.value, ctx.getFinance(), ctx.getHabits()) } : err(v.error)
         }
         case 'get_month_stats': {
           const v = validateMonth(input)

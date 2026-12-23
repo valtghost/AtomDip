@@ -1,6 +1,8 @@
 import { useRef, useState } from 'react'
 import { FolderPlus, Plus, X } from 'lucide-react'
 import { MAX_SUBTASK_NAME, MAX_SUBTASKS, normalizeItems } from '../lib/folders.js'
+import { toKey } from '../lib/dates.js'
+import { closedError } from '../lib/timeline.js'
 import { SHARED_NAME } from '../lib/motion.js'
 import HoldToDeleteButton from './HoldToDeleteButton.jsx'
 import { ColorField, draftFreq, fieldInput, FreqField, readFreq } from './HabitFields.jsx'
@@ -54,7 +56,10 @@ export default function FolderModal({ folder, onSave, onClose }) {
     if (f.error) return setError(f.error)
     const items = normalizeItems(rows)
     if (!items.length) return setError('Agrega al menos una subtarea.')
-    onSave({ ...(folder ? { id: folder.id } : { goal: '' }), name: name.trim(), color, freq: f.freq, items })
+    const next = { ...(folder ? { id: folder.id } : { goal: '' }), name: name.trim(), color, freq: f.freq, items }
+    const closed = closedError(folder, { ...folder, ...next }, toKey(new Date()))
+    if (closed) return setError(closed)
+    onSave(next)
     onClose()
   }
 
@@ -79,9 +84,9 @@ export default function FolderModal({ folder, onSave, onClose }) {
                   onChange={(e) => change(() => setRows(rows.map((x) => (x.key === r.key ? { ...x, name: e.target.value } : x))))}
                   onPaste={(e) => onPaste(e, i)}
                   onKeyDown={(e) => { if (e.key === 'Enter' && r.name.trim() && !e.nativeEvent.isComposing) { e.preventDefault(); if (rows[i + 1]) focusRow(i + 1); else insert(i + 1) } }} />
-                {/* Las guardadas tienen marcas de otros días: se eliminan manteniendo pulsado, como el resto. */}
+                {/* Las guardadas pueden tener marcas: se eliminan manteniendo pulsado, como el resto. */}
                 {r.id
-                  ? <HoldToDeleteButton className="icon-btn shrink-0 hover:!text-rose-500" onConfirm={remove} label={`Eliminar ${r.name}`} hint="Mantén pulsado para eliminar" confirmText={`¿Eliminar "${r.name}"? Se borrarán también sus marcas al guardar.`} />
+                  ? <HoldToDeleteButton className="icon-btn shrink-0 hover:!text-rose-500" onConfirm={remove} label={`Eliminar ${r.name}`} hint="Mantén pulsado para eliminar" confirmText={`¿Eliminar "${r.name}"? Al guardar desaparece desde hoy; los días pasados la conservan.`} />
                   : <button type="button" className="icon-btn shrink-0" onClick={remove} aria-label={`Quitar subtarea ${i + 1}`}><X size={15} /></button>}
               </li>
             )

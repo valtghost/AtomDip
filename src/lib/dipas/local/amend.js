@@ -7,8 +7,8 @@
 //   | { items, text }                                            tarjeta corregida
 import { DAY_NAMES, fromKey, weekdayIndex } from '../../dates.js'
 import { freqLabel } from '../../habits.js'
-import { checkDate } from '../schemas.js'
-import { eventWarning, moveWarning } from '../tools.js'
+import { checkOpenDate } from '../schemas.js'
+import { eventWarning } from '../tools.js'
 import { quoteList, whenLabel } from './edit.js'
 import { findMatches } from './match.js'
 import { hasWhen, parseMove } from './move.js'
@@ -44,7 +44,7 @@ export function amendProposal(msg, text, { today, habits = [] }) {
     if (!rows) return which((n) => `cambia el nombre de ${n} a …`)
     const items = apply(rows, (i) => {
       if (msg.kind === 'rename') return { ...i, newName }
-      if (msg.kind === 'events') return withWarning({ ...i, title: newName }, eventWarning({ title: newName, date: i.date }, habits, today))
+      if (msg.kind === 'events') return withWarning({ ...i, title: newName }, eventWarning({ title: newName, date: i.date }, habits))
       return { ...i, name: newName }
     })
     return { items, text: `Cambié el nombre a «${newName}» en la tarjeta. ${PENDING}` }
@@ -59,7 +59,7 @@ export function amendProposal(msg, text, { today, habits = [] }) {
   if (op.error) return { text: `${op.error} ¿Qué fecha quieres?` }
   if (!hasWhen(op)) return { text: '¿Para qué día? Escríbelo completo, p. ej. «pásalo para el viernes».' }
   if (op.stated != null) return { text: `Esa fecha cae en ${DAY_NAMES[weekdayIndex(fromKey(op.date))].toLowerCase()}, no en ${DAY_NAMES[op.stated].toLowerCase()}. ¿Qué fecha quieres?` }
-  const dateErr = op.date && checkDate(op.date, today)
+  const dateErr = op.date && checkOpenDate(op.date, today)
   if (dateErr) return { text: dateErr }
   const time = [op.time, op.part].filter(Boolean).join(' · ')
 
@@ -73,7 +73,7 @@ export function amendProposal(msg, text, { today, habits = [] }) {
   const items = apply(rows, (i) => {
     if (msg.kind === 'events') {
       const next = { ...i, date: op.date || i.date, note: time || i.note, include: true }
-      return withWarning(next, eventWarning(next, habits, today))
+      return withWarning(next, eventWarning(next, habits))
     }
     if (msg.kind === 'habits') {
       const { existing, warning: _w, action: _a, ...rest } = i
@@ -81,7 +81,7 @@ export function amendProposal(msg, text, { today, habits = [] }) {
       return { ...rest, freq, goal: time || i.goal, include: true, action: existing ? 'update' : 'create', ...(existing ? { existing, warning: `Ya existe «${existing.name}» (${existing.freq}): se actualizarán sus días.` } : {}) }
     }
     const newFreq = i.newFreq.type === 'once' ? { type: 'once', date: op.date || i.newFreq.date } : op.days.length ? days : i.newFreq
-    return withWarning({ ...i, newFreq, newGoal: time || i.newGoal, include: true }, moveWarning(newFreq, today))
+    return withWarning({ ...i, newFreq, newGoal: time || i.newGoal, include: true }, '')
   })
   const when = msg.kind === 'events' || !recurring ? (op.date ? `para ${whenLabel(op.date, today)}` : `con hora nueva (${time})`) : op.days.length ? `a ${freqLabel(days)}` : `con hora nueva (${time})`
   return { items, text: `Listo, en la tarjeta ${rows.length === 1 ? `«${nameOf(msg.kind, rows[0])}» pasa` : `los ${rows.length} pasan`} ${when}${op.date && time ? `, ${time}` : ''}. ${PENDING}` }

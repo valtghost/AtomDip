@@ -17,7 +17,7 @@ const NAME_FIELD = { events: 'title', habits: 'name', rename: 'newName', folders
 // Confirmar. En lotes (2+ elementos) cada fila tiene una casilla para quitarla antes de confirmar.
 //  - events / habits: agendar o crear hábitos.
 //  - rename: nombre actual → nuevo nombre. move: fecha o días actuales → nuevos.
-//  - delete: eliminar hábitos o eventos (estilo destructivo; avisa del historial que se pierde).
+//  - delete: eliminar hábitos o eventos (estilo destructivo; avisa de que lo pasado se conserva).
 //  - income: registrar un ingreso adicional (editable; muestra el efecto previsto en Finanzas).
 //  - expense: registrar un gasto (monto, concepto, bloque y etiqueta editables; avisa si no alcanza).
 //  - delete_fixed: eliminar gastos fijos (destructiva; lo ya registrado se conserva).
@@ -437,7 +437,7 @@ function StatsBody({ item: i, pending, preview }) {
       <p className="text-base font-semibold tabular-nums">{i.recalc && p?.old ? `${p.old.pct} % → ` : ''}{pct} %</p>
       <p className="text-xs">{rangeOf(pct).phrase}</p>
       {p && <p className="text-xs muted">{p.closing.done} de {p.closing.total} cumplidos, del {dayText(p.closing.start)} al {dayText(p.closing.end)}.</p>}
-      {pending && <p className={`text-xs ${i.recalc ? amber : 'muted'}`}>{i.recalc ? 'Reemplaza la nota guardada con tus hábitos y marcas de ahora: lo que hayas borrado ya no cuenta.' : 'Guarda la nota tal como está: lo que cambies después no la altera.'}</p>}
+      {pending && <p className={`text-xs ${i.recalc ? amber : 'muted'}`}>{i.recalc ? 'Vuelve a calcular la nota con el historial guardado y reemplaza la anterior.' : 'Guarda la nota tal como está: lo que cambies después no la altera.'}</p>}
     </div>
   )
 }

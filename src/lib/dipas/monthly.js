@@ -1,7 +1,7 @@
 // Estadísticas mensuales para Dipas (lógica pura): el resumen que va en cada petición a la IA, lo que
 // devuelve get_month_stats y las tarjetas de cerrar un mes o cambiar el día de cierre. Las cifras salen
 // de lib/stats.js; el modelo solo las cita.
-// ctx: { habits, completions, today, stats }
+// ctx: { habits, completions, archive, today, stats }
 import { uid } from '../habits.js'
 import { advice, planFor } from '../advice.js'
 import { closeMonth, closingDayText, monthName, monthStats, pctOf, periodAt, periodOf, periodStats, rangeOf, setClosingDay } from '../stats.js'
@@ -10,8 +10,8 @@ import { cleanText } from './schemas.js'
 export class StatsError extends Error {}
 const attempt = (fn) => { try { return fn() } catch (e) { throw new StatsError(e.message) } }
 
-const metricsOf = ({ habits, completions, stats, today }) => monthStats(habits, completions, stats, today)
-const row = (i, max = 60) => ({ nombre: cleanText(i.name, max), porcentaje: pctOf(i.done, i.total), cumplidos: i.done, programados: i.total, ...(i.partial ? { dias_a_medias: i.partial } : {}) })
+const metricsOf = ({ habits, completions, archive, stats, today }) => monthStats(habits, completions, stats, today, archive)
+const row = (i, max = 60) => ({ nombre: cleanText(i.name, max), porcentaje: pctOf(i.done, i.total), cumplidos: i.done, programados: i.total, ...(i.partial ? { dias_a_medias: i.partial } : {}), ...(i.gone ? { eliminado: true } : {}) })
 const span = (p) => ({ mes: p.month, desde: p.start, hasta: p.end })
 
 // Compacto y acotado: va en cada petición.
@@ -20,7 +20,7 @@ export function statsSnapshot(ctx) {
   return {
     periodo_en_curso: span(m.period), porcentaje: m.pct, cumplidos: m.done, programados: m.total,
     racha_actual: m.streak, racha_maxima: m.best, dia_de_cierre: closingDayText(m.closingDay),
-    habitos_mas_bajos: m.items.filter((i) => i.pct < 100).slice(0, 4).map((i) => row(i, 40)),
+    habitos_mas_bajos: m.items.filter((i) => i.pct < 100 && !i.gone).slice(0, 4).map((i) => row(i, 40)),
     falta_cerrar: m.due?.month || null,
     ultimo_cierre: m.last ? { mes: m.last.month, porcentaje: m.last.pct, racha: m.last.streak } : null,
   }
@@ -37,7 +37,7 @@ export function monthReport(ctx, month) {
   if (target > m.period.month) return { error: `Ese mes aún no empieza: el periodo en curso es ${monthName(m.period.month)}.` }
   const c = ctx.stats.closings[target]
   const p = c || periodOf(target, ctx.stats)
-  const s = c ? { pct: c.pct, done: c.done, total: c.total, events: c.events, items: c.items.map((i) => ({ ...i, pct: pctOf(i.done, i.total) })) } : periodStats(ctx.habits, ctx.completions, p, ctx.today)
+  const s = c ? { pct: c.pct, done: c.done, total: c.total, events: c.events, items: c.items.map((i) => ({ ...i, pct: pctOf(i.done, i.total) })) } : periodStats(ctx.habits, ctx.completions, p, ctx.today, ctx.archive)
   return {
     ...span(p), estado: c ? 'cerrado' : target === m.period.month ? 'en curso' : 'terminado, sin cerrar',
     porcentaje: s.pct, rango: rangeOf(s.pct)?.phrase || 'Sin nota: no hubo nada programado.', cumplidos: s.done, programados: s.total,

@@ -53,7 +53,7 @@ const NO_WEB_NOTE = '\n\n[Nota de AtomDip: en este turno no hay búsqueda web.]'
 const newMsg = (role, fields) => ({ id: uid(), role, ts: Date.now(), ...fields })
 
 // Estado del chat, ajustes (proveedor, claves, modelos) y bucle de herramientas de Dipas.
-// store: { habits, completions, isDone, saveHabits, deleteHabit, finance, saveExtra, saveExpense, deleteFixedExpense, saveFixedIncome, startTimer, stats: useStats() } (datos y
+// store: { habits, archive, completions, isDone, saveHabits, deleteHabit, finance, saveExtra, saveExpense, deleteFixedExpense, saveFixedIncome, startTimer, stats: useStats() } (datos y
 // acciones actuales de la app; las de Finanzas son las mismas que usan sus modales).
 export function useDipas(store) {
   const initial = useRef(null)
@@ -125,6 +125,7 @@ export function useDipas(store) {
 
   const runner = useMemo(() => createToolRunner({
     getHabits: () => storeRef.current.habits,
+    getArchive: () => storeRef.current.archive || [],
     getCompletions: () => storeRef.current.completions || {},
     isDone: (id, date) => storeRef.current.isDone(id, date),
     getFinance: () => storeRef.current.finance,
@@ -493,7 +494,7 @@ export function useDipas(store) {
         // saveHabits con id: cambia solo el nombre, o la fecha/días; historial y color se conservan.
         let res
         try {
-          res = msg.kind === 'rename' ? renameOps(proposal, storeRef.current.habits) : moveOps(proposal, storeRef.current.habits, today)
+          res = msg.kind === 'rename' ? renameOps(proposal, storeRef.current.habits, today) : moveOps(proposal, storeRef.current.habits, today)
         } catch (e) {
           return { ok: false, error: `No se pudo aplicar: ${e.message}` }
         }
