@@ -85,6 +85,56 @@ function runTo(finance, stats, month, today, live = null) {
 const isClean = (c) => score(c.income, c.split, spentOf(c), true).clean
 const spentOf = (c) => Object.fromEntries(c.blocks.map((b) => [b.id, b.spent]))
 
+// RACHA FINANCIERA, en días. Un día terminado suma si, hasta ese día, el ciclo sigue dentro de lo asignado en Necesidades y en
+// Gustos y no se gastó más de lo que entró en él. El día en que se pasa, la racha vuelve a 0 y no suma más hasta el ciclo siguiente.
+//  - No registrar nada no la alarga: un día solo suma con ingresos en el ciclo y algún movimiento anotado a mano (no los
+//    automáticos) en los últimos EVIDENCE_DAYS días. Si no, queda en pausa: ni suma ni rompe.
+//  - Que falte ahorro no la rompe: eso ya baja la nota.
+//  - Un ciclo cerrado usa los porcentajes que tenía entonces. Si se corrige un movimiento, se recalcula.
+// -> { current, best }
+export const EVIDENCE_DAYS = 7
+export function controlStreak(finance, stats, today) {
+  const o = own(stats)
+  const carry = finance.purged?.run
+  let current = carry?.streak || 0
+  let best = Math.max(carry?.best || 0, current)
+  const byDay = new Map()
+  const manual = new Set()
+  const add = (x, kind) => {
+    if (x.date > today) return
+    const d = byDay.get(x.date) || { income: 0, needs: 0, wants: 0, savings: 0 }
+    d[kind] += x.amount
+    byDay.set(x.date, d)
+    if (!x.ruleId) manual.add(x.date)
+  }
+  for (const x of [...finance.incomes, ...finance.extras]) add(x, 'income')
+  for (const x of finance.expenses) add(x, x.block)
+  const first = [...byDay.keys()].reduce((a, k) => (!a || k < a ? k : a), '')
+  if (!first) return { current, best }
+  const last = periodAt(today, o).month
+  let m = periodAt(first, o).month
+  for (const min = shiftMonth(last, -MAX_CYCLES); m <= last; m = shiftMonth(m, 1)) {
+    if (m < min) continue
+    const p = periodOf(m, o)
+    const list = [...byDay].filter(([k]) => k >= p.start && k <= p.end)
+    const income = list.reduce((a, [, d]) => a + d.income, 0)
+    if (income <= 0) continue
+    const alloc = allocate(income, o.closings[m]?.split || splitOf(finance))
+    const sum = { needs: 0, wants: 0, savings: 0 }
+    let seen = 0 // días desde el último movimiento a mano
+    for (let i = 1; i < EVIDENCE_DAYS && !seen; i++) if (manual.has(shiftDay(p.start, -i))) seen = i
+    for (let k = p.start, from = seen ? EVIDENCE_DAYS - seen : 0; k <= p.end && k <= today; k = shiftDay(k, 1)) {
+      const d = byDay.get(k)
+      if (d) for (const id of SPLIT_KEYS) sum[id] += d[id]
+      if (sum.needs > alloc.needs || sum.wants > alloc.wants || sum.needs + sum.wants + sum.savings > income) { current = 0; break }
+      if (manual.has(k)) from = EVIDENCE_DAYS
+      if (from > 0 && k < today) best = Math.max(best, ++current)
+      from--
+    }
+  }
+  return { current, best }
+}
+
 // Todo lo que muestran Estadísticas y Dipas. due: el último ciclo terminado, si falta cerrarlo.
 export function financeStats(finance, stats, today, goals) {
   const o = own(stats)

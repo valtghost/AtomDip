@@ -1,10 +1,11 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Pencil, Pin, Plus } from 'lucide-react'
 import HoldToDeleteButton from './HoldToDeleteButton.jsx'
 import Modal, { Field, ModalFooter, Segmented, Switch, fieldCls } from './finance/Modal.jsx'
 import { linkBtn, primaryBtn } from './cloud/status.js'
 import { DIARY_AI, MAX_LINE, MAX_NOTE, MAX_NOTE_TAG, MAX_NOTE_TAGS, MAX_NOTE_TITLE, NOTES_AI, noteTags, PRIVACY, QUESTIONS, searchNotes, usage } from '../lib/notes.js'
 import { fromKey, toKey } from '../lib/dates.js'
+import { useDebounced } from '../lib/useDebounced.js'
 import { useToday } from '../lib/useToday.js'
 
 const longDay = (k) => fromKey(k).toLocaleDateString('es', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
@@ -118,7 +119,8 @@ function Notes({ api }) {
   const [picked, setPicked] = useState('')
   const tags = noteTags(api.notes)
   const tag = tags.some((t) => t.name === picked) ? picked : '' // si la etiqueta elegida desaparece, se quita el filtro
-  const list = searchNotes(api.notes, { query, tag })
+  const search = useDebounced(query)
+  const list = useMemo(() => searchNotes(api.notes, { query: search, tag }), [api.notes, search, tag])
   const remove = (id) => { const r = api.deleteNote(id); setError(r.ok ? '' : r.error) }
   return (
     <div className="space-y-3">

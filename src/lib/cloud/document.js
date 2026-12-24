@@ -1,9 +1,10 @@
 // Documento que se sincroniza (lógica pura). Es una LISTA BLANCA: solo sale de aquí lo que se nombra
-// abajo, en nueve secciones:
+// abajo, en diez secciones:
 //   habits:  { habits, completions, archive?, slips?, purged? }   finance: Finanzas completas   dipas: { provider, models, messages }
 //   look: base clara u oscura, familia, tema y cuándo se eligieron (gana lo último, sin preguntar)
 //   stats: día de cierre, cierres mensuales (de Hábitos y de Finanzas) y racha máxima (se unen solas, ver mergeStats)
-//   goals: metas · notes: notas y diario (sin cifrar) · years: resúmenes anuales · investments: inversiones. También se unen solas.
+//   goals: metas · notes: notas y diario (sin cifrar) · years: resúmenes anuales · investments: inversiones ·
+//   profile: foto, insignias ganadas, XP consolidada y días con temporizador. También se unen solas.
 // Nunca salen: claves de IA, la aceptación del Gemini compartido (es por navegador), la cuenta en curso
 // de los temporizadores, la sesión de Supabase ni los precios de mercado guardados (prices.js).
 //
@@ -25,6 +26,7 @@ import { stampsOf } from '../merge.js'
 import { defaultNotes, noteStamps, validateNotes } from '../notes.js'
 import { purgedOf } from '../purge.js'
 import { defaultYears, validateYears } from '../years.js'
+import { defaultProfile, validateProfile } from '../profile.js'
 
 // 1: con categorías · 2: bloque + etiqueta (los documentos 1 se migran al leerlos) · 3: estadísticas · 4: versiones
 // pasadas de los hábitos (archive, since) · 5: hábitos a dejar o moderar (habitKind, slips) y cierres de Finanzas
@@ -34,10 +36,11 @@ import { defaultYears, validateYears } from '../years.js'
 // 10: metas, notas y diario, resúmenes anuales, año reabierto (open) o borrado (purged), otras monedas (fx, rates,
 //     currencySet), suscripciones (sub) y metas y consejos en los cierres
 // 11: inversiones, ingresos extra vinculados a una (investmentId) y sus retornos en la marca de un año borrado
-export const SCHEMA = 11
+// 12: perfil (profile) y las rachas de la marca de un año borrado (runs, clean, run)
+export const SCHEMA = 12
 export const MAX_BYTES = 3_000_000
-export const SECTIONS = ['habits', 'finance', 'dipas', 'stats', 'look', 'goals', 'notes', 'years', 'investments']
-export const SECTION_LABEL = { habits: 'Hábitos', finance: 'Finanzas', dipas: 'Dipas', stats: 'Estadísticas', look: 'Apariencia', goals: 'Metas', notes: 'Notas y diario', years: 'Resúmenes anuales', investments: 'Inversiones' }
+export const SECTIONS = ['habits', 'finance', 'dipas', 'stats', 'look', 'goals', 'notes', 'years', 'investments', 'profile']
+export const SECTION_LABEL = { habits: 'Hábitos', finance: 'Finanzas', dipas: 'Dipas', stats: 'Estadísticas', look: 'Apariencia', goals: 'Metas', notes: 'Notas y diario', years: 'Resúmenes anuales', investments: 'Inversiones', profile: 'Perfil' }
 
 // Postgres (jsonb) rechaza el carácter nulo y los emojis cortados por la mitad (al limitar un texto): uno solo dejaría
 // la cuenta sin sincronizar.
@@ -50,27 +53,29 @@ function redact(x, secrets) {
   return x
 }
 
-// raw: { habits: { habits, completions }, finance, dipas: { settings, messages }, stats, look, goals, notes, years, investments } (null = sin datos).
+// raw: { habits: { habits, completions }, finance, dipas: { settings, messages }, stats, look, goals, notes, years, investments, profile } (null = sin datos).
 // Pasa por la misma validación que un respaldo.
 export function buildDoc(raw) {
   const habits = validateData(raw.habits || { habits: [] })
   const finance = validateFinance(raw.finance || defaultFinance())
   const { settings, messages } = sanitizeDipas(raw.dipas || {})
   const secrets = Object.values(settings.keys).filter(Boolean)
-  return redact({ habits, finance, dipas: { provider: settings.provider, models: settings.models, messages }, stats: validateStats(raw.stats), look: validateLook(raw.look), goals: validateGoals(raw.goals), notes: validateNotes(raw.notes), years: validateYears(raw.years), investments: validateInvestments(raw.investments) }, secrets)
+  // El perfil no lleva texto escrito por el usuario, y buscar claves dentro de la foto (base64) podría dañarla.
+  return { ...redact({ habits, finance, dipas: { provider: settings.provider, models: settings.models, messages }, stats: validateStats(raw.stats), look: validateLook(raw.look), goals: validateGoals(raw.goals), notes: validateNotes(raw.notes), years: validateYears(raw.years), investments: validateInvestments(raw.investments) }, secrets), profile: validateProfile(raw.profile) }
 }
 
 export const toRow = (doc) => ({ app: 'atomdip', ...doc })
 
 // Última comprobación antes de subir: exactamente los campos de la lista blanca, válidos y sin claves.
 // Devuelve la fila o lanza Error.
-const SHAPE = { habits: ['habits', 'completions', 'archive', 'slips', 'purged'], finance: [...Object.keys(defaultFinance()), 'currencySet', 'rates', 'purged'], dipas: ['provider', 'models', 'messages'], stats: [...Object.keys(defaultStats()), 'financeClosings'], look: Object.keys(defaultLook()), goals: Object.keys(defaultGoals()), notes: Object.keys(defaultNotes()), years: [...Object.keys(defaultYears()), 'open', 'seen'], investments: Object.keys(defaultInvestments()) }
+const SHAPE = { habits: ['habits', 'completions', 'archive', 'slips', 'purged'], finance: [...Object.keys(defaultFinance()), 'currencySet', 'rates', 'purged'], dipas: ['provider', 'models', 'messages'], stats: [...Object.keys(defaultStats()), 'financeClosings'], look: Object.keys(defaultLook()), goals: Object.keys(defaultGoals()), notes: Object.keys(defaultNotes()), years: [...Object.keys(defaultYears()), 'open', 'seen'], investments: Object.keys(defaultInvestments()), profile: [...Object.keys(defaultProfile()), 'photo'] }
 const only = (x, keys) => x && typeof x === 'object' && !Array.isArray(x) && Object.keys(x).every((k) => keys.includes(k))
 export function checkedRow(doc) {
   const row = toRow(doc)
   if (!only(row, ['app', ...SECTIONS]) || !SECTIONS.every((s) => only(row[s], SHAPE[s]))) throw new Error('Documento con campos inesperados.')
   parseRow(row)
-  if (JSON.stringify(redact(row, [])) !== JSON.stringify(row)) throw new Error('Documento con una clave.')
+  const { profile: _p, ...text } = row
+  if (JSON.stringify(redact(text, [])) !== JSON.stringify(text)) throw new Error('Documento con una clave.')
   return row
 }
 
@@ -78,7 +83,7 @@ export function checkedRow(doc) {
 export function parseRow(data) {
   if (!data || typeof data !== 'object' || data.app !== 'atomdip' || !data.habits || !data.finance || !data.dipas) throw new Error('Los datos de la nube no tienen el formato de AtomDip.')
   const { provider, models, messages } = data.dipas
-  return buildDoc({ habits: data.habits, finance: data.finance, dipas: { settings: { v: 3, provider, models }, messages }, stats: data.stats, look: data.look, goals: data.goals, notes: data.notes, years: data.years, investments: data.investments })
+  return buildDoc({ habits: data.habits, finance: data.finance, dipas: { settings: { v: 3, provider, models }, messages }, stats: data.stats, look: data.look, goals: data.goals, notes: data.notes, years: data.years, investments: data.investments, profile: data.profile })
 }
 
 export const emptyDoc = () => buildDoc({})
@@ -122,7 +127,7 @@ export function fingerprint(doc, processed = processedOf(doc)) {
 export function changedSections(doc, base) {
   const now = fingerprint(doc, base.processed)
   // Una versión común anterior a las estadísticas (o a otra sección) no las tenía: es lo mismo que tenerlas sin tocar.
-  const untouched = { stats: defaultStats, look: defaultLook, goals: defaultGoals, notes: defaultNotes, years: defaultYears, investments: defaultInvestments }
+  const untouched = { stats: defaultStats, look: defaultLook, goals: defaultGoals, notes: defaultNotes, years: defaultYears, investments: defaultInvestments, profile: defaultProfile }
   return SECTIONS.filter((s) => now[s] !== (base.prints[s] ?? (untouched[s] ? hash(stable(untouched[s]())) : undefined)))
 }
 
@@ -168,6 +173,8 @@ export function summarize(doc) {
     entries: Object.keys(doc.notes?.journal || {}).length,
     years: Object.keys(doc.years?.summaries || {}).length,
     investments: doc.investments?.items.length || 0,
+    badges: Object.keys(doc.profile?.badges || {}).length,
+    photo: doc.profile?.photo?.data ? 1 : 0,
   }
 }
 
@@ -180,5 +187,5 @@ export function isEmptyDoc(doc) {
 
 export function summaryText(s) {
   const n = (count, one, many) => count > 0 && `${count} ${count === 1 ? one : many}`
-  return [n(s.habits, 'hábito', 'hábitos'), n(s.folders, 'carpeta', 'carpetas'), n(s.rules, 'ingreso o gasto fijo', 'ingresos y gastos fijos'), n(s.movements, 'movimiento', 'movimientos'), n(s.messages, 'mensaje de Dipas', 'mensajes de Dipas'), n(s.closings, 'cierre mensual', 'cierres mensuales'), n(s.goals, 'meta', 'metas'), n(s.notes, 'nota', 'notas'), n(s.entries, 'entrada del diario', 'entradas del diario'), n(s.years, 'resumen anual', 'resúmenes anuales'), n(s.investments, 'inversión', 'inversiones')].filter(Boolean).join(' · ') || 'Sin datos'
+  return [n(s.habits, 'hábito', 'hábitos'), n(s.folders, 'carpeta', 'carpetas'), n(s.rules, 'ingreso o gasto fijo', 'ingresos y gastos fijos'), n(s.movements, 'movimiento', 'movimientos'), n(s.messages, 'mensaje de Dipas', 'mensajes de Dipas'), n(s.closings, 'cierre mensual', 'cierres mensuales'), n(s.goals, 'meta', 'metas'), n(s.notes, 'nota', 'notas'), n(s.entries, 'entrada del diario', 'entradas del diario'), n(s.years, 'resumen anual', 'resúmenes anuales'), n(s.investments, 'inversión', 'inversiones'), n(s.badges, 'insignia', 'insignias'), n(s.photo, 'foto de perfil', 'fotos de perfil')].filter(Boolean).join(' · ') || 'Sin datos'
 }

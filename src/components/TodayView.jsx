@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { ChevronDown, Plus } from 'lucide-react'
+import Fill from './Fill.jsx'
 import HabitList from './HabitList.jsx'
 import QuitList from './QuitList.jsx'
 import { NewFolderButton } from './FolderModal.jsx'
@@ -85,7 +86,7 @@ export default function TodayView({ habits, slips, quitRows, onSlip, isDone, onT
             <span className="font-medium tabular-nums">{pct}%</span>
           </div>
           <div className="h-1.5 overflow-hidden rounded-full bg-slate-200 dark:bg-ink-700">
-            <div className={`h-full rounded-full ${done === list.length ? 'bg-ok' : 'bg-accent'} transition-all duration-500`} style={{ width: `${pct}%` }} />
+            <Fill pct={pct} className={done === list.length ? 'bg-ok' : 'bg-accent'} />
           </div>
           {done === list.length && <p className="mt-3 text-sm text-ok">Día completo. Así se construye la constancia.</p>}
         </div>

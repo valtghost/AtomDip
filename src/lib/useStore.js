@@ -130,6 +130,9 @@ export function applyDelete(state, id, today) {
   return { ...rest, ...withSlips(slips && withSlip(slips, today, id, 0)), habits, completions: syncFolders(state.completions, habits, [], today), ...withArchive([...(state.archive || []), ...(past ? [past] : [])]) }
 }
 
+// Varios a la vez, cada uno por la misma vía y con el mismo efecto. Los ids que ya no existan se ignoran.
+export const applyDeleteMany = (state, ids, today) => [...new Set(ids)].reduce((s, id) => applyDelete(s, id, today), state)
+
 // Aplica una lista de altas y cambios, que valen desde hoy: si cambia el nombre, la meta, la hora, los días o las
 // subtareas, la versión anterior se archiva para los días pasados. Lanza Error si alguno es inválido.
 export function applySave(state, list, today) {
@@ -294,9 +297,10 @@ export function useStore() {
     try { applySave(state, [habit], toKey(new Date())); return '' } catch (e) { return e.message }
   }, [state])
 
-  const deleteHabit = useCallback((id) => {
+  // ids: uno o varios, en una sola escritura.
+  const deleteHabits = useCallback((ids) => {
     const today = toKey(new Date())
-    setState((s) => applyDelete(s, id, today))
+    setState((s) => applyDeleteMany(s, ids, today))
   }, [])
 
   // Descarga un respaldo JSON de todos los datos. `extra` añade secciones adicionales
@@ -331,7 +335,7 @@ export function useStore() {
     toggle,
     saveHabits,
     saveError,
-    deleteHabit,
+    deleteHabits,
     exportData,
     parseBackup,
     replaceData,

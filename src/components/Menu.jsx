@@ -29,7 +29,7 @@ export default function Menu({ label, title = label, icon, className = 'icon-btn
     <div ref={root} className="relative" onBlur={(e) => { if (e.relatedTarget && !root.current.contains(e.relatedTarget)) setOpen(false) }}>
       <button ref={button} type="button" className={className} aria-label={label} title={title} aria-expanded={open} aria-controls={open ? id : undefined} onClick={() => setOpen(!open)}>{icon}</button>
       {open && (
-        <div ref={panel} id={id} role="group" aria-label={label} className={`fade-up absolute right-0 top-full z-40 mt-1 w-60 max-w-[calc(100vw-2rem)] rounded-xl border border-slate-200 bg-white p-1.5 text-sm shadow-xl dark:border-ink-700 dark:bg-ink-900 ${panelClassName}`}>{children(close)}</div>
+        <div ref={panel} id={id} data-menu role="group" aria-label={label} className={`fade-up absolute right-0 top-full z-40 mt-1 w-60 max-w-[calc(100vw-2rem)] rounded-xl border border-slate-200 bg-white p-1.5 text-sm shadow-xl dark:border-ink-700 dark:bg-ink-900 ${panelClassName}`}>{children(close)}</div>
       )}
     </div>
   )

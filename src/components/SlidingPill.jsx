@@ -1,16 +1,18 @@
 import { useLayoutEffect, useRef } from 'react'
+import { slideFrames } from './slide.js'
 
 // ---------- pastilla deslizante ----------
 // Fondo activo compartido de pestañas y controles segmentados: un solo elemento absoluto
-// (.sliding-pill) detrás de los botones que se desliza al cambiar de opción. Se anima `left` y
-// `right` por separado (index.css): el borde delantero se mueve primero y el trasero le alcanza
-// un poco después, así la pastilla se estira y vuelve a su tamaño. Mismo color y radio que el
-// fondo que antes llevaba el propio botón, así que en reposo se ve igual.
+// (.sliding-pill) detrás de los botones que se desliza al cambiar de opción. Se coloca de golpe en su
+// destino y el recorrido se anima solo con transform (translate3d + scaleX): sale de la caja anterior, a
+// mitad de camino se estira para cubrir las dos y acaba en la nueva. Cambiar left/right en cada
+// fotograma obligaría a recolocar.
 // - Primera carga, redimensionado, cambio de fuente o reflow: se recoloca sin animar (ResizeObserver).
 // - Contenedor oculto (display: none): se coloca al hacerse visible.
-// - prefers-reduced-motion: --dur casi 0 → cambio instantáneo.
+// - prefers-reduced-motion: cambio instantáneo.
+const SLIDE = { duration: 200, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
 
-const sameBox = (a, b) => a && b && ['left', 'right', 'top', 'height'].every((k) => Math.abs(a[k] - b[k]) < 0.1)
+const sameBox = (a, b) => a && b && ['left', 'width', 'top', 'height'].every((k) => Math.abs(a[k] - b[k]) < 0.1)
 
 // `index`: posición del elemento activo entre los hijos del contenedor (sin contar la pastilla).
 export function useSlidingPill(ref, index) {
@@ -18,7 +20,7 @@ export function useSlidingPill(ref, index) {
 
   // Mide el elemento activo respecto al borde de relleno del contenedor (rects: admite subpíxeles
   // y no le afecta un translate común, como el del imán).
-  const place = (animate, dir) => {
+  const place = (animate) => {
     const box = ref.current
     const pill = box?.querySelector(':scope > [data-pill]')
     if (!pill) return
@@ -36,31 +38,32 @@ export function useSlidingPill(ref, index) {
     const cs = getComputedStyle(box)
     const next = {
       left: r.left - b.left - parseFloat(cs.borderLeftWidth),
-      right: b.right - r.right - parseFloat(cs.borderRightWidth),
+      width: r.width,
       top: r.top - b.top - parseFloat(cs.borderTopWidth),
       height: r.height,
     }
     if (sameBox(next, state.current.box) && pill.style.visibility !== 'hidden') return
-    if (animate) pill.dataset.dir = dir
-    else delete pill.dataset.dir
+    let from = state.current.box
+    if (animate && pill.getAnimations().length) { const p = pill.getBoundingClientRect(); from = { left: p.left - b.left - parseFloat(cs.borderLeftWidth), width: p.width } } // a medio camino: sigue desde ahí
+    pill.getAnimations().forEach((a) => a.cancel())
     pill.style.left = `${next.left}px`
-    pill.style.right = `${next.right}px`
+    pill.style.width = `${next.width}px`
     pill.style.top = `${next.top}px`
     pill.style.height = `${next.height}px`
     pill.style.visibility = ''
     state.current.box = next
+    if (animate && from && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) pill.animate(slideFrames(from, next), SLIDE).onfinish = () => state.current.settle?.()
   }
 
-  // Cambio de opción: anima en la dirección del movimiento (sin animar la primera vez).
+  // Cambio de opción: anima (sin animar la primera vez).
   useLayoutEffect(() => {
     const prev = state.current.index
     state.current.index = index
-    place(prev != null && prev >= 0 && prev !== index, prev != null && index < prev ? 'back' : 'fwd')
+    place(prev != null && prev >= 0 && prev !== index)
   })
 
   // Cambios de tamaño del contenedor o de cualquier botón: recoloca sin animar. Si la pastilla se
-  // está deslizando (p. ej. el font-weight de la pestaña nueva aún está en transición y cambia su
-  // ancho), no se corta el deslizamiento: se recoloca al terminar.
+  // está deslizando, no se corta el deslizamiento: se recoloca al terminar.
   useLayoutEffect(() => {
     const box = ref.current
     const pill = box?.querySelector(':scope > [data-pill]')
@@ -71,18 +74,12 @@ export function useSlidingPill(ref, index) {
       if (sliding()) pending = true
       else place(false)
     })
-    const onEnd = () => {
+    state.current.settle = () => {
       if (pending && !sliding()) { pending = false; place(false) }
     }
     ro.observe(box)
     for (const c of box.children) ro.observe(c)
-    pill.addEventListener('transitionend', onEnd)
-    pill.addEventListener('transitioncancel', onEnd)
-    return () => {
-      ro.disconnect()
-      pill.removeEventListener('transitionend', onEnd)
-      pill.removeEventListener('transitioncancel', onEnd)
-    }
+    return () => ro.disconnect()
   })
 }
 

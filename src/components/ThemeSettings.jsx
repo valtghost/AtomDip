@@ -38,7 +38,7 @@ export default function ThemeSettings() {
         {family(look.neonMode).map((k) => {
           const on = look.themeId === k
           return (
-            <label key={k} className={`relative cursor-pointer rounded-xl border p-1.5 transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-slate-800 dark:has-[:focus-visible]:ring-frost ${on ? 'border-accent bg-accent/10' : 'border-slate-200 hover:border-slate-400 dark:border-ink-700 dark:hover:border-ink-600'}`}>
+            <label key={k} className={`relative cursor-pointer rounded-xl border p-1.5 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-slate-800 dark:has-[:focus-visible]:ring-frost ${on ? 'border-accent bg-accent/10' : 'border-slate-200 hover:border-slate-400 dark:border-ink-700 dark:hover:border-ink-600'}`}>
               {/* radio nativo: las flechas del teclado cambian de tema */}
               <input type="radio" name={id} value={k} checked={on} onChange={() => setLook({ themeId: k })} className="absolute inset-0 h-full w-full cursor-pointer opacity-0" />
               <Preview c={colorsOf({ themeId: k, baseMode: look.baseMode })} />

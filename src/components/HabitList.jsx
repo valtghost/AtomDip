@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Check, ChevronDown, Clock, Folder, Lock, Pencil } from 'lucide-react'
 import HoldToDeleteButton from './HoldToDeleteButton.jsx'
 import HabitTimer from './HabitTimer.jsx'
@@ -16,11 +16,12 @@ import { useFmtTime } from '../lib/useTime.js'
 // Orden: con hora, de más temprano a más tarde; al final, sin hora (sortByTime).
 // Solo se marca hoy: en otro día los botones quedan con aria-disabled (no `disabled`, para que se puedan
 // enfocar y expliquen por qué al pulsarlos con ratón, dedo o teclado) y arriba se ve si está cerrado.
-// blur: la clase .habit-list desenfoca las demás filas al pasar el cursor o enfocar con teclado (src/index.css).
+// foco: la clase .habit-list atenúa las demás filas al pasar el cursor o enfocar con teclado (src/index.css).
+// selection (solo manage): { ids: Set | null (cerrada), toggle(id), start(id) }, ver HabitManager.
 // shared element: [data-habit-title] es el título que viaja al modal de editar (App.jsx / lib/motion.js).
 // hold-to-delete: la papelera se mantiene pulsada para eliminar (HoldToDeleteButton).
 // `className`: clases extra (colocación en la rejilla de escritorio), en la lista o en el aviso vacío.
-export default function HabitList({ habits, mode = 'day', date, isDone, onToggle, timers, onEdit, onDelete, empty, className = '' }) {
+export default function HabitList({ habits, mode = 'day', date, isDone, onToggle, timers, onEdit, onDelete, empty, selection, className = '' }) {
   const today = toKey(useToday())
   const [hint, setHint] = useState(null) // { id, key, n }: dónde se intentó marcar un día cerrado
   useEffect(() => {
@@ -43,8 +44,8 @@ export default function HabitList({ habits, mode = 'day', date, isDone, onToggle
     // escritorio (lg+): la gestión de hábitos va en cuadrícula de 2 columnas.
     <ul className={`habit-list ${mode === 'manage' ? 'lg:grid lg:grid-cols-2 lg:gap-x-10' : 'rows'}${className && !lock ? ` ${className}` : ''}`}>
       {sortByTime(habits).map((h, i) => (
-        <li key={h.id} className="fade-up" style={{ animationDelay: `${i * 30}ms` }}>
-          {mode === 'manage' ? <ManageRow h={h} onEdit={onEdit} onDelete={onDelete} />
+        <li key={h.id} className="fade-up" style={{ animationDelay: `${Math.min(i, 6) * 25}ms` }}>
+          {mode === 'manage' ? <ManageRow h={h} onEdit={onEdit} onDelete={onDelete} selection={selection} />
             : isFolder(h) ? <FolderRow h={h} date={date} isDone={isDone} day={day} />
             : <DayRow h={h} date={date} done={isDone(h.id, date)} day={day} timers={timers} />}
         </li>
@@ -75,7 +76,7 @@ const doneText = (done) => (done ? 'text-slate-500 line-through dark:text-slate-
 function Tick({ color, done, small, lock }) {
   return (
     <span className={`flex shrink-0 items-center justify-center border-2 ${done ? 'border-ok bg-ok' : ''} ${lock ? 'opacity-50' : ''} ${small ? 'h-5 w-5 rounded-md' : 'h-6 w-6 rounded-full'}`} style={done ? undefined : { borderColor: color }}>
-      <Check size={small ? 12 : 14} strokeWidth={3} className={`text-on-ok transition-opacity ${done ? 'opacity-100' : 'opacity-0'}`} />
+      <Check size={small ? 12 : 14} strokeWidth={3} className={`text-on-ok tick ${done ? 'opacity-100' : 'opacity-0'}`} />
     </span>
   )
 }
@@ -99,7 +100,7 @@ function DayRow({ h, date, done, day, timers }) {
       <button onClick={() => day.press(h.id)} aria-pressed={done} {...lockProps(day.lock)} className={`${lockCls(day.lock)} flex min-w-0 flex-1 items-center gap-4 rounded-2xl py-3.5 pl-4 text-left ${timed ? 'pr-2' : 'pr-4'}`}>
         <Tick color={colorOf(h.color)} done={done} lock={day.lock} />
         <span className="min-w-0 flex-1">
-          <span className={`block truncate font-medium transition-colors ${doneText(done)}`}>{h.name}</span>
+          <span className={`block truncate font-medium ${doneText(done)}`}>{h.name}</span>
           <When time={timeOf(h)} note={noteOf(h)} />
         </span>
       </button>
@@ -125,7 +126,7 @@ function FolderRow({ h, date, isDone, day }) {
         <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="flex min-w-0 flex-1 items-center gap-2 rounded-2xl py-3.5 pl-2 pr-4 text-left">
           <Folder size={16} className="shrink-0" style={{ color: c }} aria-hidden="true" />
           <span className="min-w-0 flex-1">
-            <span className={`block truncate font-medium transition-colors ${doneText(done)}`}>{h.name}</span>
+            <span className={`block truncate font-medium ${doneText(done)}`}>{h.name}</span>
             <When time={timeOf(h)} />
           </span>
           <span className="shrink-0 text-xs tabular-nums muted">{n} de {h.items.length}</span>
@@ -141,7 +142,7 @@ function FolderRow({ h, date, isDone, day }) {
               <li key={i.id}>
                 <button type="button" onClick={() => day.press(i.id)} aria-pressed={on} {...lockProps(day.lock)} className={`flex w-full items-center gap-3 rounded-lg px-2 py-2 text-left text-sm ${day.lock ? 'cursor-not-allowed' : 'hover:bg-slate-100 dark:hover:bg-ink-800'}`}>
                   <Tick color={c} done={on} small lock={day.lock} />
-                  <span className={`min-w-0 flex-1 break-words transition-colors ${doneText(on)}`}>{i.name}</span>
+                  <span className={`min-w-0 flex-1 break-words ${doneText(on)}`}>{i.name}</span>
                   <When time={i.time} inline />
                 </button>
                 {day.hintFor(i.id)}
@@ -154,14 +155,46 @@ function FolderRow({ h, date, isDone, day }) {
   )
 }
 
-function ManageRow({ h, onEdit, onDelete }) {
+// Mantener pulsada una fila abre la selección con ella marcada. Solo dedo o lápiz: con ratón está el botón. Mover el dedo (desplazar la
+// página) lo cancela, y lo que nace en un botón de la fila no cuenta. El toque que sigue a la pulsación larga se ignora.
+const LONG_PRESS = 500
+function useLongPress(run) {
+  const t = useRef({ timer: 0, x: 0, y: 0, fired: false })
+  const stop = () => clearTimeout(t.current.timer)
+  useEffect(() => stop, [])
+  if (!run) return {}
+  return {
+    onPointerDown: (e) => {
+      t.current.fired = false
+      stop()
+      if (e.pointerType === 'mouse' || e.target.closest('button')) return
+      Object.assign(t.current, { x: e.clientX, y: e.clientY, timer: setTimeout(() => {
+        t.current.fired = true
+        // Al levantar el dedo solo se descarta el toque de esa pulsación, no el siguiente. En window: la fila cambia de elemento.
+        const up = () => { for (const ev of ['pointerup', 'pointercancel']) window.removeEventListener(ev, up, true); setTimeout(() => { t.current.fired = false }, 60) }
+        for (const ev of ['pointerup', 'pointercancel']) window.addEventListener(ev, up, true)
+        run()
+      }, LONG_PRESS) })
+    },
+    onPointerMove: (e) => { if (Math.hypot(e.clientX - t.current.x, e.clientY - t.current.y) > 10) stop() },
+    onPointerUp: stop, onPointerCancel: stop, onPointerLeave: stop,
+    onContextMenu: (e) => { if (!e.target.closest('button') && t.current.fired) e.preventDefault() },
+    onClickCapture: (e) => { if (t.current.fired) { t.current.fired = false; e.preventDefault(); e.stopPropagation() } },
+  }
+}
+
+function ManageRow({ h, onEdit, onDelete, selection }) {
+  const picking = !!selection?.ids
+  const press = useLongPress(selection && (() => { if (!picking) selection.start(h.id) }))
+  const Row = picking ? 'label' : 'div'
   const show = useFmtTime()
   const time = timeOf(h)
   const note = noteOf(h)
   const c = colorOf(h.color)
   const folder = isFolder(h)
   return (
-    <div className="flex h-full items-center gap-3 border-b border-slate-200/80 py-3 dark:border-ink-700/70">
+    <Row {...press} className={`flex h-full items-center gap-3 border-b border-slate-200/80 py-3 dark:border-ink-700/70 ${picking ? 'cursor-pointer select-none' : selection ? 'press-row' : ''} ${picking && selection.ids.has(h.id) ? 'bg-accent/10' : ''}`}>
+      {picking && <input type="checkbox" checked={selection.ids.has(h.id)} onChange={() => selection.toggle(h.id)} aria-label={`Seleccionar ${h.name}`} className="ml-2 h-5 w-5 shrink-0 accent-[rgb(var(--accent))]" />}
       {folder ? <Folder size={16} className="shrink-0" style={{ color: c }} aria-hidden="true" /> : <span className={`h-3 w-3 shrink-0 ${isQuit(h) ? 'rounded-sm' : 'rounded-full'}`} style={{ backgroundColor: c }} />}
       <div className="min-w-0 flex-1">
         <p className="truncate font-medium">
@@ -175,9 +208,9 @@ function ManageRow({ h, onEdit, onDelete }) {
         </p>
         {folder && <p className="truncate text-xs muted">{h.items.length === 1 ? '1 subtarea' : `${h.items.length} subtareas`}: {sortItems(h.items).map((i) => (i.time ? `${show(i.time)} ${i.name}` : i.name)).join(', ')}</p>}
       </div>
-      <button className="icon-btn" onClick={(e) => onEdit(h, e)} aria-label={`Editar ${h.name}`}><Pencil size={16} /></button>
+      {!picking && <><button className="icon-btn" onClick={(e) => onEdit(h, e)} aria-label={`Editar ${h.name}`}><Pencil size={16} /></button>
       <HoldToDeleteButton className="icon-btn hover:!text-danger" iconSize={16} onConfirm={() => onDelete(h)} label={`Eliminar ${h.name}`}
-        hint="Mantén pulsado para eliminar (lo que ya pasó se conserva)" confirmText={`¿Eliminar "${h.name}"? Desaparece desde hoy${folder ? ', con sus subtareas' : ''}; los días pasados se conservan en el Calendario y en tu nota.`} />
-    </div>
+        hint="Mantén pulsado para eliminar (lo que ya pasó se conserva)" confirmText={`¿Eliminar "${h.name}"? Desaparece desde hoy${folder ? ', con sus subtareas' : ''}; los días pasados se conservan en el Calendario y en tu nota.`} /></>}
+    </Row>
   )
 }

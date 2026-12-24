@@ -17,7 +17,7 @@ import { cssMs } from '../lib/motion.js'
 // - Un toque corto muestra la pista «Mantén pulsado para eliminar» (en táctil no hay tooltip).
 //
 // variant="icon" (papelera de las listas): el botón conserva su tamaño; la píldora con el relleno
-//   y el texto se superpone (absoluta) y se despliega hacia la izquierda con clip-path, sin mover
+//   y el texto se superpone (absoluta) y su fondo entra desde la derecha (transform), sin mover
 //   nada del layout. Al terminar, la fila se desvanece (`exitTarget`, por defecto el <li>).
 // variant="label" (botón «Eliminar» de los modales): el relleno va dentro del botón y «Eliminado»
 //   se superpone centrado, así el ancho no cambia.

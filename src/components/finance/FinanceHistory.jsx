@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { SlidersHorizontal } from 'lucide-react'
 import MovementList from './MovementList.jsx'
 import ExpandingSearch from '../ExpandingSearch.jsx'
+import { useDebounced } from '../../lib/useDebounced.js'
 import { Bar } from './BudgetSummary.jsx'
 import { fieldCls, selectCls } from './Modal.jsx'
 import { BLOCKS, blockOf, byDateDesc, filterMovements, formatMoney, groupByTag, NO_TAG, periodLabel, sumCents } from '../../lib/finance.js'
@@ -39,12 +40,13 @@ export default function FinanceHistory({ finance, hiddenTo = '', period, today, 
   const [tag, setTag] = useState('')
   const [block, setBlock] = useState('')
   const [query, setQuery] = useState('')
+  const search = useDebounced(query)
   const [more, setMore] = useState(false) // bloque y etiqueta, plegados
 
   const { from, to } = rangeFor(preset, today, period, custom)
   const { expenses, extras, incomes } = useMemo(
-    () => filterMovements(finance, { from, to, kind, tag, block, query }),
-    [finance, from, to, kind, tag, block, query]
+    () => filterMovements(finance, { from, to, kind, tag, block, query: search }),
+    [finance, from, to, kind, tag, block, search]
   )
   const groups = useMemo(() => groupByTag(expenses), [expenses])
   const rows = useMemo(

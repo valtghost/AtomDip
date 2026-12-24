@@ -25,6 +25,9 @@ export default {
       // Como texto y como borde, el acento usa su variante: legible en pequeño (-text) y más suave sin neón (--edge).
       textColor: { accent: v('accent-text'), ok: v('ok-text'), danger: v('danger-text') },
       borderColor: { accent: 'rgb(var(--accent) / calc(<alpha-value> * var(--edge)))', danger: v('danger-text') },
+      // Solo lo que se compone sin repintar: `transition` y `transition-transform` no arrastran colores, sombras ni filtros.
+      transitionProperty: { DEFAULT: 'transform, opacity', all: 'transform, opacity', transform: 'transform' },
+      transitionDuration: { DEFAULT: '200ms' }, transitionTimingFunction: { DEFAULT: 'cubic-bezier(0.22, 1, 0.36, 1)' },
       boxShadow: { glow: 'var(--glow)', 'glow-strong': 'var(--glow-strong)', 'glow-danger': 'var(--glow-danger)' },
     },
   },

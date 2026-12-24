@@ -155,6 +155,17 @@ El 31 de diciembre el resumen **se abre solo, una vez** (espera a que cierres el
 
 **Borrar el detalle** es otra cosa: opcional, a mano y para siempre. Quita marcas, recaídas, eventos de un día, versiones antiguas de hábitos y movimientos; conserva hábitos, reglas fijas, suscripciones, cierres, resúmenes, rachas, metas, notas y diario. Pide todos los meses cerrados (y, con sesión, estar sincronizado), elegir desde el disco el JSON descargado y escribir `BORRAR AAAA`. Si al archivo le falta algo de lo que se borraría, no se borra nada. Con ese mismo archivo, *Recuperar* lo deshace. Las copias de *Ajustes* pueden conservar el detalle.
 
+## Perfil
+
+Se abre con tu foto, en la cabecera. Todo sale de tu historial, incluido el que ya tenías: no hay nada que activar.
+
+- **Nivel y marco**: ganas XP por la parte del día que cumples (hasta 20, tengas 1 hábito o 15), por tu racha, por días limpios, por cerrar bien el mes, por metas a tiempo y por insignias. El marco cambia en los niveles 5, 10, 20, 35, 50 y 75. *De dónde sale tu XP* muestra el detalle.
+- **Rachas**: Global, De hábito, Limpia y Financiera, cada una con un emblema que cambia a los 7, 30, 90 y 180 días. La financiera se pausa si pasas 7 días sin anotar nada: no registrar no cuenta como control.
+- **Insignias**: ocho, con sus requisitos y tu avance. Se ganan solas y no se pierden al eliminar un hábito o borrar un año. *Arquitecto del tiempo* cuenta desde esta versión, porque antes no se guardaban los temporizadores terminados.
+- **Foto**: PNG, JPG o WebP. Se recorta al centro y se reduce a 256 × 256 en tu dispositivo, sin datos de ubicación. Va en tus respaldos y, con sesión, en tu cuenta: quien administra la base de datos podría verla. No se envía a ninguna IA.
+
+**Eliminar varios hábitos**: en *Hábitos*, pulsa *Seleccionar* o mantén pulsada una fila. *Cancelar* o Escape salen sin cambiar nada. Se conservan los días pasados, igual que al eliminar uno.
+
 ## Dejar y moderar
 
 Al crear un hábito se elige *Construir*, *Dejar* (`quit_strict`, p. ej. fumar) o *Moderar* (`quit_limit`, p. ej. alcohol). La lógica está en `src/lib/quit.js`.
@@ -438,17 +449,18 @@ El modo claro usa variantes más oscuras porque el neón no se lee sobre blanco.
 
 ## Animaciones
 
-Animaciones de movimiento (solo `opacity`, `transform`/`translate`, `filter` y, en rellenos y recortes, `clip-path`; la pastilla de pestañas anima `left`/`right`). No cambian colores, tamaños ni el diseño en reposo. Todo se ajusta en las variables de `:root` de la sección *Animaciones* de `src/index.css`:
+Solo se animan `opacity`, `transform` y `translate`, que el navegador compone sin recolocar ni repintar; los cambios de color son inmediatos y las barras de progreso usan `scaleX`. Duran 160–220 ms, salvo mantener para eliminar, el pulso de las rachas largas y el resalte de una fila de Finanzas. `tests/motion.test.js` lo comprueba en el CSS y en las clases. Todo se ajusta en las variables de `:root` de la sección *Animaciones* de `src/index.css`:
 
 | Animación | Qué hace | Variables |
 | --- | --- | --- |
 | **Crossfade** | Al cambiar de pestaña, el contenido viejo se desvanece mientras aparece el nuevo, en el mismo sitio. | `--dur` (velocidad), `--ease` |
 | **Shared element** | Al editar un hábito, su título viaja de la fila al campo *Nombre* del modal (y vuelve al cerrar); el botón *Nuevo hábito* viaja a la cabecera del modal. Usa la View Transitions API; sin soporte se abre sin animar. | `--dur`, `--ease` |
 | **Magnification** | Efecto lupa tipo dock en la barra de pestañas de escritorio: la pestaña más cercana al cursor crece más y sus vecinas menos. Solo con ratón. | `--mag-max` (crecimiento máximo, `0.2` = +20 %), `--mag-sigma` (ancho de la campana en px), `--mag-dur` (suavizado) |
-| **Blur** | Al pasar el cursor o enfocar con teclado un hábito de la lista, los demás se desenfocan ligeramente. Solo con 2+ hábitos y en dispositivos con hover; con 2–3 hábitos usa el 60 % del desenfoque. | `--blur-amount`, `--blur-opacity`, `--blur-dur` |
+| **Foco en la lista** | Al pasar el cursor o enfocar con teclado un hábito de la lista, los demás se atenúan. Solo con 2+ hábitos y en dispositivos con hover. | `--focus-opacity` |
+| **Pulso de racha** | Halo tenue detrás del emblema desde 90 días. Sin neón o con movimiento reducido no aparece. | `.tier-pulse` |
 | **Mantener para eliminar** | Todas las papeleras (hábitos, ingresos y gastos fijos, movimientos y el botón *Eliminar* de los modales) se confirman manteniéndolas pulsadas: un relleno magenta tenue avanza de izquierda a derecha; si sueltas antes, se vacía hacia atrás; al completarse se pone roja, dice «Eliminado» y la fila sale. En las listas, la papelera conserva su tamaño y una píldora superpuesta se despliega hacia la izquierda (no mueve nada). Ratón, táctil (sin menú de long-press; arrastrar el dedo fuera cancela) y teclado (mantener Espacio/Enter). Un toque corto muestra «Mantén pulsado para eliminar». Con lector de pantalla (clic sin pulsación) se pide confirmación. Sustituye a los avisos `confirm`. | `--hold-dur` (1,5 s), `--hold-ease` (llenado), `--hold-release` (vaciado), `--hold-done-pause` (cuánto se ve «Eliminado»), `--hold-exit-dur` (salida de la fila) |
 | **Imán** | Las celdas del calendario (mes y semana), *Nuevo hábito*, *Gasto*, *Ingreso extra* y el control *Resumen/Historial* se acercan un poco al cursor cuando está a menos de 150 px, y su texto/icono algo más. Al alejarse vuelven con suavidad. Solo con ratón; un único listener global con `requestAnimationFrame`, sin re-render. Se marca con `data-magnet` (`data-magnet="group"` + `data-magnet-inner` en controles segmentados). | `--magnet-radius` (px), `--magnet-pull`, `--magnet-pull-inner`, `--magnet-strength` (factor por zona; el calendario usa `.6`), `--magnet-dur`, `--magnet-return` |
-| **Pastilla deslizante** | En todas las pestañas y controles segmentados (barra de escritorio, *Mes/Semana*, *Resumen/Historial*, *Diario/Días específicos*) el fondo activo es una pastilla compartida que se desliza: el borde delantero va primero y el trasero le alcanza después, así se estira y vuelve a su tamaño. Se recoloca sola al redimensionar (ResizeObserver). La barra inferior del móvil no tiene pastilla (marca la pestaña con color), así que no cambia. | `--pill-lead`, `--pill-trail`, `--pill-lag`, `--pill-ease-lead`, `--pill-ease-trail` |
+| **Pastilla deslizante** | En todas las pestañas y controles segmentados (barra de escritorio, *Mes/Semana*, *Resumen/Historial*, *Diario/Días específicos*) el fondo activo es una pastilla compartida que se desliza: el borde delantero va primero y el trasero le alcanza después, así se estira y vuelve a su tamaño. Se recoloca sola al redimensionar (ResizeObserver). La barra inferior del móvil no tiene pastilla (marca la pestaña con color), así que no cambia. | `SLIDE` en `SlidingPill.jsx` |
 | **Búsqueda expandible** | En *Finanzas › Historial*, junto a *Movimientos*: una lupa que al pulsarla (o con `Ctrl K` / `⌘K` en Mac, solo con el historial abierto) se desenrolla hacia la izquierda hasta un campo ancho con «Buscar movimientos» y el atajo a la derecha. Escape lo vacía y lo pliega; al perder el foco vacío, se pliega. | `--search-dur` |
 
 Con `prefers-reduced-motion: reduce` las transiciones son casi instantáneas, la lupa y el imán se desactivan, la pastilla cambia sin estirarse y el shared element se omite. Mantener para eliminar sigue pidiendo 1,5 s (es la confirmación), pero el relleno aparece por opacidad en lugar de deslizarse. Los paneles de pestaña que salen llevan `inert` y `aria-hidden`.
@@ -571,6 +583,8 @@ AtomDip/
 │   │   ├── HoldToDeleteButton.jsx # Botón "mantener para eliminar"
 │   │   ├── ExpandingSearch.jsx    # Búsqueda expandible (Historial de Finanzas)
 │   │   ├── TodayView.jsx          # Vista "Hoy"
+│   │   ├── ProfileView.jsx        # Vista "Perfil" (ProfileFrame, StreakEmblem y BadgeMedal: marcos, emblemas y medallas en SVG)
+│   │   ├── HabitManager.jsx       # Hábitos: selección múltiple
 │   │   ├── StatsView.jsx          # Vista "Estadísticas" (Hábitos y Finanzas: nota, racha, frases, cierre mensual)
 │   │   ├── QuitList.jsx           # Hábitos a dejar o moderar de un día
 │   │   ├── FinanceView.jsx        # Vista "Finanzas" (resumen, periodo, historial)
@@ -602,6 +616,9 @@ AtomDip/
 │       │   └── local/             # Modo Local: text.js, dates.js, events.js, schedule.js, purchase.js, format.js, router.js, match.js (búsqueda difusa), delete.js (borrar), income.js (ingresos extra), spend.js (gastos), dropFixed.js (eliminar un gasto fijo), fixed.js (ingresos fijos), loan.js (préstamos), monthly.js (estadísticas), plan.js (planes de mejora), mark.js (pedidos de marcar o corregir un día), invest.js (inversiones), folder.js (carpetas), routine.js (rutinas), timer.js y duration.js (temporizadores),
 │       │                          # titles.js (títulos), tasks.js (separar tareas), habit.js, rename.js, move.js, edit.js (diálogo), context.js (lo último mencionado), amend.js (corregir la tarjeta pendiente)
 │       ├── goals.js               # Metas: reglas, puntos, constancia y unión (useGoals.js: estado; goalLinks.js: avance y avisos de sus hábitos)
+│       ├── level.js, badges.js, progress.js  # Perfil: curva de XP y tramos, insignias y cálculo desde el historial
+│       ├── profile.js, photo.js   # Lo ganado y la foto: validación, unión y recorte (useProfile.js: estado)
+│       ├── selection.js           # Selección múltiple de hábitos
 │       ├── notes.js               # Notas y diario: límites, validación y unión (useNotes.js: estado)
 │       ├── fx.js                  # Otras monedas: conversión, tipos por confirmar y desglose
 │       ├── subs.js                # Suscripciones

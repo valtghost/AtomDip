@@ -143,7 +143,7 @@ export default function DipasSettings({ dipas, synced = false, onDone }) {
             const on = dipas.provider === id
             return (
               <button key={id} type="button" role="radio" aria-checked={on} disabled={dipas.busy} onClick={() => dipas.setProvider(id)}
-                className={`rounded-xl border px-3 py-2 text-left transition-colors disabled:opacity-50 ${on ? 'border-accent bg-accent/10' : 'border-slate-200 hover:border-accent/50 dark:border-ink-700'}`}>
+                className={`rounded-xl border px-3 py-2 text-left disabled:opacity-50 ${on ? 'border-accent bg-accent/10' : 'border-slate-200 hover:border-accent/50 dark:border-ink-700'}`}>
                 <span className="block font-medium">{info.label}</span>
                 <span className="block text-xs muted">{info.tag}{info.needsKey && dipas.hasKeyFor(id) ? ' · clave guardada' : ''}</span>
               </button>

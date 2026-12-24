@@ -137,6 +137,36 @@ export function streaks(habits, completions, to, today, archive = [], failed = [
   return { current, best, settled }
 }
 
+// Recorre los días de [from, to] con algo programado: fn(día, [versión del hábito], hecho(id)). Para el perfil (progress.js).
+export const walkDays = (habits, completions, archive, from, to, fn) => eachDay(tracked(habits, completions, archive), completions, from > shiftDay(to, -MAX_DAYS) ? from : shiftDay(to, -MAX_DAYS), to, fn)
+
+// Desde cuándo y hasta cuándo ('' = sigue) existió cada actividad que cumple match(versión): { id: { from, to } }.
+export function spans(habits, completions, archive, match) {
+  const out = {}
+  for (const { h, from, to = '' } of tracked(habits, completions, archive)) {
+    if (!match(h)) continue
+    const x = out[h.id]
+    out[h.id] = x ? { from: from < x.from ? from : x.from, to: !to || !x.to ? '' : to > x.to ? to : x.to } : { from, to }
+  }
+  return out
+}
+
+// RACHA DE CADA HÁBITO: veces seguidas que se cumplió cuando tocaba. Los días en que no toca ni suman ni rompen; hoy, si aún
+// falta, tampoco. carry: { id: { streak, best } } de un año borrado. -> { id: { streak, best } } (los que se repiten)
+export function habitRuns(habits, completions, today, archive = [], carry = {}) {
+  const out = {}
+  for (const h of habits) if (!isQuit(h) && h.freq.type !== 'once') out[h.id] = { streak: carry[h.id]?.streak || 0, best: Math.max(carry[h.id]?.best || 0, carry[h.id]?.streak || 0) }
+  walkDays(habits, completions, archive, '', today, (k, due, has) => {
+    for (const { id } of due) {
+      const r = out[id]
+      if (!r) continue
+      if (has(id)) r.best = Math.max(r.best, ++r.streak)
+      else if (k !== today) r.streak = 0
+    }
+  })
+  return out
+}
+
 // Todo lo que muestran Estadísticas y Dipas.
 // due: el último periodo terminado, si falta cerrarlo. pending: ese y los anteriores sin cerrar.
 export function monthStats(habits, completions, stats, today, archive = [], slips = {}, extra = {}) {

@@ -16,6 +16,11 @@ import { fromKey } from '../src/lib/dates.js'
 import { processRecurring } from '../src/lib/recurrence.js'
 import { validateData } from '../src/lib/useStore.js'
 import { digestOf } from '../src/lib/digest.js'
+import { controlStreak } from '../src/lib/financeStats.js'
+import { cleanStreak } from '../src/lib/quit.js'
+import { habitRuns } from '../src/lib/stats.js'
+import { consolidate, defaultProfile } from '../src/lib/profile.js'
+import { earnedOf, habitHistory as history } from '../src/lib/progress.js'
 
 const TODAY = '2027-01-20'
 const Y = 2026
@@ -302,4 +307,22 @@ test('solo Hábitos: sin cerrar, con archivo de otro doc o antes del 6 de enero,
   assert.throws(() => purge(doc, { file: file(onlyFinance()) }), /Tus datos cambiaron|no se puede leer|No se borró nada/)
   assert.throws(() => purge(doc, { today: '2026-12-31' }), /6 de enero/)
   assert.equal(JSON.stringify(doc), frozen)
+})
+
+test('rachas del perfil: tras borrar un año siguen igual, y lo ganado también', () => {
+  const doc = sample()
+  const at = (d) => periodAt(d, doc.stats)
+  const see = ({ habits: h, finance, stats }) => ({
+    habit: habitRuns(h.habits, h.completions, TODAY, h.archive, h.purged?.runs), money: controlStreak(finance, stats, TODAY),
+    clean: (({ current, best }) => ({ current, best }))(cleanStreak(h.habits, h.archive || [], h.slips || {}, at, TODAY, h.purged?.clean)),
+  })
+  const earn = (d, profile) => consolidate(profile, earnedOf(history({ ...d.habits, archive: d.habits.archive || [], slips: d.habits.slips || {}, stats: d.stats, today: TODAY })))
+  const before = see(doc)
+  const profile = earn(doc, defaultProfile())
+  const after = purge({ ...doc, profile })
+  assert.ok(before.habit.leer.streak > 7 && before.clean.best > 7 && profile.badges.reader)
+  assert.deepEqual(see(after), before)
+  assert.deepEqual(after.profile, profile)
+  assert.deepEqual(earn(after, profile), profile)
+  assert.deepEqual(buildDoc(JSON.parse(JSON.stringify(after))).habits.purged, after.habits.purged) // la marca sobrevive a guardarse
 })

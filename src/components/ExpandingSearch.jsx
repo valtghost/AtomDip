@@ -3,7 +3,7 @@ import { Search } from 'lucide-react'
 
 // ---------- búsqueda expandible ----------
 // Cerrado: un botón con la lupa. Al pulsarlo (o con Ctrl/⌘+K) el campo se desenrolla hacia la
-// izquierda hasta ocupar el espacio reservado (clip-path, sin mover el layout), la lupa viaja al
+// izquierda hasta ocupar el espacio reservado (transform, sin mover el layout), la lupa viaja al
 // borde izquierdo, aparece el texto de ayuda y, a la derecha, el atajo (⌘K en Mac, Ctrl K en el
 // resto). El campo recibe el foco. Escape lo vacía y lo pliega; al perder el foco vacío, se pliega.
 // El atajo global solo actúa mientras este componente está visible (no en un panel inerte que se

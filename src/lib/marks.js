@@ -3,7 +3,8 @@
 // validateFinance descartan todo lo de esa fecha o anterior: un dato borrado no reaparece por otra vía.
 //   { to: 'YYYY-MM-DD' (incluido), at, digest: huella de lo que se quitó, prev?: marca del borrado anterior,
 //     solo Hábitos: streak y best (racha general al final de `to` y la máxima hasta ahí), quits: { id: { from, best } } (racha limpia de cada uno),
-//     solo Finanzas: saved: [{ date, tag, amount }], lo apartado en Ahorro que aún cuenta para una meta (goals.js), y
+//       runs: { id: { streak, best } } (racha de cada hábito) y clean: { streak, best } (racha limpia general),
+//     solo Finanzas: run: { streak, best } (racha financiera), saved: [{ date, tag, amount }], lo apartado en Ahorro que aún cuenta para una meta (goals.js), y
 //     returns: [{ id, date, amount, sale? }], lo que devolvió cada inversión (investments.js) }
 import { isValidKey } from './dates.js'
 import { cleanTag } from './tags.js'
@@ -12,15 +13,20 @@ import { cleanTag } from './tags.js'
 export const isLink = (x) => typeof x === 'string' && /^[\w.-]{1,80}$/.test(x)
 const count = (n) => (Number.isInteger(n) && n >= 0 && n <= 1e6 ? n : 0)
 
+const cleanRun = (r) => { const [streak, best] = [count(r?.streak), count(r?.best)]; return best || streak ? { streak, best: Math.max(best, streak) } : null }
+
 export function cleanMark(m, depth = 0) {
   if (!m || typeof m !== 'object' || !isValidKey(m.to) || depth > 30) return undefined
   const prev = cleanMark(m.prev, depth + 1)
   const saved = (Array.isArray(m.saved) ? m.saved : []).filter((s) => isValidKey(s?.date) && s.date <= m.to && Number.isSafeInteger(s.amount) && s.amount > 0).map((s) => ({ date: s.date, tag: cleanTag(s.tag), amount: s.amount }))
   const returns = (Array.isArray(m.returns) ? m.returns : []).filter((r) => isLink(r?.id) && isValidKey(r.date) && r.date <= m.to && Number.isSafeInteger(r.amount) && r.amount > 0).map((r) => ({ id: r.id, date: r.date, amount: r.amount, ...(r.sale === true ? { sale: true } : {}) }))
   const quits = m.quits && typeof m.quits === 'object' ? Object.fromEntries(Object.entries(m.quits).filter(([, q]) => isValidKey(q?.from)).map(([id, q]) => [id, { from: q.from, best: count(q.best) }])) : null
+  const runs = m.runs && typeof m.runs === 'object' ? Object.fromEntries(Object.entries(m.runs).map(([id, r]) => [id, cleanRun(r)]).filter(([, r]) => r)) : {}
+  const [clean, run] = [cleanRun(m.clean), cleanRun(m.run)]
   return {
     to: m.to, at: Number.isSafeInteger(m.at) && m.at > 0 ? m.at : 0, digest: typeof m.digest === 'string' ? m.digest.slice(0, 40) : '',
     ...(m.streak != null ? { streak: count(m.streak), best: Math.max(count(m.best), count(m.streak)) } : {}), ...(quits && Object.keys(quits).length ? { quits } : {}),
+    ...(Object.keys(runs).length ? { runs } : {}), ...(clean ? { clean } : {}), ...(run ? { run } : {}),
     ...(saved.length ? { saved } : {}), ...(returns.length ? { returns } : {}), ...(prev && prev.to < m.to ? { prev } : {}),
   }
 }

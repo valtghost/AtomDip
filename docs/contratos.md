@@ -14,15 +14,16 @@ Fuente de verdad para Metas, Resumen anual, Monedas, Suscripciones, Notas, Diari
 | `atomdip:notes:v1` | `notes` | `validateNotes` | notas (con `tags`) y diario |
 | `atomdip:years:v1` | `years` | `validateYears` | `summaries` (años borrados), `open` (años reabiertos), `seen` (avisos vistos) |
 | `atomdip:investments:v1` | `investments` | `validateInvestments` | inversiones, sin sus retornos |
+| `atomdip:profile:v1` | `profile` | `validateProfile` | foto y lo ya ganado: `badges`, `xp`, `goals`, `focus` (sección 12) |
 
-- `SCHEMA` = 11. **No hay que volver a ejecutar `supabase/schema.sql`**: guarda un solo `jsonb` y no cambia. Una app
-  antigua se detiene al ver la 11 y la tabla le impide sobrescribirla.
+- `SCHEMA` = 12. **No hay que volver a ejecutar `supabase/schema.sql`**: guarda un solo `jsonb` y no cambia. Una app
+  antigua se detiene al ver la 12 y la tabla le impide sobrescribirla.
 - Todo campo nuevo es opcional y solo se escribe si tiene contenido. Lo publicado antes se lee igual, sin convertir montos,
   y no cuenta como cambio al sincronizar.
-- Unión: Metas, Notas y diario, Años, Inversiones y Estadísticas se unen solos. Hábitos, Finanzas y Dipas preguntan si cambiaron en
+- Unión: Metas, Notas y diario, Años, Inversiones, Perfil y Estadísticas se unen solos. Hábitos, Finanzas y Dipas preguntan si cambiaron en
   los dos lados.
 - Respaldo: todo menos claves de IA y conversaciones. Al importar, Hábitos y Finanzas se reemplazan (con aviso); Metas,
-  Notas, Diario, Años e Inversiones se unen.
+  Notas, Diario, Años, Inversiones y Perfil se unen.
 
 ## 2. Metas (`goals.js`, `goalLinks.js`, `useGoals.js`)
 
@@ -227,3 +228,44 @@ Cubierto en `tests/`: `goals`, `years`, `purge`, `fx`, `notes`, `stats`, `financ
 - HTML descargado: abrirlo e imprimirlo en PDF en móvil y escritorio.
 - Inversiones: ninguna petición antes de aceptar ni con los precios apagados; sin red; símbolo inexistente; cambiar de vista a media
   consulta; terminar y reabrir con el año archivado; editar en Finanzas un ingreso vinculado; dos dispositivos.
+
+## 12. Perfil (`level.js`, `badges.js`, `progress.js`, `profile.js`, `photo.js`, `useProfile.js`)
+
+El nivel y las insignias **se deducen del historial**: no hay contador que se sume al pulsar. Marcar y desmarcar no da nada.
+
+**Lo guardado** (`profile`): `badges { id: fecha }`, `xp { 'YYYY-MM': { d, c } }` (días y cierres), `goals { idMeta: fecha }`, `focus [fechas]` (días con
+temporizador, los últimos 60) y `photo? { data, at }` (`data: ''` = se quitó). Sirve para que eliminar hábitos, borrar un año, importar o
+sincronizar no quite nada. Unir es idempotente y no depende del orden: la fecha más antigua de cada insignia y meta, el **mayor** valor de
+cada mes (nunca la suma), unión de días y la última foto. Solo se consolidan días **terminados**; lo de hoy se suma en vivo y se deshace.
+Lo que tenga fecha futura no cuenta. Consecuencia: si se corrige un día pasado a la baja, la XP ya consolidada no baja.
+
+**Curva.** `xpForLevel(n) = round(150 · n^1,35)` es la XP **acumulada** para completar el nivel n; el nivel n empieza en `xpForLevel(n − 1)`.
+
+| Fuente | XP |
+| --- | --- |
+| Día | `round(20 × cumplidos / programados)`; más hábitos no dan más |
+| Racha global (día completo) | +2 desde 7 días, +4 desde 30, +6 desde 90, +8 desde 180 |
+| Día limpio | +3, haya uno o varios hábitos a dejar o moderar |
+| Cierre de Hábitos | 150 (≥ 85 %) o 75 (≥ 70 %), con 15 actividades o 15 días de un hábito a dejar |
+| Cierre de Finanzas | 100 (≥ 85 %) o 50 (≥ 70 %) |
+| Meta a tiempo | los mismos 100 puntos, sin sumarse aparte; 7 días o más desde que se creó y 3 al mes |
+| Insignia | 250; Año de hierro, 500 |
+
+**Rachas.** Global: la de Estadísticas (los días libres no rompen). De hábito (`habitRuns`): veces seguidas que tocaba. Limpia (`cleanStreak`): días
+terminados sin recaída y dentro del límite. Financiera (`controlStreak`): días en que el ciclo sigue dentro de Necesidades y Gustos sin
+gastar más de lo que entró; exige ingresos en el ciclo y un movimiento a mano en los últimos 7 días, y si no, **queda en pausa**. Tramos: 1, 7, 30, 90 y
+180 días. Las de un año borrado siguen en la marca (`purged.runs`, `clean`, `run`).
+
+**Insignias.** «1 mes» es un ciclo de cierre completo y terminado. Lectura y gym: el hábito, carpeta o subtarea existió todo el ciclo con ese nombre, 8 veces
+programadas o más y 85 %. Economista: 50/30/20 literal, con gastos a mano en 8 días. Arquitecto: 14 días seguidos con un temporizador
+de 10 minutos o más que llegó a cero; se registra **desde esta versión**, porque antes no se guardaba. Todas se conceden al día siguiente.
+
+**Foto.** PNG, JPG o WebP de hasta 15 MB, comprobado por tipo y primeros bytes; se redibuja a 256 × 256 (sin EXIF) y no pasa de 60 000 caracteres. Al leer,
+importar o sincronizar solo vale `data:image/webp|jpeg;base64` con sus bytes. Va en respaldos y en la cuenta; nunca a Dipas.
+
+**Rendimiento.** `pastOf()` devuelve el mismo objeto si solo cambió hoy, así que marcar no recorre el historial. Lo ganado se guarda 800 ms después y
+con el navegador libre. Los hábitos siguen guardándose en el momento: aplazarlo podría perder un cambio al cerrar o cruzarse con la sincronización.
+
+**Selección múltiple** (`selection.js`, `HabitManager.jsx`): `deleteHabits(ids)` aplica `applyDelete` a cada uno en una sola escritura.
+
+**Movimiento.** Solo `opacity`, `transform` y `translate`; lo vigila `tests/motion.test.js`.

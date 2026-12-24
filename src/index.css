@@ -390,8 +390,7 @@
   html { -webkit-tap-highlight-color: transparent; color-scheme: light; }
   html.dark { color-scheme: dark; scrollbar-color: rgb(var(--ink-600)) transparent; }
   ::selection { background: rgb(var(--accent) / .28); }
-  body { @apply bg-slate-50 text-slate-800 antialiased dark:bg-ink-950 dark:text-frost transition-colors duration-300; font-family: Inter, ui-sans-serif, system-ui, sans-serif; }
-  button { @apply transition-all duration-200; }
+  body { @apply bg-slate-50 text-slate-800 antialiased dark:bg-ink-950 dark:text-frost; font-family: Inter, ui-sans-serif, system-ui, sans-serif; }
   button:focus-visible, input:focus-visible { @apply outline-none ring-2 ring-accent/60; }
 }
 @layer components {
@@ -416,31 +415,31 @@
   .dipas-fab:hover { box-shadow: var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000), 0 4px 14px rgb(0 0 0 / .3), var(--glow-strong); }
   .icon-btn { @apply inline-flex h-9 w-9 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-ink-700 dark:hover:text-frost; }
 }
-@keyframes fadeUp { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
-/* fill "backwards" (antes "both"): se ve igual, pero al terminar suelta opacity/transform
-   para que el blur de la lista pueda atenuar las filas. */
-.fade-up { animation: fadeUp .25s ease-out backwards; }
+@keyframes fadeUp { from { opacity: 0; transform: translate3d(0, 6px, 0); } to { opacity: 1; transform: none; } }
+/* fill "backwards": al terminar suelta opacity y transform, para que la lista pueda atenuar las filas. */
+.fade-up { animation: fadeUp var(--dur) var(--ease) backwards; }
 
 /* ==========================================================================
-   Animaciones (solo opacity, transform y filter). Ajusta todo aquí.
+   Animaciones: SOLO opacity y transform (o translate), que el navegador compone sin recolocar ni repintar. Nada de
+   box-shadow, filter, clip-path, tamaños, márgenes, colores ni «transition: all» (lo vigila tests/motion.test.js, también en
+   las clases). Los cambios de color son inmediatos. Sin will-change: una animación en curso ya tiene su capa.
+   Ajusta todo aquí.
    ========================================================================== */
 :root {
-  --dur: .4s;                           /* crossfade de pestañas y shared element */
-  --ease: cubic-bezier(.2, .8, .2, 1);  /* easing común de todas las animaciones */
-  --mag-dur: .15s;                      /* magnification: suavizado al seguir/soltar el cursor */
+  --dur: .2s;                           /* duración común (entre .16s y .22s) */
+  --ease: cubic-bezier(.22, 1, .36, 1); /* easing común de todas las animaciones */
+  --mag-dur: .16s;                      /* magnification: suavizado al seguir/soltar el cursor */
   --mag-max: .2;                        /* magnification: crecimiento máximo (0.2 = +20 %) */
   --mag-sigma: 60;                      /* magnification: ancho de la campana en px */
-  --blur-dur: .3s;                      /* blur: velocidad del desenfoque */
-  --blur-amount: 5.5px;                 /* blur: desenfoque con 4+ hábitos (con 2-3 se usa el 60 %) */
-  --blur-opacity: .6;                   /* blur: opacidad de las filas no activas */
+  --focus-opacity: .6;                  /* foco en una fila de la lista de hábitos: opacidad de las demás */
 
   /* hold-to-delete (mantener pulsado para eliminar) */
   --hold-dur: 1.5s;                     /* tiempo que hay que mantener pulsado (también con reduced-motion) */
   --hold-ease: cubic-bezier(.45, .05, .55, .95); /* llenado: arranque suave (un toque no "pinta"), avance
                                            constante que se lee como progreso y llegada suave al final */
-  --hold-release: .35s;                 /* vaciado al soltar antes de tiempo (con --ease, nunca lineal) */
+  --hold-release: .22s;                 /* vaciado al soltar antes de tiempo (con --ease, nunca lineal) */
   --hold-done-pause: 350ms;             /* cuánto se ve «Eliminado» antes de quitar la fila */
-  --hold-exit-dur: .25s;                /* salida de la fila eliminada */
+  --hold-exit-dur: .2s;                 /* salida de la fila eliminada */
 
   /* imán (magnetic): días del calendario y botones principales */
   --magnet-radius: 150;                 /* distancia (px, sin unidad) a la que empieza a atraer */
@@ -449,13 +448,6 @@
   --magnet-strength: 1;                 /* factor por zona (heredable); el calendario usa .6 */
   --magnet-dur: .2s;                    /* suavizado al seguir el cursor */
   --magnet-return: var(--dur);          /* vuelta a su sitio al alejarse */
-
-  /* pastilla deslizante de pestañas y controles segmentados */
-  --pill-lead: calc(var(--dur) * .6);   /* borde delantero: se mueve primero */
-  --pill-trail: var(--dur);             /* borde trasero: alcanza después (estiramiento) */
-  --pill-lag: calc(var(--dur) * .12);   /* retraso del borde trasero */
-  --pill-ease-lead: cubic-bezier(.25, 1, .5, 1);   /* salida rápida, frenado largo */
-  --pill-ease-trail: cubic-bezier(.65, 0, .35, 1); /* se queda atrás y luego alcanza */
 
   /* búsqueda expandible (Finanzas > Historial) */
   --search-dur: var(--dur);             /* desenrollar / plegar el campo */
@@ -477,10 +469,8 @@
    así solo se mueve el título y el resto de la página no parpadea. */
 ::view-transition-old(root),
 ::view-transition-new(root) { animation: none; }
-::view-transition-group(habito) {
-  animation-duration: var(--dur);
-  animation-timing-function: var(--ease);
-}
+/* El grupo no usa la animación del navegador, que cambia ancho y alto: el viaje lo pone lib/motion.js solo con translate. */
+::view-transition-group(habito) { animation: none; }
 ::view-transition-old(habito),
 ::view-transition-new(habito) {
   /* sin estirar el texto: tamaño natural, anclado a la izquierda */
@@ -498,27 +488,74 @@
   transition: transform var(--mag-dur) var(--ease);
 }
 
-/* --- blur: foco en una fila de la lista de hábitos ------------------------ */
-.habit-list { --blur-now: calc(var(--blur-amount) * .6); }
-.habit-list:has(> li:nth-child(4)) { --blur-now: var(--blur-amount); }
+/* --- foco en una fila de la lista de hábitos: las demás se atenúan --------- */
 @media (hover: hover) {
-  .habit-list > li {
-    transition: filter var(--blur-dur) var(--ease), opacity var(--blur-dur) var(--ease);
-  }
-  /* solo con 2+ hábitos; el activo (hover o foco de teclado) queda nítido */
-  .habit-list:has(> li:nth-child(2)):has(> li:hover, :focus-visible) > li:not(:hover):not(:has(:focus-visible)) {
-    filter: blur(var(--blur-now));
-    opacity: var(--blur-opacity);
-  }
+  .habit-list > li { transition: opacity var(--dur) var(--ease); }
+  /* solo con 2+ hábitos; el activo (hover o foco de teclado) queda entero */
+  .habit-list:has(> li:nth-child(2)):has(> li:hover, :focus-visible) > li:not(:hover):not(:has(:focus-visible)) { opacity: var(--focus-opacity); }
 }
+/* mantener pulsada una fila para seleccionarla: sin lupa ni selección de texto del sistema */
+@media (hover: none) { .press-row { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; } }
 
 /* --- Finanzas: fila abierta desde el Calendario (FinanceView.jsx) --------- */
-@keyframes financeFocus { 0%, 60% { box-shadow: 0 0 0 2px rgb(var(--accent) / .6); } 100% { box-shadow: 0 0 0 2px transparent; } }
-.finance-focus > :first-child { border-radius: 1rem; animation: financeFocus 2.2s var(--ease); }
+@keyframes financeFocus { 0%, 60% { opacity: 1; } 100% { opacity: 0; } }
+.finance-focus > :first-child { position: relative; }
+.finance-focus > :first-child::after { content: ''; position: absolute; inset: 0; border-radius: 1rem; box-shadow: 0 0 0 2px rgb(var(--accent) / .6); opacity: 0; pointer-events: none; animation: financeFocus 2.2s var(--ease); }
+
+/* --- barras de progreso (Fill.jsx) y marca de hecho ----------------------- */
+.bar-fill { height: 100%; transform-origin: left center; transition: transform var(--dur) var(--ease); }
+.tick { transition: opacity var(--dur) var(--ease); }
+
+/* --- perfil: emblemas de racha (StreakEmblem.jsx) y marcos (ProfileFrame.jsx) ---
+   Tonos de cada tramo y rango. En oscuro, los del encargo; en claro, variantes con contraste sobre blanco; sin neón, mates y sin halo.
+   core: relleno obsidiana · edge: filo de élite · rank-hi: brillo. */
+:root {
+  --tier-1: 71 85 105; --tier-2: 12 107 133; --tier-3: 126 34 206; --tier-4: 133 88 0; --tier-5: 190 18 60;
+  --tier-core: 23 28 42; --tier-edge: 71 85 105;
+  --rank-1: 100 113 132; --rank-1-hi: 71 85 105;
+  --rank-2: 154 91 46;   --rank-2-hi: 114 62 26;
+  --rank-3: 107 122 143; --rank-3-hi: 62 77 99;
+  --rank-4: 158 106 0;   --rank-4-hi: 112 73 0;
+  --rank-5: 13 124 148;  --rank-5-hi: 8 84 104;
+  --rank-6: 5 128 88;    --rank-6-hi: 3 88 60;
+  --rank-7: 190 18 60;   --rank-7-hi: 76 29 149;
+  --rank-core: 15 20 32;
+}
+.dark {
+  --tier-1: 148 163 184; /* #94A3B8 */
+  --tier-2: 0 240 255;   /* #00F0FF */
+  --tier-3: 157 78 221;  /* #9D4EDD */
+  --tier-4: 255 184 0;   /* #FFB800 */
+  --tier-5: 255 46 99;   /* #FF2E63 */
+  --tier-core: 10 10 16; --tier-edge: 240 244 255; /* #F0F4FF */
+  --rank-1: 125 138 158; --rank-1-hi: 176 188 205;
+  --rank-2: 190 120 70;  --rank-2-hi: 235 178 132;
+  --rank-3: 170 184 204; --rank-3-hi: 236 241 248;
+  --rank-4: 230 165 30;  --rank-4-hi: 255 222 130;
+  --rank-5: 70 200 220;  --rank-5-hi: 205 245 252;
+  --rank-6: 24 178 122;  --rank-6-hi: 150 240 200;
+  --rank-7: 255 46 99;   --rank-7-hi: 240 244 255;
+}
+.dark[data-neon="off"] { --tier-2: 104 178 190; --tier-3: 150 116 188; --tier-4: 208 160 76; --tier-5: 200 84 100; --rank-4: 208 160 76; --rank-5: 110 170 184; --rank-6: 74 158 122; --rank-7: 200 84 100; }
+.tier[data-tier="1"] { --tier: var(--tier-1); }
+.tier[data-tier="2"] { --tier: var(--tier-2); }
+.tier[data-tier="3"] { --tier: var(--tier-3); }
+.tier[data-tier="4"] { --tier: var(--tier-4); }
+.tier[data-tier="5"] { --tier: var(--tier-5); }
+.rank[data-rank="1"] { --rank: var(--rank-1); --rank-hi: var(--rank-1-hi); }
+.rank[data-rank="2"] { --rank: var(--rank-2); --rank-hi: var(--rank-2-hi); }
+.rank[data-rank="3"] { --rank: var(--rank-3); --rank-hi: var(--rank-3-hi); }
+.rank[data-rank="4"] { --rank: var(--rank-4); --rank-hi: var(--rank-4-hi); }
+.rank[data-rank="5"] { --rank: var(--rank-5); --rank-hi: var(--rank-5-hi); }
+.rank[data-rank="6"] { --rank: var(--rank-6); --rank-hi: var(--rank-6-hi); }
+.rank[data-rank="7"] { --rank: var(--rank-7); --rank-hi: var(--rank-7-hi); }
+@keyframes tierPulse { 0%, 100% { opacity: .35; transform: scale(.94); } 50% { opacity: .8; transform: scale(1.04); } }
+.tier-pulse { position: absolute; inset: -18%; border-radius: 9999px; pointer-events: none; background: radial-gradient(circle, rgb(var(--tier) / .3), rgb(var(--tier) / 0) 68%); animation: tierPulse 2.8s ease-in-out infinite; }
+:root[data-neon="off"] .tier-pulse { display: none; }
 
 /* --- hold-to-delete: botón de papelera (HoldToDeleteButton.jsx) ---------- */
 /* Variante "icon": la papelera conserva su tamaño; al pulsar, una píldora superpuesta
-   (absoluta, sin mover nada) se despliega hacia la izquierda con clip-path y un relleno
+   (absoluta, sin mover nada) aparece mientras su fondo entra desde la derecha, y un relleno
    magenta tenue avanza de izquierda a derecha (scaleX). Al completar: magenta + «Eliminado». */
 .hold-btn {
   position: relative;
@@ -536,12 +573,15 @@
   border-radius: .5rem;
   white-space: nowrap;
   pointer-events: none;
+  overflow: hidden;
   opacity: 0;
-  clip-path: inset(0 0 0 calc(100% - var(--hold-w, 2rem)) round .5rem);
-  transition: clip-path calc(var(--dur) * .6) var(--ease), opacity calc(var(--dur) * .3) var(--ease);
+  transition: opacity var(--dur) var(--ease);
 }
+.hold-pill > .hold-layers { transform: translate3d(calc(100% - var(--hold-w, 2rem)), 0, 0); transition: transform var(--dur) var(--ease); }
+.hold-btn[data-hold="holding"] .hold-pill > .hold-layers,
+.hold-btn[data-hold="done"] .hold-pill > .hold-layers { transform: none; }
 .hold-btn[data-hold="holding"] .hold-pill,
-.hold-btn[data-hold="done"] .hold-pill { opacity: 1; clip-path: inset(0 round .5rem); }
+.hold-btn[data-hold="done"] .hold-pill { opacity: 1; }
 .hold-pill > * { grid-area: 1 / 1; }
 .hold-face {
   position: relative; /* encima de las capas de color */
@@ -552,7 +592,7 @@
   padding-left: .75rem;
   font-size: .75rem;
   font-weight: 500;
-  transition: opacity calc(var(--dur) * .5) var(--ease);
+  transition: opacity var(--dur) var(--ease);
 }
 .hold-face-icon { display: grid; place-items: center; width: var(--hold-w, 2rem); flex-shrink: 0; }
 .hold-face-done { opacity: 0; }
@@ -571,12 +611,12 @@
   transform: scaleX(1);
   transition: transform var(--hold-dur) var(--hold-ease); /* llenado de izquierda a derecha */
 }
-.hold-done-bg { opacity: 0; transition: opacity calc(var(--dur) * .5) var(--ease); }
+.hold-done-bg { opacity: 0; transition: opacity var(--dur) var(--ease); }
 .hold-btn[data-hold="done"] .hold-done-bg { opacity: 1; }
 /* Variante "label" (botón «Eliminar» de los modales): el relleno va dentro del propio botón
    y «Eliminado» se superpone centrado, así el ancho del botón no cambia. */
 .hold-btn-label .hold-layers { position: absolute; inset: 0; }
-.hold-btn-label .hold-face-std, .hold-btn-label .hold-face-done { transition: opacity calc(var(--dur) * .5) var(--ease); }
+.hold-btn-label .hold-face-std, .hold-btn-label .hold-face-done { transition: opacity var(--dur) var(--ease); }
 .hold-btn-label .hold-face-done { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: .375rem; }
 .hold-btn-label[data-hold="done"] .hold-face-std { opacity: 0; }
 .hold-btn-label .hold-face-std { position: relative; display: inline-flex; align-items: center; gap: .375rem; }
@@ -590,7 +630,7 @@
   opacity: 0;
   transform: translateY(4px) scale(.96);
   transform-origin: bottom right;
-  transition: opacity calc(var(--dur) * .5) var(--ease), transform calc(var(--dur) * .5) var(--ease);
+  transition: opacity var(--dur) var(--ease), transform var(--dur) var(--ease);
 }
 .hold-btn-label .hold-tip { right: auto; left: 0; transform-origin: bottom left; }
 .hold-btn[data-tip="on"] .hold-tip { opacity: 1; transform: none; }
@@ -605,10 +645,6 @@
   translate: var(--magnet-xy, none);
   transition: translate var(--magnet-t, var(--magnet-dur)) var(--ease);
 }
-button[data-magnet] {
-  /* conserva el transition-all de los botones (colores al pasar el cursor) */
-  transition: all .2s cubic-bezier(.4, 0, .2, 1), translate var(--magnet-t, var(--magnet-dur)) var(--ease);
-}
 /* contenido interior: se desplaza todavía más (hijos directos, o [data-magnet-inner] en grupos) */
 [data-magnet]:not([data-magnet="group"]) > *,
 [data-magnet="group"] [data-magnet-inner] {
@@ -618,30 +654,24 @@ button[data-magnet] {
 [data-magnet="group"] [data-magnet-inner] { display: inline-block; }
 
 /* --- pastilla deslizante: SlidingPill.jsx -------------------------------- */
-/* Un solo elemento absoluto detrás de los botones. Se anima left/right por separado:
-   el borde delantero (según la dirección) va primero y el trasero le alcanza después. */
-.sliding-pill { position: absolute; pointer-events: none; }
-.sliding-pill[data-dir="fwd"] {
-  transition: right var(--pill-lead) var(--pill-ease-lead), left var(--pill-trail) var(--pill-ease-trail) var(--pill-lag);
-}
-.sliding-pill[data-dir="back"] {
-  transition: left var(--pill-lead) var(--pill-ease-lead), right var(--pill-trail) var(--pill-ease-trail) var(--pill-lag);
-}
+/* Un solo elemento absoluto detrás de los botones. Se coloca ya en su destino y el recorrido se anima con transform (Web
+   Animations), estirándose a mitad de camino. */
+.sliding-pill { position: absolute; pointer-events: none; transform-origin: left center; }
 
 /* --- búsqueda expandible: ExpandingSearch.jsx (Historial de Finanzas) ---- */
-/* Cerrado: solo se ve un cuadrado con la lupa (clip-path). Abierto: el campo se desenrolla
-   hacia la izquierda, la lupa viaja al borde izquierdo y aparecen texto y atajo. */
+/* Cerrado: solo se ve la lupa. Abierto: el marco entra desde la derecha hasta llenar el hueco (recortado por la caja), la lupa
+   viaja con su borde izquierdo y aparecen texto y atajo. */
 .xsearch { position: relative; container-type: inline-size; }
 .xsearch-box {
   position: absolute;
   inset: 0;
-  clip-path: inset(0 0 0 calc(100% - 2.25rem) round .5rem);
-  transition: clip-path var(--search-dur) var(--ease);
+  overflow: hidden;
+  border-radius: .5rem;
 }
-.xsearch[data-open="true"] .xsearch-box { clip-path: inset(0 round .5rem); }
-.xsearch-frame { opacity: 0; transition: opacity calc(var(--search-dur) * .5) var(--ease); }
-.xsearch[data-open="true"] .xsearch-frame { opacity: 1; }
-.xsearch-input, .xsearch-kbd { opacity: 0; transition: opacity calc(var(--search-dur) * .4) var(--ease); }
+.xsearch[data-open="false"] .xsearch-box { pointer-events: none; }
+.xsearch-frame { opacity: 0; transform: translate3d(calc(100% - 2.25rem), 0, 0); transition: transform var(--search-dur) var(--ease), opacity var(--search-dur) var(--ease); }
+.xsearch[data-open="true"] .xsearch-frame { opacity: 1; transform: none; }
+.xsearch-input, .xsearch-kbd { opacity: 0; transition: opacity var(--search-dur) var(--ease); }
 .xsearch[data-open="true"] .xsearch-input { opacity: 1; transition-delay: calc(var(--search-dur) * .25); }
 .xsearch[data-open="true"] .xsearch-kbd { opacity: 1; transition-delay: calc(var(--search-dur) * .55); }
 .xsearch-input::-webkit-search-cancel-button { -webkit-appearance: none; appearance: none; }
@@ -665,7 +695,7 @@ button[data-magnet] {
     --dur: .01ms;
     --mag-dur: .01ms;
     --mag-max: 0;
-    --blur-dur: .01ms;
+    --magnet-dur: .01ms;
     /* hold-to-delete: el tiempo de 1,5 s se mantiene (es la confirmación), pero el relleno
        no se desliza: aparece por opacidad, y el vaciado y la salida son inmediatos */
     --hold-release: .01ms;
@@ -677,4 +707,7 @@ button[data-magnet] {
   .hold-btn[data-hold="holding"] .hold-fill,
   .hold-btn[data-hold="done"] .hold-fill { transform: none; opacity: 1; transition: opacity var(--hold-dur) var(--hold-ease); }
   .hold-leaving { animation: none; opacity: 0; }
+  .hold-pill > .hold-layers, .xsearch-frame { transition: opacity .01ms; }
+  .fade-up, .tier-pulse { animation: none; }
+  .transition-transform { transition: none; }
 }

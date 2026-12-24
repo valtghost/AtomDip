@@ -20,25 +20,42 @@ const quiet = (t) => {
   return t
 }
 
+// El viaje: solo `translate`, de la caja anterior a la nueva. La animación propia del navegador cambia ancho y alto (index.css la quita).
+const boxOf = (el) => el?.getBoundingClientRect()
+const travel = (from, to) => {
+  if (!from?.width || !to?.width) return
+  document.documentElement.animate([{ translate: `${from.left - to.left}px ${from.top - to.top}px` }, { translate: '0px 0px' }],
+    { duration: 200, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', pseudoElement: `::view-transition-group(${SHARED_NAME})` })
+}
+const named = () => [...document.querySelectorAll('[style*="view-transition-name"]')].find((el) => el.style.viewTransitionName === SHARED_NAME)
+
 // Abre: `update` debe montar el modal (que lleva SHARED_NAME en su elemento equivalente).
 export function openShared(sourceEl, update) {
   resetMagnet(sourceEl) // el botón "Nuevo hábito" lleva imán: se captura en su sitio
   if (!sourceEl || !canViewTransition()) return update() // fallback: sin animación
   sourceEl.style.viewTransitionName = SHARED_NAME
-  quiet(document.startViewTransition(() => {
+  const from = boxOf(sourceEl)
+  let to
+  const t = quiet(document.startViewTransition(() => {
     sourceEl.style.viewTransitionName = ''
     flushSync(update)
-  })).finished.catch(() => {}).finally(() => { sourceEl.style.viewTransitionName = '' })
+    to = boxOf(named())
+  }))
+  t.ready.then(() => travel(from, to)).catch(() => {})
+  t.finished.catch(() => {}).finally(() => { sourceEl.style.viewTransitionName = '' })
 }
 
 // Cierra: `update` desmonta el modal y el nombre vuelve al elemento de origen.
 export function closeShared(sourceEl, update) {
   resetMagnet(sourceEl)
   if (!sourceEl?.isConnected || !canViewTransition()) return update()
+  const from = boxOf(named())
+  let to
   const t = quiet(document.startViewTransition(() => {
     flushSync(update)
-    if (sourceEl.isConnected) sourceEl.style.viewTransitionName = SHARED_NAME
+    if (sourceEl.isConnected) { sourceEl.style.viewTransitionName = SHARED_NAME; to = boxOf(sourceEl) }
   }))
+  t.ready.then(() => travel(from, to)).catch(() => {})
   t.finished.catch(() => {}).finally(() => { sourceEl.style.viewTransitionName = '' })
 }
 

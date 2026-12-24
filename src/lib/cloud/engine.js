@@ -4,7 +4,7 @@
 // - La ficha `meta` recuerda de qué cuenta son los datos locales y cuál fue la última versión común
 //   (huella por sección). Con ella se sabe quién cambió: solo local -> subir; solo la nube -> bajar;
 //   secciones distintas -> unir; la misma sección en ambos -> preguntar (Estadísticas no:
-//   los cierres de los dos lados se unen; tampoco Metas, Notas y diario, Resúmenes anuales ni Inversiones).
+//   los cierres de los dos lados se unen; tampoco Metas, Notas y diario, Resúmenes anuales, Inversiones ni Perfil).
 // - Si solo uno de los dos lados borró un año, antes de comparar se ajusta lo local (reconcilePurge, en purge.js).
 // - La apariencia va aparte: siempre queda la última elegida, y nunca provoca una pregunta, un aviso ni una copia.
 // - Toda escritura en la nube exige que siga en la versión conocida. Sin ficha (primer inicio de sesión)
@@ -16,6 +16,7 @@
 // los dos lados · 'foreign' los datos locales son de otra cuenta · 'gone' los datos de la nube se borraron ·
 // 'emptied' lo local quedó vacío o dañado y la nube tiene datos.
 import { baseOf, changedSections, differing, emptyDoc, isEmptyDoc, parseRow, SCHEMA, SECTIONS, summarize } from './document.js'
+import { stable } from '../digest.js'
 import { mergeLook, sameLook } from '../look.js'
 import { mergeStats } from '../stats.js'
 import { DEFAULT_CURRENCY, validateFinance } from '../finance.js'
@@ -23,6 +24,7 @@ import { hasMoney } from '../fx.js'
 import { mergeGoals } from '../goals.js'
 import { mergeInvestments } from '../investments.js'
 import { mergeNotes } from '../notes.js'
+import { mergeProfile } from '../profile.js'
 import { mergeYears } from '../years.js'
 import { purgedOf, reconcilePurge } from '../purge.js'
 
@@ -34,6 +36,7 @@ const UNION = {
   notes: (a, b, base) => mergeNotes(a, b, base),
   years: mergeYears,
   investments: (a, b, base) => mergeInvestments(a, b, base?.investments),
+  profile: mergeProfile,
 }
 const RETRY = [5000, 15000, 60000, 300000]
 const BLOCKED_RETRY = 3000
@@ -146,8 +149,10 @@ export function createEngine({ remote, local, lock = (fn) => fn(), canApply = ()
     const signup = !linked && !meta && !row && !hasMoney(doc.finance) && !doc.investments.items.length ? local.signupCurrency?.() || '' : ''
     const wanted = signup && (signup !== doc.finance.currency || !doc.finance.currencySet) ? { ...doc.finance, currency: signup, currencySet: true, rates: signup === doc.finance.currency ? doc.finance.rates : undefined } : doc.finance
     const pushLocal = async (prev) => {
-      const next = { ...doc, look, finance: validateFinance(wanted) }
-      if ((!sameLook(look, doc.look) || wanted !== doc.finance) && !load(next)) return 'blocked'
+      // Elegir lo de este dispositivo no quita insignias, XP ni foto que ya estaban en la cuenta.
+      const profile = row ? mergeProfile(doc.profile, cloud.profile) : doc.profile
+      const next = { ...doc, look, finance: validateFinance(wanted), profile }
+      if ((!sameLook(look, doc.look) || wanted !== doc.finance || stable(profile) !== stable(doc.profile)) && !load(next)) return 'blocked'
       return (await push(uid, next, prev)) ? 'done' : 'again'
     }
 

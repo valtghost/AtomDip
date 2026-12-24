@@ -169,3 +169,50 @@ export function quitsOn(habits, archive, slips, key, today) {
 export const slipWord = (kind, n = 1) => `${kind === 'quit_strict' ? 'recaída' : 'ocurrencia'}${n === 1 ? '' : 's'}`
 export const limitText = (h) => (h.habitKind === 'quit_strict' ? 'Dejar del todo' : `Moderar · hasta ${h.monthlyLimit} al mes (tope ${h.maxMonthlyLimit})`)
 export const CLEAN_NOTE = 'Un día sin registro cuenta como limpio: depende de lo que anotes.'
+
+// RACHA LIMPIA GENERAL. Días terminados seguidos en los que ningún hábito a dejar tuvo una recaída y ninguno a moderar pasó
+// de su límite. Los días en que no había ninguno de los dos ni suman ni rompen. carry: { streak, best } de un año borrado.
+// -> { current, best, days: ['YYYY-MM-DD'] (los limpios, en orden), active: hay alguno ahora }
+export function cleanStreak(habits, archive, slips, periodAt, today, carry = null, max = 3660) {
+  const list = histories(habits, archive, slips)
+  const failed = new Set(failedDays(habits, slips, periodAt, today, archive))
+  const days = []
+  let current = carry?.streak || 0
+  let best = Math.max(carry?.best || 0, current)
+  if (list.length) {
+    const floor = shift(today, -max)
+    const first = minKey(...list.map((x) => x.from))
+    for (let k = first > floor ? first : floor; k < today; k = shift(k, 1)) {
+      if (!list.some((x) => x.from <= k && (!x.to || k <= x.to))) continue
+      if (failed.has(k)) current = 0
+      else { days.push(k); best = Math.max(best, ++current) }
+    }
+  }
+  if (failed.has(today)) current = 0
+  return { current, best, days, active: habits.some(isQuit) }
+}
+
+// Lo mismo para cada hábito a dejar del todo, y solo por el tiempo en que lo fue (no cuando aún era «moderar»).
+// target: días que se buscan. -> [{ id, name, current, best, reached: día en que se llegó a target, o '' }]
+export function strictRuns(habits, archive, slips, today, target, carry = {}) {
+  return histories(habits, archive, slips).map((x) => {
+    let from = ''
+    let best = 0
+    let reached = ''
+    const close = (to) => {
+      const n = from ? daysBetween(from, to) : 0
+      best = Math.max(best, n)
+      if (n >= target && !reached) reached = shift(from, target - 1)
+    }
+    for (const v of x.versions) {
+      if (v.habitKind !== 'quit_strict') { if (from) close(shift(startOf(v), -1)); from = ''; continue }
+      const start = startOf(v) > x.from ? startOf(v) : x.from
+      if (!from) from = v === x.versions[0] && carry[x.id]?.from < start ? carry[x.id].from : start
+      const end = v.to || shift(today, -1)
+      for (const d of x.days) if (d >= from && d >= start && d <= (v.to || today)) { close(shift(d, -1)); from = shift(d, 1) }
+      if (v === x.versions.at(-1)) close(end)
+    }
+    const current = !x.gone && x.versions.at(-1).habitKind === 'quit_strict' ? daysBetween(from, shift(today, -1)) : 0
+    return { id: x.id, name: x.name, current, best, reached }
+  })
+}

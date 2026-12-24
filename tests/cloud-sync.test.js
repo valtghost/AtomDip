@@ -443,3 +443,28 @@ test('apariencia de la versión 7: se traduce sin contar como cambio, y el modo 
   await b.login('ana')
   assert.deepEqual([net.rows.get('ana').schema_version, b.local.read().look], [SCHEMA, { baseMode: 'light', neonMode: 'off', themeId: 'nordic-steel', at: 100, baseAt: 1 }])
 })
+
+test('perfil: dos dispositivos suman lo ganado sin preguntar y elegir uno no quita insignias', async () => {
+  const P = 'atomdip:profile:v1'
+  const prof = (x) => ({ badges: {}, xp: {}, goals: {}, focus: [], ...x })
+  const { net, a } = await linked()
+  const b = browser(net)
+  await b.login('ana')
+  if (b.kind()) await b.engine.resolve('cloud')
+  a.put(P, prof({ badges: { gym: '2026-05-31' }, xp: { '2026-05': { d: 100 } } }))
+  b.put(P, prof({ badges: { reader: '2026-06-30' }, xp: { '2026-05': { d: 90, c: 75 } } }))
+  for (const x of [a, b, a]) { x.engine.changed?.(); await x.engine.sync(); await x.engine.flush() }
+  assert.equal(a.kind(), undefined)
+  for (const x of [a, b]) {
+    const p = JSON.parse(x.map.get(P))
+    assert.deepEqual([p.badges, p.xp], [{ reader: '2026-06-30', gym: '2026-05-31' }, { '2026-05': { d: 100, c: 75 } }])
+  }
+  // Un tercero, con otros hábitos, impone los suyos: lo ganado sigue.
+  const c = browser(net)
+  c.habits('Otro')
+  await c.login('ana')
+  await c.engine.resolve('local')
+  assert.deepEqual(Object.keys(net.rows.get('ana').data.profile.badges).sort(), ['gym', 'reader'])
+  assert.deepEqual(Object.keys(JSON.parse(c.map.get(P)).badges).sort(), ['gym', 'reader'])
+  assert.deepEqual(net.names('ana'), ['Otro'])
+})

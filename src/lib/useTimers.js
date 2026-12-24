@@ -28,7 +28,10 @@ function createWaker(cb) {
 
 // Cuentas en curso, compartidas entre pestañas por localStorage. Cada cambio parte de lo guardado, y al
 // vencer una sola pestaña la da por terminada (y suena); las demás lo ven por el evento `storage`.
-export function useTimers(habits) {
+// onEnded([{ duration, day }]): cuentas que llegaron a cero (para la insignia del perfil).
+export function useTimers(habits, onEnded) {
+  const endedRef = useRef(onEnded)
+  endedRef.current = onEnded
   const habitsRef = useRef(habits)
   habitsRef.current = habits
   const memory = useRef({}) // si no hay localStorage, solo en esta pestaña
@@ -57,6 +60,7 @@ export function useTimers(habits) {
     if (!closed && !audioReady()) await new Promise((r) => setTimeout(r, 400))
     const r = navigator.locks ? await navigator.locks.request(TIMERS_KEY, claim) : claim()
     setRuns(r.runs)
+    if (r.ended.length) endedRef.current?.(r.ended)
     if (r.fired.length) setMuted(!(await playAlarm()))
   }, [read, write])
 

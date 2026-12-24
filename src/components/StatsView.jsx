@@ -6,6 +6,7 @@ import { formatMoney } from '../lib/finance.js'
 import { needsAdvice } from '../lib/plans.js'
 import { CLEAN_NOTE, COST, slipWord } from '../lib/quit.js'
 import { splitText } from '../lib/budgetSplit.js'
+import Fill from './Fill.jsx'
 import PillGroup from './SlidingPill.jsx'
 import { closingDayText, dayText, isClosingDay, LAST, monthName, pctOf, RANGES, rangeOf } from '../lib/stats.js'
 import { Field, selectCls } from './finance/Modal.jsx'
@@ -26,7 +27,7 @@ const spanText = (p) => `${dayText(p.start)} – ${dayText(p.end)}`
 function Bar({ pct }) {
   return (
     <div className="h-1.5 overflow-hidden rounded-full bg-slate-200 dark:bg-ink-700" aria-hidden="true">
-      <div className={`h-full rounded-full transition-all duration-500 motion-reduce:transition-none ${FILL[rangeOf(pct).id]}`} style={{ width: `${pct}%` }} />
+      <Fill pct={pct} className={FILL[rangeOf(pct).id]} />
     </div>
   )
 }

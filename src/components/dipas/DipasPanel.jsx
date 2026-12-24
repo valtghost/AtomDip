@@ -77,7 +77,7 @@ function footerText(p, web, webOk, viaProxy, synced) {
 }
 
 // Botones bajo el campo de texto: web, foto y voz.
-const tool = 'flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border transition-colors disabled:opacity-40'
+const tool = 'flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border disabled:opacity-40'
 const toolOff = 'border-slate-300 muted hover:bg-slate-100 dark:border-ink-600 dark:hover:bg-ink-700'
 
 const useIsMobile = () => {

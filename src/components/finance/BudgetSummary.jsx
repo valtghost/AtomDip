@@ -1,4 +1,5 @@
 import { SlidersHorizontal } from 'lucide-react'
+import Fill from '../Fill.jsx'
 import { formatMoney } from '../../lib/finance.js'
 import { splitText } from '../../lib/budgetSplit.js'
 
@@ -16,11 +17,12 @@ export function Bar({ value, pending = 0, max, color, label }) {
   const pendingPct = pending > 0 ? (max > 0 ? Math.min(100 - pct, (pending / max) * 100) : 100 - pct) : 0
   return (
     <div role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(pct)}
-      className="flex h-1.5 overflow-hidden rounded-full bg-slate-200 dark:bg-ink-700">
-      <div className="h-full rounded-full transition-all duration-500" style={{ width: `${pct}%`, backgroundColor: over ? OVER : color }} />
+      className="relative h-1.5 overflow-hidden rounded-full bg-slate-200 dark:bg-ink-700">
+      {/* El rayado ocupa todo el carril y se corre hasta donde llega; lo gastado se pinta encima. Así nada cambia de ancho. */}
       {pendingPct > 0 && (
-        <div className="h-full rounded-full opacity-60 transition-all duration-500" style={{ width: `${pendingPct}%`, backgroundImage: stripes(pendingOver ? OVER : color) }} />
+        <div className="bar-fill absolute inset-0 opacity-60" style={{ transform: `translate3d(${pct + pendingPct - 100}%, 0, 0)`, backgroundImage: stripes(pendingOver ? OVER : color) }} />
       )}
+      <div className="absolute inset-0"><Fill pct={pct} color={over ? OVER : color} /></div>
     </div>
   )
 }

@@ -19,7 +19,7 @@
 // CORTE. Es el 31 de diciembre, salvo con día de cierre propio: entonces el ciclo de enero empieza en diciembre y sus
 // días se conservan (ver cutsOf en yearArchive.js). Lo que queda se borra con el año siguiente.
 //
-// QUE NADA CAMBIE. La marca `purged` guarda la racha general y las de cada hábito a dejar tal como iban al corte, y los
+// QUE NADA CAMBIE. La marca `purged` guarda las rachas (general, limpia, financiera y las de cada hábito) tal como iban al corte, y los
 // hábitos cuentan desde el día siguiente (`since`). Lo ahorrado para una meta que aún existe se resume en ella (`saved`), y lo que
 // devolvió cada inversión, también (`returns`).
 // Los ciclos cerrados ya no se recalculan.
@@ -33,12 +33,12 @@ import { digestOf, stable } from './digest.js'
 import { isValidKey } from './dates.js'
 import { returnsUpTo } from './investments.js'
 import { validateFinance } from './finance.js'
-import { cycleStats, own } from './financeStats.js'
+import { controlStreak, cycleStats, own } from './financeStats.js'
 import { periodAt, periodOf, shiftDay, shiftMonth } from './periods.js'
 import { resolveGoals, savingsOf } from './goals.js'
 import { cutsOf } from './yearArchive.js'
-import { failedDays, isQuit, quitCarry } from './quit.js'
-import { periodStats, streaks } from './stats.js'
+import { cleanStreak, failedDays, isQuit, quitCarry } from './quit.js'
+import { habitRuns, periodStats, streaks } from './stats.js'
 import { startOf } from './timeline.js'
 import { tagKey } from './tags.js'
 import { validateData } from './useStore.js'
@@ -117,6 +117,7 @@ export function trimHabits(h, mark) {
   const keep = (list) => list.filter((v) => !old(v)).map(clamp)
   return validateData({ habits: keep(h.habits), completions: after(h.completions, to), archive: keep(h.archive || []), slips: after(h.slips, to), purged: mark })
 }
+const upToMoney = (f, to) => ({ expenses: f.expenses.filter((x) => x.date <= to), extras: f.extras.filter((x) => x.date <= to), incomes: f.incomes.filter((x) => x.date <= to) })
 const drop = (f, to) => ({ expenses: f.expenses.filter((x) => x.date > to), extras: f.extras.filter((x) => x.date > to), incomes: f.incomes.filter((x) => x.date > to) })
 export const trimFinance = (f, mark) => validateFinance({ ...f, ...drop(f, mark.to), purged: mark })
 
@@ -159,10 +160,15 @@ export function purgeYear(doc, { year, today, file, confirm, now = Date.now() })
 
   const run = streaks(h.habits, h.completions, to, today, h.archive, failedDays(h.habits, h.slips || {}, at, to, h.archive), h.purged)
   const best = streaks(h.habits, h.completions, today, today, h.archive, failedDays(h.habits, h.slips || {}, at, today, h.archive), h.purged).settled
-  const markH = { to, at: now, digest: digestOf(habitHistory(h, to)), streak: run.current, best: run.settled, quits: quitCarry(h.habits, h.archive || [], h.slips || {}, to, h.purged?.quits), ...(h.purged ? { prev: h.purged } : {}) }
+  // Las demás rachas del perfil, vistas al terminar el día de corte.
+  const next = shiftDay(to, 1)
+  const runs = habitRuns(h.habits, upTo(h.completions, to), next, h.archive, h.purged?.runs)
+  const clean = cleanStreak(h.habits, h.archive || [], upTo(h.slips, to), at, next, h.purged?.clean)
+  const control = controlStreak({ ...f, ...upToMoney(f, moneyTo) }, stats, shiftDay(moneyTo, 1))
+  const markH = { to, at: now, digest: digestOf(habitHistory(h, to)), streak: run.current, best: run.settled, quits: quitCarry(h.habits, h.archive || [], h.slips || {}, to, h.purged?.quits), runs, clean: { streak: clean.current, best: clean.best }, ...(h.purged ? { prev: h.purged } : {}) }
   const saved = savedFor(goals, f, moneyTo)
   const returns = returnsUpTo(f, moneyTo)
-  const markF = { to: moneyTo, at: now, digest: digestOf(financeHistory(f, moneyTo)), ...(saved.length ? { saved } : {}), ...(returns.length ? { returns } : {}), ...(f.purged ? { prev: f.purged } : {}) }
+  const markF = { to: moneyTo, at: now, digest: digestOf(financeHistory(f, moneyTo)), run: { streak: control.current, best: control.best }, ...(saved.length ? { saved } : {}), ...(returns.length ? { returns } : {}), ...(f.purged ? { prev: f.purged } : {}) }
   return { ...doc, habits: trimHabits(h, markH), finance: trimFinance(f, markF), stats: { ...stats, best: Math.max(stats.best, best) }, years: { ...doc.years, summaries } }
 }
 

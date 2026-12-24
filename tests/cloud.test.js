@@ -31,7 +31,7 @@ test('solo se sube la lista blanca: ni claves de IA, ni aceptación del proxy, n
   const row = toRow(buildDoc(raw))
   const text = JSON.stringify(row)
   for (const k of [...Object.values(KEYS), ODD]) assert.ok(!text.includes(k))
-  assert.deepEqual(Object.keys(row).sort(), ['app', 'dipas', 'finance', 'goals', 'habits', 'investments', 'look', 'notes', 'stats', 'years'])
+  assert.deepEqual(Object.keys(row).sort(), ['app', 'dipas', 'finance', 'goals', 'habits', 'investments', 'look', 'notes', 'profile', 'stats', 'years'])
   assert.deepEqual(Object.keys(row.dipas).sort(), ['messages', 'models', 'provider'])
   assert.deepEqual(Object.keys(row.habits).sort(), ['completions', 'habits'])
   assert.deepEqual(Object.keys(row.finance).sort(), Object.keys(defaultFinance()).sort())

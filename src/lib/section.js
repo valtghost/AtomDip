@@ -7,6 +7,7 @@ export const GOALS_KEY = 'atomdip:goals:v1'
 export const NOTES_KEY = 'atomdip:notes:v1'
 export const YEARS_KEY = 'atomdip:years:v1'
 export const INVESTMENTS_KEY = 'atomdip:investments:v1'
+export const PROFILE_KEY = 'atomdip:profile:v1'
 
 // -> { value, error }
 export function readSection(key, validate, store = localStorage) {

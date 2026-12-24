@@ -41,14 +41,18 @@ export function pauseRun(run, now) {
 
 // Termina las cuentas vencidas. exists(id): ¿sigue el hábito con temporizador? closed: primera lectura al
 // abrir la app (lo vencido no suena y lo de otros días se descarta).
-// -> { runs, fired: [ids que terminan ahora], changed }
+// ended: las que llegaron a cero desde la última vez, también con la app cerrada: [{ duration, day del fin }]. Pausar, descartar o
+// apagar el temporizador nunca pasa por aquí.
+// -> { runs, fired: [ids que terminan ahora], changed, ended }
 export function settle(runs, exists, now, { closed = false } = {}) {
   const today = toKey(new Date(now))
   const out = {}
   const fired = []
+  const over = []
   let changed = false
   for (const [id, run] of Object.entries(runs)) {
     const ended = run.status === 'running' && run.endsAt <= now ? run.endsAt : run.status === 'done' ? run.endedAt : 0
+    if (run.status === 'running' && ended && exists(id)) over.push({ duration: run.duration, day: toKey(new Date(ended)) })
     const old = ended ? toKey(new Date(ended)) !== today && (closed || run.ack) : run.status === 'paused' && run.day !== today
     if (old || (run.status === 'running' && ended && !exists(id))) { changed = true; continue }
     if (run.status !== 'running' || !ended) { out[id] = run; continue }
@@ -57,7 +61,7 @@ export function settle(runs, exists, now, { closed = false } = {}) {
     out[id] = { status: 'done', duration: run.duration, day: run.day, endedAt: ended, late, ack: false }
     if (!late) fired.push(id)
   }
-  return { runs: out, fired, changed }
+  return { runs: out, fired, changed, ended: over }
 }
 
 export const nextEnd = (runs) => Object.values(runs).reduce((min, r) => (r.status === 'running' ? Math.min(min, r.endsAt) : min), Infinity)

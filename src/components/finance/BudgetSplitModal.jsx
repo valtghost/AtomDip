@@ -13,7 +13,6 @@ function SplitBar({ draft, onChange }) {
   const bar = useRef(null)
   const handles = [useRef(null), useRef(null)]
   const drag = useRef(null) // { x, index | null }
-  const [dragging, setDragging] = useState(false)
   const total = splitTotal(draft)
   const scale = Math.max(100, total)
   const edges = [draft.needs, draft.needs + draft.wants]
@@ -28,7 +27,6 @@ function SplitBar({ draft, onChange }) {
     e.preventDefault()
     bar.current.setPointerCapture(e.pointerId)
     drag.current = { x: e.clientX, index: null }
-    setDragging(true)
     const r = bar.current.getBoundingClientRect()
     const px = edges.map((v) => r.left + (v / scale) * r.width)
     // Muy juntos (Gustos ≈ 0 %): se espera a ver hacia dónde arrastra; si no, uno quedaría atrapado.
@@ -43,7 +41,7 @@ function SplitBar({ draft, onChange }) {
     }
     onChange(moveBoundary(draft, drag.current.index, posAt(e.clientX)))
   }
-  const end = () => { drag.current = null; setDragging(false) }
+  const end = () => { drag.current = null }
 
   const onKeyDown = (index) => (e) => {
     const [min, max] = index === 0 ? [0, edges[1]] : [edges[0], total]
@@ -61,7 +59,7 @@ function SplitBar({ draft, onChange }) {
       className="relative flex h-11 cursor-ew-resize touch-pan-y select-none items-center">
       <div className="flex h-5 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-ink-700" aria-hidden="true">
         {BLOCKS.map((b) => (
-          <div key={b.id} className={`h-full ${dragging ? '' : 'transition-[width] duration-200'}`} style={{ width: `${(draft[b.id] / scale) * 100}%`, backgroundColor: b.color }} />
+          <div key={b.id} className="h-full" style={{ width: `${(draft[b.id] / scale) * 100}%`, backgroundColor: b.color }} />
         ))}
       </div>
       {edges.map((v, i) => (
@@ -69,7 +67,7 @@ function SplitBar({ draft, onChange }) {
           aria-label={`Límite entre ${BLOCKS[i].label} y ${BLOCKS[i + 1].label}`}
           aria-valuemin={i === 0 ? 0 : edges[0]} aria-valuemax={i === 0 ? edges[1] : total} aria-valuenow={v}
           aria-valuetext={`${BLOCKS[i].label} ${draft[BLOCKS[i].id]} %, ${BLOCKS[i + 1].label} ${draft[BLOCKS[i + 1].id]} %`}
-          className={`absolute top-1/2 h-8 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full border border-slate-300 bg-white shadow outline-none focus-visible:ring-2 focus-visible:ring-accent dark:border-ink-950 ${dragging ? '' : 'transition-[left] duration-200'}`}
+          className={`absolute top-1/2 h-8 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full border border-slate-300 bg-white shadow outline-none focus-visible:ring-2 focus-visible:ring-accent dark:border-ink-950`}
           style={{ left: `${(v / scale) * 100}%` }} />
       ))}
     </div>
