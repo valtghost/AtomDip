@@ -30,7 +30,8 @@ import { defaultYears, validateYears } from '../years.js'
 // 6: hora (time) en hábitos, carpetas y subtareas · 7: apariencia (look)
 // 8: apariencia con base (baseMode) y familias de temas (neonMode, themeId)
 // 9: mensajes de Dipas dictados o con foto (attach) y dudas de lectura en sus tarjetas
-// 10: metas, notas y diario, resúmenes anuales, año archivado (purged), otras monedas (fx) y suscripciones (sub)
+// 10: metas, notas y diario, resúmenes anuales, año reabierto (open) o borrado (purged), otras monedas (fx, rates,
+//     currencySet), suscripciones (sub) y metas y consejos en los cierres
 export const SCHEMA = 10
 export const MAX_BYTES = 3_000_000
 export const SECTIONS = ['habits', 'finance', 'dipas', 'stats', 'look', 'goals', 'notes', 'years']
@@ -61,7 +62,7 @@ export const toRow = (doc) => ({ app: 'atomdip', ...doc })
 
 // Última comprobación antes de subir: exactamente los campos de la lista blanca, válidos y sin claves.
 // Devuelve la fila o lanza Error.
-const SHAPE = { habits: ['habits', 'completions', 'archive', 'slips', 'purged'], finance: [...Object.keys(defaultFinance()), 'purged'], dipas: ['provider', 'models', 'messages'], stats: [...Object.keys(defaultStats()), 'financeClosings'], look: Object.keys(defaultLook()), goals: Object.keys(defaultGoals()), notes: Object.keys(defaultNotes()), years: Object.keys(defaultYears()) }
+const SHAPE = { habits: ['habits', 'completions', 'archive', 'slips', 'purged'], finance: [...Object.keys(defaultFinance()), 'currencySet', 'rates', 'purged'], dipas: ['provider', 'models', 'messages'], stats: [...Object.keys(defaultStats()), 'financeClosings'], look: Object.keys(defaultLook()), goals: Object.keys(defaultGoals()), notes: Object.keys(defaultNotes()), years: [...Object.keys(defaultYears()), 'open', 'seen'] }
 const only = (x, keys) => x && typeof x === 'object' && !Array.isArray(x) && Object.keys(x).every((k) => keys.includes(k))
 export function checkedRow(doc) {
   const row = toRow(doc)
@@ -144,7 +145,7 @@ export function rebaseLook(meta, raw) {
   return { ...meta, prints: { ...meta.prints, look: hash(stable(validateLook(before))) } }
 }
 
-// stamps: cuándo cambió cada meta, nota y entrada del diario (para unirlas); purged: hasta dónde estaba archivado.
+// stamps: cuándo cambió cada meta, nota y entrada del diario (para unirlas); purged: hasta dónde estaba borrado.
 export const baseOf = (doc) => ({ prints: fingerprint(doc), processed: processedOf(doc), stamps: { goals: stampsOf(Object.fromEntries(doc.goals.items.map((g) => [g.id, g])), goalStamp), ...noteStamps(doc.notes) }, purged: purgedOf(doc) })
 export const differing = (a, b) => changedSections(a, baseOf(b))
 

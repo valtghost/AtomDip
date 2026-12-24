@@ -70,7 +70,7 @@ const withArchive = (archive) => (archive?.length ? { archive } : {})
 
 const withSlips = (slips) => (slips && Object.keys(slips).length ? { slips } : {})
 
-// Valida y normaliza { habits, completions, archive?, slips?, purged? (año archivado, ver marks.js) }. Lanza Error con mensaje legible si no es válido.
+// Valida y normaliza { habits, completions, archive?, slips?, purged? (año borrado, ver marks.js) }. Lanza Error con mensaje legible si no es válido.
 export function validateData(data) {
   if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('El archivo no contiene datos de AtomDip.')
   if (data.app && data.app !== EXPORT_APP) throw new Error('El archivo no es un respaldo de AtomDip.')
@@ -177,8 +177,9 @@ export function buildBackup(state, extra = {}, now = new Date()) {
   return { app: EXPORT_APP, version: EXPORT_VERSION, exportedAt: now.toISOString(), ...safeExtra, habits: state.habits, completions: state.completions, ...withArchive(state.archive), ...withSlips(state.slips), ...(state.purged ? { purged: state.purged } : {}) }
 }
 
-export function downloadJson(name, text) {
-  const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }))
+export const downloadJson = (name, text) => downloadFile(name, text, 'application/json')
+export function downloadFile(name, text, type) {
+  const url = URL.createObjectURL(new Blob([text], { type }))
   const a = document.createElement('a')
   a.href = url
   a.download = name
@@ -324,7 +325,7 @@ export function useStore() {
     completions: state.completions, // solo lectura
     archive: state.archive || NONE, // cómo eran los hábitos en días pasados (timeline.js)
     slips: state.slips || NO_SLIPS, // recaídas y ocurrencias (quit.js), solo lectura
-    purged: state.purged, // hasta dónde está archivado el detalle (marks.js)
+    purged: state.purged, // hasta dónde se borró el detalle (marks.js)
     slip,
     isDone,
     toggle,

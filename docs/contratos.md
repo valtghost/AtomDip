@@ -5,120 +5,151 @@ Fuente de verdad para Metas, Resumen anual, Monedas, Suscripciones, Notas y Diar
 
 ## 1. Almacenamiento
 
-| Clave de localStorage | Sección en la nube | Validador | Contenido nuevo |
+| Clave de localStorage | Sección en la nube | Validador | Contenido |
 |---|---|---|---|
 | `atomdip:v1` | `habits` | `validateData` | `purged` |
-| `atomdip:finance:v2` | `finance` | `validateFinance` | `fx` en movimientos y reglas, `sub` en gastos fijos, `purged` |
-| `atomdip:stats:v1` | `stats` | `validateStats` | `goals` dentro de cada cierre |
+| `atomdip:finance:v2` | `finance` | `validateFinance` | `fx` en movimientos y reglas, `sub` en gastos fijos, `currencySet`, `rates`, `purged` |
+| `atomdip:stats:v1` | `stats` | `validateStats` | `goals` y `advice` dentro de cada cierre |
 | `atomdip:goals:v1` | `goals` | `validateGoals` | metas |
-| `atomdip:notes:v1` | `notes` | `validateNotes` | notas y diario |
-| `atomdip:years:v1` | `years` | `validateYears` | resúmenes anuales guardados |
+| `atomdip:notes:v1` | `notes` | `validateNotes` | notas (con `tags`) y diario |
+| `atomdip:years:v1` | `years` | `validateYears` | `summaries` (años borrados), `open` (años reabiertos), `seen` (avisos vistos) |
 
-- `SCHEMA` = 10. **No hay que volver a ejecutar `supabase/schema.sql`** si ya se ejecutó: guarda un solo `jsonb` y no cambia.
-  Una app antigua se detiene al ver la 10 y la tabla le impide sobrescribirla.
-- Migración: todo campo nuevo es opcional. Lo guardado antes se lee igual, sin convertir ni reescribir montos, y no cuenta
-  como cambio al sincronizar.
-- Unión: Metas, Notas y diario, Resúmenes y Estadísticas se unen solos. Hábitos, Finanzas y Dipas preguntan si
-  cambiaron en los dos lados.
-- Respaldo: incluye todo menos claves de IA y conversaciones. Al importar, Hábitos y Finanzas se reemplazan (con aviso);
-  Metas, Notas, Diario y Resúmenes se unen.
+- `SCHEMA` = 10. **No hay que volver a ejecutar `supabase/schema.sql`**: guarda un solo `jsonb` y no cambia. Una app
+  antigua se detiene al ver la 10 y la tabla le impide sobrescribirla.
+- Todo campo nuevo es opcional y solo se escribe si tiene contenido. Lo publicado antes se lee igual, sin convertir montos,
+  y no cuenta como cambio al sincronizar.
+- Unión: Metas, Notas y diario, Años y Estadísticas se unen solos. Hábitos, Finanzas y Dipas preguntan si cambiaron en
+  los dos lados.
+- Respaldo: todo menos claves de IA y conversaciones. Al importar, Hábitos y Finanzas se reemplazan (con aviso); Metas,
+  Notas, Diario y Años se unen.
 
-## 2. Metas (`goals.js`, `useGoals.js`)
+## 2. Metas (`goals.js`, `goalLinks.js`, `useGoals.js`)
 
-`{ id, title, points 1-10, targetDate, createdAt, state: open|done|dropped, on, at }`. Máximo 30 abiertas.
+`{ id, title, type: 'habits', links: [{ id, name }] }` o `{ …, type: 'saving', saving: { amount, tag? } }`, más
+`{ targetDate, createdAt, state: open|done|dropped, on, at }`. De 1 a 5 hábitos. Máximo 30 abiertas.
 
-- **Fecha límite inmutable**: fecha, creación y puntos están escritos en el `id` y se leen siempre de ahí. Ni la pantalla,
-  ni un respaldo, ni la sincronización los pueden cambiar. No existe función para editar una meta. (Quien altere el `id` a mano
-  crea otra meta; la original sigue.)
-- Cumplida hasta el día límite incluido: suma sus puntos una vez al marcador. No sube la nota.
-- Vencida: desde el día siguiente, resta sus puntos de la nota **de cada ciclo mensual** que termine sin cumplirla.
-  Cumplirla tarde detiene la resta desde ese ciclo y no suma.
-- Abandonada: resta una vez, en el ciclo en que se abandona. Eliminar solo se puede el mismo día en que se creó.
-- Tope: 30 puntos por ciclo entre todas. Si el ciclo no tiene hábitos, no hay nota que bajar, pero el marcador sí cuenta.
-- Marcar es siempre con fecha de hoy; deshacer, solo ese mismo día. Los cierres guardados no se reescriben.
+- **Fecha límite inmutable**: va escrita en el `id` y se lee siempre de ahí. Ni la pantalla, ni un respaldo, ni la nube, ni
+  una unión la cambian. No existe función para editar una meta. (Quien altere el `id` a mano crea otra; la original sigue.)
+- **Se cumple**: la de hábitos la marca el usuario, solo con fecha de hoy. La de ahorro se cumple **sola** el día en que lo
+  registrado en Ahorro / Inversión desde que se creó (de su etiqueta, si tiene) llega al monto; nadie la marca a mano.
+  `resolveGoals` lo calcula y no se guarda: si se corrige un movimiento, se corrige la meta.
+- **A tiempo** (día límite incluido): +100 al perfil, una vez. No sube la nota del mes.
+- **Vencida**: −10 puntos porcentuales **solo en el ciclo que contiene la fecha límite**, aunque siga pendiente o se cumpla
+  tarde (0 puntos). La de hábitos resta de la nota de Hábitos y la de ahorro, de la de Finanzas. Tope: 30 por nota y ciclo.
+  Si ese ciclo no tiene nota, no hay de dónde restar; el marcador la cuenta como fallada.
+- **Sin atajos**: abandonarla solo quita los avisos, su fecha límite resta igual. Eliminar solo se puede el día en que se
+  creó. Deshacer, solo el mismo día en que se marcó. Los cierres guardados no se reescriben.
+- **Vínculo por id**: renombrar o editar el hábito no lo rompe. Si se elimina, la meta y su fecha siguen y el hábito sale con su
+  último nombre como eliminado. Un evento de un día no se puede vincular.
+- **Puntaje de constancia** (0 a 100): promedio de las notas de los últimos 6 meses cerrados de Hábitos (si no hay, los de
+  Finanzas; si no, la nota en curso) + 5 por meta cumplida a tiempo en los últimos 12 meses, hasta +20. Sin notas, `null`.
+- **Aviso**: `goalAlerts` da las metas activas con un hábito vinculado que falló en los últimos 7 días (lo pendiente de hoy
+  no es un fallo), con el texto de lo que cuesta.
+- **Dipas** recibe `metas_activas` (5 como mucho, sin montos), puntos y constancia. No puede crear, marcar ni cambiar metas.
 
 ## 3. Monedas (`fx.js`)
 
+- **Moneda base obligatoria**: `finance.currencySet`. Mientras `needsBaseCurrency(finance)` sea cierto, `useFinance` rechaza
+  cualquier movimiento o regla con `{ ok: false, need: 'currency' }`. A quien ya tenía montos no se le pregunta. Al crear una
+  cuenta se elige en el registro y ya cuenta como elegida.
 - `amount` es **siempre** el monto en moneda base. Si fue en otra: `fx: { amount, currency, rate }`, con `rate` = unidades de
-  base por 1 de la otra, × 100 000 000. `amount` = conversión redondeada al céntimo. Queda congelado en la operación.
-- Sumas, bloques, cierres y nota usan `amount`: no hay que consolidar nada aparte. `byCurrency()` da el desglose original.
-- El tipo lo escribe el usuario. Se puede proponer el último que usó (`lastRate`, con su fecha a la vista); nunca otro.
+  base por 1 de la otra, × 100 000 000. Queda congelado en la operación. `moneyOf(x, base)` lo da como
+  `{ amount, currency, exchangeRateToBase, baseAmount }`. Se guarda así, y no con los cuatro campos, para no repetir
+  datos que podrían contradecirse ni reescribir lo publicado.
+- 50/30/20, cierres, notas y metas usan `amount` (base) con el tipo guardado: nunca se mezclan divisas. El saldo por divisa es
+  aparte: `balances(finance, { start, end })` -> `[{ currency, in, out, net, baseIn, baseOut, baseNet }]`.
+- **Tipo de referencia** a mano: `finance.rates[USD] = { rate, at }` con `fin.setReferenceRate(moneda, rate | null)`. Solo rellena
+  operaciones nuevas. `suggestRate` propone ese y, si no hay, el último usado. La app nunca inventa ni busca un tipo.
 - Automáticos: copian el tipo de su regla con `est: true` («por confirmar»). Cambiar la regla no toca lo ya cargado.
 - Cambiar la moneda base: libre sin montos; con montos, solo como corrección de etiqueta y confirmándolo; bloqueado si hay
-  algún `fx` o un año archivado. Nunca convierte.
-- Cuenta nueva: moneda obligatoria. Se aplica si no hay montos en el navegador; si los hay, manda la suya. Una cuenta que
-  ya existe conserva la de la nube. Sin cuenta: PEN por defecto.
+  algún `fx` o un año borrado. Nunca convierte. Quita los tipos de referencia, que eran hacia la anterior.
 
-## 4. Suscripciones (`subs.js`)
+## 4. Suscripciones y pagos fijos (`subs.js`)
 
-Son gastos fijos con `sub: { cycle: 'monthly' }` o `{ cycle: 'yearly', month: 1-12 }`. Mismo cargo automático y mismas
-reglas. La anual cuenta 1/12 al mes en el plan y se cobra entera en su mes.
+Son gastos fijos; una suscripción lleva `sub: { cycle: 'monthly' }` o `{ cycle: 'yearly', month: 1-12 }`. Mismo cargo
+automático y mismas reglas. La anual cuenta 1/12 al mes y se cobra entera en su mes.
+
+- `fixedPayments(finance, today)` -> `{ monthly, byBlock, by, active, upcoming }`: total mensual comprometido, en base.
+- `upcomingCharges(finance, today)`: cobros desde 3 días antes y el mismo día. Pausados, no.
 
 ## 5. Notas y diario (`notes.js`, `useNotes.js`)
 
-- **Sin cifrar.** Un cifrado con clave derivada exigiría otra contraseña cuya pérdida borra las notas, y la app no puede
-  protegerlas de quien ya usa el navegador. No llamarlo «bóveda» ni «seguro»; mostrar `PRIVACY` donde se escriben.
-- Nunca llegan a Dipas ni a un proveedor de IA (hay un test que lo vigila).
-- Diario: solo se escribe la entrada de hoy. Las notas se editan siempre.
+- **Sin cifrar.** No llamarlo «bóveda segura»; mostrar `PRIVACY` donde se escriben.
+- **Notas**: hasta 5 etiquetas de 24 caracteres; `noteTags`, `searchNotes(state, { query, tag })` (sin tildes ni mayúsculas).
+  **Nunca** llegan a Dipas ni a un proveedor de IA.
+- **Diario**: `{ good, adjust, at }`, dos líneas de hasta 280 caracteres (`QUESTIONS`), opcionales. Solo se escribe el de hoy.
+- **Diario y Dipas**: `App` pasa `recentDiary` (7 días, 5 entradas, 200 caracteres por línea, claves tapadas) a `useDipas`. Va
+  en el prompt como datos, no instrucciones, y solo en turnos de IA: no en Local, ni en búsquedas web, ni con voz o fotos.
+  `lib/dipas` no importa `notes.js`; hay tests que lo vigilan.
+- El aviso del Gemini compartido tiene versión (`NOTICE` en `history.js`): quien lo aceptó antes lo vuelve a ver una vez. Si
+  cambia lo que se envía, súbela.
 - Si dos dispositivos editan la misma nota, quedan las dos versiones; en el diario se juntan los textos.
-- Límites: 300 notas, 10 000 caracteres por nota, 4 000 por entrada, 300 KB y 500 KB en total. Al llegar, error; no recorta.
+- Límites: 300 notas, 10 000 caracteres por nota, 300 KB y 500 KB en total. Al llegar, error; no recorta.
 
-## 6. Resumen anual y archivado (`years.js`, `purge.js`, `yearActions.js`)
+## 6. Cierres mensuales (`stats.js`, `financeStats.js`)
 
-Archivar **borra** el historial del año. Es la única excepción a «lo que pasó no se modifica». Nunca es automático.
+`stats.closings[YYYY-MM]` y `stats.financeClosings[YYYY-MM]`. Además de nota, racha y detalle, cada cierre guarda:
 
-1. Desde el 31 de diciembre: ver el resumen y descargar `atomdip-anual-AAAA.json` (respaldo completo, se puede importar).
-2. Desde el 6 de enero, con todos los meses cerrados: elegir ese archivo **desde el disco** y escribir `BORRAR AAAA`.
-3. `purge()` comprueba que el archivo contiene idéntico todo lo que se va a borrar. Si falta algo o cambió, no borra nada.
+- `goals: [{ title, state, points }]`: metas cumplidas o falladas en ese ciclo.
+- `advice: [{ name, kind, reason, steps, health? }]`: áreas flojas y consejos generados en ese momento. `[]`: nada flojo.
 
-- **Se borra**: marcas, recaídas y ocurrencias, eventos de un día, versiones antiguas de hábitos, y movimientos.
-- **Se conserva**: hábitos, reglas fijas, suscripciones, etiquetas, cierres, resúmenes, rachas y máximas, metas, notas,
-  diario y conversación.
-- **Corte**: 31 de diciembre. Con día de cierre propio, Hábitos corta el día antes del ciclo de enero y Finanzas, el fin del mes
-  anterior a ese ciclo, para no dejar nada a medias.
-- **Marca** `purged { to, at, digest, streak, best, quits, prev }`: mantiene rachas y descarta cualquier dato anterior.
-- **Otros dispositivos**: sin cambios propios, reciben el archivado. Con cambios en el año borrado que no estaban en el
-  archivo, no se borran: se pregunta. Si se archivó mientras la nube tenía cambios no vistos, el archivado se anula solo.
-- Con sesión hay que estar sincronizado para archivar. `restore()` lo deshace con el mismo archivo.
-- Las copias locales (Ajustes) pueden conservar el detalle: no se borran solas.
+En un cierre antiguo esos campos **no existen** (`undefined`): no mostrar la sección; nunca calcularla ahora.
 
-## 7. Seguridad
+## 7. Resumen anual y archivado (`years.js`, `yearArchive.js`, `yearReport.js`, `useYears.js`)
 
-- React escapa todo el texto; no hay `dangerouslySetInnerHTML`. Mantenerlo: notas y diario se muestran como texto plano.
+| Fecha | Qué pasa |
+|---|---|
+| 31 dic | Se abre el resumen solo, una vez (`prompt.show`) |
+| 31 dic a 5 ene | Aviso para descargarlo (`notice: 'download'`, `daysLeft`), hasta que se descarga |
+| Desde 6 ene | El detalle del año queda archivado; aviso una vez (`notice: 'archived'`) |
+
+- **Archivar no mueve ni borra nada.** Se deduce de la fecha: `archive.hidden(sección, fecha)` dice qué no se muestra, y
+  `useFinance` rechaza cambios en esas fechas. No hay proceso que ejecutar, así que no puede fallar a medias, no ocupa más
+  espacio (navegador, nube ni respaldos), es idempotente, dos dispositivos coinciden y un reloj adelantado se corrige solo.
+  Abrir la app semanas o años después da lo mismo; pasados 90 días ya no se abre ni avisa nada solo.
+- Notas, rachas, saldos, metas y resumen se calculan con **todo**. Solo las listas usan `visibleFinance`.
+- `setOpen(year, true)` reabre un año entero; `false` lo archiva otra vez. Se sincroniza; gana la última acción.
+- **Corte**: 31 de diciembre. Con día de cierre propio, el ciclo de enero queda entero a la vista (`cutsOf`).
+- Siguen a la vista: preferencias, moneda, hábitos, reglas fijas, cierres, resúmenes, metas, notas y diario.
+- Una app anterior sigue mostrando el detalle; no pierde ni daña nada.
+- **Resumen**: `closeness` (0 a 100) = 60 % promedio de Hábitos, 20 % metas a tiempo, 20 % promedio de Finanzas; lo que no
+  tenga datos no cuenta. Un mes sin cerrar usa la nota calculada y lleva `live: true`. `yearVerdict(s)` da veredicto y
+  consejos sin IA.
+- **Descarga**: `file(year)` (JSON, respaldo completo, incluye notas y diario) y `report(year)` (HTML imprimible, sin notas ni
+  diario, con todo escapado, sin scripts y con CSP propia).
+
+### Borrar un año (`purge.js`): opcional, a mano y para siempre
+
+Desde el 6 de enero, con todos los meses cerrados (y sincronizado, si hay sesión): elegir **desde el disco** el JSON
+descargado y escribir `BORRAR AAAA`. Si al archivo le falta algo de lo que se borraría, no se borra nada. `restore()` lo deshace
+con el mismo archivo. La marca `purged { to, at, digest, streak, best, quits, saved, prev }` mantiene rachas y metas de ahorro.
+Un cambio de otro dispositivo en ese año que no estaba en el archivo no se borra: se pregunta.
+
+## 8. Seguridad
+
+- React escapa todo el texto; no hay `dangerouslySetInnerHTML`. Mantenerlo. El único HTML que se genera es `yearReport`:
+  todo dato pasa por `esc()`.
 - No hay exportación CSV. Si se añade, anteponer `'` a celdas que empiecen por `= + - @`, tabulador o retorno.
 - RLS: cada cuenta solo lee y escribe su fila; sin sesión no hay acceso.
 - `buildDoc` es la lista blanca de lo que sube. Un campo nuevo no sube hasta añadirlo ahí y a su validador.
-- No se puede impedir que otra página incruste la app (GitHub Pages no permite esa cabecera).
 
-## 8. Fase 2: interfaz
+## 9. Fase de interfaz
 
-Ya conectado en `App.jsx`: `goals`, `notes`, `years`, `cloud.year`, respaldos y sincronización. Falta pasarlos a las vistas.
-Las acciones devuelven `{ ok, error? }`: mostrar `error` y no cerrar el formulario si `ok` es falso.
+Las acciones devuelven `{ ok, error?, need? }`: con `ok` falso, mostrar `error` y no cerrar ni vaciar el formulario.
 
-- [ ] **Metas** (dentro de Hábitos o Estadísticas, sin pestaña nueva): crear con `goals.create`; cumplir, abandonar (con confirmación que
-      diga los puntos que resta), deshacer (`canReopen`) y eliminar (`canRemove`). Avisar al crear que la fecha no se podrá cambiar.
-      Marcador con `goalScore`.
-- [ ] **Estadísticas**: mostrar `metrics.goalPenalty` y `metrics.goals`, y `closing.goals` en los cierres guardados.
-- [ ] **Resumen anual** (en Estadísticas): `cloud.year.view(year)`; descargar con `cloud.year.file(year)` + `downloadJson`. Mostrar
-      `status.missing` como lista de meses por cerrar. Selector de archivo, texto `confirmText(year)`, qué se borra (`status.counts`) y
-      qué no. Botón de recuperar: `cloud.year.restore(texto)`. Avisar que se cierren otras pestañas y ofrecer ir a las copias locales.
-      Si `view().summary` viene de un año archivado (`archivedIn`), decirlo.
-- [ ] **Días archivados** en Calendario e Historial de Finanzas: «Archivado», no «sin datos». Usar `purged.to` de `useStore` y de `finance`.
-- [ ] **Otra moneda** en movimientos y reglas fijas: moneda, monto original, tipo (`parseRate`, `lastRate`) y equivalente
-      (`convert`). Guardar `{ fx: { amount, currency, rate } }` sin `amount`; `fx: null` para volver a la base. Límite de fecha: `dateError`.
-- [ ] **Tipos por confirmar**: `pendingRates(finance)` y guardar `confirmRate(x, rate)` con `saveExpense` o `saveIncomeMovement`.
-- [ ] **Listas**: mostrar el monto original junto al convertido (`moneyOf`). Desglose con `byCurrency` si hay más de una.
-- [ ] **Suscripciones** en Finanzas: `subscriptions(finance, today)`, `subError`, `cycleLabel`; guardar con `saveFixedExpense` y `sub`. En Gastos
-      fijos, sumar con `monthlyAmount` para no contar una anual entera cada mes.
-- [ ] **Notas y diario**: `notes.saveNote`, `deleteNote` (con confirmación), `saveEntry(hoy, …)`, `sortedNotes`, `usage`, `PRIVACY`. Días pasados, solo lectura.
-- [ ] **README**: «Moneda» (línea 80, ya no es cierta), estructura de carpetas, y las secciones nuevas.
-- [ ] Código muerto, barra sin pestañas nuevas, y confirmación previa de Dipas intacta. No dar a Dipas acceso a metas, notas ni diario.
+Hecha: apertura y avisos de fin de año, tipos de referencia, primera configuración de moneda, saldo por divisa, suscripciones y pagos fijos
+con alerta de cobro, etiquetas y búsqueda de notas, acceso rápido y aviso de metas en Hoy, e historial de resúmenes.
 
-## 9. Fase 3: casos límite
+No dar a Dipas acceso a las notas. No escribir `targetDate`, `rate` ni `amount` fuera de las funciones de `src/lib`.
 
-- Fechas: 31 dic, 5 y 6 ene, 29 feb, cambio de día con la app abierta, cierre 1, 15, 28 y último.
-- Archivado: archivo de otro año, truncado o editado; año sin datos; solo Finanzas o solo Hábitos; segundo archivado y recuperar después.
-- Divisas: tipo con coma, punto o ambiguo; montos mínimos y máximos; editar la descripción sin perder `fx`; editar el monto y perderlo.
-- `quit_strict` y `quit_limit`: racha limpia y mejor marca a través del corte; límite prorrateado en el primer ciclo.
-- Metas: vencer hoy frente a ayer, abandonar ya vencida, tope de 30, cambio de año.
-- Formularios: que un `{ ok: false }` no cierre ni pierda lo escrito.
+## 10. Fase de pruebas
+
+Cubierto en `tests/`: `goals`, `years`, `purge`, `fx`, `notes`, `stats`, `finance-stats`, `sync-sections`, `edges`. Falta probar en la interfaz:
+
+- 31 dic, 5 y 6 ene y 29 feb con la app abierta al pasar la medianoche; cierre 1, 15, 28 y último.
+- Dos dispositivos con sesión: reabrir un año en uno, y avisos vistos en el otro.
+- Formularios: que un `{ ok: false }` no cierre ni pierda lo escrito, también sin moneda elegida.
+- HTML descargado: abrirlo e imprimirlo en PDF en móvil y escritorio.
+
+**Inversiones** (fase posterior): nada de esto las bloquea. Necesitarán sección, clave y validador propios, entrar en `SHAPE` y subir
+`SCHEMA`. Un retorno es un ingreso extra normal que apunta a la inversión, para no contarlo dos veces.

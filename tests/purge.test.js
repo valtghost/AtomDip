@@ -1,7 +1,8 @@
-// Archivar un año: solo con archivo descargado y confirmación, sin mover ninguna nota, racha ni saldo.
+// Borrar el detalle de un año: solo con archivo descargado y confirmación, sin mover ninguna nota, racha ni saldo.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { habitHistory, archivedIn, confirmText, cutsOf, purgeStatus, purgeYear, restoreYear, yearView } from '../src/lib/purge.js'
+import { habitHistory, archivedIn, confirmText, purgeStatus, purgeYear, restoreYear, yearView } from '../src/lib/purge.js'
+import { cutsOf } from '../src/lib/yearArchive.js'
 import { createYearActions, yearFile } from '../src/lib/yearActions.js'
 import { buildDoc } from '../src/lib/cloud/document.js'
 import { createLocal } from '../src/lib/cloud/local.js'
@@ -9,7 +10,7 @@ import { closeFinanceMonth, financeStats } from '../src/lib/financeStats.js'
 import { closeMonth, monthStats, periodAt, shiftDay, shiftMonth, validateStats } from '../src/lib/stats.js'
 import { quitsOn, quitStats } from '../src/lib/quit.js'
 import { periodOf as moneyPeriod, periodSummary, validateFinance } from '../src/lib/finance.js'
-import { createGoal, defaultGoals } from '../src/lib/goals.js'
+import { createGoal, defaultGoals, savingProgress } from '../src/lib/goals.js'
 import { mergeYears, validateYears } from '../src/lib/years.js'
 import { fromKey } from '../src/lib/dates.js'
 import { processRecurring } from '../src/lib/recurrence.js'
@@ -41,13 +42,13 @@ function sample({ closingDay = 'last', close = true, today = TODAY } = {}) {
     extras: months.map((m, i) => ({ id: `x${i}`, amount: 100000, date: `${m}-02`, description: 'sueldo', createdAt: i })),
     expenses: months.flatMap((m, i) => [['needs', 45000], ['wants', 30000], ['savings', 20000]].map(([block, amount], j) => ({ id: `e${i}${j}`, amount, date: `${m}-1${j}`, block, tag: block === 'needs' ? 'comida' : '', createdAt: i }))),
   }, today)
-  const goals = createGoal(defaultGoals(), { title: 'Meta', points: 5, targetDate: '2026-12-10' }, '2026-11-01', 1)
+  const goals = createGoal(createGoal(defaultGoals(), { title: 'Meta', type: 'habits', habitIds: ['leer'], targetDate: '2026-12-10' }, { habits, today: '2026-11-01', now: 1 }), { title: 'Fondo', type: 'saving', amount: 60000, targetDate: '2027-03-10' }, { today: '2026-11-01', now: 2 })
   let stats = validateStats({ closingDay, closingDayAt: 1 })
   if (close) for (const m of [...months.slice(0, 4)]) {
     try { stats = closeMonth(stats, { ...h, goals, today }, m, { now: 1 }) } catch (e) { if (!/sin nota|nada|programado/i.test(e.message)) throw e }
     try { stats = closeFinanceMonth(stats, { finance, today }, m, { now: 1 }) } catch (e) { if (!/faltan/.test(e.message)) throw e }
   }
-  return buildDoc({ habits: h, finance, stats, goals, notes: { notes: [{ id: 'n', title: 'Nota' }], journal: { '2026-10-10': { text: 'antes' } } } })
+  return buildDoc({ habits: h, finance, stats, goals, notes: { notes: [{ id: 'n', title: 'Nota' }], journal: { '2026-10-10': { good: 'antes' } } } })
 }
 const file = (doc, year = Y, today = TODAY) => yearFile(doc, year, today).text
 const purge = (doc, over = {}) => purgeYear(doc, { year: Y, today: TODAY, file: file(doc), confirm: confirmText(Y), now: 5, ...over })
@@ -94,11 +95,14 @@ test('el archivo tiene que contener todo lo que se borra: cualquier cambio poste
   assert.throws(() => purge(doc, { file: file(doc, 2025) }), /anual de 2026/)
 })
 
-for (const closingDay of ['last', 1, 15, 28]) test(`al archivar no cambia nada de lo que sigue (cierre: ${closingDay})`, () => {
+for (const closingDay of ['last', 1, 15, 28]) test(`al borrar no cambia nada de lo que sigue (cierre: ${closingDay})`, () => {
   const doc = sample({ closingDay })
   assert.deepEqual(purgeStatus(doc, Y, TODAY).missing, { habits: [], finance: [] })
   const out = purge(doc)
   assert.deepEqual(seen(out, TODAY), seen(doc, TODAY))
+  const fund = (d) => savingProgress(d.goals.items.find((g) => g.type === 'saving'), d.finance, TODAY) // lo ahorrado antes del corte sigue contando
+  assert.equal(fund(doc).saved, 60000)
+  assert.deepEqual(fund(out), fund(doc))
   // Y sigue igual al terminar el ciclo de enero.
   const later = '2027-02-20'
   const { goals } = doc
@@ -121,21 +125,22 @@ test('corte: 31 de diciembre, o antes si el ciclo de enero empieza en diciembre;
   assert.deepEqual(cutsOf(sample({ closingDay: 15 }).stats, Y), { habits: '2026-12-15', finance: '2026-11-30' })
 })
 
-test('lo archivado queda cerrado: ni se recalcula, ni se añade, ni lo rehacen los cargos fijos', () => {
+test('lo borrado queda cerrado: ni se recalcula, ni se añade, ni lo rehacen los cargos fijos', () => {
   const out = purge(sample())
-  assert.throws(() => closeMonth(out.stats, { ...out.habits, goals: out.goals, today: TODAY }, '2026-12', { force: true }), /archiv/)
-  assert.throws(() => closeFinanceMonth(out.stats, { finance: out.finance, today: TODAY }, '2026-12', { force: true }), /archivó/)
+  assert.throws(() => closeMonth(out.stats, { ...out.habits, goals: out.goals, today: TODAY }, '2026-12', { force: true }), /borr/)
+  assert.throws(() => closeFinanceMonth(out.stats, { finance: out.finance, today: TODAY }, '2026-12', { force: true }), /borró/)
   const back = { ...out.finance, fixedExpenses: out.finance.fixedExpenses.map((r) => ({ ...r, lastProcessed: '' })) }
   assert.ok(processRecurring(back, TODAY).expenses.every((x) => x.date > '2026-12-31'))
   // Un documento viejo no puede colar marcas anteriores.
   assert.equal(validateData({ ...out.habits, completions: { '2026-12-30': ['leer'], '2027-01-02': ['leer'] } }).completions['2026-12-30'], undefined)
 })
 
-test('resumen: se guarda al archivar, igual al que se veía, y ya no se recalcula con lo que queda', () => {
+test('resumen: se guarda al borrar, igual al que se veía, y ya no se recalcula con lo que queda', () => {
   const doc = sample()
   const live = yearView(doc, Y, TODAY)
   assert.deepEqual([live.finance.income, live.finance.spent, live.finance.tags], [400000, 380000, [{ tag: 'comida', amount: 180000 }]])
-  assert.equal(live.goals.dropped + live.goals.met, 0)
+  assert.equal(live.goals.met, 0)
+  assert.equal(live.goals.failed, 1)
   const out = purge(doc)
   assert.equal(archivedIn(out, Y), true)
   assert.deepEqual({ ...yearView(out, Y, TODAY), at: 0 }, live)
@@ -224,7 +229,7 @@ test('archivo que no es de este año, de otra app o con el año como texto: no b
   assert.equal(JSON.stringify(doc), frozen)
 })
 
-test('un intento fallido nunca cambia el documento, y un año sin detalle no se puede archivar', () => {
+test('un intento fallido nunca cambia el documento, y un año sin detalle no se puede borrar', () => {
   const doc = sample()
   const frozen = JSON.stringify(doc)
   const bad = [
@@ -245,7 +250,7 @@ const onlyHabits = (over = {}) => {
   return { ...doc, finance: validateFinance({ currency: 'PEN' }, TODAY) }
 }
 
-test('solo Finanzas: archiva solo los movimientos del año y deja Hábitos intacto', () => {
+test('solo Finanzas: borra solo los movimientos del año y deja Hábitos intacto', () => {
   const doc = onlyFinance()
   assert.equal(purgeStatus(doc, Y, TODAY).counts.marks, 0)
   assert.ok(purgeStatus(doc, Y, TODAY).counts.movements > 0)
@@ -274,7 +279,7 @@ test('solo Finanzas: sin cerrar, con archivo de otro doc o antes del 6 de enero,
   assert.equal(JSON.stringify(doc), frozen)
 })
 
-test('solo Hábitos: archiva solo las marcas y el detalle del año, y conserva Finanzas', () => {
+test('solo Hábitos: borra solo las marcas y el detalle del año, y conserva Finanzas', () => {
   const doc = onlyHabits()
   const s = purgeStatus(doc, Y, TODAY)
   assert.ok(s.counts.marks > 0)

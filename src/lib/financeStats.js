@@ -7,6 +7,7 @@
 //    nota   = (I − desvío) / I, entre 0 y 100 (100 solo si no hay desvío)
 //  - Lo que falta en Ahorro solo resta cuando el ciclo ya terminó: antes aún se puede apartar.
 //  - Ahorrar de más no resta. Se cuenta lo registrado: apartar dinero es registrarlo en ese bloque.
+//  - Una meta de ahorro que vence sin cumplirse resta 10 puntos en el ciclo de su fecha límite (goals.js).
 //  - Sin ingresos o sin gastos registrados no hay nota (null), que no es 0 % ni 100 %.
 //
 // RACHA. Ciclos terminados seguidos sin exceso en Necesidades ni Gustos y sin gastar más de lo que entró. Un
@@ -17,6 +18,8 @@
 import { isValidKey } from './dates.js'
 import { BLOCKS, isValidCurrency, MAX_CENTS, periodSummary } from './finance.js'
 import { allocate, isValidSplit, splitOf, SPLIT_KEYS } from './budgetSplit.js'
+import { goalsPenalty, goalStats, validateRows } from './goals.js'
+import { closingAdvice, validateAdvice } from './plans.js'
 import { cap, dayText, isMonth, monthName, periodAt, periodOf, rangeOf, shiftDay, shiftMonth } from './periods.js'
 
 const PENDING_MONTHS = 12
@@ -41,8 +44,11 @@ export function score(income, split, spent, finished) {
   return { pct, blocks, deviation, clean: !over && total <= income }
 }
 
+const less = (pct, rows) => (pct == null ? null : Math.max(0, pct - goalsPenalty(rows)))
+
 // Un ciclo calculado ahora con los movimientos actuales. tags: las etiquetas que más pesan en cada bloque.
-export function cycleStats(finance, period, today) {
+// goals: metas resueltas (opcional). La nota ya las descuenta: { goals: filas, goalPenalty }.
+export function cycleStats(finance, period, today, goals) {
   const s = periodSummary(finance, period, today)
   const finished = period.end < today
   const r = score(s.total, s.split, Object.fromEntries(s.blocks.map((b) => [b.id, b.spent])), finished)
@@ -51,7 +57,8 @@ export function cycleStats(finance, period, today) {
     for (const e of s.expenses) if (e.block === id && e.tag) by.set(e.tag, (by.get(e.tag) || 0) + e.amount)
     return [...by].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).slice(0, 2).map(([tag, amount]) => ({ tag, amount }))
   }
-  return { ...period, finished, income: s.total, split: s.split, currency: finance.currency, ...r, blocks: r.blocks.map((b) => ({ ...b, tags: top(b.id) })) }
+  const g = goalStats(goals, period, today, 'saving')
+  return { ...period, finished, income: s.total, split: s.split, currency: finance.currency, ...r, pct: less(r.pct, g.rows), goals: g.rows, goalPenalty: g.penalty, blocks: r.blocks.map((b) => ({ ...b, tags: top(b.id) })) }
 }
 
 const firstDate = (f) => [...f.incomes, ...f.extras, ...f.expenses].reduce((a, x) => (!a || x.date < a ? x.date : a), '')
@@ -79,20 +86,20 @@ const isClean = (c) => score(c.income, c.split, spentOf(c), true).clean
 const spentOf = (c) => Object.fromEntries(c.blocks.map((b) => [b.id, b.spent]))
 
 // Todo lo que muestran Estadísticas y Dipas. due: el último ciclo terminado, si falta cerrarlo.
-export function financeStats(finance, stats, today) {
+export function financeStats(finance, stats, today, goals) {
   const o = own(stats)
   const period = periodAt(today, o)
   const pending = []
   for (let i = 1; i <= PENDING_MONTHS; i++) {
     const p = periodOf(shiftMonth(period.month, -i), o)
     if (o.closings[p.month]) continue
-    const c = cycleStats(finance, p, today)
+    const c = cycleStats(finance, p, today, goals)
     if (c.pct != null) pending.push(c)
   }
   const prev = shiftMonth(period.month, -1)
   const last = Object.keys(o.closings).sort().at(-1)
   return {
-    today, period, ...cycleStats(finance, period, today),
+    today, period, ...cycleStats(finance, period, today, goals),
     streak: runTo(finance, stats, prev, today),
     pending, due: pending[0]?.month === prev ? pending[0] : null, last: last ? o.closings[last] : null, closings: o.closings, closingDay: stats.closingDay,
   }
@@ -106,7 +113,7 @@ export function weakBlocks(c, finished = c.finished ?? true) {
 }
 
 // Cierra un ciclo, o lo recalcula si force es true. -> stats nuevo, o lanza Error legible.
-export function closeFinanceMonth(stats, { finance, today }, month, { force = false, now = Date.now() } = {}) {
+export function closeFinanceMonth(stats, { finance, today, goals }, month, { force = false, now = Date.now() } = {}) {
   if (!isMonth(month)) throw new Error('Ese mes no es válido.')
   const o = own(stats)
   const old = o.closings[month]
@@ -114,12 +121,12 @@ export function closeFinanceMonth(stats, { finance, today }, month, { force = fa
   const name = monthName(month)
   if (old && !force) throw new Error(`${cap(name)} ya está cerrado en Finanzas con ${old.pct} %.`)
   if (p.end >= today) throw new Error(`El periodo de ${name} termina el ${dayText(p.end)}: se puede cerrar desde el ${dayText(shiftDay(p.end, 1))}.`)
-  if (finance.purged && p.start <= finance.purged.to) throw new Error(`El detalle de ${name} se archivó: ${old ? 'su cierre ya no se puede recalcular' : 'ya no se puede cerrar'}.`)
-  const c = cycleStats(finance, p, today)
+  if (finance.purged && p.start <= finance.purged.to) throw new Error(`El detalle de ${name} se borró: ${old ? 'su cierre ya no se puede recalcular' : 'ya no se puede cerrar'}.`)
+  const c = cycleStats(finance, p, today, goals)
   if (c.pct == null) throw new Error(`En ${name} faltan ingresos o gastos registrados: ${old ? 'se conserva el cierre que tenías' : 'queda sin nota'}.`)
   const closing = {
     month, start: p.start, end: p.end, income: c.income, split: splitOf(finance), currency: c.currency, blocks: c.blocks.map(({ id, spent }) => ({ id, spent })),
-    streak: runTo(finance, stats, month, today, month), closedAt: old?.closedAt ?? now, ...(old ? { recalculatedAt: now, was: old.was ?? old.pct } : {}),
+    ...(goals ? { goals: c.goals } : {}), advice: closingAdvice('finance', c), streak: runTo(finance, stats, month, today, month), closedAt: old?.closedAt ?? now, ...(old ? { recalculatedAt: now, was: old.was ?? old.pct } : {}),
   }
   return { ...stats, financeClosings: { ...o.closings, [month]: validateFinanceClosing(month, closing) } }
 }
@@ -136,12 +143,15 @@ export function validateFinanceClosing(month, c) {
   if (!income || Object.values(spent).includes(null) || !isValidSplit(c.split) || !isValidCurrency(c.currency)) return null
   const { needs, wants, savings } = c.split
   const split = { needs, wants, savings }
-  const { pct, blocks } = score(income, split, spent, true)
-  if (pct == null) return null
+  const { pct: raw, blocks } = score(income, split, spent, true)
+  if (raw == null) return null
+  const goals = validateRows(c.goals)
+  const pct = less(raw, goals)
   const recalculatedAt = time(c.recalculatedAt)
   return {
     month, start: c.start, end: c.end, pct, range: rangeOf(pct).id, income, split, currency: c.currency, blocks: blocks.map(({ id, assigned, spent: s }) => ({ id, assigned, spent: s })),
     streak: Number.isInteger(c.streak) && c.streak >= 0 && c.streak <= MAX_CYCLES ? c.streak : 0, closedAt: time(c.closedAt),
+    ...(Array.isArray(c.goals) ? { goals } : {}), ...(Array.isArray(c.advice) ? { advice: validateAdvice(c.advice) } : {}),
     ...(recalculatedAt ? { recalculatedAt, was: Number.isInteger(c.was) && c.was >= 0 && c.was <= 100 ? c.was : pct } : {}),
   }
 }

@@ -5,7 +5,7 @@ import { NOTES_KEY, useSection } from './section.js'
 
 const today = () => toKey(new Date())
 
-// Notas y diario. Cada acción devuelve { ok, error? }. No pasar nunca estos datos a useDipas.
+// Notas y diario. Cada acción devuelve { ok, error? }. A useDipas solo se le pasa recentDiary(notes, hoy), nunca `notes`.
 export function useNotes() {
   const [notes, update, status] = useSection(NOTES_KEY, validateNotes)
   const actions = useMemo(() => ({

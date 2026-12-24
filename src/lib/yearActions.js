@@ -1,10 +1,11 @@
-// Resumen anual y archivado del año sobre lo guardado en este navegador (sin React). Funciona con o sin cuenta.
+// Resumen anual, descargas y borrado manual del año sobre lo guardado en este navegador (sin React). Funciona con o sin cuenta.
 // local: createLocal() · lock(fn): exclusión entre pestañas (la misma de la sincronización) · synced(): con sesión, sube y
 // baja lo pendiente y dice si quedó al día (cloud.settled, en useCloud).
 import { toKey } from './dates.js'
 import { purgeStatus, purgeYear, restoreYear, yearView } from './purge.js'
 import { buildBackup } from './useStore.js'
-import { dueYear, summaryFrom } from './years.js'
+import { dueYear, summaryFrom, yearVerdict } from './years.js'
+import { yearReport } from './yearReport.js'
 
 const CHANGED = ['habits', 'finance', 'stats', 'years']
 
@@ -26,9 +27,11 @@ export function createYearActions({ local, lock = (fn) => fn(), synced = async (
     }
   }
   return {
-    // Todo lo que muestra la pantalla: { year, summary, downloadable, status: purgeStatus }.
-    view: (year = dueYear(today())) => { const doc = local.read(); return { year, summary: yearView(doc, year, today()), downloadable: today() >= summaryFrom(year), status: purgeStatus(doc, year, today()) } },
+    // Todo lo que muestra la pantalla: { year, summary, verdict: yearVerdict, downloadable, status: purgeStatus }.
+    view: (year = dueYear(today())) => { const doc = local.read(); const summary = yearView(doc, year, today()); return { year, summary, verdict: yearVerdict(summary), downloadable: today() >= summaryFrom(year), status: purgeStatus(doc, year, today()) } },
     file: (year) => yearFile(local.read(), year, today()),
+    // Resumen imprimible (HTML), sin notas ni diario: { name, text, type }.
+    report: (year) => ({ name: `atomdip-resumen-${year}.html`, text: yearReport(yearView(local.read(), year, today())), type: 'text/html;charset=utf-8' }),
     // file: texto leído del archivo que el usuario eligió en su disco (nunca el que se acaba de generar).
     purge: (year, { file, confirm }) => attempt(async () => {
       if (!(await synced())) throw new Error('Primero hay que sincronizar: así no se borra nada que otro dispositivo haya cambiado. Revisa tu conexión y prueba de nuevo.')

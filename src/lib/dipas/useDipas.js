@@ -65,8 +65,9 @@ export const planQuery = (topics) => `Consejos prácticos con respaldo de fuente
 const newMsg = (role, fields) => ({ id: uid(), role, ts: Date.now(), ...fields })
 
 // Estado del chat, ajustes (proveedor, claves, modelos) y bucle de herramientas de Dipas.
-// store: { habits, archive, completions, isDone, saveHabits, deleteHabit, finance, saveExtra, saveExpense, deleteFixedExpense, saveFixedIncome, startTimer, stats: useStats() } (datos y
-// acciones actuales de la app; las de Finanzas son las mismas que usan sus modales).
+// store: { habits, archive, completions, isDone, saveHabits, deleteHabit, finance, saveExtra, saveExpense, deleteFixedExpense, saveFixedIncome, startTimer, stats: useStats(),
+// archivedYear: (sección, fecha) -> año archivado o 0, diary: recentDiary(notas, hoy) } (datos y acciones actuales de la
+// app; las de Finanzas son las mismas que usan sus modales). Nunca recibe las notas, solo ese extracto del diario.
 export function useDipas(store) {
   const initial = useRef(null)
   if (!initial.current) initial.current = readStorage()
@@ -138,6 +139,7 @@ export function useDipas(store) {
   const runner = useMemo(() => createToolRunner({
     getHabits: () => storeRef.current.habits,
     getArchive: () => storeRef.current.archive || [],
+    getArchivedYear: (section, date) => storeRef.current.archivedYear?.(section, date) || 0,
     getCompletions: () => storeRef.current.completions || {},
     isDone: (id, date) => storeRef.current.isDone(id, date),
     getFinance: () => storeRef.current.finance,
@@ -214,7 +216,7 @@ export function useDipas(store) {
           streamState: streamStateRef.current,
           onNotice,
           opts: {
-            ...route, system: buildSystemPrompt(new Date(), splitOf(storeRef.current.finance), provider === 'local' ? null : statsSnapshot(storeRef.current.stats.current())), messages: msgs, tools: TOOL_DEFS, signal: controller.signal, onToken: hooks.onToken,
+            ...route, system: buildSystemPrompt(new Date(), splitOf(storeRef.current.finance), provider === 'local' ? null : statsSnapshot(storeRef.current.stats.current()), provider === 'local' ? null : storeRef.current.diary), messages: msgs, tools: TOOL_DEFS, signal: controller.signal, onToken: hooks.onToken,
             // env solo lo usa el modo Local (no sale del navegador; los proveedores de red lo ignoran).
             env: {
               userText, today: toKey(new Date()), dialog: dialogRef.current,
@@ -510,8 +512,9 @@ export function useDipas(store) {
         } catch (e) {
           return { ok: false, error: e.message }
         }
+        const saved = storeRef.current.saveExpense(res.expense)
+        if (saved?.ok === false) return { ok: false, error: saved.error } // año archivado, o sin moneda principal
         resolvedRef.current.add(id)
-        storeRef.current.saveExpense(res.expense)
         const g = res.summary.gasto
         resultText = `Registrado: −${g.amount_text} · ${g.description} · ${g.block}${g.tag ? ` · ${g.tag}` : ''} · ${g.date === today ? 'hoy' : fmtOnceLong(g.date)}.`
         content = { estado: 'confirmado', tipo: 'expense', ...res.summary }
@@ -524,8 +527,9 @@ export function useDipas(store) {
         } catch (e) {
           return { ok: false, error: e.message }
         }
+        const saved = storeRef.current.saveExtra(res.extra)
+        if (saved?.ok === false) return { ok: false, error: saved.error }
         resolvedRef.current.add(id)
-        storeRef.current.saveExtra(res.extra)
         const r = res.summary.registrado
         resultText = `Registrado: +${r.amount_text} · ${r.description} · ${r.date === today ? 'hoy' : fmtOnceLong(r.date)}.`
         content = { estado: 'confirmado', tipo: 'income', ...res.summary }
@@ -537,9 +541,12 @@ export function useDipas(store) {
         } catch (e) {
           return { ok: false, error: `No se pudo aplicar: ${e.message}` }
         }
+        // Primero el movimiento: es lo único que puede rechazar la fecha, y así no queda nada a medias.
+        for (const [save, x] of [[storeRef.current.saveExtra, res.extra], [storeRef.current.saveFixedIncome, res.rule]]) {
+          const saved = x && save(x)
+          if (saved?.ok === false) return { ok: false, error: saved.error }
+        }
         resolvedRef.current.add(id)
-        if (res.rule) storeRef.current.saveFixedIncome(res.rule)
-        if (res.extra) storeRef.current.saveExtra(res.extra)
         if (res.events.length) storeRef.current.saveHabits(res.events)
         resultText = `Guardado: ${res.done.join('; ')}.`
         content = { estado: 'confirmado', tipo: 'finance', aplicado: res.done, desmarcado: proposal.items.filter((i) => !i.include).map((i) => i.title || i.name || i.description) }

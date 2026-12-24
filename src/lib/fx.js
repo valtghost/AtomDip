@@ -5,8 +5,12 @@
 // moneda y tipo de cambio de ESA operación, congelados. Sin `fx`, el movimiento es en la moneda base (así son todos
 // los datos anteriores: no hay nada que migrar).
 //
+// Es lo mismo que guardar { amount, currency, exchangeRateToBase, baseAmount } en cada operación, y moneyOf devuelve esos
+// cuatro datos con esos nombres; en el almacenamiento `amount` sigue siendo el de la base para no cambiar lo ya guardado.
+//
 // TIPO DE CAMBIO: unidades de moneda base por 1 unidad de la otra, como entero × 1e8. Lo escribe el usuario; la app
-// no lo busca ni lo inventa, solo puede proponer el último que usó (lastRate).
+// no lo busca ni lo inventa, solo puede proponer uno (suggestRate): el de referencia que escribió en los ajustes de
+// Finanzas (finance.rates) o, sin él, el último que usó. Proponer no cambia ninguna operación ya guardada.
 //
 // MOVIMIENTOS AUTOMÁTICOS: el ingreso, gasto fijo o suscripción en otra moneda guarda su propio `fx` con el tipo que
 // dio el usuario. Cada cargo lo copia con `est: true` («por confirmar»): cuenta desde ya con ese tipo y
@@ -76,8 +80,12 @@ export function settleMoney(item, prev) {
   return prev?.fx && item.amount !== undefined && item.amount !== prev.amount ? { ...item, fx: undefined } : item
 }
 
-// Los cuatro datos de cualquier movimiento: monto original, moneda, tipo de cambio y monto en moneda base.
-export const moneyOf = (x, base) => (x.fx ? { amount: x.fx.amount, currency: x.fx.currency, rate: x.fx.rate, base: x.amount, est: !!x.fx.est } : { amount: x.amount, currency: base, rate: RATE_SCALE, base: x.amount, est: false })
+// Los cuatro datos de cualquier movimiento o regla: monto original, moneda, tipo de cambio (número: 3.75) y monto en
+// moneda base. rate: el mismo tipo como entero exacto. est: por confirmar.
+export function moneyOf(x, base) {
+  const { amount, currency, rate, est = false } = x.fx || { amount: x.amount, currency: base, rate: RATE_SCALE }
+  return { amount, currency, exchangeRateToBase: rate / RATE_SCALE, baseAmount: x.amount, rate, est }
+}
 
 const movements = (f) => [...f.expenses, ...f.extras, ...f.incomes]
 
@@ -85,6 +93,22 @@ const movements = (f) => [...f.expenses, ...f.extras, ...f.incomes]
 export function lastRate(finance, currency) {
   const x = movements(finance).filter((m) => m.fx?.currency === currency && !m.fx.est).reduce((a, b) => (!a || b.date > a.date || (b.date === a.date && b.createdAt > a.createdAt) ? b : a), null)
   return x ? { rate: x.fx.rate, date: x.date } : null
+}
+
+// ---------- Tipos de referencia ----------
+// finance.rates: { USD: { rate, at } }, editables a mano. Solo rellenan el campo de una operación nueva.
+
+export function validateRates(raw, base) {
+  const src = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {}
+  return Object.fromEntries(Object.keys(src).sort().filter((c) => c !== base && isValidCurrency(c) && isRate(src[c]?.rate)).slice(0, 40)
+    .map((c) => [c, { rate: src[c].rate, at: Number.isSafeInteger(src[c].at) && src[c].at > 0 ? src[c].at : 0 }]))
+}
+// -> { rate, source: 'reference' | 'last', date? } o null
+export function suggestRate(finance, currency) {
+  const ref = finance.rates?.[currency]
+  if (ref) return { rate: ref.rate, source: 'reference' }
+  const last = lastRate(finance, currency)
+  return last && { ...last, source: 'last' }
 }
 
 // Cargos automáticos con el tipo por confirmar, los más recientes primero: [{ list, x }].
@@ -98,19 +122,42 @@ export function byCurrency(list, base) {
   for (const x of list) {
     const m = moneyOf(x, base)
     const g = map.get(m.currency) || { currency: m.currency, amount: 0, base: 0, count: 0 }
-    map.set(m.currency, { ...g, amount: g.amount + m.amount, base: g.base + m.base, count: g.count + 1 })
+    map.set(m.currency, { ...g, amount: g.amount + m.amount, base: g.base + m.baseAmount, count: g.count + 1 })
   }
   return { base: list.reduce((a, x) => a + x.amount, 0), by: [...map.values()].sort((a, b) => b.base - a.base) }
+}
+
+// Saldo de cada moneda por separado en un periodo { start, end } (sin él, todo), la base primero. Nunca suma dos monedas:
+// in, out y net van en la suya; baseNet, en la base con el tipo guardado en cada operación. La suma de baseNet es
+// siempre el Disponible del periodo (periodSummary.available).
+// -> [{ currency, in, out, net, baseIn, baseOut, baseNet }]
+export function balances(finance, { start = '', end = '' } = {}) {
+  const inside = (l) => l.filter((x) => (!start || x.date >= start) && (!end || x.date <= end))
+  const map = new Map([[finance.currency, { currency: finance.currency, in: 0, out: 0, baseIn: 0, baseOut: 0 }]])
+  const add = (list, side, baseSide) => {
+    for (const x of inside(list)) {
+      const m = moneyOf(x, finance.currency)
+      const g = map.get(m.currency) || { currency: m.currency, in: 0, out: 0, baseIn: 0, baseOut: 0 }
+      map.set(m.currency, { ...g, [side]: g[side] + m.amount, [baseSide]: g[baseSide] + m.baseAmount })
+    }
+  }
+  add([...finance.incomes, ...finance.extras], 'in', 'baseIn')
+  add(finance.expenses, 'out', 'baseOut')
+  return [...map.values()].map((g) => ({ ...g, net: g.in - g.out, baseNet: g.baseIn - g.baseOut }))
 }
 
 // ---------- Moneda base ----------
 
 export const hasMoney = (f) => [f.expenses, f.extras, f.incomes, f.fixedIncomes, f.fixedExpenses].some((l) => l.length > 0)
 
+// La moneda base es obligatoria: hasta elegirla (al crear la cuenta o la primera vez que se abre Finanzas) no se guarda
+// ningún monto. `currencySet` lo recuerda. Quien ya tenía montos ya la eligió con ellos.
+export const needsBaseCurrency = (f) => !f.currencySet && !f.purged && !hasMoney(f)
+
 // Cambiarla nunca convierte lo guardado:
 //  'free'    aún no hay montos
 //  'relabel' hay montos: solo se puede decir que YA estaban en esa moneda (corrige la etiqueta, exige confirmarlo)
-//  'blocked' hay operaciones con tipo de cambio o un año archivado, que dependen de la moneda actual
+//  'blocked' hay operaciones con tipo de cambio o un año borrado, que dependen de la moneda actual
 export function currencyChange(f, to) {
   if (to === f.currency) return 'same'
   if (f.purged || [...movements(f), ...f.fixedIncomes, ...f.fixedExpenses].some((x) => x.fx)) return 'blocked'

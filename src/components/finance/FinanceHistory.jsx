@@ -31,7 +31,7 @@ function rangeFor(preset, today, period, custom) {
 }
 
 // Historial con filtros, resumen por etiqueta y lista cronológica.
-export default function FinanceHistory({ finance, period, today, onEdit, onDelete }) {
+export default function FinanceHistory({ finance, hiddenTo = '', period, today, onEdit, onDelete }) {
   const { currency } = finance
   const [preset, setPreset] = useState('period')
   const [custom, setCustom] = useState(() => ({ from: period.start, to: period.end }))
@@ -58,8 +58,8 @@ export default function FinanceHistory({ finance, period, today, onEdit, onDelet
   const spent = sumCents(expenses)
   const earned = sumCents(extras) + sumCents(incomes)
   const money = (c) => formatMoney(c, currency)
-  // Año archivado: ahí no es que falten datos, es que ya no se guarda el detalle.
-  const cut = finance.purged?.to
+  // Año archivado o borrado: ahí no es que falten datos, es que no se listan.
+  const cut = hiddenTo
   const archived = !!cut && (!from || from <= cut)
   const allArchived = archived && !!to && to <= cut
   const hasFilters = kind !== 'expenses' || tag || block || query || preset !== 'period'
@@ -186,7 +186,7 @@ export default function FinanceHistory({ finance, period, today, onEdit, onDelet
             <h2 className="shrink-0 section-title">Movimientos <span className="text-sm font-normal muted">({rows.length})</span></h2>
             <ExpandingSearch value={query} onChange={setQuery} className="min-w-0 flex-1" />
           </div>
-          {archived && <p className="rounded-lg bg-slate-100 px-3 py-2.5 text-xs muted dark:bg-ink-800">Archivado: el detalle hasta el {fromKey(cut).toLocaleDateString('es', { day: 'numeric', month: 'long', year: 'numeric' })} se quitó al archivar. Los totales del año están en Estadísticas › Año.</p>}
+          {archived && <p className="rounded-lg bg-slate-100 px-3 py-2.5 text-xs muted dark:bg-ink-800">Archivado: el detalle hasta el {fromKey(cut).toLocaleDateString('es', { day: 'numeric', month: 'long', year: 'numeric' })} no se lista. El resumen, y reabrirlo si no lo borraste, está en Estadísticas › Año.</p>}
           <MovementList rows={rows} currency={currency} onEdit={onEdit} onDelete={onDelete} empty={allArchived ? 'Archivado.' : 'No hay movimientos con estos filtros. Prueba con otro rango o quita alguno.'} />
         </div>
       </div>

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { toKey } from './dates.js'
 import { useToday } from './useToday.js'
+import { resolveGoals } from './goals.js'
 import { closeFinanceMonth, financeStats } from './financeStats.js'
 import { closeMonth, defaultStats, monthStats, setClosingDay, validateStats } from './stats.js'
 import { markSuspect } from './cloud/suspect.js'
@@ -22,8 +23,10 @@ export function readStats(store = localStorage) {
   }
 }
 
-export function useStats({ habits, completions, archive, slips, purged, goals, finance }) {
+// goals (en lo que devuelve): las metas ya resueltas con Finanzas; es lo que se pinta y lo que cuenta en las notas.
+export function useStats({ habits, completions, archive, slips, purged, goals: saved, finance }) {
   const today = toKey(useToday())
+  const goals = useMemo(() => resolveGoals(saved, finance, today), [saved, finance, today])
   const initial = useRef(null)
   if (!initial.current) initial.current = readStats()
   const [stats, setStats] = useState(initial.current.stats)
@@ -60,7 +63,7 @@ export function useStats({ habits, completions, archive, slips, purged, goals, f
   }, [])
 
   const metrics = useMemo(() => monthStats(habits, completions, stats, today, archive, slips, { goals, purged }), [habits, completions, stats, today, archive, slips, goals, purged])
-  const money = useMemo(() => financeStats(finance, stats, today), [finance, stats, today])
+  const money = useMemo(() => financeStats(finance, stats, today, goals), [finance, stats, today, goals])
 
   // La racha máxima solo sube.
   useEffect(() => {
@@ -68,7 +71,7 @@ export function useStats({ habits, completions, archive, slips, purged, goals, f
   }, [metrics.settled, stats.best, update])
 
   return {
-    stats, metrics, money, storageError,
+    stats, metrics, money, goals, storageError,
     dismissStorageError: useCallback(() => setStorageError(null), []),
     // Datos del momento, también justo después de un cambio y antes de volver a pintar (Dipas).
     current: useCallback(() => live.current, []),

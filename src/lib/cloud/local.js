@@ -48,7 +48,8 @@ export function createLocal(store = globalThis.localStorage, announce = () => gl
       try {
         for (const [k, v] of next) if (k === FINANCE_KEY) saveFinance(v, store); else store.setItem(k, JSON.stringify(v))
       } catch {
-        for (const [k, v] of before) { try { if (v === null) store.removeItem(k); else store.setItem(k, v) } catch {} }
+        // Dos vueltas: la primera libera lo que había crecido y la segunda repone lo que entonces no cupo.
+        for (let i = 0; i < 2; i++) for (const [k, v] of before) { try { if (v === null) store.removeItem(k); else store.setItem(k, v) } catch {} }
         throw fail('quota')
       }
       announce()

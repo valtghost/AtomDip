@@ -71,19 +71,19 @@ async function pair(doc = yearDoc()) {
 const oldMarks = (doc) => Object.keys(doc.habits.completions).filter((k) => k < '2027').length
 
 test('metas y notas de dos dispositivos se unen solas, sin preguntar ni perder nada', async () => {
-  let s = createGoal(defaultGoals(), { title: 'Correr', points: 5, targetDate: '2027-06-01' }, '2027-01-02', 1)
+  let s = createGoal(defaultGoals(), { title: 'Correr', type: 'saving', amount: 100, targetDate: '2027-06-01' }, { today: '2027-01-02', now: 1 })
   const id = s.items[0].id
   const { net, a, b } = await pair(buildDoc({ goals: s, notes: saveNote({ notes: [], journal: {} }, { title: 'Lista', body: 'uno' }, 1) }))
   const nid = a.local.read().notes.notes[0].id
-  a.edit((d) => ({ ...d, goals: settleGoal(d.goals, id, 'done', TODAY, 10), notes: saveEntry(saveNote(d.notes, { id: nid, body: 'de A' }, 10), TODAY, { text: 'mañana' }, TODAY, 10) }))
-  b.edit((d) => ({ ...d, goals: createGoal(d.goals, { title: 'Leer', points: 3, targetDate: '2027-02-01' }, TODAY, 11), notes: saveEntry(saveNote(d.notes, { id: nid, body: 'de B' }, 11), TODAY, { text: 'noche' }, TODAY, 11) }))
+  a.edit((d) => ({ ...d, goals: settleGoal(d.goals, id, 'dropped', TODAY, 10), notes: saveEntry(saveNote(d.notes, { id: nid, body: 'de A' }, 10), TODAY, { good: 'mañana', adjust: '' }, TODAY, 10) }))
+  b.edit((d) => ({ ...d, goals: createGoal(d.goals, { title: 'Leer', type: 'saving', amount: 100, targetDate: '2027-02-01' }, { today: TODAY, now: 11 }), notes: saveEntry(saveNote(d.notes, { id: nid, body: 'de B' }, 11), TODAY, { good: 'noche', adjust: '' }, TODAY, 11) }))
   await a.sync(); await b.sync(); await a.sync()
   assert.deepEqual([a.kind(), b.kind()], [null, null])
   assert.deepEqual(a.local.read(), b.local.read())
   const d = net.doc('ana')
-  assert.deepEqual(d.goals.items.map((g) => [g.title, g.state, g.targetDate]).sort(), [['Correr', 'done', '2027-06-01'], ['Leer', 'open', '2027-02-01']])
+  assert.deepEqual(d.goals.items.map((g) => [g.title, g.state, g.targetDate]).sort(), [['Correr', 'dropped', '2027-06-01'], ['Leer', 'open', '2027-02-01']])
   assert.deepEqual(d.notes.notes.map((n) => n.body).sort(), ['de A', 'de B'])
-  assert.match(d.notes.journal[TODAY].text, /mañana[^]*noche/)
+  assert.match(d.notes.journal[TODAY].good, /mañana.*noche/)
   // Borrar una nota en un lado, con otro cambio en el otro, no la resucita.
   a.edit((x) => ({ ...x, notes: deleteNote(x.notes, nid) }))
   b.edit((x) => ({ ...x, notes: saveNote(x.notes, { title: 'Otra' }, 20) }))
@@ -175,6 +175,7 @@ test('moneda de la cuenta: obligatoria al crearla; se aplica si no hay montos y 
   const a = browser(net)
   await a.login('nueva', { currency: 'USD' })
   assert.deepEqual([a.kind(), a.local.read().finance.currency, net.doc('nueva').finance.currency], [null, 'USD', 'USD'])
+  assert.equal(a.local.read().finance.currencySet, true) // ya la eligió: no se vuelve a preguntar
   const b = browser(net)
   await b.login('nueva', { currency: 'USD' })
   assert.deepEqual([b.kind(), b.local.read().finance.currency], [null, 'USD'])

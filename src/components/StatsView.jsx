@@ -10,6 +10,7 @@ import PillGroup from './SlidingPill.jsx'
 import { closingDayText, dayText, isClosingDay, LAST, monthName, pctOf, RANGES, rangeOf } from '../lib/stats.js'
 import { Field, selectCls } from './finance/Modal.jsx'
 import YearView from './YearView.jsx'
+import { isFail, PENALTY, PENALTY_CAP, REWARD } from '../lib/goals.js'
 import { linkBtn, plainBtn, primaryBtn } from './cloud/status.js'
 
 const TONE = { low: 'text-danger', mid: 'text-warn', high: 'text-ok' }
@@ -111,16 +112,22 @@ function Quits({ rows }) {
 
 const GOAL_STATE = { met: 'Cumplida a tiempo', late: 'Cumplida tarde', overdue: 'Vencida', dropped: 'Abandonada' }
 
-// Metas que pasaron algo en el ciclo (o, en un cierre guardado, las que restaron).
+function goalTotals(rows) {
+  const met = rows.filter((g) => g.state === 'met')
+  const failed = rows.filter((g) => isFail(g.state)).length
+  return `${met.length} ${met.length === 1 ? 'cumplida' : 'cumplidas'} a tiempo · ${failed} ${failed === 1 ? 'fallada' : 'falladas'} · +${points(met.reduce((a, g) => a + (g.points || 0), 0))}`
+}
+
+// Metas que acabaron en el ciclo: cumplidas a tiempo o falladas (también en un cierre guardado).
 function Goals({ rows }) {
   return (
     <ul className="space-y-1.5">
       {rows.map((g, k) => {
-        const minus = g.state === 'overdue' || g.state === 'dropped'
+        const minus = isFail(g.state)
         return (
           <li key={g.id || k} className="flex items-baseline justify-between gap-3 text-sm">
             <span className="min-w-0 break-words">{g.title}<span className="block text-xs muted">{GOAL_STATE[g.state]}</span></span>
-            <span className={`shrink-0 text-xs tabular-nums ${minus ? 'font-medium text-warn' : 'muted'}`}>{minus ? '−' : g.state === 'met' ? '+' : ''}{g.state === 'late' ? 'No suma ni resta' : points(g.points)}</span>
+            <span className={`shrink-0 text-xs tabular-nums ${minus ? 'font-medium text-warn' : 'muted'}`}>{minus ? `−${PENALTY} en la nota` : `+${points(g.points)}`}</span>
           </li>
         )
       })}
@@ -186,7 +193,9 @@ function Closing({ c, money, open, onToggle, onRecalc }) {
           </div>
           {money ? <Blocks blocks={c.blocks} currency={c.currency} finished /> : <Items items={c.items} events={c.events} />}
           {c.quits && <Quits rows={c.quits} />}
-          {c.goals && <div className="space-y-1.5"><h4 className="text-sm font-medium">Metas que restaron</h4><Goals rows={c.goals} /></div>}
+          {c.goals && <div className="space-y-1.5"><h4 className="text-sm font-medium">Metas y puntos</h4>{c.goals.length ? <><p className="text-xs tabular-nums muted">{goalTotals(c.goals)}</p><Goals rows={c.goals} /></> : <p className="text-sm muted">Ninguna acabó en este ciclo.</p>}</div>}
+          {c.advice && !c.advice.length && <p className="text-sm muted">Nada quedó flojo ese mes.</p>}
+          {c.advice?.length > 0 && <div className="space-y-1.5"><h4 className="text-sm font-medium">Qué fue mal y qué ajustar</h4><ul className="space-y-2 text-sm">{c.advice.map((a) => <li key={a.name}><span className="font-medium">{a.name}</span>{a.reason && <span className="muted"> · {a.reason}</span>}{a.steps.map((s) => <span key={s} className="block muted">{s}</span>)}{a.health && <span className="block text-xs text-warn">{a.health}</span>}</li>)}</ul></div>}
           {asking ? (
             <div className="flex flex-wrap items-center gap-3 text-xs">
               <span className="basis-full text-warn">Vuelve a calcular la nota con {money ? 'los movimientos y porcentajes de ahora' : 'el historial guardado'}. Quedará anotado que se recalculó.</span>
@@ -302,7 +311,7 @@ function Closings({ scope, m, closings, closingDay, onClose, onDay, onAsk }) {
         </div>
       )}
       <div id={historyId} className="scroll-mt-24">
-        <h3 className="text-sm font-medium">Cierres anteriores</h3>
+        <h3 className="text-sm font-medium">Historial de resúmenes mensuales</h3>
         {closings.length ? (
           <ul className="mt-1">
             {closings.map((c) => <Closing key={c.month} c={c} money={money} open={open === c.month} onToggle={() => setOpen(open === c.month ? null : c.month)} onRecalc={() => close(c.month, true)} />)}
@@ -348,12 +357,12 @@ function HabitStats({ m, stats, api, onAsk, onGoals }) {
           )}
           <section className="card space-y-3 px-5 py-4">
             <h2 className="section-title">Metas</h2>
-            {m.goals.length ? <Goals rows={m.goals} /> : <p className="text-sm muted">Ninguna meta se cumplió, venció ni se abandonó en este ciclo.</p>}
+            {m.goals.length ? <Goals rows={m.goals} /> : <p className="text-sm muted">Ninguna meta de hábitos se cumplió ni venció en este ciclo.</p>}
             {m.goalPenalty > 0 && <p className="text-xs muted">Restan {points(m.goalPenalty)} de la nota de este ciclo{m.pct == null && ' (no hay nota de hábitos de la que restar)'}.</p>}
             <button type="button" className={`${linkBtn} min-h-9`} onClick={onGoals}>Ver metas</button>
           </section>
           <Ranges pct={m.pct}>
-            <li>Las metas vencidas sin cumplir y las abandonadas restan sus puntos (hasta 30 por ciclo). Cumplirlas no sube la nota.</li>
+            <li>Una meta de hábitos que vence sin cumplirse resta {PENALTY} puntos en el ciclo de su fecha límite (hasta {PENALTY_CAP} entre todas). Cumplirla da +{REWARD} a tu perfil, pero no sube esta nota.</li>
             <li>Cada actividad programada un día cuenta como una. Una carpeta cuenta cuando completas todas sus subtareas, igual que en Hoy.</li>
             <li>Solo cuentan los días transcurridos desde que creaste cada hábito. Hoy suma lo que marques y no resta lo pendiente.</li>
             <li>Los hábitos a dejar o moderar no suman: restan {COST.quit_strict} puntos por día con recaída y {COST.quit_limit} por cada ocurrencia sobre el límite (hasta {COST.cap} por hábito), y ese día rompe la racha.</li>
@@ -371,13 +380,15 @@ function HabitStats({ m, stats, api, onAsk, onGoals }) {
 function MoneyStats({ m, api, onAsk }) {
   const phrases = useMemo(() => financeAdvice(m), [m])
   const short = m.blocks.find((b) => b.id === 'savings').short
-  const projected = score(m.income, m.split, Object.fromEntries(m.blocks.map((b) => [b.id, b.spent])), true).pct
+  const raw = score(m.income, m.split, Object.fromEntries(m.blocks.map((b) => [b.id, b.spent])), true).pct
+  const projected = raw == null ? null : Math.max(0, raw - m.goalPenalty)
   return (
     <div className="space-y-6">
       <div className={TOP}>
         <Score pct={m.pct} empty="Hace falta al menos un ingreso y un gasto en este periodo.">
           {m.deviation ? `${formatMoney(m.deviation, m.currency)} fuera del plan ${splitText(m.split)}` : `Dentro del plan ${splitText(m.split)}`}
           {short > 0 && projected !== m.pct && ` · sin apartar ${formatMoney(short, m.currency)} más para ahorro, cerraría en ${projected}%`}
+          {m.goalPenalty > 0 && ` · −${points(m.goalPenalty)} por metas de ahorro`}
         </Score>
         <section className="card px-5 py-4" aria-label="Racha">
           <h2 className="text-sm muted">Racha</h2>
@@ -406,10 +417,19 @@ function MoneyStats({ m, api, onAsk }) {
 }
 
 // onAsk(texto): abre Dipas con ese mensaje escrito.
-// year: { actions, purged, years, signedIn, hasBackups, onOpenSettings } (YearView).
-export default function StatsView({ stats: api, onAsk, onGoals, year }) {
+// year: { actions, api (useYears), purged, years, signedIn, hasBackups, onOpenSettings } (YearView).
+// request: { year, n } pide abrir en Año (resumen de fin de año); onRequestShown(year) avisa de que ya se muestra.
+export default function StatsView({ stats: api, onAsk, onGoals, year, request, onRequestShown }) {
   const { metrics: m, money, stats } = api
-  const [scope, setScope] = useState('habits')
+  const [scope, setScope] = useState(request ? 'year' : 'habits')
+  const [asked, setAsked] = useState(request || null)
+  useEffect(() => {
+    if (!request) return
+    setScope('year')
+    setAsked(request)
+    window.scrollTo(0, 0)
+    onRequestShown(request.year)
+  }, [request, onRequestShown])
   const period = scope === 'finance' ? money.period : m.period
   const tabs = [['habits', 'Hábitos', m.due], ['finance', 'Finanzas', money.due], ['year', 'Año']]
   return (
@@ -430,7 +450,7 @@ export default function StatsView({ stats: api, onAsk, onGoals, year }) {
       </header>
       {scope === 'habits' && <HabitStats m={m} stats={stats} api={api} onAsk={onAsk} onGoals={onGoals} />}
       {scope === 'finance' && <MoneyStats m={money} api={api} onAsk={onAsk} />}
-      {scope === 'year' && <YearView {...year} stats={stats} onClose={api.close} onCloseFinance={api.closeFinance} />}
+      {scope === 'year' && <YearView key={asked?.n || 0} initialYear={asked?.year} {...year} stats={stats} onClose={api.close} onCloseFinance={api.closeFinance} />}
     </section>
   )
 }

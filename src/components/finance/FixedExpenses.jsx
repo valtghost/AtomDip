@@ -53,7 +53,7 @@ export default function FixedExpenses({ rules: all, currency, today, pending, pl
   return (
     <div className="space-y-3">
       <div className="flex items-baseline justify-between gap-3">
-        <h2 className="shrink-0 section-title">Gastos fijos</h2>
+        <h3 className="shrink-0 text-sm font-medium">Pagos fijos</h3>
         {rules.length > 0 && (
           <span className="text-right text-xs tabular-nums muted">
             {money(own)}/mes{pending > 0 && ` · por cargar en el periodo, con suscripciones: ${money(pending)}`}

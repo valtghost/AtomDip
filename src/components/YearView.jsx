@@ -2,13 +2,13 @@ import { useEffect, useState } from 'react'
 import { Download } from 'lucide-react'
 import { Field, fieldCls, selectCls } from './finance/Modal.jsx'
 import { dangerBtn, linkBtn, plainBtn, primaryBtn } from './cloud/status.js'
-import { moneyLabel } from './finance/MoneyFields.jsx'
 import { archivedIn, confirmText } from '../lib/purge.js'
 import { dueYear, purgeFrom, summaryFrom } from '../lib/years.js'
 import { blockLabel } from '../lib/financeStats.js'
 import { formatMoney } from '../lib/finance.js'
 import { monthName } from '../lib/stats.js'
-import { downloadJson } from '../lib/useStore.js'
+import { downloadFile, downloadJson } from '../lib/useStore.js'
+import { isFail } from '../lib/goals.js'
 import { fromKey, toKey } from '../lib/dates.js'
 import { useToday } from '../lib/useToday.js'
 
@@ -40,6 +40,20 @@ function Lines({ title, rows }) {
   )
 }
 
+const GOAL_STATE = { met: 'A tiempo', late: 'Tarde', overdue: 'Vencida', dropped: 'Abandonada' }
+
+function Verdict({ v, year }) {
+  return (
+    <section className="card space-y-3 px-4 py-4">
+      <h2 className="section-title">{v.title}</h2>
+      {v.score != null && <p className="text-sm muted"><span className="text-3xl font-semibold tabular-nums text-accent">{v.score}%</span> cerca de la persona que quieres ser</p>}
+      <p className="text-sm">{v.text}</p>
+      <h3 className="text-sm font-medium">Para {year + 1}</h3>
+      <ul className="list-disc space-y-1 pl-5 text-sm">{v.tips.map((t) => <li key={t}>{t}</li>)}</ul>
+    </section>
+  )
+}
+
 function Summary({ s }) {
   const { habits: h, finance: f, goals: g } = s
   const money = (c) => formatMoney(c, f.currency)
@@ -49,11 +63,11 @@ function Summary({ s }) {
         <h2 className="section-title">Hábitos</h2>
         <dl className="grid grid-cols-2 gap-3">
           <Stat label="Cumplidos" value={`${h.done} de ${h.total}`} />
-          <Stat label="Promedio de meses cerrados" value={h.avg == null ? '—' : `${h.avg}%`} />
-          <Stat label="Mejor racha" value={`${h.best} d`} />
+          <Stat label="Promedio anual" value={h.avg == null ? '—' : `${h.avg}%`} />
+          <Stat label="Racha máxima del año" value={`${h.best} d`} />
           <Stat label="Eventos de un día" value={`${h.events.done} de ${h.events.total}`} />
         </dl>
-        <Lines title="Meses cerrados" rows={h.months.map((m) => [cap(monthName(m.month)), `${m.pct}%`])} />
+        <Lines title="Por mes" rows={h.months.map((m) => [cap(monthName(m.month)), `${m.pct}%${m.live ? ' (sin cerrar)' : ''}`])} />
         <Lines title="Por hábito" rows={h.items.map((i) => [i.name, `${i.done} de ${i.total}`])} />
         <Lines title="Dejar y moderar (veces anotadas)" rows={h.quits.map((q) => [q.name, q.used])} />
       </section>
@@ -62,28 +76,29 @@ function Summary({ s }) {
         <dl className="grid grid-cols-2 gap-3">
           <Stat label="Ingresos" value={money(f.income)} />
           <Stat label="Gastos" value={money(f.spent)} />
+          <Stat label="Balance" value={money(f.net)} />
+          <Stat label="Promedio anual" value={f.avg == null ? '—' : `${f.avg}%`} />
         </dl>
         <Lines title="Por bloque" rows={Object.entries(f.blocks).filter(([, v]) => v).map(([id, v]) => [blockLabel(id), money(v)])} />
         <Lines title="Por mes (ingresos / gastos)" rows={f.months.map((m) => [cap(monthName(m.month)), `${money(m.income)} / ${money(m.spent)}`])} />
         <Lines title="Etiquetas que más pesan" rows={f.tags.map((t) => [t.tag, money(t.amount)])} />
-        <Lines title="En otras monedas" rows={f.foreign.map((c) => [moneyLabel(c.amount, c.currency), `= ${money(c.base)}`])} />
+        {f.currencies.length > 1 && <Lines title="Saldo por moneda" rows={f.currencies.map((c) => [c.currency, formatMoney(c.net, c.currency)])} />}
       </section>
       <section className="card space-y-3 px-4 py-4 lg:col-span-2">
         <h2 className="section-title">Metas</h2>
-        <dl className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+        <dl className="grid grid-cols-3 gap-3">
           <Stat label="A tiempo" value={g.met} />
-          <Stat label="Tarde" value={g.late} />
-          <Stat label="Vencidas" value={g.overdue} />
-          <Stat label="Abandonadas" value={g.dropped} />
-          <Stat label="Puntos ganados" value={g.earned} />
+          <Stat label="Falladas" value={g.failed} />
+          <Stat label="Puntos" value={g.points} />
         </dl>
+        <Lines title="Detalle" rows={[...g.rows].sort((a, b) => isFail(a.state) - isFail(b.state)).map((r) => [r.title, GOAL_STATE[r.state]])} />
       </section>
     </div>
   )
 }
 
-// Archivar borra: nada viene relleno ni se hace solo. Las comprobaciones de verdad están en purge.js.
-function Archive({ year, status, actions, signedIn, onDone }) {
+// Borrar es para siempre: nada viene relleno ni se hace solo. Las comprobaciones de verdad están en purge.js.
+function Purge({ year, status, actions, signedIn, onDone }) {
   const [asked, setAsked] = useState(false)
   const [file, setFile] = useState(null)
   const [typed, setTyped] = useState('')
@@ -100,9 +115,9 @@ function Archive({ year, status, actions, signedIn, onDone }) {
     try { r = await actions.purge(year, { file: await readFile(file), confirm: typed }) } catch (err) { r = { ok: false, error: err.message } }
     setBusy(false)
     if (!r.ok) return setError(r.error)
-    onDone(`El detalle de ${year} se archivó. El resumen queda aquí.`)
+    onDone(`El detalle de ${year} se borró. El resumen queda aquí.`)
   }
-  if (!asked) return <button type="button" className={plainBtn} onClick={() => setAsked(true)}>Archivar el detalle de {year}…</button>
+  if (!asked) return <button type="button" className={plainBtn} onClick={() => setAsked(true)}>Borrar el detalle de {year}…</button>
   return (
     <form onSubmit={submit} noValidate className="space-y-3">
       <div className="space-y-1 text-sm">
@@ -133,7 +148,7 @@ function Restore({ actions, onDone }) {
   const [busy, setBusy] = useState(false)
   const submit = async (e) => {
     e.preventDefault()
-    if (!file) return setError('Elige el archivo del último año archivado.')
+    if (!file) return setError('Elige el archivo del último año borrado.')
     setBusy(true)
     let r
     try { r = await actions.restore(await readFile(file)) } catch (err) { r = { ok: false, error: err.message } }
@@ -146,8 +161,8 @@ function Restore({ actions, onDone }) {
   }
   return (
     <form onSubmit={submit} noValidate className="card space-y-3 px-4 py-4">
-      <h2 className="section-title">Recuperar lo archivado</h2>
-      <p className="text-xs muted">Devuelve el detalle del último año archivado, con el mismo archivo que usaste.</p>
+      <h2 className="section-title">Recuperar lo borrado</h2>
+      <p className="text-xs muted">Devuelve el detalle del último año borrado, con el mismo archivo que usaste.</p>
       <Field label="Archivo anual">
         <input type="file" accept="application/json,.json" className={`${fieldCls} text-xs`} onChange={(e) => { setFile(e.target.files?.[0] || null); setError('') }} />
       </Field>
@@ -157,7 +172,7 @@ function Restore({ actions, onDone }) {
   )
 }
 
-// Los meses que faltan se cierran aquí mismo: Estadísticas solo ofrece los de los últimos 12, y archivar los exige todos.
+// Los meses que faltan se cierran aquí mismo: Estadísticas solo ofrece los de los últimos 12, y borrar los exige todos.
 function OpenMonths({ title, months, onClose, onError }) {
   if (!months.length) return null
   return (
@@ -175,12 +190,12 @@ function OpenMonths({ title, months, onClose, onError }) {
   )
 }
 
-// actions: cloud.year. purged: { habits, finance } (marcas de archivo). years: resúmenes guardados.
-export default function YearView({ actions, purged, years, stats, signedIn, hasBackups, onOpenSettings, onClose, onCloseFinance }) {
+// actions: cloud.year. api: useYears. purged: { habits, finance } (marcas de borrado). years: resúmenes guardados.
+export default function YearView({ actions, api, purged, years, stats, signedIn, hasBackups, onOpenSettings, onClose, onCloseFinance, initialYear }) {
   const [closeError, setCloseError] = useState('')
   const today = toKey(useToday())
   const current = Number(today.slice(0, 4))
-  const [picked, setPicked] = useState(null)
+  const [picked, setPicked] = useState(initialYear || null)
   const year = picked || dueYear(today)
   const options = [...new Set([current, dueYear(today), ...Object.keys(years.summaries).map(Number)])].sort((a, b) => b - a)
   const [data, setData] = useState(null) // { view } | { error }
@@ -200,10 +215,15 @@ export default function YearView({ actions, purged, years, stats, signedIn, hasB
     try {
       const f = actions.file(year)
       downloadJson(f.name, f.text)
+      api.seen(year, 'saved')
       setDownloadError('')
     } catch {
       setDownloadError('No se pudo preparar el archivo.')
     }
+  }
+
+  const print = () => {
+    try { const f = actions.report(year); downloadFile(f.name, f.text, f.type); api.seen(year, 'saved'); setDownloadError('') } catch { setDownloadError('No se pudo preparar el archivo.') }
   }
 
   const v = data?.view?.year === year ? data.view : null
@@ -223,7 +243,14 @@ export default function YearView({ actions, purged, years, stats, signedIn, hasB
       {data?.error && <p className="text-sm text-danger" role="alert">{data.error}</p>}
       {v && (
         <>
-          {archived && <p className="rounded-lg bg-slate-100 px-3 py-2.5 text-xs muted dark:bg-ink-800">{years.summaries[year] ? `El detalle de ${year} está archivado: este es el resumen guardado al archivarlo.` : `Parte de ${year} está archivada: las cifras solo incluyen lo que queda.`}</p>}
+          {archived && <p className="rounded-lg bg-slate-100 px-3 py-2.5 text-xs muted dark:bg-ink-800">{years.summaries[year] ? `El detalle de ${year} se borró: este es el resumen que quedó.` : `Parte de ${year} se borró: las cifras solo incluyen lo que queda.`}</p>}
+          {!archived && year <= api.archive.year && (v.summary.habits.total > 0 || v.summary.finance.months.length > 0) && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-slate-100 px-3 py-2.5 text-xs dark:bg-ink-800">
+              <span className="muted">{api.archive.isOpen(year) ? `Reabriste ${year}: su detalle se ve en Calendario y Finanzas.` : `El detalle de ${year} está archivado: no se muestra, pero no se borró nada.`}</span>
+              <button type="button" className={`${linkBtn} min-h-9`} onClick={() => { const r = api.setOpen(year, !api.archive.isOpen(year)); if (!r.ok) setDownloadError(r.error) }}>{api.archive.isOpen(year) ? 'Archivar otra vez' : `Reabrir ${year}`}</button>
+            </div>
+          )}
+          {v.verdict && v.downloadable && <Verdict v={v.verdict} year={year} />}
           <Summary s={v.summary} />
 
           <section className="card space-y-3 px-4 py-4">
@@ -232,14 +259,16 @@ export default function YearView({ actions, purged, years, stats, signedIn, hasB
               <>
                 <p className="text-xs muted">Un respaldo completo que también se puede importar. Incluye tus notas y diario sin cifrar: guárdalo en un lugar privado.</p>
                 <button type="button" className={`${primaryBtn} inline-flex items-center gap-1.5`} onClick={download}><Download size={16} aria-hidden="true" />Descargar {year}</button>
+                <p className="text-xs muted">O solo el resumen, para imprimir o guardar como PDF. Sin notas ni diario.</p>
+                <button type="button" className={plainBtn} onClick={print}>Descargar resumen</button>
                 {downloadError && <p className="text-sm text-danger" role="alert">{downloadError}</p>}
               </>
             ) : <p className="text-sm muted">El año sigue en curso. Podrás descargarlo desde el {day(summaryFrom(year))}.</p>}
 
             {v.downloadable && !status.empty && (
               <div className="space-y-3 border-t border-slate-200 pt-3 dark:border-ink-700">
-                <h3 className="text-sm font-medium">Archivar el detalle (opcional)</h3>
-                <p className="text-xs muted">Borra el historial día a día y deja el resumen. Nunca se hace solo.</p>
+                <h3 className="text-sm font-medium">Borrar el detalle (opcional)</h3>
+                <p className="text-xs muted">Elimina el historial día a día y deja el resumen, para liberar espacio. Nunca se hace solo.</p>
                 {!status.open && <p className="text-sm muted">Se puede desde el {day(purgeFrom(year))}.</p>}
                 {open > 0 && (
                   <div className="space-y-2 text-sm">
@@ -249,10 +278,10 @@ export default function YearView({ actions, purged, years, stats, signedIn, hasB
                     {closeError && <p className="text-danger" role="alert">{closeError}</p>}
                   </div>
                 )}
-                {status.ok && <Archive key={year} year={year} status={status} actions={actions} signedIn={signedIn} onDone={done} />}
+                {status.ok && <Purge key={year} year={year} status={status} actions={actions} signedIn={signedIn} onDone={done} />}
               </div>
             )}
-            {v.downloadable && status.empty && <p className="text-xs muted">No queda detalle de {year} que archivar.</p>}
+            {v.downloadable && status.empty && <p className="text-xs muted">No queda detalle de {year} que borrar.</p>}
           </section>
         </>
       )}

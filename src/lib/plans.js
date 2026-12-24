@@ -88,6 +88,8 @@ function quitArea(q) {
 }
 const moneyArea = (b) => ({ name: b.label, kind: 'finance', reason: b.over ? 'por encima de lo asignado' : 'por debajo de lo asignado', principle: PRINCIPLE.finance, steps: MONEY[b.id][1], topic: MONEY[b.id][0] })
 
+export const moneyStep = (id) => MONEY[id][1][0]
+
 export const isQuitTopic = (name) => QUIT.some(([re]) => re.test(fold(name)))
 
 // scope: 'habits' | 'finance'. s: un mes de monthStats, un ciclo de financeStats o un cierre guardado.
@@ -97,6 +99,20 @@ export function improvementPlan(scope, s) {
   const areas = [quits[0], builds[0], ...(quits[1] ? [quits[1]] : []), ...builds.slice(1)].filter(Boolean) // uno de cada tipo antes de repetir
   return { areas: areas.slice(0, MAX_AREAS), note: GENERAL_NOTE }
 }
+// Los consejos que un cierre guarda: las áreas flojas de ese momento con dos pasos cada una. [] si no hubo ninguna.
+// -> [{ name, kind, reason, steps, health? }]
+const MAX_STEPS = 2
+export const closingAdvice = (scope, s) => improvementPlan(scope, s).areas.map(({ name, kind, reason, steps, health }) => ({ name, kind, reason, steps: steps.slice(0, MAX_STEPS), ...(health ? { health } : {}) }))
+const line = (s, max) => (typeof s === 'string' ? s.replace(/\s+/g, ' ').trim().slice(0, max) : '')
+export function validateAdvice(list) {
+  return (Array.isArray(list) ? list : []).slice(0, MAX_AREAS).map((a) => {
+    const name = line(a?.name, 120)
+    const steps = (Array.isArray(a?.steps) ? a.steps : []).slice(0, MAX_STEPS).map((s) => line(s, 300)).filter(Boolean)
+    const health = line(a?.health, 300)
+    return name && steps.length ? { name, kind: ['build', 'quit_strict', 'quit_limit', 'finance'].includes(a.kind) ? a.kind : 'build', reason: line(a.reason, 120), steps, ...(health ? { health } : {}) } : null
+  }).filter(Boolean)
+}
+
 // Los cierres guardan hecho/total; el porcentaje se saca de ahí.
 export const withPct = (items) => items.map((i) => ({ ...i, pct: i.pct ?? Math.min(i.done === i.total ? 100 : 99, Math.round((i.done / i.total) * 100)) })).sort((a, b) => a.pct - b.pct)
 

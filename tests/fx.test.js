@@ -1,10 +1,12 @@
 // Otras monedas: tipo de cambio congelado, céntimos exactos, consolidación, datos existentes y suscripciones.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { byCurrency, confirmRate, convert, currencyChange, foreignIn, fxError, lastRate, MAX_CENTS, moneyOf, parseRate, pendingRates, RATE_SCALE, rateText, settleMoney } from '../src/lib/fx.js'
+import { balances, byCurrency, confirmRate, convert, currencyChange, foreignIn, fxError, lastRate, MAX_CENTS, moneyOf, needsBaseCurrency, parseRate, pendingRates, RATE_SCALE, rateText, settleMoney, suggestRate } from '../src/lib/fx.js'
 import { defaultFinance, fixedPlan, periodOf, periodSummary, validateFinance } from '../src/lib/finance.js'
 import { expenseRule, nextOccurrence, processRecurring, projectedBetween } from '../src/lib/recurrence.js'
-import { subError, subscriptions } from '../src/lib/subs.js'
+import { fixedPayments, subError, subscriptions, upcomingCharges } from '../src/lib/subs.js'
+import { closeFinanceMonth } from '../src/lib/financeStats.js'
+import { defaultStats } from '../src/lib/stats.js'
 import { baseOf, changedSections, emptyDoc } from '../src/lib/cloud/document.js'
 import { fromKey } from '../src/lib/dates.js'
 import { runner } from './helpers.js'
@@ -34,7 +36,7 @@ test('lo guardado antes de las monedas no cambia: mismo monto, sin fx, e idempot
     const once = validateFinance(old)
     assert.deepEqual(once, old)
     assert.deepEqual(validateFinance(once), once)
-    assert.deepEqual(moneyOf(once.expenses[0], currency), { amount: 1234, currency, rate: RATE_SCALE, base: 1234, est: false })
+    assert.deepEqual(moneyOf(once.expenses[0], currency), { amount: 1234, currency, exchangeRateToBase: 1, baseAmount: 1234, rate: RATE_SCALE, est: false })
   }
 })
 
@@ -122,4 +124,91 @@ test('Dipas no registra un monto en otra moneda como si fuera la principal', () 
   const r = runner([], 'gasté 20 dólares en comida', f)('propose_expense', { amount: 20, description: 'Comida', block: 'needs' })
   assert.match(r.content.error, /está en USD/)
   assert.equal(runner([], 'gasté 20 soles en comida', f)('propose_expense', { amount: 20, description: 'Comida', block: 'needs' }).type, 'proposal')
+})
+
+// ---------- Suscripciones y pagos fijos ----------
+
+const rule = (over) => ({ id: 'r', name: 'Netflix', amount: 4000, block: 'wants', tag: '', day: 27, active: true, startDate: '2026-12-01', lastProcessed: '', createdAt: 1, ...over })
+
+test('próximos cobros: desde 3 días antes, el mismo día, y ni antes, ni pausados, ni borrados del aviso al cambiar de mes', () => {
+  const f = fin({ fixedExpenses: [rule({ sub: { cycle: 'monthly' } })] })
+  const due = (today, x = f) => upcomingCharges(x, today).map((c) => [c.name, c.date, c.days])
+  assert.deepEqual(due('2026-12-23'), [])
+  assert.deepEqual(due('2026-12-24'), [['Netflix', '2026-12-27', 3]])
+  assert.deepEqual(due('2026-12-25'), [['Netflix', '2026-12-27', 2]])
+  assert.deepEqual(due('2026-12-27', processRecurring(f, '2026-12-27')), [['Netflix', '2026-12-27', 0]])
+  assert.deepEqual(due('2026-12-28', processRecurring(f, '2026-12-28')), [])
+  assert.deepEqual(due('2026-12-25', fin({ fixedExpenses: [rule({ active: false })] })), [])
+  assert.deepEqual(due('2026-12-30', processRecurring(fin({ fixedExpenses: [rule({ day: 1 })] }), '2026-12-30')), [['Netflix', '2027-01-01', 2]]) // cambio de año
+  assert.deepEqual(due('2027-02-26', processRecurring(fin({ fixedExpenses: [rule({ day: 31 })] }), '2027-02-26')), [['Netflix', '2027-02-28', 2]]) // mes corto
+  assert.deepEqual(due('2026-12-26', fin({ fixedExpenses: [rule({ day: 27, sub: { cycle: 'yearly', month: 6 } })] })), [])
+})
+
+test('total comprometido: siempre en la moneda base, por bloque y sin mezclar divisas', () => {
+  const f = fin({ fixedExpenses: [rule({ id: 'a', amount: 3750, fx: usd(1000), sub: { cycle: 'monthly' } }), rule({ id: 'b', amount: 50000, block: 'needs' }), rule({ id: 'c', amount: 12000, sub: { cycle: 'yearly', month: 3 } }), rule({ id: 'd', active: false })] })
+  const p = fixedPayments(f, '2026-12-24')
+  assert.deepEqual([p.monthly, p.byBlock, p.active], [3750 + 50000 + 1000, { needs: 50000, wants: 4750, savings: 0 }, 3])
+  assert.deepEqual(p.by, [{ currency: 'PEN', monthly: 51000, base: 51000 }, { currency: 'USD', monthly: 1000, base: 3750 }])
+  assert.deepEqual(p.upcoming.map((u) => [u.id, u.currency, u.original, u.amount]), [['a', 'USD', 1000, 3750], ['b', 'PEN', 50000, 50000]])
+})
+
+// ---------- Moneda base, tipo de referencia y saldos ----------
+
+test('moneda base obligatoria: se pide en la primera configuración; lo ya publicado con montos no se interrumpe', () => {
+  assert.equal(needsBaseCurrency(fin()), true)
+  assert.equal(needsBaseCurrency(fin({ currencySet: true })), false)
+  assert.equal(needsBaseCurrency(fin({ expenses: [{ id: 'e', amount: 1, date: '2026-12-01', block: 'needs' }] })), false)
+  assert.equal(needsBaseCurrency(fin({ purged: { to: '2025-12-31' } })), false)
+  for (const x of [{}, { currencySet: 'sí' }, { rates: {} }, { rates: { PEN: { rate }, ZZ: { rate }, USD: { rate: 0 } } }]) { // sin elegir ni tipos: igual que lo publicado
+    const f = fin(x)
+    assert.deepEqual(['currencySet' in f, 'rates' in f], [false, false])
+  }
+})
+
+test('tipo de referencia a mano: se sugiere antes que el último usado y no cambia lo registrado', () => {
+  const f = fin({ expenses: [{ id: 'e', amount: 3800, date: '2026-12-04', block: 'wants', fx: usd(1000, parseRate('3.8')) }] })
+  assert.deepEqual(suggestRate(f, 'USD'), { rate: parseRate('3.8'), source: 'last', date: '2026-12-04' })
+  const g = fin({ ...f, rates: { USD: { rate, at: 1 } } })
+  assert.deepEqual(suggestRate(g, 'USD'), { rate, source: 'reference' })
+  assert.deepEqual(g.expenses, f.expenses)
+  assert.equal(suggestRate(g, 'EUR'), null)
+})
+
+test('multidivisa: saldo por moneda separado, y 50/30/20 solo en la base con el tipo guardado', () => {
+  const f = fin({
+    extras: [{ id: 'i', amount: 100000, date: '2026-12-02' }, { id: 'j', amount: 37500, date: '2026-12-03', fx: usd(10000) }],
+    expenses: [{ id: 'e', amount: 20000, date: '2026-12-04', block: 'needs' }, { id: 'g', amount: 7600, date: '2026-12-05', block: 'wants', fx: usd(2000, parseRate('3.8')) }],
+  })
+  const s = periodSummary(f, periodOf('monthly', fromKey('2026-12-24')), '2026-12-24')
+  const by = balances(f, { start: '2026-12-01', end: '2026-12-31' })
+  assert.deepEqual(by.map((b) => [b.currency, b.in, b.out, b.net]), [['PEN', 100000, 20000, 80000], ['USD', 10000, 2000, 8000]])
+  assert.equal(by.reduce((a, b) => a + b.baseNet, 0), s.available)
+  assert.deepEqual(s.blocks.map((b) => b.spent), [20000, 7600, 0]) // 20 USD entran como 76 soles, nunca como 20
+  // Cambiar hoy el tipo de referencia no mueve nada de lo anterior.
+  assert.deepEqual(periodSummary(fin({ ...f, rates: { USD: { rate: parseRate('9'), at: 1 } } }), periodOf('monthly', fromKey('2026-12-24')), '2026-12-24').blocks.map((b) => b.spent), [20000, 7600, 0])
+  const m = moneyOf(f.expenses.find((x) => x.id === 'g'), 'PEN')
+  assert.deepEqual([m.amount, m.currency, m.exchangeRateToBase, m.baseAmount], [2000, 'USD', 3.8, 7600])
+})
+
+test('suscripción anual: el aviso sale 3 días antes de su mes, no antes, y no se repite el año siguiente', () => {
+  const yearly = rule({ id: 'y', name: 'Dominio', amount: 12000, day: 10, startDate: '2026-01-01', sub: { cycle: 'yearly', month: 1 } })
+  const f = fin({ fixedExpenses: [yearly] })
+  const due = (today) => upcomingCharges(f, today).map((c) => [c.name, c.date, c.days])
+  assert.deepEqual(due('2026-12-06'), [])
+  assert.deepEqual(due('2027-01-06'), [])
+  assert.deepEqual(due('2027-01-07'), [['Dominio', '2027-01-10', 3]])
+  assert.deepEqual(due('2027-01-10'), [['Dominio', '2027-01-10', 0]])
+  assert.deepEqual(due('2027-01-11'), [])
+})
+
+test('cierre de Finanzas en varias divisas: ingresos, bloques y nota en la base, con el tipo guardado', () => {
+  const f = fin({
+    extras: [{ id: 'i', amount: 100000, date: '2026-11-02' }, { id: 'j', amount: 37500, date: '2026-11-03', fx: usd(10000) }],
+    expenses: [{ id: 'e', amount: 20000, date: '2026-11-04', block: 'needs' }, { id: 'g', amount: 7600, date: '2026-11-05', block: 'wants', fx: usd(2000, parseRate('3.8')) }],
+  })
+  const stats = closeFinanceMonth(defaultStats(), { finance: f, today: '2026-12-24' }, '2026-11')
+  const c = stats.financeClosings['2026-11']
+  assert.equal(c.currency, 'PEN')
+  assert.equal(c.income, 137500) // 100 soles + 100 USD a 3.75, nunca 110 000
+  assert.deepEqual(c.blocks.map((b) => [b.id, b.spent]).filter(([id]) => id === 'needs' || id === 'wants'), [['needs', 20000], ['wants', 7600]])
 })

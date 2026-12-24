@@ -152,7 +152,9 @@ test('cierre: solo un mes terminado, una vez, y no cambia con lo que pase despu�
   assert.deepEqual(s.closings['2026-11'], {
     month: '2026-11', start: '2026-11-01', end: '2026-11-30', pct: 67, range: 'mid', done: 40, total: 60, streak: 10, best: 10,
     items: [{ name: 'Meditar', kind: 'hábito', done: 10, total: 30 }, { name: 'Leer', kind: 'hábito', done: 30, total: 30 }], events: { done: 0, total: 0 }, closedAt: 5,
+    advice: s.closings['2026-11'].advice,
   })
+  assert.deepEqual(s.closings['2026-11'].advice.map((a) => [a.name, a.reason]), [['Meditar', '10 de 30 (33 %)']])
   assert.throws(() => closeMonth(s, { ...c, habits: [] }, '2026-11'), /ya está cerrado con 67 %/)
 
   const again = closeMonth(s, { ...c, habits: [c.habits[0]] }, '2026-11', { force: true, now: 9 }).closings['2026-11']

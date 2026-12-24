@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Field, fieldCls, selectCls } from './Modal.jsx'
 import { CURRENCIES, centsToInput, formatMoney, parseAmount } from '../../lib/finance.js'
-import { byCurrency, convert, fxError, lastRate, MAIN_CURRENCIES, moneyOf, parseRate, rateText } from '../../lib/fx.js'
+import { byCurrency, convert, fxError, MAIN_CURRENCIES, moneyOf, parseRate, rateText, suggestRate } from '../../lib/fx.js'
 import { fmtShort, fromKey } from '../../lib/dates.js'
 
 export const moneyLabel = (cents, code) => `${formatMoney(cents, code)} ${code}`
@@ -47,7 +47,7 @@ export function useMoneyInput(item, finance, prev) {
 export function MoneyFields({ money, finance, errors, clear, autoFocus, example = '0.00', amountClass = '' }) {
   const { base, currency, foreign, baseCents } = money
   const codes = [...new Set([base, ...MAIN_CURRENCIES, ...CURRENCIES, currency])]
-  const last = foreign ? lastRate(finance, currency) : null
+  const last = foreign ? suggestRate(finance, currency) : null
   return (
     <div className="space-y-3">
       <div className="grid grid-cols-[minmax(0,1fr)_6.5rem] items-start gap-3">
@@ -69,7 +69,7 @@ export function MoneyFields({ money, finance, errors, clear, autoFocus, example 
           </Field>
           {last && (
             <button type="button" className="min-h-9 text-left text-xs text-accent hover:underline" onClick={() => { money.setRate(rateText(last.rate)); clear('rate') }}>
-              Usar {rateText(last.rate)}, el último que usaste ({fmtShort(fromKey(last.date))} {last.date.slice(0, 4)})
+              Usar {rateText(last.rate)}, {last.source === 'reference' ? 'tu tipo de referencia' : `el último que usaste (${fmtShort(fromKey(last.date))} ${last.date.slice(0, 4)})`}
             </button>
           )}
           <p className="text-xs muted" aria-live="polite">{baseCents ? `Equivale a ${formatMoney(baseCents, base)}. Ese valor queda fijo en esta operación.` : 'El tipo lo escribes tú: la app no lo busca.'}</p>

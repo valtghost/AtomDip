@@ -6,7 +6,7 @@ import { colorOf, uid } from './habits.js'
 import { cleanTag, mergeTags, tagKey } from './tags.js'
 import { DEFAULT_SPLIT, allocate, normalizeSplit, splitOf } from './budgetSplit.js'
 import { effectiveDay, incomeRule, isDay, monthlyAmount, nextKey, projectedBetween, expenseRule, splitAmount } from './recurrence.js'
-import { isValidCurrency, MAX_CENTS, normalizeFx } from './fx.js'
+import { isValidCurrency, MAX_CENTS, normalizeFx, validateRates } from './fx.js'
 import { cleanMark } from './marks.js'
 
 export const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
@@ -292,7 +292,7 @@ export function groupByTag(expenses) {
 }
 
 // Motivo por el que un movimiento no puede llevar esa fecha, o ''.
-export const dateError = (state, date) => (state.purged && date <= state.purged.to ? `Lo anterior al ${fromKey(nextKey(state.purged.to)).toLocaleDateString('es', { day: 'numeric', month: 'long', year: 'numeric' })} está archivado: no se añade ni se cambia nada ahí.` : '')
+export const dateError = (state, date) => (state.purged && date <= state.purged.to ? `Lo anterior al ${fromKey(nextKey(state.purged.to)).toLocaleDateString('es', { day: 'numeric', month: 'long', year: 'numeric' })} se borró: no se añade ni se cambia nada ahí.` : '')
 
 // Título de un gasto: su detalle, su etiqueta o su bloque.
 export const expenseTitle = (x) => x.description || x.tag || blockOf(x.block).label
@@ -312,7 +312,8 @@ export const defaultFinance = () => ({
   extras: [],
   incomes: [], // abonos generados por los ingresos fijos (ruleId + occurrence)
   fixedExpenses: [], // { id, name, amount, block, tag, day, active, startDate, lastProcessed, createdAt, sub? (suscripción: subs.js) }
-  // Opcionales, solo si hacen falta: `fx` en movimientos y reglas (otra moneda, fx.js) y `purged` (año archivado, purge.js).
+  // Opcionales, solo si hacen falta: `fx` en movimientos y reglas (otra moneda), `currencySet` (ya eligió su moneda base) y
+  // `rates` (tipos de referencia), los tres en fx.js, y `purged` (año borrado, purge.js).
 })
 
 const isCents = (n) => Number.isSafeInteger(n) && n > 0 && n <= MAX_CENTS
@@ -454,12 +455,13 @@ export function validateFinance(data, today = toKey(new Date())) {
   const { old, tags, place } = migrateCategories(data)
   const currency = isValidCurrency(data.currency) ? data.currency : old ? 'MXN' : DEFAULT_CURRENCY // 'MXN': lo que mostraban las versiones con categorías
   const purged = cleanMark(data.purged)
+  const rates = validateRates(data.rates, currency)
 
   const seen = new Set()
   const occurrences = new Set()
   // Ids únicos y, para movimientos automáticos, una sola vez por regla + fecha de ocurrencia.
   const unique = (x) => {
-    if (!x || seen.has(x.id) || (purged && x.date <= purged.to)) return false // lo archivado no vuelve por otra vía
+    if (!x || seen.has(x.id) || (purged && x.date <= purged.to)) return false // lo borrado no vuelve por otra vía
     if (x.ruleId) {
       const k = `${x.ruleId}@${x.occurrence}`
       if (occurrences.has(k)) return false
@@ -499,6 +501,8 @@ export function validateFinance(data, today = toKey(new Date())) {
     extras,
     incomes,
     fixedExpenses,
+    ...(data.currencySet === true ? { currencySet: true } : {}),
+    ...(Object.keys(rates).length ? { rates } : {}),
     ...(purged ? { purged } : {}),
   }
 }

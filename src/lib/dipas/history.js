@@ -52,7 +52,9 @@ const str = (x, max) => (typeof x === 'string' ? redactKeys(x).slice(0, max) : '
 
 export const emptyKeys = () => Object.fromEntries(AI_PROVIDERS.map((p) => [p, '']))
 export const defaultModels = () => Object.fromEntries(AI_PROVIDERS.map((p) => [p, defaultModel(p)]))
-export const defaultSettings = () => ({ v: 3, provider: null, proxyOk: false, audioOk: false, imageOk: false, keys: emptyKeys(), models: defaultModels() })
+// Versión del aviso del Gemini compartido. Si cambia lo que se envía, súbela: se vuelve a preguntar. 2: metas y diario.
+export const NOTICE = 2
+export const defaultSettings = () => ({ v: 3, provider: null, notice: NOTICE, proxyOk: false, audioOk: false, imageOk: false, keys: emptyKeys(), models: defaultModels() })
 export const defaultDipas = () => ({ settings: defaultSettings(), messages: [] })
 
 // ---------- Claves ----------
@@ -91,6 +93,7 @@ export function sanitizeSettings(s, messages = []) {
     }
     out.provider = isProvider(src.provider) ? src.provider : null
     for (const k of ['proxyOk', 'audioOk', 'imageOk']) out[k] = src[k] === true
+    if (src.notice !== NOTICE) out.proxyOk = false
     if (src.v !== 3 && out.provider === 'local') {
       const triedOther = AI_PROVIDERS.some((p) => out.keys[p] || out.models[p] !== defaultModel(p)) || messages.some((m) => AI_PROVIDERS.includes(m.provider))
       if (!triedOther) out.provider = null

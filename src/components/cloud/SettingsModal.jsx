@@ -15,7 +15,7 @@ const REASON = {
   cloud: 'Lo que había en la nube antes de reemplazarlo',
   account: 'Cambios sin subir al entrar otra cuenta',
   restore: 'Lo que había antes de restaurar',
-  purge: 'Lo que había antes de archivar un año',
+  purge: 'Lo que había antes de borrar un año',
 }
 const when = (ms) => new Date(ms).toLocaleString('es', { dateStyle: 'medium', timeStyle: 'short' })
 

@@ -6,7 +6,7 @@ import { shiftDay } from '../src/lib/periods.js'
 import { isValidKey } from '../src/lib/dates.js'
 import { convert, fxError, isRate, MAX_CENTS, normalizeFx, parseRate, RATE_SCALE } from '../src/lib/fx.js'
 import { limitError, penaltyOf, prorated, quitStats } from '../src/lib/quit.js'
-import { createGoal, defaultGoals, goalError, goalScore, goalStats, settleGoal, validateGoals } from '../src/lib/goals.js'
+import { createGoal, defaultGoals, goalError, goalStats } from '../src/lib/goals.js'
 import { daily, habit } from './helpers.js'
 
 const DEC = { month: '2026-12', start: '2026-12-01', end: '2026-12-31' }
@@ -139,48 +139,27 @@ test('día actual en quit_limit: el límite exacto no resta aunque sea hoy, y un
 
 // ---------- Metas ----------
 
-const make = (over = {}, today = '2026-12-10') => createGoal(defaultGoals(), { title: 'Leer', points: 5, targetDate: '2026-12-20', ...over }, today, 1)
+const H = [habit('h', 'Leer', daily)]
+const at = (targetDate, today) => goalError({ title: 'x', type: 'habits', habitIds: ['h'], targetDate }, defaultGoals(), { habits: H, today })
 
 test('fecha límite: hoy no vale, mañana sí; 10 años como máximo; 29 de febrero solo en bisiesto', () => {
-  assert.match(goalError({ title: 'x', points: 1, targetDate: '2026-12-10' }, defaultGoals(), '2026-12-10'), /desde mañana/)
-  assert.equal(goalError({ title: 'x', points: 1, targetDate: '2026-12-11' }, defaultGoals(), '2026-12-10'), '')
-  assert.equal(goalError({ title: 'x', points: 1, targetDate: '2036-12-31' }, defaultGoals(), '2026-12-10'), '')
-  assert.match(goalError({ title: 'x', points: 1, targetDate: '2037-01-01' }, defaultGoals(), '2026-12-10'), /10 años/)
-  assert.match(goalError({ title: 'x', points: 1, targetDate: '2027-02-29' }, defaultGoals(), '2026-12-10'), /fecha límite válida/)
-  assert.equal(goalError({ title: 'x', points: 1, targetDate: '2028-02-29' }, defaultGoals(), '2027-06-01'), '')
-})
-
-test('puntos: solo enteros de 1 a 10', () => {
-  for (const points of [0, 11, 2.5, NaN, '5']) assert.match(goalError({ title: 'x', points, targetDate: '2027-01-05' }, defaultGoals(), '2026-12-10'), /de 1 a 10/, String(points))
-})
-
-test('fecha inmutable: un cambio de fecha o de puntos en el objeto no se aplica, manda el id', () => {
-  const g = make().items[0]
-  const forged = validateGoals({ items: [{ ...g, targetDate: '2030-01-01', points: 10, createdAt: '2026-12-09' }] }).items[0]
-  assert.equal(forged.targetDate, '2026-12-20')
-  assert.equal(forged.points, 5)
-  assert.equal(forged.createdAt, '2026-12-10')
+  assert.match(at('2026-12-10', '2026-12-10'), /desde mañana/)
+  assert.equal(at('2026-12-11', '2026-12-10'), '')
+  assert.equal(at('2036-12-31', '2026-12-10'), '')
+  assert.match(at('2037-01-01', '2026-12-10'), /10 años/)
+  assert.match(at('2027-02-29', '2026-12-10'), /fecha límite válida/)
+  assert.equal(at('2028-02-29', '2027-06-01'), '')
 })
 
 test('vencimiento: el día límite aún no resta; al día siguiente sí', () => {
-  const s = make()
+  const s = createGoal(defaultGoals(), { title: 'Leer', type: 'habits', habitIds: ['h'], targetDate: '2026-12-20' }, { habits: H, today: '2026-12-10', now: 1 })
   assert.equal(goalStats(s, DEC, '2026-12-20').rows.length, 0)
   assert.equal(goalStats(s, DEC, '2026-12-21').rows[0].state, 'overdue')
 })
 
-test('abandonar una meta ya vencida: resta en cada ciclo vencido y una vez más al abandonarla', () => {
-  const open = make({ targetDate: '2026-12-20' })
-  const s = settleGoal(open, open.items[0].id, 'dropped', '2027-01-05')
-  const JAN = { month: '2027-01', start: '2027-01-01', end: '2027-01-31' }
-  assert.equal(goalStats(s, DEC, '2027-01-05').rows[0].state, 'overdue') // diciembre terminó sin cumplirla
-  assert.equal(goalStats(s, JAN, '2027-01-05').rows[0].state, 'dropped')
-  assert.deepEqual(goalScore(s, { closingDay: 'last', closingDayAt: 1, closings: {} }, '2027-01-05'), { earned: 0, lost: 10, total: -10 })
-})
-
-test('tope de la nota: 30 por ciclo aunque haya más metas vencidas, y el marcador no tiene tope', () => {
+test('tope de la nota: 30 por ciclo aunque haya más metas vencidas; salen todas', () => {
   let g = defaultGoals()
-  for (let i = 0; i < 4; i++) g = createGoal(g, { title: `M${i}`, points: 10, targetDate: '2026-12-15' }, '2026-12-01', 1 + i)
-  const rows = goalStats(g, DEC, '2026-12-31').rows
-  assert.equal(rows.length, 4)
-  assert.equal(goalStats(g, DEC, '2026-12-31').penalty, 30)
+  for (let i = 0; i < 4; i++) g = createGoal(g, { title: `M${i}`, type: 'habits', habitIds: ['h'], targetDate: '2026-12-15' }, { habits: H, today: '2026-12-01', now: 1 + i })
+  const s = goalStats(g, DEC, '2026-12-31')
+  assert.deepEqual([s.rows.length, s.penalty], [4, 30])
 })

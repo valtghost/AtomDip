@@ -5,11 +5,12 @@ import { GOALS_KEY, useSection } from './section.js'
 
 const today = () => toKey(new Date())
 
-// Metas. Cada acción devuelve { ok, error? }. No hay forma de cambiar la fecha límite, los puntos ni el título.
+// Metas. Cada acción devuelve { ok, error? }. No hay forma de cambiar la fecha límite, el título ni los vínculos.
+// `goals` es lo guardado; las de ahorro ya resueltas con Finanzas están en useStats().goals (lo que se debe pintar).
 export function useGoals() {
   const [goals, update, status] = useSection(GOALS_KEY, validateGoals)
   const actions = useMemo(() => ({
-    create: (goal) => update((s) => createGoal(s, goal, today())),
+    create: (draft, habits) => update((s) => createGoal(s, draft, { habits, today: today() })), // draft: ver goalError
     complete: (id) => update((s) => settleGoal(s, id, 'done', today())),
     abandon: (id) => update((s) => settleGoal(s, id, 'dropped', today())),
     reopen: (id) => update((s) => reopenGoal(s, id, today())),

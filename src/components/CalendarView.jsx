@@ -26,7 +26,7 @@ const segBtn = (on) => `relative rounded-md px-2 py-1 sm:px-3 ${on ? 'font-mediu
 
 // `finance` es el estado de Finanzas (solo lectura); `onOpenFinance(item)` lleva a la pestaña Finanzas.
 // `archive`: cómo eran los hábitos antes (los días pasados se ven como fueron). Solo se marca hoy.
-export default function CalendarView({ purgedTo = '', habits, archive, slips, quitRows, onSlip, isDone, onToggle, timers, finance, onOpenFinance }) {
+export default function CalendarView({ purgedTo = '', yearArchive, habits, archive, slips, quitRows, onSlip, isDone, onToggle, timers, finance, onOpenFinance }) {
   const [mode, setMode] = useState('month')
   const [cursor, setCursor] = useState(() => new Date())
   const [selected, setSelected] = useState(() => new Date())
@@ -74,10 +74,12 @@ export default function CalendarView({ purgedTo = '', habits, archive, slips, qu
   const selKey = toKey(selected)
   const filterLabel = CALENDAR_FILTERS.find(([k]) => k === filter)?.[1]
   const selQuits = withHabits ? quitsOn(habits, archive, slips, selKey, todayKey) : []
-  // Año archivado: cada sección tiene su corte.
+  // Año archivado (oculto, se puede reabrir) o borrado: cada sección tiene su corte.
   const moneyCut = finance.purged?.to || ''
-  const habitsGone = selKey <= purgedTo
-  const moneyGone = selKey <= moneyCut
+  const habitsOff = (k) => k <= purgedTo || !!yearArchive.hidden('habits', k)
+  const moneyOff = (k) => k <= moneyCut || !!yearArchive.hidden('finance', k)
+  const habitsGone = habitsOff(selKey)
+  const moneyGone = moneyOff(selKey)
 
   return (
     // escritorio (lg+): calendario ancho a la izquierda y detalle del día en un panel lateral (sticky).
@@ -110,12 +112,12 @@ export default function CalendarView({ purgedTo = '', habits, archive, slips, qu
         {/* imán: en la rejilla (42 celdas juntas) se atenúa para que las celdas vecinas no se pisen */}
         <div className="grid grid-cols-7 gap-1" style={{ '--magnet-strength': 0.6 }}>
           {days.map((d) => {
-            const list = withHabits ? dueOn(d) : []
-            const fins = withFinance ? compactOrder(finByDay.get(toKey(d)) || []) : []
+            const list = withHabits && !habitsOff(toKey(d)) ? dueOn(d) : []
+            const fins = withFinance && !moneyOff(toKey(d)) ? compactOrder(finByDay.get(toKey(d)) || []) : []
             const outside = mode === 'month' && d.getMonth() !== cursor.getMonth()
             const isSel = isSameDay(d, selected)
             const isToday = isSameDay(d, today)
-            const archived = (withHabits && toKey(d) <= purgedTo) || (withFinance && toKey(d) <= moneyCut)
+            const archived = (withHabits && habitsOff(toKey(d))) || (withFinance && moneyOff(toKey(d)))
             return (
               // imán: la celda se acerca al cursor y su contenido (número, puntos, etiquetas) algo más
               <button
@@ -162,7 +164,7 @@ export default function CalendarView({ purgedTo = '', habits, archive, slips, qu
 
       <div className="space-y-3 lg:sticky lg:top-6 lg:col-start-2 lg:row-start-2">
         <h2 className="section-title">{fmtLong(selected)}</h2>
-        {withHabits && habitsGone && <div className="empty">Hábitos: archivado. El detalle de este día se quitó al archivar el año; los totales están en Estadísticas › Año.</div>}
+        {withHabits && habitsGone && <div className="empty">Hábitos: {selKey <= purgedTo ? 'el detalle de este año se borró' : 'año archivado'}. El resumen está en Estadísticas › Año{selKey > purgedTo && ', donde también puedes reabrirlo'}.</div>}
         {withHabits && !habitsGone && (
           <>
             {selKey === todayKey && <DayTimeline habits={selList} date={selected} isDone={isDone} />}
@@ -174,7 +176,7 @@ export default function CalendarView({ purgedTo = '', habits, archive, slips, qu
         {withFinance && (
           <>
             <h3 className={`text-xs font-medium muted ${withHabits ? 'pt-3' : ''}`}>Finanzas</h3>
-            {moneyGone ? <div className="empty">Archivado. Los totales del año están en Estadísticas › Año.</div> : <FinanceDayList items={selFinance} currency={finance.currency} onOpen={onOpenFinance} />}
+            {moneyGone ? <div className="empty">{selKey <= moneyCut ? 'El detalle de este año se borró' : 'Año archivado'}. El resumen está en Estadísticas › Año.</div> : <FinanceDayList items={selFinance} currency={finance.currency} onOpen={onOpenFinance} />}
           </>
         )}
       </div>

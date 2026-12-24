@@ -22,20 +22,23 @@
 //  Un día con recaída, o con una ocurrencia por encima del límite, rompe la racha general. Esos hábitos por sí
 //  solos no la alargan: cada uno tiene su propia racha de días sin registro.
 //
-// METAS (goals.js). Las vencidas sin cumplir y las abandonadas en el ciclo también restan puntos de la nota.
+// METAS (goals.js). Las de hábitos que vencieron sin cumplirse restan 10 puntos cada una en el ciclo de su fecha límite.
 //
-// AÑO ARCHIVADO (purge.js). `purged` trae la racha que venía de antes. Lo cerrado de entonces ya no se recalcula.
+// AÑO BORRADO (purge.js). `purged` trae la racha que venía de antes. Lo cerrado de entonces ya no se recalcula.
 //
 // CIERRE. Se puede cerrar un periodo cuando ya terminó (desde el día siguiente al de cierre). El cierre es
-// una copia: no cambia salvo que se recalcule a propósito, y entonces queda anotado.
+// una copia: no cambia salvo que se recalcule a propósito, y entonces queda anotado. Guarda también las metas que
+// acabaron en el ciclo y los consejos de ese momento (`goals`, `advice`). Los cierres antiguos no los tienen: undefined
+// es «no se guardó»; [] en advice, «nada flojo».
 import { addDays, fromKey, isValidKey, toKey, weekdayIndex } from './dates.js'
 import { cap, dayText, isClosingDay, isMonth, LAST, monthName, pctOf, periodAt, periodOf, rangeOf, shiftDay, shiftMonth } from './periods.js'
 import { failedDays, isQuit, isQuitKind, penaltyOf, quitStats } from './quit.js'
 import { validateFinanceClosing } from './financeStats.js'
 import { fallsOn } from './habits.js'
-import { goalsPenalty, goalStats } from './goals.js'
+import { goalsPenalty, goalStats, validateRows } from './goals.js'
 import { isFolder, kindOf } from './folders.js'
 import { startOf } from './timeline.js'
+import { closingAdvice, validateAdvice } from './plans.js'
 
 export * from './periods.js'
 export const MAX_CLOSINGS = 120
@@ -80,7 +83,7 @@ const scoreOf = (done, total, quits, goalPenalty = 0) => {
 }
 export const penaltyTotal = (quits) => quits.reduce((a, q) => a + q.penalty, 0)
 
-// extra: { goals, purged } (opcional).
+// extra: { goals (resueltas, ver resolveGoals), purged } (opcional).
 // -> { pct|null, done, total, penalty (de quits), quits (ver quitStats), goals, goalPenalty (ver goalStats), items: [{ id, name, kind, done, total, pct, partial }], events: { done, total } }
 // items: hábitos y carpetas que se repiten, los más flojos primero. partial: días con la carpeta a medias.
 // gone: ya no está en la lista. El nombre es el actual o, si se eliminó, el último que tuvo.
@@ -109,15 +112,16 @@ export function periodStats(habits, completions, { start, end }, today, archive 
     }
   })
   const quits = quitStats(habits, slips, { start, end }, today, archive, purged?.quits)
-  const g = goalStats(goals, { start, end }, today)
+  const g = goalStats(goals, { start, end }, today, 'habits')
   return { pct: scoreOf(done, total, quits, g.penalty), done, total, penalty: penaltyTotal(quits), quits, goals: g.rows, goalPenalty: g.penalty, items: [...by.values()].map((i) => ({ ...i, pct: pctOf(i.done, i.total) })).sort(byWeakest), events }
 }
 
 // Racha hasta el día `to`. settled: la máxima sin contar hoy. failed: días que la rompen aunque todo esté hecho
-// (failedDays, en orden). purged: sigue desde la racha con la que terminó lo archivado.
-export function streaks(habits, completions, to, today, archive = [], failed = [], purged = null) {
+// (failedDays, en orden). purged: sigue desde la racha con la que terminó lo borrado. since: la máxima alcanzada desde ese
+// día (una racha que venía de antes cuenta entera).
+export function streaks(habits, completions, to, today, archive = [], failed = [], purged = null, since = '') {
   let current = purged?.streak || 0
-  let best = Math.max(current, purged?.best || 0)
+  let best = since ? 0 : Math.max(current, purged?.best || 0)
   let settled = best
   let f = 0
   eachDay(tracked(habits, completions, archive), completions, shiftDay(to, -MAX_DAYS), to, (k, due, has) => {
@@ -126,7 +130,7 @@ export function streaks(habits, completions, to, today, archive = [], failed = [
     if (failed[f] === k) current = 0
     else if (all) current++
     else if (k !== today) current = 0
-    best = Math.max(best, current)
+    if (k >= since) best = Math.max(best, current)
     if (k !== today) settled = best
   })
   if (failed[f] <= to) current = 0
@@ -163,16 +167,15 @@ export function closeMonth(stats, { habits, completions, today, archive = [], sl
   const p = periodOf(month, stats)
   if (old && !force) throw new Error(`${cap(monthName(month))} ya está cerrado con ${old.pct} %.`)
   if (p.end >= today) throw new Error(`El periodo de ${monthName(month)} termina el ${dayText(p.end)}: se puede cerrar desde el ${dayText(shiftDay(p.end, 1))}.`)
-  if (purged && p.start <= purged.to) throw new Error(`El detalle de ${monthName(month)} se archivó: ${old ? 'su cierre ya no se puede recalcular' : 'ya no se puede cerrar'}.`)
+  if (purged && p.start <= purged.to) throw new Error(`El detalle de ${monthName(month)} se borró: ${old ? 'su cierre ya no se puede recalcular' : 'ya no se puede cerrar'}.`)
   const s = periodStats(habits, completions, p, today, archive, slips, { goals, purged })
   if (s.pct == null) throw new Error(`No hubo nada programado en ${monthName(month)}: ${old ? 'se conserva el cierre que tenías' : 'queda sin nota'}.`)
   const run = streaks(habits, completions, p.end, today, archive, failedDays(habits, slips, (d) => periodAt(d, stats), p.end, archive), purged)
-  const failing = s.goals.filter((g) => g.state === 'overdue' || g.state === 'dropped')
   const closing = {
     month, start: p.start, end: p.end, pct: s.pct, range: rangeOf(s.pct).id, done: s.done, total: s.total, streak: run.current, best: run.best,
     items: s.items.slice(0, MAX_ITEMS).map(({ name, kind, done, total }) => ({ name, kind, done, total })), events: s.events,
     ...(s.quits.length ? { quits: s.quits.slice(0, MAX_ITEMS).map(({ name, kind, used, limit, days }) => ({ name, kind, used, limit, days })) } : {}),
-    ...(failing.length ? { goals: failing.slice(0, MAX_ITEMS).map(({ title, points, state }) => ({ title, points, state })) } : {}),
+    ...(goals ? { goals: s.goals } : {}), advice: closingAdvice('habits', s),
     closedAt: old?.closedAt ?? now, ...(old ? { recalculatedAt: now, was: old.was ?? old.pct } : {}),
   }
   return validateStats({ ...stats, best: Math.max(stats.best, run.best), closings: { ...stats.closings, [month]: closing } })
@@ -201,13 +204,11 @@ function validateQuit(q) {
   return { ...x, penalty: penaltyOf(x) }
 }
 
-const validateGoalRow = (g) => { const title = text(g?.title); const points = count(g?.points, 10); return title && points && ['overdue', 'dropped'].includes(g.state) ? { title, points, state: g.state } : null }
-
 // El porcentaje y el rango salen siempre de lo cumplido, lo programado y los puntos: no pueden contradecirse.
 function validateClosing(month, c) {
   const t = tally(c)
   const quits = (Array.isArray(c?.quits) ? c.quits : []).slice(0, MAX_ITEMS).map(validateQuit).filter(Boolean)
-  const goals = (Array.isArray(c?.goals) ? c.goals : []).slice(0, MAX_ITEMS).map(validateGoalRow).filter(Boolean)
+  const goals = validateRows(c?.goals)
   const pct = t && scoreOf(t.done, t.total, quits, goalsPenalty(goals))
   if (!isMonth(month) || pct == null || !isValidKey(c.start) || !isValidKey(c.end) || c.end.slice(0, 7) !== month) return null
   if (c.start > `${month}-01` || c.start <= `${shiftMonth(month, -1)}-01`) return null
@@ -219,7 +220,7 @@ function validateClosing(month, c) {
   const recalculatedAt = time(c.recalculatedAt)
   return {
     month, start: c.start, end: c.end, pct, range: rangeOf(pct).id, ...t, streak: count(c.streak) ?? 0, best: count(c.best) ?? 0, items,
-    events: tally(c.events) || { done: 0, total: 0 }, ...(quits.length ? { quits } : {}), ...(goals.length ? { goals } : {}), closedAt: time(c.closedAt), ...(recalculatedAt ? { recalculatedAt, was: count(c.was, 100) ?? pct } : {}),
+    events: tally(c.events) || { done: 0, total: 0 }, ...(quits.length ? { quits } : {}), ...(Array.isArray(c.goals) ? { goals } : {}), ...(Array.isArray(c.advice) ? { advice: validateAdvice(c.advice) } : {}), closedAt: time(c.closedAt), ...(recalculatedAt ? { recalculatedAt, was: count(c.was, 100) ?? pct } : {}),
   }
 }
 

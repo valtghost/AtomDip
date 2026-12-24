@@ -80,7 +80,7 @@ export function allRules(state) {
   return [...(state.fixedIncomes || []).map(incomeRule), ...(state.fixedExpenses || []).map(expenseRule)]
 }
 
-// Rango pendiente de procesar de una regla, o null si no hay nada que hacer. purgedTo: hasta dónde está archivado.
+// Rango pendiente de procesar de una regla, o null si no hay nada que hacer. purgedTo: hasta dónde está borrado.
 export function dueRange(rule, today, purgedTo = '') {
   if (!rule.active) return null
   const from = maxKey(rule.startDate, rule.lastProcessed && nextKey(rule.lastProcessed), purgedTo && nextKey(purgedTo))

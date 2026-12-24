@@ -133,7 +133,10 @@ test('estadísticas: lo eliminado sigue contando, marcado, y no recibe consejos'
   // Cerrar o recalcular da lo mismo aunque después se elimine todo.
   const before = closeMonth(defaultStats(), { ...base(), today: '2027-01-02' }, '2026-11', { now: 1 })
   const wiped = ['L', 'F', 'E'].reduce((x, id) => applyDelete(x, id, TODAY), base())
-  assert.deepEqual(closeMonth(defaultStats(), { ...wiped, today: '2027-01-02' }, '2026-11', { now: 1 }), before)
+  const after = closeMonth(defaultStats(), { ...wiped, today: '2027-01-02' }, '2026-11', { now: 1 })
+  const bare = (x) => { const { advice: _a, ...c } = x.closings['2026-11']; return c }
+  assert.deepEqual(bare(after), bare(before))
+  assert.deepEqual(after.closings['2026-11'].advice, []) // sin consejos para lo que ya no existe
   assert.equal(monthStats(wiped.habits, wiped.completions, defaultStats(), TODAY, wiped.archive).pct, grade(base())[2])
 })
 

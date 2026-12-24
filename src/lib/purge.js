@@ -1,5 +1,6 @@
-// Archivar un año: BORRA para siempre su historial operativo. Única excepción a «lo que pasó no se modifica»
-// (timeline.js), y por eso nunca es automática. Lógica pura sobre el documento { habits, finance, stats, goals, notes,
+// BORRAR un año: elimina para siempre su historial operativo, para liberar espacio. Es opcional y solo a petición: lo
+// automático es archivar (yearArchive.js), que no borra nada. Única excepción a «lo que pasó no se modifica»
+// (timeline.js). Lógica pura sobre el documento { habits, finance, stats, goals, notes,
 // years, … }; quien la ejecuta es yearActions.js.
 //
 // CONDICIONES (todas, comprobadas aquí y no solo en la pantalla):
@@ -16,25 +17,28 @@
 // resumen anual, rachas y máximas, metas, notas, diario y conversación de Dipas.
 //
 // CORTE. Es el 31 de diciembre, salvo con día de cierre propio: entonces el ciclo de enero empieza en diciembre y sus
-// días se conservan (Hábitos, hasta el día anterior a ese ciclo; Finanzas, el mes anterior completo, para que ni un
-// ciclo ni un mes natural queden a medias). Lo que queda se archiva con el año siguiente.
+// días se conservan (ver cutsOf en yearArchive.js). Lo que queda se borra con el año siguiente.
 //
 // QUE NADA CAMBIE. La marca `purged` guarda la racha general y las de cada hábito a dejar tal como iban al corte, y los
-// hábitos cuentan desde el día siguiente (`since`). Los ciclos cerrados ya no se recalculan.
+// hábitos cuentan desde el día siguiente (`since`). Lo ahorrado para una meta que aún existe se resume en ella (`saved`).
+// Los ciclos cerrados ya no se recalculan.
 //
 // OTROS DISPOSITIVOS (reconcilePurge, en engine.js). La marca viaja dentro de cada sección, con la huella de lo borrado:
-//   - Dispositivo sin cambios propios: recibe el archivado como cualquier cambio.
-//   - Con cambios propios y el mismo historial archivado: se archiva aquí también y conserva sus cambios.
-//   - Con cambios en el año archivado que no estaban en el archivo descargado: no se borran. Se pregunta con qué quedarse.
-//   - Se archivó sin conexión y la nube tenía cambios de ese año que no se descargaron: el archivado se anula solo.
+//   - Dispositivo sin cambios propios: recibe el borrado como cualquier cambio.
+//   - Con cambios propios y el mismo historial borrado: se borra aquí también y conserva sus cambios.
+//   - Con cambios en el año borrado que no estaban en el archivo descargado: no se borran. Se pregunta con qué quedarse.
+//   - Se borró sin conexión y la nube tenía cambios de ese año que no se descargaron: el borrado se anula solo.
 import { digestOf, stable } from './digest.js'
 import { isValidKey } from './dates.js'
 import { validateFinance } from './finance.js'
 import { cycleStats, own } from './financeStats.js'
 import { periodAt, periodOf, shiftDay, shiftMonth } from './periods.js'
+import { resolveGoals, savingsOf } from './goals.js'
+import { cutsOf } from './yearArchive.js'
 import { failedDays, isQuit, quitCarry } from './quit.js'
 import { periodStats, streaks } from './stats.js'
 import { startOf } from './timeline.js'
+import { tagKey } from './tags.js'
 import { validateData } from './useStore.js'
 import { buildSummary, purgeFrom } from './years.js'
 
@@ -60,12 +64,6 @@ export const financeHistory = (f, to) => Object.fromEntries(['expenses', 'extras
   return stable(x.ruleId ? rest : x)
 }).sort()]))
 
-// Fechas de corte de un año: { habits, finance }.
-export function cutsOf(stats, year) {
-  const jan = `${year + 1}-01-01`
-  return { habits: shiftDay(periodAt(jan, stats).start, -1), finance: shiftDay(`${periodAt(jan, own(stats)).start.slice(0, 7)}-01`, -1) }
-}
-
 const minKey = (keys) => keys.filter(isValidKey).reduce((a, b) => (!a || b < a ? b : a), '')
 const dated = (f) => [...f.expenses, ...f.extras, ...f.incomes].map((x) => x.date)
 
@@ -84,7 +82,8 @@ function openCycles(first, cut, stats, pctOf) {
 // Todo lo que la pantalla necesita antes de ofrecerlo. ok: se puede pedir el archivo y la confirmación.
 // -> { year, from: 'YYYY-MM-DD', open (ya es la fecha), cut, counts, open cycles: missing: { habits: [mes], finance: [mes] }, empty, ok }
 export function purgeStatus(doc, year, today) {
-  const { habits: h, finance: f, stats, goals } = doc
+  const { habits: h, finance: f, stats } = doc
+  const goals = resolveGoals(doc.goals, f, today)
   const cut = cutsOf(stats, year)
   const old = isOld(cut.habits)
   const counts = {
@@ -95,14 +94,14 @@ export function purgeStatus(doc, year, today) {
   const first = minKey([...Object.keys(h.completions), ...Object.keys(h.slips || {}), ...versions.map((v) => (v.freq.type === 'once' ? v.freq.date : startOf(v) > UNKNOWN ? startOf(v) : ''))])
   const missing = {
     habits: openCycles(first, cut.habits, stats, (p) => periodStats(h.habits, h.completions, p, today, h.archive, h.slips, { goals, purged: h.purged }).pct),
-    finance: openCycles(minKey(dated(f)), cut.finance, own(stats), (p) => cycleStats(f, p, today).pct),
+    finance: openCycles(minKey(dated(f)), cut.finance, own(stats), (p) => cycleStats(f, p, today, goals).pct),
   }
   const from = purgeFrom(year)
   const empty = !Object.values(counts).some(Boolean)
   return { year, from, open: today >= from, cut, counts, missing, empty, ok: today >= from && !empty && !missing.habits.length && !missing.finance.length }
 }
 
-// ---------- Archivar cada sección ----------
+// ---------- Borrar en cada sección ----------
 
 // Aplica una marca a Hábitos: quita lo anterior y hace que lo que sigue cuente desde el día siguiente.
 export function trimHabits(h, mark) {
@@ -111,7 +110,7 @@ export function trimHabits(h, mark) {
   const marked = Object.keys(h.completions).some((k) => k <= to)
   const slipped = new Set(Object.values(upTo(h.slips, to)).flatMap(Object.keys))
   const old = isOld(to)
-  // Sin fecha de creación conocida se cuenta desde la primera marca: solo se fija si esa ya era del tramo archivado.
+  // Sin fecha de creación conocida se cuenta desde la primera marca: solo se fija si esa ya era del tramo borrado.
   const clamp = (v) => (v.freq.type === 'once' || startOf(v) >= floor || (startOf(v) <= UNKNOWN && !(isQuit(v) ? slipped.has(v.id) : marked)) ? v : { ...v, since: floor })
   const keep = (list) => list.filter((v) => !old(v)).map(clamp)
   return validateData({ habits: keep(h.habits), completions: after(h.completions, to), archive: keep(h.archive || []), slips: after(h.slips, to), purged: mark })
@@ -142,8 +141,8 @@ export function checkYearFile(text, doc, year) {
 // file: texto del archivo leído del disco · confirm: lo que escribió el usuario. -> documento nuevo, o Error.
 export function purgeYear(doc, { year, today, file, confirm, now = Date.now() }) {
   const s = purgeStatus(doc, year, today)
-  if (!s.open) throw new Error(`El detalle de ${year} se puede archivar desde el 6 de enero de ${year + 1}.`)
-  if (s.empty) throw new Error(`No queda detalle de ${year} que archivar.`)
+  if (!s.open) throw new Error(`El detalle de ${year} se puede borrar desde el 6 de enero de ${year + 1}.`)
+  if (s.empty) throw new Error(`No queda detalle de ${year} que borrar.`)
   if (!s.ok) throw new Error('Antes hay que cerrar todos los meses pendientes, en Hábitos y en Finanzas.')
   if (String(confirm || '').trim() !== confirmText(year)) throw new Error(`Escribe «${confirmText(year)}» para confirmar.`)
   checkYearFile(file, doc, year)
@@ -151,7 +150,7 @@ export function purgeYear(doc, { year, today, file, confirm, now = Date.now() })
   const { habits: h, finance: f, stats, goals } = doc
   const { habits: to, finance: moneyTo } = s.cut
   const at = (d) => periodAt(d, stats)
-  // Un resumen por cada año con detalle que se va: el de `year` y los anteriores que no se archivaron.
+  // Un resumen por cada año con detalle que se va: el de `year` y los anteriores que no se borraron.
   const summaries = { ...doc.years.summaries }
   const first = Number(minKey([...Object.keys(h.completions), ...Object.keys(h.slips || {}), ...dated(f), ...h.habits.filter(isOld(to)).map((v) => v.freq.date)]).slice(0, 4)) || year
   for (let y = first; y <= year; y++) if (!archivedIn(doc, y) || !summaries[y]) summaries[y] = buildSummary({ habits: h, finance: f, stats, goals }, y, today, now)
@@ -159,8 +158,21 @@ export function purgeYear(doc, { year, today, file, confirm, now = Date.now() })
   const run = streaks(h.habits, h.completions, to, today, h.archive, failedDays(h.habits, h.slips || {}, at, to, h.archive), h.purged)
   const best = streaks(h.habits, h.completions, today, today, h.archive, failedDays(h.habits, h.slips || {}, at, today, h.archive), h.purged).settled
   const markH = { to, at: now, digest: digestOf(habitHistory(h, to)), streak: run.current, best: run.settled, quits: quitCarry(h.habits, h.archive || [], h.slips || {}, to, h.purged?.quits), ...(h.purged ? { prev: h.purged } : {}) }
-  const markF = { to: moneyTo, at: now, digest: digestOf(financeHistory(f, moneyTo)), ...(f.purged ? { prev: f.purged } : {}) }
-  return { ...doc, habits: trimHabits(h, markH), finance: trimFinance(f, markF), stats: { ...stats, best: Math.max(stats.best, best) }, years: { summaries } }
+  const saved = savedFor(goals, f, moneyTo)
+  const markF = { to: moneyTo, at: now, digest: digestOf(financeHistory(f, moneyTo)), ...(saved.length ? { saved } : {}), ...(f.purged ? { prev: f.purged } : {}) }
+  return { ...doc, habits: trimHabits(h, markH), finance: trimFinance(f, markF), stats: { ...stats, best: Math.max(stats.best, best) }, years: { ...doc.years, summaries } }
+}
+
+// Lo apartado en Ahorro que se va a borrar y cuenta para alguna meta de ahorro, sumado por día y etiqueta.
+function savedFor(goals, f, to) {
+  const from = minKey(goals.items.filter((g) => g.type === 'saving').map((g) => g.createdAt))
+  const by = new Map()
+  if (from) for (const e of savingsOf({ ...f, purged: undefined })) {
+    if (e.date < from || e.date > to) continue
+    const k = `${e.date}|${tagKey(e.tag)}`
+    by.set(k, { date: e.date, tag: e.tag, amount: (by.get(k)?.amount || 0) + e.amount })
+  }
+  return [...by.values()]
 }
 
 // ¿Ya falta detalle de ese año? Entonces vale el resumen guardado, no uno calculado con lo que queda.
@@ -171,7 +183,7 @@ export const yearView = (doc, year, today) => (archivedIn(doc, year) && doc.year
 
 const back = (mark) => (mark.prev ? { purged: mark.prev } : {})
 
-// Devuelve a Hábitos el último tramo archivado, desde otro documento que aún lo tiene. Lo posterior al corte no cambia.
+// Devuelve a Hábitos el último tramo borrado, desde otro documento que aún lo tiene. Lo posterior al corte no cambia.
 export function untrimHabits(h, source) {
   const { to } = h.purged
   const floor = shiftDay(to, 1)
@@ -198,15 +210,15 @@ export function untrimFinance(f, source) {
   return validateFinance({ ...rest, expenses: [...old('expenses'), ...f.expenses], extras: [...old('extras'), ...f.extras], incomes: [...old('incomes'), ...f.incomes], ...back(purged) })
 }
 
-// Recupera el último año archivado desde su archivo. Solo si es exactamente el que se borró.
+// Recupera el último año borrado desde su archivo. Solo si es exactamente el que se borró.
 export function restoreYear(doc, text) {
   let raw
   let data
   let finance
   try { raw = JSON.parse(text); data = validateData(raw); finance = validateFinance(raw.finance) } catch { throw new Error('Ese archivo no se puede leer.') }
   const [h, f] = [doc.habits.purged, doc.finance.purged]
-  if (!h || !f) throw new Error('No hay ningún año archivado que recuperar.')
-  if (digestOf(habitHistory(data, h.to)) !== h.digest || digestOf(financeHistory(finance, f.to)) !== f.digest) throw new Error('Ese archivo no es el del último año archivado, o fue modificado. No se cambió nada.')
+  if (!h || !f) throw new Error('No hay ningún año borrado que recuperar.')
+  if (digestOf(habitHistory(data, h.to)) !== h.digest || digestOf(financeHistory(finance, f.to)) !== f.digest) throw new Error('Ese archivo no es el del último año borrado, o fue modificado. No se cambió nada.')
   return { ...doc, habits: untrimHabits(doc.habits, data), finance: untrimFinance(doc.finance, finance) }
 }
 
@@ -215,7 +227,7 @@ export function restoreYear(doc, text) {
 const SECTIONS = { habits: [habitHistory, trimHabits, untrimHabits], finance: [financeHistory, trimFinance, untrimFinance] }
 export const purgedOf = (doc) => ({ habits: doc.habits.purged?.to || '', finance: doc.finance.purged?.to || '' })
 
-// Lo local antes de compararlo con la nube cuando solo uno de los dos archivó. base: purgedOf de la última versión común
+// Lo local antes de compararlo con la nube cuando solo uno de los dos borró un año. base: purgedOf de la última versión común
 // (si ya tenía la marca y ahora falta, fue a propósito: se restauró). -> el mismo doc si no hay nada que ajustar.
 export function reconcilePurge(doc, cloud, base = {}) {
   let out = doc

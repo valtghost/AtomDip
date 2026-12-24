@@ -1,15 +1,19 @@
-import { useCallback, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { CalendarDays, ChartNoAxesColumn, Download, EllipsisVertical, ListChecks, Plus, Settings, SunMedium, Upload, Wallet, X } from 'lucide-react'
 import { useStore } from './lib/useStore.js'
 import { useFinance } from './lib/useFinance.js'
 import { useStats } from './lib/useStats.js'
 import { useGoals } from './lib/useGoals.js'
 import { useNotes } from './lib/useNotes.js'
-import { YEARS_KEY, useSection } from './lib/section.js'
-import { mergeYears, validateYears } from './lib/years.js'
+import { useYears } from './lib/useYears.js'
+import { validateYears } from './lib/years.js'
 import { validateGoals } from './lib/goals.js'
-import { validateNotes } from './lib/notes.js'
-import { hasMoney } from './lib/fx.js'
+import { recentDiary, validateNotes } from './lib/notes.js'
+import { toKey } from './lib/dates.js'
+import { hasMoney, needsBaseCurrency } from './lib/fx.js'
+import { goalAlerts } from './lib/goalLinks.js'
+import YearNotice from './components/YearNotice.jsx'
+import FirstCurrency from './components/FirstCurrency.jsx'
 import { monthName, validateStats } from './lib/stats.js'
 import { validateFinance } from './lib/finance.js'
 import TodayView from './components/TodayView.jsx'
@@ -59,11 +63,14 @@ const SECTION_TITLE = { list: 'Tus hábitos', goals: 'Tus metas', notes: 'Notas 
 
 export default function App() {
   const { habits, archive, slips, purged, slip, completions, isDone, toggle, saveError, saveHabits: storeHabits, deleteHabit: removeHabit, exportData, parseBackup, replaceData, storageError, dismissStorageError } = useStore()
-  const fin = useFinance()
+  const lockedYear = useRef(null) // (fecha) -> año archivado o 0; se rellena abajo, cuando ya hay cierres y años
+  const fin = useFinance({ lockedYear })
   const goals = useGoals()
-  const notes = useNotes() // privadas: no pasar a useDipas
-  const [years, updateYears] = useSection(YEARS_KEY, validateYears) // resúmenes anuales guardados
+  const notes = useNotes() // las notas son privadas: a useDipas solo le llega el extracto del diario
   const stats = useStats({ habits, completions, archive, slips, purged, goals: goals.goals, finance: fin.finance })
+  const yearApi = useYears({ habits, completions, slips, finance: fin.finance, stats: stats.stats })
+  const { years, archive: yearArchive } = yearApi
+  lockedYear.current = (date) => yearArchive.hidden('finance', date)
   const timers = useTimers(habits)
   // Editar la duración, apagar «Tiempo» o eliminar descarta la cuenta que hubiera en curso.
   const saveHabits = (list) => {
@@ -76,7 +83,8 @@ export default function App() {
   // Dipas: asistente (modo Local o IA con la clave del propio usuario). Solo PROPONE: crear o
   // borrar hábitos/eventos, añadir ingresos y gastos o eliminar un gasto fijo (con las mismas funciones de la app, así
   // Hábitos, Calendario y Finanzas se actualizan solos). Todo pasa por Confirmar / Cancelar.
-  const dipas = useDipas({ habits, archive, completions, isDone, saveHabits, deleteHabit, finance: fin.finance, saveExtra: fin.saveExtra, saveExpense: fin.saveExpense, deleteFixedExpense: fin.deleteFixedExpense, saveFixedIncome: fin.saveFixedIncome, startTimer: timers.start, stats })
+  const diary = recentDiary(notes.notes, toKey(new Date()))
+  const dipas = useDipas({ habits, archive, completions, isDone, saveHabits, deleteHabit, finance: fin.finance, saveExtra: fin.saveExtra, saveExpense: fin.saveExpense, deleteFixedExpense: fin.deleteFixedExpense, saveFixedIncome: fin.saveFixedIncome, startTimer: timers.start, stats, archivedYear: yearArchive.hidden, diary })
   // Cuenta y copia en la nube (opcional). Los datos se guardan siempre antes en este navegador.
   const theme = useLook() // apariencia (Ajustes): claro u oscuro, familia y tema
   const cloud = useCloud({ data: [theme, habits, completions, slips, fin.finance, dipas.streaming ? null : dipas.messages, dipas.models, dipas.auto, dipas.provider, stats.stats, goals.goals, notes.notes, years], dipas, clearTimers: timers.clearAll })
@@ -99,11 +107,32 @@ export default function App() {
   const [tab, setTab] = useState('today')
   const [section, setSection] = useState('list') // apartado de Hábitos
   const openGoals = () => { setSection('goals'); setTab('habits') }
+  const openNotes = () => { setSection('notes'); setTab('habits') }
   const [modal, setModal] = useState(null) // null | { habit?, folder? }
   // Movimiento o regla que se abrió desde el Calendario: Finanzas va a su periodo y lo resalta.
   const [financeFocus, setFinanceFocus] = useState(null) // null | { id, date }
   const clearFinanceFocus = useCallback(() => setFinanceFocus(null), [])
   const openInFinance = (item) => { setFinanceFocus({ id: item.targetId, date: item.date }); setTab('finance') }
+
+  // Resumen del año: se abre solo una vez (prompt.show) y los avisos llevan al mismo sitio.
+  const [yearRequest, setYearRequest] = useState(null) // { year, n } para StatsView
+  const openYear = useCallback((year) => { setYearRequest({ year, n: Date.now() }); setTab('stats') }, [])
+  const seenYear = yearApi.seen
+  const yearShown = useCallback((year) => { seenYear(year, 'summary'); setYearRequest(null) }, [seenYear])
+  const autoYear = yearApi.prompt?.show ? yearApi.prompt.year : 0
+  // No se abre encima de otro modal ni mientras se escribe: espera a que se cierre.
+  const blocked = !!modal || settingsOpen || dipasOpen || !!cloud.recovery || (!!cloud.sync.choice && !cloud.sync.choice.dismissed)
+  useEffect(() => {
+    if (!autoYear || blocked) return
+    const busy = () => document.querySelector('[data-overlay]') || document.activeElement?.matches('textarea, input:not([type="checkbox"]):not([type="radio"])')
+    const go = () => { if (busy()) return false; openYear(autoYear); return true }
+    if (go()) return
+    const t = setInterval(() => { if (go()) clearInterval(t) }, 1000)
+    return () => clearInterval(t)
+  }, [autoYear, blocked, openYear])
+  // Primera configuración: la moneda principal. Con sesión, se espera a que llegue lo de la cuenta.
+  const [currencyLater, setCurrencyLater] = useState(false)
+  const askCurrency = !currencyLater && tab !== 'finance' && needsBaseCurrency(fin.finance) && (!cloud.user || cloud.sync.phase === 'synced')
 
   // magnification: efecto lupa en la barra de pestañas de escritorio.
   useMagnification(navRef)
@@ -155,7 +184,7 @@ export default function App() {
         timers.clearAll()
         replaceData(data)
         if (finance) fin.replaceFinance(finance)
-        const joined = [goals.merge(extra.goals), notes.merge(extra.notes), updateYears((y) => mergeYears(y, extra.years))].find((r) => !r.ok)
+        const joined = [goals.merge(extra.goals), notes.merge(extra.notes), yearApi.merge(extra.years)].find((r) => !r.ok)
         if (joined) window.alert(`Las metas, notas o resúmenes del respaldo no se importaron: ${joined.error}`)
         if (closings) {
           const r = stats.replace(closings)
@@ -214,7 +243,7 @@ export default function App() {
         </div>
       </header>
 
-      {[[storageError, dismissStorageError], [stats.storageError, stats.dismissStorageError], [fin.storageError, fin.dismissStorageError], [goals.storageError, goals.dismissStorageError], [notes.storageError, notes.dismissStorageError]].map(([msg, dismiss], i) => msg && (
+      {[[storageError, dismissStorageError], [stats.storageError, stats.dismissStorageError], [fin.storageError, fin.dismissStorageError], [goals.storageError, goals.dismissStorageError], [notes.storageError, notes.dismissStorageError], [yearApi.storageError, yearApi.dismissStorageError]].map(([msg, dismiss], i) => msg && (
         <div key={i} role="alert" className="mb-6 flex items-start justify-between gap-3 rounded-xl border border-warn/30 bg-warn/10 px-4 py-3 text-sm text-warn">
           <span>{msg}</span>
           <button className="shrink-0 opacity-70 hover:opacity-100" onClick={dismiss} aria-label="Cerrar aviso"><X size={16} /></button>
@@ -228,15 +257,19 @@ export default function App() {
         </div>
       )}
 
+      <YearNotice prompt={yearApi.prompt} onOpen={openYear} onRead={(year) => yearApi.seen(year, 'archived')} />
+      {askCurrency && <FirstCurrency onSave={fin.setCurrency} onLater={() => setCurrencyLater(true)} />}
+
       <main className="flex-1">
         {/* crossfade: los paneles de pestaña se funden entre sí (ver CrossfadePanels) */}
         <CrossfadePanels active={tab} order={PANELS} render={(id) => (
           <>
-            {id === 'today' && <TodayView habits={habits} slips={slips} quitRows={stats.metrics.quits} onSlip={slip} isDone={isDone} onToggle={toggle} timers={timers} onNewFolder={newFolder} />}
-            {id === 'calendar' && <CalendarView purgedTo={purged?.to} habits={habits} archive={archive} slips={slips} quitRows={stats.metrics.quits} onSlip={slip} isDone={isDone} onToggle={toggle} timers={timers} finance={fin.finance} onOpenFinance={openInFinance} />}
-            {id === 'finance' && <FinanceView fin={fin} focus={financeFocus} onFocused={clearFinanceFocus} />}
-            {id === 'stats' && <StatsView stats={stats} onAsk={askDipas} onGoals={openGoals}
-              year={{ actions: cloud.year, purged: { habits: purged, finance: fin.finance.purged }, years, signedIn: !!cloud.user, hasBackups: cloud.backups.length > 0, onOpenSettings: () => setSettingsOpen(true) }} />}
+            {id === 'today' && <TodayView habits={habits} slips={slips} quitRows={stats.metrics.quits} onSlip={slip} isDone={isDone} onToggle={toggle} timers={timers} onNewFolder={newFolder}
+              goalAlert={goalAlerts(stats.current())[0]} onOpenGoals={openGoals} finance={fin.finance} onOpenFinance={() => setTab('finance')} notes={notes} onOpenNotes={openNotes} />}
+            {id === 'calendar' && <CalendarView purgedTo={purged?.to} yearArchive={yearArchive} habits={habits} archive={archive} slips={slips} quitRows={stats.metrics.quits} onSlip={slip} isDone={isDone} onToggle={toggle} timers={timers} finance={fin.finance} onOpenFinance={openInFinance} />}
+            {id === 'finance' && <FinanceView fin={fin} yearArchive={yearArchive} focus={financeFocus} onFocused={clearFinanceFocus} />}
+            {id === 'stats' && <StatsView stats={stats} onAsk={askDipas} onGoals={openGoals} request={yearRequest} onRequestShown={yearShown}
+              year={{ actions: cloud.year, api: yearApi, purged: { habits: purged, finance: fin.finance.purged }, years, signedIn: !!cloud.user, hasBackups: cloud.backups.length > 0, onOpenSettings: () => setSettingsOpen(true) }} />}
             {id === 'habits' && (
               <section className="space-y-5">
                 <div className="flex items-start justify-between gap-3">
@@ -245,7 +278,7 @@ export default function App() {
                 </div>
                 <Segmented label="Apartado" className="sm:max-w-xs" options={SECTIONS} value={section} onChange={setSection} />
                 {section === 'list' && <HabitList habits={habits} mode="manage" onEdit={(h, e) => openModal({ habit: h, folder: isFolder(h) }, e?.currentTarget.closest('li')?.querySelector('[data-habit-title]'))} onDelete={askDelete} empty={NO_HABITS} />}
-                {section === 'goals' && <GoalsView api={goals} stats={stats.stats} />}
+                {section === 'goals' && <GoalsView api={goals} stats={stats} habits={habits} />}
                 {section === 'notes' && <NotesView api={notes} />}
                 <p className="pt-2 text-xs muted">Tus datos viven en este navegador{cloud.user ? ' y se copian en tu cuenta' : ''}. Respaldos: menú «Más opciones», arriba.</p>
               </section>

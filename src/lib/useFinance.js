@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { uid } from './habits.js'
 import { dateError, defaultFinance, isValidCurrency, validateFinance } from './finance.js'
-import { currencyChange, fxError, settleMoney } from './fx.js'
+import { currencyChange, fxError, isRate, needsBaseCurrency, settleMoney } from './fx.js'
 import { isValidSplit, normalizeSplit } from './budgetSplit.js'
 import { editRule, processRecurring } from './recurrence.js'
 import { toKey } from './dates.js'
@@ -28,7 +28,12 @@ function readStorage() {
   }
 }
 
-export function useFinance() {
+const NO_CURRENCY = { ok: false, need: 'currency', error: 'Primero elige tu moneda principal.' }
+const lockedError = (year) => `El detalle de ${year} está archivado y es de solo lectura. Para cambiarlo, reábrelo en Estadísticas › Año.`
+
+// lockedYear: ref con (fecha) -> año archivado al que pertenece, o 0 (yearArchive.js). Lo archivado no se añade, no se
+// edita y no se borra hasta reabrir el año; los cargos automáticos atrasados sí entran.
+export function useFinance({ lockedYear } = {}) {
   const initial = useRef(null)
   if (!initial.current) initial.current = readStorage()
   const [state, setState] = useState(initial.current.state)
@@ -94,11 +99,25 @@ export function useFinance() {
   const setCurrency = useCallback((currency, { relabel = false } = {}) => {
     if (!isValidCurrency(currency)) return { ok: false, error: 'Elige una moneda válida.' }
     const kind = currencyChange(live.current, currency)
-    if (kind === 'blocked') return { ok: false, error: 'No se puede cambiar: hay operaciones con tipo de cambio, o un año archivado, en tu moneda actual.' }
+    if (kind === 'same') { if (!live.current.currencySet) update({ currencySet: true }); return { ok: true } }
+    if (kind === 'blocked') return { ok: false, error: 'No se puede cambiar: hay operaciones con tipo de cambio, o un año borrado, en tu moneda actual.' }
     if (kind === 'relabel' && !relabel) return { ok: false, need: 'relabel', error: `Ya tienes montos en ${live.current.currency}. Cambiarla no convierte nada: solo sirve si en realidad ya estaban en ${currency}.` }
-    update({ currency })
+    update({ currency, currencySet: true, rates: undefined }) // los tipos de referencia eran hacia la anterior
     return { ok: true }
   }, [update])
+
+  // Tipo de cambio de referencia: unidades de la moneda principal por 1 de `currency` (entero, ver parseRate). null: lo quita.
+  // Solo rellena operaciones nuevas; las guardadas conservan el suyo. -> { ok, error? }
+  const setReferenceRate = useCallback((currency, rate) => {
+    if (!isValidCurrency(currency) || currency === live.current.currency) return { ok: false, error: 'Elige otra moneda, distinta de la principal.' }
+    if (rate !== null && !isRate(rate)) return { ok: false, error: 'No se entiende ese tipo de cambio. Usa un solo separador decimal (ej. 3.75).' }
+    setState((s) => {
+      const { [currency]: _old, ...rates } = s.rates || {}
+      if (rate !== null) rates[currency] = { rate, at: Date.now() }
+      return { ...s, rates: Object.keys(rates).length ? rates : undefined }
+    })
+    return { ok: true }
+  }, [])
 
   // Porcentajes del método: solo se guardan si son enteros que suman 100.
   const setBudgetSplit = useCallback((split) => { if (isValidSplit(split)) update({ budgetSplit: normalizeSplit(split) }) }, [update])
@@ -109,6 +128,7 @@ export function useFinance() {
   const saveRule = useCallback((list, rule) => {
     const today = toKey(new Date())
     const id = uid()
+    if (needsBaseCurrency(live.current)) return NO_CURRENCY
     const error = rule.fx && fxError(rule.fx, live.current.currency)
     if (error) return { ok: false, error }
     setState((s) => {
@@ -134,7 +154,10 @@ export function useFinance() {
   // Guarda (crea o edita) un elemento de una lista: 'expenses' | 'extras' | 'incomes'. `fx`, como en saveRule. -> { ok, error? }
   const saveIn = useCallback((list, item) => {
     const id = uid()
-    const error = (item.fx && fxError(item.fx, live.current.currency)) || (item.date && dateError(live.current, item.date))
+    if (needsBaseCurrency(live.current)) return NO_CURRENCY
+    const before = item.id && live.current[list].find((x) => x.id === item.id)
+    const locked = [item.date, before?.date].map((d) => (d ? lockedYear?.current?.(d) || 0 : 0)).find(Boolean)
+    const error = (item.fx && fxError(item.fx, live.current.currency)) || (item.date && dateError(live.current, item.date)) || (locked && lockedError(locked))
     if (error) return { ok: false, error }
     setState((s) => {
       const prev = item.id && s[list].find((x) => x.id === item.id)
@@ -145,8 +168,14 @@ export function useFinance() {
       return list === 'expenses' ? saveTagged(s, next, prev, apply) : apply(s, next)
     })
     return { ok: true }
-  }, [])
-  const removeIn = useCallback((list, id) => setState((s) => ({ ...s, [list]: s[list].filter((x) => x.id !== id) })), [])
+  }, [lockedYear])
+  const removeIn = useCallback((list, id) => {
+    const x = live.current[list].find((i) => i.id === id)
+    const locked = x?.date ? lockedYear?.current?.(x.date) || 0 : 0 // las reglas fijas no tienen fecha: siempre se pueden borrar
+    if (locked) return { ok: false, error: lockedError(locked) }
+    setState((s) => ({ ...s, [list]: s[list].filter((i) => i.id !== id) }))
+    return { ok: true }
+  }, [lockedYear])
 
   const saveExpense = useCallback((x) => saveIn('expenses', x), [saveIn])
   const deleteExpense = useCallback((id) => removeIn('expenses', id), [removeIn])
@@ -168,6 +197,7 @@ export function useFinance() {
     finance: state,
     today: todayKey,
     setCurrency,
+    setReferenceRate,
     setBudgetSplit,
     saveFixedIncome,
     setFixedIncomeActive,

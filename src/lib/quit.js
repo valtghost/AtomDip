@@ -89,7 +89,7 @@ export const prorated = (limit, from, { start, end }) => (from <= start ? limit 
 export const penaltyOf = ({ kind, used, limit = 0 }) =>
   Math.min(COST.cap, kind === 'quit_strict' ? used * COST.quit_strict : Math.max(0, used - limit) * COST.quit_limit)
 
-// Racha limpia: días terminados y seguidos sin registro. Con uno hoy, 0. carry: lo que venía de un año archivado (marks.js).
+// Racha limpia: días terminados y seguidos sin registro. Con uno hoy, 0. carry: lo que venía de un año borrado (marks.js).
 function cleanRun(x, today, carry) {
   let best = carry?.best || 0
   let from = carry?.from || x.from
@@ -102,7 +102,7 @@ function cleanRun(x, today, carry) {
   return { streak, best: Math.max(best, streak) }
 }
 
-// Lo mismo visto al terminar el día `to`, para archivar lo anterior: { id: { from (desde cuándo está limpio), best } }.
+// Lo mismo visto al terminar el día `to`, para borrar lo anterior: { id: { from (desde cuándo está limpio), best } }.
 export function quitCarry(habits, archive, slips, to, prev = {}) {
   return Object.fromEntries(histories(habits, archive, slips).filter((x) => !x.gone && x.from <= to).map((x) => {
     const past = { ...x, days: x.days.filter((d) => d <= to) }

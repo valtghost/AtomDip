@@ -428,6 +428,12 @@ export function getSchedule(habits, isDone, { from, to }, { archive = [], today 
   return { from, to, days, empty_days_omitted: true }
 }
 
+// Días de un año archivado (yearArchive.js): no se listan, igual que en el Calendario.
+function hideArchived(schedule, yearOf) {
+  const days = schedule.days.filter((d) => !yearOf?.('habits', d.date))
+  return days.length === schedule.days.length ? schedule : { ...schedule, days, archived_note: 'Hay días de un año archivado que no se muestran. El usuario puede reabrirlo en Estadísticas › Año.' }
+}
+
 // ---------- get_finance_snapshot ----------
 
 export function financeSnapshot(finance, todayKey) {
@@ -1207,7 +1213,7 @@ export function createToolRunner(ctx) {
       switch (name) {
         case 'get_schedule': {
           const v = validateRange(input, today)
-          return v.ok ? { type: 'result', content: getSchedule(ctx.getHabits(), ctx.isDone, v.value, { archive: ctx.getArchive?.() || [], today }) } : err(v.error)
+          return v.ok ? { type: 'result', content: hideArchived(getSchedule(ctx.getHabits(), ctx.isDone, v.value, { archive: ctx.getArchive?.() || [], today }), ctx.getArchivedYear) } : err(v.error)
         }
         case 'get_finance_snapshot':
           return { type: 'result', content: financeSnapshot(ctx.getFinance(), today) }

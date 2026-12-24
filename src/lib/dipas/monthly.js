@@ -1,7 +1,7 @@
 // Estadísticas mensuales para Dipas (lógica pura): el resumen que va en cada petición a la IA, lo que
 // devuelve get_month_stats y las tarjetas de cerrar un mes o cambiar el día de cierre. Las cifras salen
 // de lib/stats.js; el modelo solo las cita.
-// ctx: { habits, completions, archive, slips, goals, purged, finance, today, stats }
+// ctx: { habits, completions, archive, slips, goals (resueltas), purged, finance, today, stats }
 import { uid } from '../habits.js'
 import { advice, financeAdvice, fold, planFor } from '../advice.js'
 import { formatMoney } from '../finance.js'
@@ -11,13 +11,14 @@ import { improvementPlan, isQuitTopic, planForHabit } from '../plans.js'
 import { habitKindOf } from '../quit.js'
 import { closeMonth, closingDayText, monthName, monthStats, pctOf, periodAt, periodOf, periodStats, rangeOf, setClosingDay } from '../stats.js'
 import { goalsPenalty } from '../goals.js'
+import { activeGoals, goalAlerts, profile } from '../goalLinks.js'
 import { cleanText } from './schemas.js'
 
 export class StatsError extends Error {}
 const attempt = (fn) => { try { return fn() } catch (e) { throw new StatsError(e.message) } }
 
 const metricsOf = (ctx) => monthStats(ctx.habits, ctx.completions, ctx.stats, ctx.today, ctx.archive, ctx.slips, ctx)
-const moneyOf = (ctx) => (ctx.finance ? financeStats(ctx.finance, ctx.stats, ctx.today) : null)
+const moneyOf = (ctx) => (ctx.finance ? financeStats(ctx.finance, ctx.stats, ctx.today, ctx.goals) : null)
 // Hábito a dejar o moderar: lo anotado, el límite del ciclo y cuánto resta.
 const quitRow = (q, max = 60) => ({
   nombre: cleanText(q.name, max), tipo: q.kind === 'quit_strict' ? 'dejar del todo' : 'moderar', registros_en_el_ciclo: q.used, ...(q.kind === 'quit_limit' ? { limite_del_ciclo: q.limit } : {}),
@@ -25,6 +26,14 @@ const quitRow = (q, max = 60) => ({
 })
 const row = (i, max = 60) => ({ nombre: cleanText(i.name, max), porcentaje: pctOf(i.done, i.total), cumplidos: i.done, programados: i.total, ...(i.partial ? { dias_a_medias: i.partial } : {}), ...(i.gone ? { eliminado: true } : {}) })
 const span = (p) => ({ mes: p.month, desde: p.start, hasta: p.end })
+
+// Metas para la IA: las que vencen antes y el marcador. {} si nunca hubo ninguna.
+const goalsFor = (ctx, pct) => {
+  if (!ctx.goals?.items.length) return {}
+  const p = profile(ctx, pct)
+  return { metas_activas: activeGoals(ctx, cleanText), puntos_por_metas: p.points, puntaje_de_constancia: p.constancy?.score ?? null }
+}
+const goalRow = (g) => ({ titulo: cleanText(g.title, 60), estado: { met: 'cumplida a tiempo', late: 'cumplida tarde', overdue: 'vencida sin cumplir', dropped: 'abandonada' }[g.state], puntos: g.points })
 
 // Compacto y acotado: va en cada petición. De Finanzas, solo el porcentaje y los bloques desviados: sin montos.
 export function statsSnapshot(ctx) {
@@ -38,7 +47,7 @@ export function statsSnapshot(ctx) {
     falta_cerrar: m.due?.month || null,
     ultimo_cierre: m.last ? { mes: m.last.month, porcentaje: m.last.pct, racha: m.last.streak } : null,
     ...(m.quits.length ? { puntos_restados: m.penalty, dejar_o_moderar: m.quits.filter((q) => !q.gone).slice(0, 3).map((q) => quitRow(q, 40)) } : {}),
-    ...(m.goalPenalty ? { puntos_restados_por_metas: m.goalPenalty } : {}),
+    ...(m.goalPenalty ? { puntos_restados_por_metas: m.goalPenalty } : {}), ...goalsFor(ctx, m.pct),
     ...(money ? { finanzas: { porcentaje: f.pct, racha_ciclos: f.streak, bloques_desviados: weakBlocks(f).map((b) => b.label), falta_cerrar: f.due?.month || null, ultimo_cierre: f.last ? { mes: f.last.month, porcentaje: f.last.pct } : null } } : {}),
   }
 }
@@ -61,7 +70,9 @@ export function monthReport(ctx, month) {
     porcentaje: s.pct, rango: rangeOf(s.pct)?.phrase || 'Sin nota: no hubo nada programado.', cumplidos: s.done, programados: s.total,
     habitos: s.items.slice(0, 30).map((i) => row(i)), eventos_de_un_dia: { cumplidos: s.events.done, programados: s.events.total },
     ...(s.quits.length ? { puntos_restados: s.quits.reduce((a, q) => a + q.penalty, 0), dejar_o_moderar: s.quits.slice(0, 10).map((q) => quitRow(q)) } : {}),
-    ...(goalPoints ? { puntos_restados_por_metas: goalPoints } : {}),
+    ...(goalPoints ? { puntos_restados_por_metas: goalPoints } : {}), ...((c || s).goals?.length ? { metas_del_mes: (c || s).goals.slice(0, 10).map(goalRow) } : {}),
+    ...(target === m.period.month && ctx.goals?.items.length ? { ...goalsFor(ctx, m.pct), metas_en_juego: goalAlerts(ctx).slice(0, 3).map((a) => cleanText(a.text, 400)) } : {}),
+    ...(c?.advice?.length ? { consejos_al_cerrar: c.advice.map((a) => ({ area: cleanText(a.name, 60), pasos: a.steps })) } : {}),
     ...(c ? { racha_al_cerrar: c.streak, ...(c.recalculatedAt ? { recalculado: true, nota_original: c.was } : {}) } : {}),
     plan_sugerido: planFor(s), ...(s.pct == null ? {} : { otras_ideas: advice(s).slice(2, 5) }),
     ...shared,
@@ -75,12 +86,14 @@ export function financeReport(ctx, month) {
   const target = month || f.period.month
   if (target > f.period.month) return { error: `Ese ciclo aún no empieza: el que está en curso es ${monthName(f.period.month)}.` }
   const closed = f.closings[target]
-  const c = closed || cycleStats(ctx.finance, periodOf(target, { closingDay: ctx.stats.closingDay, closings: f.closings }), ctx.today)
+  const c = closed || cycleStats(ctx.finance, periodOf(target, { closingDay: ctx.stats.closingDay, closings: f.closings }), ctx.today, ctx.goals)
   const text = (n) => formatMoney(n, c.currency)
   return {
     alcance: 'finanzas', ...span(c), estado: closed ? 'cerrado' : target === f.period.month ? 'en curso' : 'terminado, sin cerrar', porcentaje: c.pct,
     rango: rangeOf(c.pct)?.phrase || 'Sin nota: faltan ingresos o gastos registrados.', ingresos: text(c.income), plan: splitText(c.split),
     bloques: c.blocks.map((b) => ({ bloque: blockLabel(b.id), asignado: text(b.assigned), gastado: text(b.spent) })), desviados: weakBlocks(c, !!closed || c.finished).map((b) => ({ bloque: b.label, monto: text(b.amount), motivo: b.over ? 'exceso' : 'faltó' })),
+    ...(c.goals?.length ? { metas_del_mes: c.goals.slice(0, 10).map(goalRow), puntos_restados_por_metas: goalsPenalty(c.goals) } : {}),
+    ...(closed?.advice?.length ? { consejos_al_cerrar: closed.advice.map((a) => ({ area: a.name, pasos: a.steps })) } : {}),
     racha_ciclos: f.streak, falta_cerrar: f.due?.month || null, dia_de_cierre: closingDayText(ctx.stats.closingDay), plan_sugerido: financeAdvice(c).slice(0, 2),
     notas: 'La nota es (ingresos − desvío) ÷ ingresos. En el ciclo en curso, lo que falta en Ahorro aún no resta.',
   }
@@ -110,7 +123,7 @@ export function planReport(ctx, { scope = 'habits', month = '', habit = '' }) {
   const target = month || m.due?.month || m.last?.month || m.period.month
   if (target > m.period.month) return { error: `Ese mes aún no empieza: el periodo en curso es ${monthName(m.period.month)}.` }
   const p = periodOf(target, { closingDay: ctx.stats.closingDay, closings })
-  const s = closings[target] || (money ? cycleStats(ctx.finance, p, ctx.today) : periodStats(ctx.habits, ctx.completions, p, ctx.today, ctx.archive, ctx.slips, ctx))
+  const s = closings[target] || (money ? cycleStats(ctx.finance, p, ctx.today, ctx.goals) : periodStats(ctx.habits, ctx.completions, p, ctx.today, ctx.archive, ctx.slips, ctx))
   return out(improvementPlan(scope, s), { mes: target, porcentaje: s.pct })
 }
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1)

@@ -49,10 +49,10 @@ function ProxyNotice({ dipas, synced }) {
   return (
     <div role="region" aria-label="Aviso de privacidad" className="space-y-2 rounded-xl border border-warn/40 bg-warn/10 p-3 text-sm">
       <p className="font-medium">Antes de empezar: ¿Gemini o Local?</p>
-      <p>Con Gemini, tus mensajes y los datos de hábitos y finanzas que Dipas use (también lo que registras para dejar o moderar) van a Google a través del servidor del autor de AtomDip. Google puede usarlos para mejorar sus productos y personas pueden revisarlos: no escribas nada sensible.</p>
+      <p>Con Gemini, tus mensajes y los datos de hábitos y finanzas que Dipas use (también lo que registras para dejar o moderar, tus metas y tus últimas entradas del diario) van a Google a través del servidor del autor de AtomDip. Google puede usarlos para mejorar sus productos y personas pueden revisarlos: no escribas nada sensible.</p>
       <details className="text-xs">
         <summary className="cursor-pointer rounded font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60">Más información</summary>
-        <p className="mt-1.5">Cada mensaje lleva también el resumen de tu mes: notas de Hábitos y Finanzas, racha, nombres de los hábitos más flojos y lo que registraste en los que quieres dejar o moderar, como fumar o beber. Lo anterior aplica a la capa gratuita de Gemini.</p>
+        <p className="mt-1.5">Cada mensaje lleva también el resumen de tu mes: notas de Hábitos y Finanzas, racha, nombres de los hábitos más flojos y lo que registraste en los que quieres dejar o moderar, como fumar o beber; tus metas activas, y hasta 5 entradas del diario de los últimos 7 días. Tus notas no se envían nunca. Lo anterior aplica a la capa gratuita de Gemini.</p>
         <p className="mt-1.5">Con Local, {synced ? 'los mensajes se interpretan aquí y solo se copian en tu cuenta' : 'nada sale de tu navegador'}. Puedes cambiar en Ajustes.</p>
       </details>
       <div className="flex flex-wrap gap-2">
@@ -72,7 +72,7 @@ function footerText(p, web, webOk, viaProxy, synced) {
   if (p.id === 'local') return { text: synced ? 'Modo Local: se interpreta aquí; la conversación se copia en tu cuenta.' : 'Modo Local: nada sale de tu navegador.' }
   return {
     text: `Tus mensajes y datos consultados van a ${vendor(p.id)}.`,
-    more: `Se envían${viaProxy ? ' por el servidor del autor' : ''} tus mensajes, el resumen de tu mes (con lo que registras para dejar o moderar) y los datos que Dipas consulte.${webOk ? ' Busca en la web si activas Web o pides una rutina o un plan de mejora.' : ' Este motor no busca en la web.'}${synced ? ' La conversación se copia en tu cuenta.' : ''}`,
+    more: `Se envían${viaProxy ? ' por el servidor del autor' : ''} tus mensajes, el resumen de tu mes (con lo que registras para dejar o moderar), tus metas activas, tus últimas entradas del diario y los datos que Dipas consulte.${webOk ? ' Busca en la web si activas Web o pides una rutina o un plan de mejora.' : ' Este motor no busca en la web.'}${synced ? ' La conversación se copia en tu cuenta.' : ''}`,
   }
 }
 

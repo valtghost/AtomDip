@@ -5,7 +5,7 @@
 //   (huella por sección). Con ella se sabe quién cambió: solo local -> subir; solo la nube -> bajar;
 //   secciones distintas -> unir; la misma sección en ambos -> preguntar (Estadísticas no:
 //   los cierres de los dos lados se unen; tampoco Metas, Notas y diario ni Resúmenes anuales).
-// - Si solo uno de los dos lados archivó un año, antes de comparar se ajusta lo local (reconcilePurge, en purge.js).
+// - Si solo uno de los dos lados borró un año, antes de comparar se ajusta lo local (reconcilePurge, en purge.js).
 // - La apariencia va aparte: siempre queda la última elegida, y nunca provoca una pregunta, un aviso ni una copia.
 // - Toda escritura en la nube exige que siga en la versión conocida. Sin ficha (primer inicio de sesión)
 //   no se sube nada sin haber descargado antes, y si hay datos en los dos lados se pregunta.
@@ -18,7 +18,7 @@
 import { baseOf, changedSections, differing, emptyDoc, isEmptyDoc, parseRow, SCHEMA, SECTIONS, summarize } from './document.js'
 import { mergeLook, sameLook } from '../look.js'
 import { mergeStats } from '../stats.js'
-import { DEFAULT_CURRENCY } from '../finance.js'
+import { DEFAULT_CURRENCY, validateFinance } from '../finance.js'
 import { hasMoney } from '../fx.js'
 import { mergeGoals } from '../goals.js'
 import { mergeNotes } from '../notes.js'
@@ -126,7 +126,7 @@ export function createEngine({ remote, local, lock = (fn) => fn(), canApply = ()
     const pick = decision && decision.version === version ? decision.pick : null
     const load = (target, opts) => {
       if (!canApply()) return false
-      // Llega un año archivado en otro dispositivo: lo que se va de aquí queda como copia, si cabe.
+      // Llega un año borrado en otro dispositivo: lo que se va de aquí queda como copia, si cabe.
       if (linked && ['habits', 'finance'].some((s) => purgedOf(target)[s] > purgedOf(doc)[s])) { try { local.addBackup(uid, 'purge', doc) } catch {} }
       local.write(target, opts)
       return true
@@ -141,10 +141,11 @@ export function createEngine({ remote, local, lock = (fn) => fn(), canApply = ()
     // Lo local ya es lo de la nube, salvo quizá la apariencia: si la de aquí es más nueva, la próxima vuelta la sube.
     const settled = () => { adoptDoc(uid, version, cloud); return sameLook(look, cloud.look) ? 'done' : 'again' }
     // Cuenta nueva: la moneda elegida al crearla vale si aquí aún no hay montos; si los hay, manda la suya.
-    const wanted = !linked && !meta && !row && !hasMoney(doc.finance) ? local.signupCurrency?.() || doc.finance.currency : doc.finance.currency
+    const signup = !linked && !meta && !row && !hasMoney(doc.finance) ? local.signupCurrency?.() || '' : ''
+    const wanted = signup && (signup !== doc.finance.currency || !doc.finance.currencySet) ? { ...doc.finance, currency: signup, currencySet: true, rates: signup === doc.finance.currency ? doc.finance.rates : undefined } : doc.finance
     const pushLocal = async (prev) => {
-      const next = { ...doc, look, finance: { ...doc.finance, currency: wanted } }
-      if ((!sameLook(look, doc.look) || wanted !== doc.finance.currency) && !load(next)) return 'blocked'
+      const next = { ...doc, look, finance: validateFinance(wanted) }
+      if ((!sameLook(look, doc.look) || wanted !== doc.finance) && !load(next)) return 'blocked'
       return (await push(uid, next, prev)) ? 'done' : 'again'
     }
 
@@ -164,10 +165,11 @@ export function createEngine({ remote, local, lock = (fn) => fn(), canApply = ()
         local.forgetLegacy() // la copia anterior era de la otra cuenta
         return settled()
       }
-      if (wanted !== doc.finance.currency && isEmptyDoc({ ...doc, finance: { ...doc.finance, currency: DEFAULT_CURRENCY } })) return pushLocal(null)
+      if (wanted !== doc.finance && isEmptyDoc({ ...doc, finance: { ...doc.finance, currency: DEFAULT_CURRENCY } })) return pushLocal(null)
       if (isEmptyDoc(doc)) {
         // Desde la 10, una moneda guardada en una cuenta vacía es la que se eligió.
-        if (isEmptyDoc(cloud) && !(row?.schema_version >= 10 && cloud.finance.currency !== doc.finance.currency)) {
+        const chosen = row?.schema_version >= 10 && (cloud.finance.currency !== doc.finance.currency || (cloud.finance.currencySet && !doc.finance.currencySet))
+        if (isEmptyDoc(cloud) && !chosen) {
           if (!sameLook(look, cloud.look)) return pushLocal(version) // solo se eligió un tema
           if (!sameLook(look, doc.look) && !load({ ...doc, look })) return 'blocked'
           adoptDoc(uid, version, { ...doc, look })

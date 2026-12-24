@@ -3,27 +3,38 @@
 // NO ESTÁN CIFRADAS: cualquiera con acceso a este navegador las lee y, con sesión, también quien administra la base de
 // datos. Por eso la app no las llama «bóveda segura» y lo dice donde se escriben (PRIVACY). Cifrarlas exigiría otra
 // contraseña que, olvidada, las perdería para siempre.
-// Nunca van a Dipas ni a ningún proveedor de IA: nada en lib/dipas importa este archivo (tests/notes.test.js).
 //
-// DIARIO. Una entrada por día y solo se escribe la de hoy; las pasadas son de solo lectura, como todo lo que ya pasó.
+// QUÉ VE LA IA. Las NOTAS, nunca. El DIARIO, sí: las últimas entradas acotadas (recentDiary) van en el contexto de Dipas
+// cuando se usa un proveedor de IA; no en el modo Local, ni en las búsquedas web, ni con voz o fotos. Nada en lib/dipas
+// importa este archivo: App le pasa solo lo que devuelve recentDiary (tests/notes.test.js).
+//
+// DIARIO DE CIERRE. Dos líneas por día («¿Qué hice bien hoy?», «¿Qué ajusto mañana?»), opcionales. Solo se escribe la de
+// hoy; las pasadas son de solo lectura, como todo lo que ya pasó.
 //
 // TAMAÑO. Con todo lleno (800 KB) quedan más de 2 MB para el resto de la fila de la nube (3 MB, ver cloud/document.js),
 // también si se unen dos dispositivos llenos.
-import { isValidKey } from './dates.js'
+import { addDays, fromKey, isValidKey, toKey } from './dates.js'
 import { bytesOf } from './digest.js'
 import { uid } from './habits.js'
 import { mergeById, stampsOf } from './merge.js'
+import { cleanTag, tagKey } from './tags.js'
+import { redactKeys } from './dipas/providers/config.js'
 
-export const PRIVACY = 'No están cifradas: se guardan en este navegador y, si inicias sesión, también en tu cuenta, donde quien administra AtomDip podría leerlas. No escribas aquí contraseñas, PIN ni números de tarjeta. Dipas y los proveedores de IA no las reciben.'
+export const PRIVACY = 'Tus notas y tu diario no están cifradas: se guardan en este navegador y, si inicias sesión, también en tu cuenta, donde quien administra AtomDip podría leerlos. No escribas aquí contraseñas, PIN ni números de tarjeta.'
+export const NOTES_AI = 'Tus notas nunca se envían a Dipas ni a ningún proveedor de IA.'
+export const DIARY_AI = 'Si usas Dipas con IA, tus últimas entradas del diario (hasta 5, de los últimos 7 días) se envían a ese proveedor con cada mensaje para que sus consejos se ajusten a tu semana. En modo Local no sale nada.'
 export const MAX_NOTE_TITLE = 120
 export const MAX_NOTE = 10_000 // caracteres
 export const MAX_NOTES = 300
-export const MAX_ENTRY = 4_000
+export const MAX_LINE = 280 // cada línea del diario
+export const MAX_NOTE_TAGS = 5
+export const MAX_NOTE_TAG = 24
+export const QUESTIONS = { good: '¿Qué hice bien hoy?', adjust: '¿Qué ajusto mañana?' }
 export const NOTES_BYTES = 300_000
 export const JOURNAL_BYTES = 500_000
 const HARD = 3 // al unir versiones, un texto puede pasar de su límite: se admite hasta el triple, sin recortar
 const NOTE_ID = /^[\w-]{1,80}(?:~[a-z0-9]{1,12})?$/
-const JOIN = '\n\n— Desde otro dispositivo —\n\n'
+const JOIN = ' / '
 
 export const defaultNotes = () => ({ notes: [], journal: {} })
 
@@ -34,11 +45,21 @@ function validateNote(n) {
   if (!n || typeof n !== 'object' || typeof n.id !== 'string' || !NOTE_ID.test(n.id)) return null
   const title = text(n.title, MAX_NOTE_TITLE).trim()
   const body = text(n.body, MAX_NOTE * HARD)
-  return title || body.trim() ? { id: n.id, title, body, ...(n.pinned === true ? { pinned: true } : {}), createdAt: time(n.createdAt), at: time(n.at) } : null
+  const tags = cleanTags(n.tags)
+  return title || body.trim() ? { id: n.id, title, body, ...(tags.length ? { tags } : {}), ...(n.pinned === true ? { pinned: true } : {}), createdAt: time(n.createdAt), at: time(n.at) } : null
 }
-const mood = (m) => (Number.isInteger(m) && m >= 1 && m <= 5 ? { mood: m } : {})
+// Etiquetas simples: sin «#», sin repetir («Casa» y «casa» son la misma), hasta 5.
+export function cleanTags(list) {
+  const by = new Map()
+  for (const x of Array.isArray(list) ? list : []) {
+    const tag = cleanTag(typeof x === 'string' ? x.replace(/^[\s#]+/, '') : '').slice(0, MAX_NOTE_TAG).trim()
+    if (tag && !by.has(tagKey(tag))) by.set(tagKey(tag), tag)
+  }
+  return [...by.values()].slice(0, MAX_NOTE_TAGS)
+}
+const line = (s) => (typeof s === 'string' ? s.replace(/\s+/g, ' ').trim() : '')
 
-// { notes: [{ id, title, body, pinned?, createdAt, at }], journal: { 'YYYY-MM-DD': { text, mood? (1-5), at } } }
+// { notes: [{ id, title, body, tags?, pinned?, createdAt, at }], journal: { 'YYYY-MM-DD': { good, adjust, at } } }
 export function validateNotes(raw) {
   if (raw === undefined || raw === null) return defaultNotes()
   const obj = (x) => x == null || (typeof x === 'object' && !Array.isArray(x))
@@ -47,44 +68,72 @@ export function validateNotes(raw) {
   for (const x of raw.notes || []) { const n = validateNote(x); if (n && !by.has(n.id)) by.set(n.id, n) }
   const days = Object.keys(raw.journal || {}).sort().map((k) => {
     const e = raw.journal[k]
-    const t = text(e?.text, MAX_ENTRY * HARD)
-    return isValidKey(k) && t.trim() ? [k, { text: t, ...mood(e.mood), at: time(e.at) }] : null
+    const [good, adjust] = [line(e?.good ?? e?.text).slice(0, MAX_LINE * HARD), line(e?.adjust).slice(0, MAX_LINE * HARD)]
+    return isValidKey(k) && (good || adjust) ? [k, { good, adjust, at: time(e.at) }] : null
   }).filter(Boolean)
   return { notes: [...by.values()].sort((a, b) => (a.id < b.id ? -1 : 1)), journal: Object.fromEntries(days) }
 }
 
 // Fijadas primero y luego las editadas más recientemente.
 export const sortedNotes = (state) => [...state.notes].sort((a, b) => !!b.pinned - !!a.pinned || b.at - a.at)
+// Etiquetas en uso, de la más a la menos usada: [{ name, count }]
+export function noteTags(state) {
+  const by = new Map()
+  for (const n of state.notes) for (const t of n.tags || []) by.set(tagKey(t), { name: by.get(tagKey(t))?.name || t, count: (by.get(tagKey(t))?.count || 0) + 1 })
+  return [...by.values()].sort((a, b) => b.count - a.count || (a.name < b.name ? -1 : 1))
+}
+// Todas las palabras de `query` en el título, el texto o las etiquetas (sin tildes ni mayúsculas). tag: solo las que la llevan.
+export function searchNotes(state, { query = '', tag = '' } = {}) {
+  const words = tagKey(query).split(' ').filter(Boolean)
+  return sortedNotes(state).filter((n) => {
+    const tags = (n.tags || []).map(tagKey)
+    if (tag && !tags.includes(tagKey(tag))) return false
+    const all = tagKey(`${n.title} ${n.body} ${tags.join(' ')}`)
+    return words.every((w) => all.includes(w))
+  })
+}
+
+// Lo único del diario que sale hacia un proveedor de IA: [{ fecha, hice_bien?, ajusto? }], la más reciente primero.
+const DIARY = { days: 7, entries: 5, line: 200 }
+export function recentDiary(state, today) {
+  const from = toKey(addDays(fromKey(today), 1 - DIARY.days))
+  return Object.keys(state.journal).filter((k) => k >= from && k <= today).sort().reverse().slice(0, DIARY.entries).map((k) => {
+    const [good, adjust] = [state.journal[k].good, state.journal[k].adjust].map(redactKeys) // antes de recortar
+    return { fecha: k, ...(good ? { hice_bien: good.slice(0, DIARY.line) } : {}), ...(adjust ? { ajusto: adjust.slice(0, DIARY.line) } : {}) }
+  })
+}
+
 // 0 a 1: cuánto del espacio está usado.
 export const usage = (state) => ({ notes: bytesOf(state.notes) / NOTES_BYTES, journal: bytesOf(state.journal) / JOURNAL_BYTES })
 
 // ---------- Cambios (lanzan Error legible) ----------
 
-// { id?, title, body, pinned } · sin id, crea.
-export function saveNote(state, { id, title, body, pinned }, now = Date.now()) {
+// { id?, title, body, tags: [texto], pinned } · sin id, crea.
+export function saveNote(state, { id, title, body, tags, pinned }, now = Date.now()) {
   const prev = id ? state.notes.find((n) => n.id === id) : null
   if (id && !prev) throw new Error('Esa nota ya no existe.')
   const clean = { title: String(title ?? prev?.title ?? '').replace(/\s+/g, ' ').trim(), body: String(body ?? prev?.body ?? '') }
   if (!clean.title && !clean.body.trim()) throw new Error('La nota está vacía.')
   if (clean.title.length > MAX_NOTE_TITLE) throw new Error(`El título no puede pasar de ${MAX_NOTE_TITLE} caracteres.`)
   if (clean.body.length > Math.max(MAX_NOTE, prev?.body.length || 0)) throw new Error(`Una nota no puede pasar de ${MAX_NOTE.toLocaleString('es')} caracteres.`)
+  if (tags && new Set(tags.map((t) => tagKey(t)).filter(Boolean)).size > MAX_NOTE_TAGS) throw new Error(`Una nota admite hasta ${MAX_NOTE_TAGS} etiquetas.`)
   if (!prev && state.notes.length >= MAX_NOTES) throw new Error(`Llegaste a ${MAX_NOTES} notas. Elimina alguna para crear otra.`)
-  const next = validateNote({ id: prev?.id || uid().replace(/[^\w-]/g, ''), ...clean, pinned: pinned ?? prev?.pinned, createdAt: prev?.createdAt ?? now, at: Math.max(now, (prev?.at || 0) + 1) })
+  const next = validateNote({ id: prev?.id || uid().replace(/[^\w-]/g, ''), ...clean, tags: tags ?? prev?.tags, pinned: pinned ?? prev?.pinned, createdAt: prev?.createdAt ?? now, at: Math.max(now, (prev?.at || 0) + 1) })
   const notes = prev ? state.notes.map((n) => (n.id === id ? next : n)) : [...state.notes, next]
   if (bytesOf(notes) > Math.max(NOTES_BYTES, bytesOf(state.notes))) throw new Error('No queda espacio para más notas. Acorta o elimina alguna.')
   return { ...state, notes }
 }
 export const deleteNote = (state, id) => ({ ...state, notes: state.notes.filter((n) => n.id !== id) })
 
-// Escribe la entrada de `key`, SOLO si es hoy. Vacía: la quita.
-export function saveEntry(state, key, { text: raw = '', mood: m }, today, now = Date.now()) {
+// Escribe la entrada de `key`, SOLO si es hoy: { good, adjust }, una línea cada una. Las dos vacías: la quita.
+export function saveEntry(state, key, entry, today, now = Date.now()) {
   if (key !== today) throw new Error('El diario solo se escribe hoy: las entradas pasadas son de solo lectura.')
   const prev = state.journal[key]
-  const t = String(raw)
-  if (t.length > Math.max(MAX_ENTRY, prev?.text.length || 0)) throw new Error(`La entrada no puede pasar de ${MAX_ENTRY.toLocaleString('es')} caracteres.`)
+  const [good, adjust] = [line(entry.good), line(entry.adjust)]
+  if (good.length > Math.max(MAX_LINE, prev?.good.length || 0) || adjust.length > Math.max(MAX_LINE, prev?.adjust.length || 0)) throw new Error(`Cada línea del diario tiene hasta ${MAX_LINE} caracteres.`)
   const { [key]: _old, ...rest } = state.journal
-  if (!t.trim()) return { ...state, journal: rest }
-  const journal = { ...rest, [key]: { text: t, ...mood(m), at: Math.max(now, (prev?.at || 0) + 1) } }
+  if (!good && !adjust) return { ...state, journal: rest }
+  const journal = { ...rest, [key]: { good, adjust, at: Math.max(now, (prev?.at || 0) + 1) } }
   if (bytesOf(journal) > Math.max(JOURNAL_BYTES, bytesOf(state.journal))) throw new Error('No queda espacio en el diario. Descarga un respaldo; las entradas pasadas no se borran.')
   return { ...state, journal }
 }
@@ -99,14 +148,14 @@ const older = (x, y) => (x.at !== y.at ? x.at < y.at : JSON.stringify(x) < JSON.
 // Editada en los dos lados: queda la última y la otra se conserva como nota aparte.
 function bothNotes(x, y, id) {
   const [old, last] = older(x, y) ? [x, y] : [y, x]
-  if (old.title === last.title && old.body === last.body) return [[id, last]]
+  if (old.title === last.title && old.body === last.body) return [[id, { ...last, tags: cleanTags([...(last.tags || []), ...(old.tags || [])]) }]]
   const copy = `${id.split('~')[0]}~${old.at.toString(36)}`
   return [[id, last], [copy, { ...old, id: copy, title: `${old.title.slice(0, MAX_NOTE_TITLE - 14)} (otra versión)`.trim() }]]
 }
 function bothEntries(x, y, key) {
   const [old, last] = older(x, y) ? [x, y] : [y, x]
-  const joined = last.text.includes(old.text) ? last.text : old.text.includes(last.text) ? old.text : `${old.text}${JOIN}${last.text}`
-  return [[key, { ...last, text: joined, at: last.at + 1 }]]
+  const join = (a, b) => (b.includes(a) ? b : a.includes(b) ? a : `${a}${JOIN}${b}`)
+  return [[key, { good: join(old.good, last.good), adjust: join(old.adjust, last.adjust), at: last.at + 1 }]]
 }
 export const mergeNotes = (a, b, base = {}) => validateNotes({ notes: Object.values(mergeById(byId(a), byId(b), base.notes, at, bothNotes)), journal: mergeById(a.journal, b.journal, base.journal, at, bothEntries) })
 

@@ -90,6 +90,8 @@ export function formatMonth(r, meta = {}) {
   if (r.porcentaje == null) return [`${month}: sin nota, porque ${now ? 'aún no hay' : 'no hubo'} nada programado que contar.`, now ? r.plan_sugerido[0] : ''].filter(Boolean).join(' ')
   const lines = [`**${month}: ${r.porcentaje} %** (${r.cumplidos} de ${r.programados}${r.desde.endsWith('-01') ? '' : `, desde el ${dayText(r.desde)}`}${now ? ', hasta hoy' : r.estado === 'cerrado' ? ', cerrado' : ', sin cerrar'}${r.recalculado ? `; recalculado, antes ${r.nota_original} %` : ''}). ${r.rango}`, now ? streak : `Racha al terminar: ${r.racha_al_cerrar == null ? 'se guarda al cerrar el mes' : days(r.racha_al_cerrar)}.`]
   if (r.puntos_restados) lines.push(`Restan ${r.puntos_restados} puntos: ${r.dejar_o_moderar.filter((q) => q.puntos_que_resta).map((q) => `${q.nombre} (${q.limite_del_ciclo == null ? `${q.registros_en_el_ciclo} con recaída` : `${q.registros_en_el_ciclo} de ${q.limite_del_ciclo}`})`).join(', ')}.`)
+  if (r.puntos_restados_por_metas) lines.push(`Las metas vencidas restan ${r.puntos_restados_por_metas} puntos.`)
+  lines.push(...(r.metas_en_juego || []))
   const weak = r.habitos.filter((h) => h.porcentaje < 85).slice(0, 3)
   if (weak.length) lines.push('Lo que más costó:', ...weak.map((h) => `- ${h.nombre}: ${h.porcentaje} % (${h.cumplidos} de ${h.programados})`))
   lines.push(weak.length ? 'Plan para esta semana:' : 'Para sostenerlo:', ...r.plan_sugerido.map((p) => `- ${p}`))

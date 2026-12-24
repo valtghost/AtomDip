@@ -1,4 +1,5 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
+import { ChevronDown, Plus } from 'lucide-react'
 import HabitList from './HabitList.jsx'
 import QuitList from './QuitList.jsx'
 import { NewFolderButton } from './FolderModal.jsx'
@@ -7,25 +8,75 @@ import { NO_HABITS } from '../lib/habits.js'
 import { scheduledOn } from '../lib/timeline.js'
 import { quitsOn } from '../lib/quit.js'
 import { useToday } from '../lib/useToday.js'
+import { Journal, NoteModal, Privacy } from './NotesView.jsx'
+import ChargeAlerts from './finance/ChargeAlerts.jsx'
+import { linkBtn, plainBtn } from './cloud/status.js'
+import { DIARY_AI, NOTES_AI } from '../lib/notes.js'
+import { upcomingCharges } from '../lib/subs.js'
 
-export default function TodayView({ habits, slips, quitRows, onSlip, isDone, onToggle, timers, onNewFolder }) {
+// Cajón plegado: nota nueva y el diario de hoy, con los mismos formularios de Hábitos › Notas.
+function QuickNotes({ api, today, onOpenNotes }) {
+  const [adding, setAdding] = useState(false)
+  const [saved, setSaved] = useState(false)
+  const save = (note) => {
+    const r = api.saveNote(note)
+    if (r.ok) setSaved(true)
+    return r
+  }
+  return (
+    <>
+      <details className="card group">
+        <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded-2xl px-4 py-3 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 [&::-webkit-details-marker]:hidden">
+          Notas rápidas y diario de hoy<ChevronDown size={16} aria-hidden="true" className="shrink-0 muted transition-transform group-open:rotate-180" />
+        </summary>
+        <div className="space-y-4 px-4 pb-4">
+          <div className="flex flex-wrap items-center gap-3">
+            <button type="button" className={`${plainBtn} inline-flex items-center gap-1.5`} onClick={() => { setSaved(false); setAdding(true) }}><Plus size={16} aria-hidden="true" />Nueva nota</button>
+            <button type="button" className={`${linkBtn} min-h-9`} onClick={onOpenNotes}>Ver diario y notas</button>
+          </div>
+          <p className="text-sm text-ok" role="status">{saved ? 'Nota guardada.' : ''}</p>
+          <Privacy>{NOTES_AI} {DIARY_AI}</Privacy>
+          <Journal api={api} today={today} compact />
+        </div>
+      </details>
+      {adding && <NoteModal onSave={save} onClose={() => setAdding(false)} />}
+    </>
+  )
+}
+
+export default function TodayView({ habits, slips, quitRows, onSlip, isDone, onToggle, timers, onNewFolder, goalAlert, onOpenGoals, finance, onOpenFinance, notes, onOpenNotes }) {
   const today = useToday()
   const key = toKey(today)
   const list = useMemo(() => scheduledOn(habits, [], today, key), [habits, today, key])
   const quits = useMemo(() => quitsOn(habits, [], slips, key, key), [habits, slips, key])
   const done = list.filter((h) => isDone(h.id, today)).length
+  const charges = upcomingCharges(finance, key)
   const pct = list.length ? Math.round((done / list.length) * 100) : 0
 
   return (
     // escritorio (lg+): lista de hábitos a la izquierda y progreso del día a la derecha (sticky).
     <section className="space-y-6 lg:grid lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start lg:gap-x-8 lg:gap-y-6 lg:space-y-0">
-      <header className="flex items-start justify-between gap-3 lg:col-span-2">
-        <div className="min-w-0">
-          <p className="text-sm muted">Hoy</p>
-          <h1 className="page-title mt-1">{fmtLong(today)}</h1>
-        </div>
-        <NewFolderButton onClick={onNewFolder} compact />
-      </header>
+      <div className="space-y-4 lg:col-span-2">
+        <header className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-sm muted">Hoy</p>
+            <h1 className="page-title mt-1">{fmtLong(today)}</h1>
+          </div>
+          <NewFolderButton onClick={onNewFolder} compact />
+        </header>
+        {goalAlert && (
+          <div role="status" className="rounded-lg border border-warn/30 px-3 py-2 text-xs">
+            <p className="break-words">{goalAlert.text}</p>
+            <button type="button" className={`${linkBtn} min-h-9`} onClick={onOpenGoals}>Ver metas</button>
+          </div>
+        )}
+        {charges.length > 0 && (
+          <div>
+            <ChargeAlerts charges={charges} base={finance.currency} />
+            <button type="button" className={`${linkBtn} min-h-9`} onClick={onOpenFinance}>Ver en Finanzas</button>
+          </div>
+        )}
+      </div>
 
       {list.length > 0 && (
         <div className="lg:sticky lg:top-6 lg:col-start-2 lg:row-start-2">
@@ -43,6 +94,7 @@ export default function TodayView({ habits, slips, quitRows, onSlip, isDone, onT
       <div className="space-y-6 lg:col-start-1 lg:row-start-2">
         {(list.length > 0 || !quits.length) && <HabitList habits={list} date={today} isDone={isDone} onToggle={onToggle} timers={timers} empty={habits.length ? 'Hoy no hay nada programado. Descansar también es parte de la constancia.' : NO_HABITS} />}
         <QuitList quits={quits} rows={quitRows} dayKey={key} today={key} date={today} onSlip={onSlip} />
+        <QuickNotes api={notes} today={key} onOpenNotes={onOpenNotes} />
       </div>
     </section>
   )

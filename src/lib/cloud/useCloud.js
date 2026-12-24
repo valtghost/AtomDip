@@ -248,7 +248,7 @@ export function useCloud({ data, dipas, clearTimers }) {
       return { ok: false, error: 'No se pudo restaurar: no hay espacio en este navegador. No se cambió nada.' }
     }
   }, [core, quiet, refreshBackups])
-  // Resumen anual y archivado del año (yearActions.js), con o sin cuenta. Con sesión, archivar exige estar al día.
+  // Resumen anual y borrado manual del año (yearActions.js), con o sin cuenta. Con sesión, borrar exige estar al día.
   const year = useMemo(() => createYearActions({
     local: core?.local || createLocal(), lock,
     synced: async () => { if (!live.current.user) return true; await core.engine?.sync(); return core.engine?.state.phase === 'synced' },

@@ -10,7 +10,7 @@ export default function Subscriptions({ finance, today, onNew, onEdit, onDelete,
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-baseline justify-between gap-x-3">
-        <h2 className="section-title">Suscripciones</h2>
+        <h3 className="text-sm font-medium">Suscripciones</h3>
         {active > 0 && <span className="text-xs tabular-nums muted">{money(monthly)}/mes · {money(yearly)} al año</span>}
       </div>
       {list.length === 0 ? (
