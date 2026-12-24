@@ -1,12 +1,16 @@
-import { useId, useMemo, useRef, useState } from 'react'
-import { Camera, ChevronDown, Trash2 } from 'lucide-react'
+import { useId, useMemo, useState } from 'react'
+import { ChevronDown } from 'lucide-react'
 import BadgeMedal from './BadgeMedal.jsx'
 import Fill from './Fill.jsx'
 import NameField from './NameField.jsx'
 import ProfileFrame from './ProfileFrame.jsx'
 import StreakEmblem from './StreakEmblem.jsx'
-import Modal from './finance/Modal.jsx'
-import { dangerBtn, plainBtn } from './cloud/status.js'
+import Hero from './social/Hero.jsx'
+import MediaTools from './social/MediaTools.jsx'
+import Partners from './social/Partners.jsx'
+import Username from './social/Username.jsx'
+import { useImage } from './social/images.js'
+import { plainBtn } from './cloud/status.js'
 import { fmtOnce } from '../lib/habits.js'
 import { controlStreak, EVIDENCE_DAYS } from '../lib/financeStats.js'
 import { CATEGORIES } from '../lib/badges.js'
@@ -14,18 +18,30 @@ import { CLOSING_XP, CLEAN_XP, DAY_XP, GOAL_DAYS, GOALS_PER_MONTH, RANKS, STREAK
 import { badgeList, habitStreaks, liveBadges } from '../lib/progress.js'
 import { REWARD } from '../lib/goals.js'
 import { CLEAN_NOTE } from '../lib/quit.js'
-import { makePhoto } from '../lib/photo.js'
 
 const days = (n) => `${n} ${n === 1 ? 'día' : 'días'}`
 const num = (n) => n.toLocaleString('es-PE')
-const PHOTO_NOTE = 'La foto se reduce en este dispositivo y va en tus respaldos.'
+const PHOTO_NOTE = 'La foto (de un GIF, su primer fotograma) se reduce en este dispositivo y va en tus respaldos.'
 const PHOTO_CLOUD = ' También se copia en tu cuenta: quien administra la base de datos podría verla. No se envía a Dipas ni a ninguna IA.'
 
-// Perfil: foto con el marco de su rango, nivel, rachas e insignias. Aquí solo se elige la foto: lo demás sale del historial.
-export default function ProfileView({ profile, stats, habits, completions, archive, slips, purged, finance, investments, signedIn }) {
+const MEDIA_LOCAL = 'El GIF y el banner se quedan solo en este navegador y no van en los respaldos.'
+const MEDIA_PUBLIC = 'Avatar y banner son públicos: los ve quien abra tu perfil. El GIF y el banner no van en los respaldos.'
+const SOCIAL_NOTE = {
+  none: 'Los socios y el perfil público necesitan una cuenta, y esta instalación no tiene cuentas. Tu avatar y tu banner funcionan igual, solo en este navegador.',
+  guest: 'Para tener un @username y agregar socios, inicia sesión en Más opciones › Ajustes. Sin sesión, tu avatar y tu banner se guardan solo en este navegador y nadie más los ve.',
+  loading: 'Cargando…',
+  setup: 'Falta configurar esta parte: quien administra AtomDip debe volver a ejecutar supabase/schema.sql. Todo lo demás funciona igual.',
+  error: 'No se pudo cargar esta parte. Revisa tu conexión.',
+}
+
+// Perfil: banner, foto con el marco de su rango, nivel, rachas e insignias. Aquí solo se elige la foto: lo demás sale del historial.
+export default function ProfileView({ profile, stats, habits, completions, archive, slips, purged, finance, investments, signedIn, social }) {
   const { metrics, stats: closings, goals } = stats
   const { today } = metrics
   const { level, view } = profile
+  const [msg, setMsg] = useState(null) // { tone, text }
+  const gif = useImage(social.gif)
+  const banner = useImage(social.banner)
   const streaks = useMemo(() => habitStreaks({ habits, completions, archive, purged, today }), [habits, completions, archive, purged, today])
   const money = useMemo(() => controlStreak(finance, closings, today), [finance, closings, today])
   const live = useMemo(() => liveBadges({ habits, completions, archive, slips, purged, stats: closings, today, finance, investments, goals, timers: view.focus }), [habits, completions, archive, slips, purged, closings, today, finance, investments, goals, view.focus])
@@ -42,11 +58,14 @@ export default function ProfileView({ profile, stats, habits, completions, archi
     <section className="space-y-6">
       <h1 className="page-title">Perfil</h1>
 
-      <div className="card flex flex-col items-center gap-5 px-5 py-6 sm:flex-row sm:items-center sm:gap-7">
-        <ProfileFrame level={level.level} photo={profile.photo} size={148} showLevel />
-        <div className="w-full min-w-0 flex-1 space-y-3">
-          <div className="flex flex-col items-center sm:items-stretch"><NameField title name={profile.name} onSave={profile.saveName} /></div>
-          <div className="text-center sm:text-left">
+      <Hero level={level.level} photo={gif || profile.photo} banner={banner}
+        tools={<MediaTools social={social} has={{ avatar: !!profile.photo, banner: !!social.banner }} signedIn={signedIn} onMessage={setMsg} />}>
+        <div className="space-y-3">
+          <div>
+            <NameField title name={profile.name} onSave={profile.saveName} />
+            {social.me && <p className="break-all text-sm muted">@{social.me.username}</p>}
+          </div>
+          <div>
             <h2 className={profile.name ? 'text-base font-medium' : 'text-xl font-semibold'}>Nivel {level.level}</h2>
             <p className="text-sm muted">{level.rank.name}</p>
           </div>
@@ -56,9 +75,18 @@ export default function ProfileView({ profile, stats, habits, completions, archi
             </div>
             <p className="mt-1.5 flex flex-wrap justify-between gap-x-3 text-xs tabular-nums muted"><span>{num(level.xp)} XP</span><span>Faltan {num(level.need)} para el nivel {level.level + 1}</span></p>
           </div>
-          <Photo profile={profile} signedIn={signedIn} />
+          {msg && <p role={msg.tone === 'error' ? 'alert' : 'status'} className={`text-sm ${{ ok: 'text-ok', warn: 'text-warn', error: 'text-danger' }[msg.tone]}`}>{msg.text}</p>}
+          {social.mediaError && <p role="alert" className="text-sm text-warn">{social.mediaError}</p>}
+          <p className="text-xs muted">{PHOTO_NOTE}{signedIn && PHOTO_CLOUD} {social.me ? MEDIA_PUBLIC : MEDIA_LOCAL}</p>
         </div>
-      </div>
+      </Hero>
+
+      <section className="space-y-3">
+        <h2 className="section-title">Socios</h2>
+        {SOCIAL_NOTE[social.status] ? (
+          <div className="card space-y-2 px-4 py-4 text-sm"><p>{SOCIAL_NOTE[social.status]}</p>{social.status === 'error' && <button type="button" className={plainBtn} onClick={social.reload}>Reintentar</button>}</div>
+        ) : <><Username social={social} /><Partners social={social} /></>}
+      </section>
 
       <XpInfo level={level} />
 
@@ -101,41 +129,6 @@ export default function ProfileView({ profile, stats, habits, completions, archi
         </ul>
       </section>
     </section>
-  )
-}
-
-function Photo({ profile, signedIn }) {
-  const input = useRef(null)
-  const [busy, setBusy] = useState(false)
-  const [msg, setMsg] = useState(null) // { ok, text }
-  const [asking, setAsking] = useState(false)
-  const say = (r, text) => setMsg(r.ok ? { ok: true, text } : { ok: false, text: r.error })
-  const pick = async (e) => {
-    const file = e.target.files?.[0]
-    e.target.value = ''
-    if (!file) return
-    setBusy(true)
-    setMsg(null)
-    try { say(profile.savePhoto(await makePhoto(file)), 'Foto guardada.') } catch (err) { setMsg({ ok: false, text: err.message }) }
-    setBusy(false)
-  }
-  const remove = () => { setAsking(false); say(profile.savePhoto(''), 'Foto quitada.') }
-  return (
-    <div className="space-y-2">
-      <div className="flex flex-wrap justify-center gap-2 sm:justify-start">
-        <button type="button" disabled={busy} className={`${plainBtn} inline-flex items-center gap-1.5`} onClick={() => input.current.click()}><Camera size={16} aria-hidden="true" />{busy ? 'Preparando…' : profile.photo ? 'Cambiar foto' : 'Subir foto'}</button>
-        {profile.photo && <button type="button" disabled={busy} className={`${plainBtn} inline-flex items-center gap-1.5`} onClick={() => setAsking(true)}><Trash2 size={16} aria-hidden="true" />Quitar foto</button>}
-        <input ref={input} type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={pick} aria-label="Elegir foto de perfil" />
-      </div>
-      {msg && <p role={msg.ok ? 'status' : 'alert'} className={`text-center text-sm sm:text-left ${msg.ok ? 'text-ok' : 'text-danger'}`}>{msg.text}</p>}
-      <p className="text-center text-xs muted sm:text-left">{PHOTO_NOTE}{signedIn && PHOTO_CLOUD}</p>
-      {asking && (
-        <Modal title="¿Quitar tu foto?" onClose={() => setAsking(false)}
-          footer={<div className="flex justify-end gap-2"><button type="button" className={plainBtn} onClick={() => setAsking(false)}>Cancelar</button><button type="button" className={dangerBtn} onClick={remove}>Quitar foto</button></div>}>
-          <p className="text-sm">Se quita de tu perfil{signedIn ? ' en todos tus dispositivos' : ''}. Puedes subir otra cuando quieras.</p>
-        </Modal>
-      )}
-    </div>
   )
 }
 

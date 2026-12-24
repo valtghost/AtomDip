@@ -3,7 +3,7 @@ import { Check, RotateCcw } from 'lucide-react'
 import HoldToDeleteButton from './HoldToDeleteButton.jsx'
 import { Field, Segmented, fieldCls } from './finance/Modal.jsx'
 import { linkBtn, plainBtn, primaryBtn } from './cloud/status.js'
-import { canRemove, canReopen, goalError, linkable, MAX_TITLE, PENALTY, REWARD } from '../lib/goals.js'
+import { canRemove, canReopen, goalError, linkable, MAX_TITLE, PENALTY, REWARD, TITLE_HINT } from '../lib/goals.js'
 import { CONSTANCY_RULE, goalAlerts, goalProgress, profile } from '../lib/goalLinks.js'
 import { formatMoney, parseAmount } from '../lib/finance.js'
 import { addDays, fromKey, toKey } from '../lib/dates.js'
@@ -32,7 +32,7 @@ function NewGoal({ goals, habits, currency, today, onCreate }) {
     <form onSubmit={submit} noValidate className="card space-y-3 px-4 py-4">
       <h2 className="section-title">Nueva meta</h2>
       <Field label="Qué quieres lograr">
-        <input className={fieldCls} value={d.title} maxLength={MAX_TITLE} placeholder="Ej. Terminar el curso de inglés" onChange={(e) => change({ title: e.target.value })} />
+        <input className={fieldCls} value={d.title} maxLength={MAX_TITLE} placeholder={TITLE_HINT[d.type]} onChange={(e) => change({ title: e.target.value })} />
       </Field>
       <Segmented label="Depende de" options={[['habits', 'Hábitos'], ['saving', 'Ahorro']]} value={d.type} onChange={(type) => change({ type })} />
       {d.type === 'habits' ? (

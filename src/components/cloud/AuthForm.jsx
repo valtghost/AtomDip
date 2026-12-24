@@ -70,7 +70,7 @@ export default function AuthForm({ cloud, moneyIn = '', name = '', onName }) {
             <Select label="Moneda principal" value={currency} disabled={!!moneyIn} onChange={setCurrency} options={[['', 'Elige una…'], ...[...new Set([...CURRENCIES, moneyIn].filter(Boolean))].map((c) => [c, c])]} />
             <span className="block text-xs muted">{moneyIn ? `Tus montos de este navegador están en ${moneyIn}: tu cuenta usará esa.` : 'Tus totales de Finanzas se verán en ella. Después podrás registrar operaciones en otras.'}</span>
           </label>
-          <p className="text-xs muted"><strong className="font-medium text-slate-700 dark:text-slate-300">Privacidad.</strong> Tu nombre, hábitos, metas, finanzas, notas, diario y conversaciones con Dipas se guardarán, sin cifrar, en la base de datos (Supabase) del autor de AtomDip. Otros usuarios no pueden verlos, pero quien administra el proyecto sí. Tus claves de IA no se suben nunca. Puedes borrar tus datos de la nube cuando quieras.</p>
+          <p className="text-xs muted"><strong className="font-medium text-slate-700 dark:text-slate-300">Privacidad.</strong> Tu nombre, hábitos, metas, finanzas, notas, diario y conversaciones con Dipas se guardarán, sin cifrar, en la base de datos (Supabase) del autor de AtomDip. Otros usuarios no pueden verlos (solo si más adelante creas un perfil público, verán lo que se indica allí), pero quien administra el proyecto sí. Tus claves de IA no se suben nunca. Puedes borrar tus datos de la nube cuando quieras.</p>
         </>
       )}
       {msg && (

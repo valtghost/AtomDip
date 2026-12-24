@@ -12,6 +12,8 @@ import { importInvestments } from '../investments.js'
 import { importDebts } from '../debts.js'
 import { cleanName, mergeProfile } from '../profile.js'
 import { createYearActions } from '../yearActions.js'
+import { createSocial } from '../social/remote.js'
+import { clearMedia } from '../social/store.js'
 
 const FOCUS_EVERY = 10000 // al volver a la pestaña, como mucho una consulta cada 10 s
 const link = CLOUD && typeof location !== 'undefined' ? readAuthLink(location.href) : null
@@ -198,6 +200,7 @@ export function useCloud({ data, dipas, clearTimers }) {
         core.local.write(emptyDoc(), { wipeKeys })
         core.local.forget(owner)
       })
+      await clearMedia() // el GIF y el banner de este navegador
       live.current.clearTimers()
       return { ok: true }
     } catch {
@@ -205,12 +208,13 @@ export function useCloud({ data, dipas, clearTimers }) {
     }
   }, [core, leave, quiet])
 
-  // Borra la fila de la nube y cierra la sesión (si no, se volvería a ofrecer subirla).
+  // Borra el perfil público y la fila de la nube y cierra la sesión (si no, se volvería a ofrecer subirla).
   const deleteCloud = useCallback(async () => {
     try {
       const client = await core.ensure()
       const { id } = live.current.user
       core.engine.setUser(null)
+      await createSocial(client).wipe(id) // perfil público, sus imágenes y la lista de socios
       await lock(async () => {
         await createRemote(client).remove(id)
         core.local.setMeta(null)
@@ -270,5 +274,6 @@ export function useCloud({ data, dipas, clearTimers }) {
     dismissChoice: useCallback(() => core.engine.dismiss(), [core]),
     reopenChoice: useCallback(() => core.engine.reopen(), [core]),
     restoreBackup, removeBackup, year,
+    client: core?.ensure, // para la parte social (lib/social)
   }
 }

@@ -31,6 +31,7 @@ export const PENALTY = 10 // puntos porcentuales en el ciclo de la fecha límite
 export const PENALTY_CAP = 30 // por ciclo, entre todas
 export const MAX_LINKS = 5
 export const MAX_OPEN = 30
+export const TITLE_HINT = { habits: 'Ej. Terminar el curso de inglés', saving: 'Ej. Ahorro para tu fondo de emergencia' } // según de qué depende
 export const MAX_TITLE = 120
 const MAX_GOALS = 1000
 const MAX_YEARS = 10

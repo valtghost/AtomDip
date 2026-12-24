@@ -44,6 +44,7 @@ import { paintLook } from './lib/look.js'
 import { useLook } from './lib/useLook.js'
 import { useTimers } from './lib/useTimers.js'
 import { useCloud } from './lib/cloud/useCloud.js'
+import { useSocial } from './lib/social/useSocial.js'
 import SettingsModal from './components/cloud/SettingsModal.jsx'
 import ChoiceModal from './components/cloud/ChoiceModal.jsx'
 import RecoveryModal from './components/cloud/RecoveryModal.jsx'
@@ -120,6 +121,7 @@ export default function App() {
   const navRef = useRef(null)
   const sharedFrom = useRef(null) // shared element: elemento de origen del modal abierto
   const [tab, setTab] = useState('today')
+  const social = useSocial({ cloud, profile, stats, open: tab === 'profile' }) // perfil público y socios: nunca pasan a Dipas
   const [section, setSection] = useState('list') // apartado de Hábitos
   const [selecting, setSelecting] = useState(false) // selección múltiple de Hábitos abierta
   const openGoals = () => { setSection('goals'); setTab('habits') }
@@ -288,7 +290,7 @@ export default function App() {
             {id === 'finance' && <FinanceView fin={fin} invest={invest} debts={debts} yearArchive={yearArchive} focus={financeFocus} onFocused={clearFinanceFocus} />}
             {id === 'stats' && <StatsView stats={stats} onAsk={askDipas} onGoals={openGoals} request={yearRequest} onRequestShown={yearShown}
               year={{ actions: cloud.year, api: yearApi, purged: { habits: purged, finance: fin.finance.purged }, years, signedIn: !!cloud.user, hasBackups: cloud.backups.length > 0, onOpenSettings: () => setSettingsOpen(true) }} />}
-            {id === 'profile' && <ProfileView profile={profile} stats={stats} habits={habits} completions={completions} archive={archive} slips={slips} purged={purged} finance={fin.finance} investments={invest.investments} signedIn={!!cloud.user} />}
+            {id === 'profile' && <ProfileView profile={profile} stats={stats} habits={habits} completions={completions} archive={archive} slips={slips} purged={purged} finance={fin.finance} investments={invest.investments} signedIn={!!cloud.user} social={social} />}
             {id === 'habits' && (
               <section className="space-y-5">
                 <div className="flex min-h-9 items-center justify-between gap-3">

@@ -177,7 +177,20 @@ Se abre con tu foto, en la cabecera. Todo sale de tu historial, incluido el que 
 - **Nivel y marco**: ganas XP por la parte del día que cumples (hasta 20, tengas 1 hábito o 15), por tu racha, por días limpios, por cerrar bien el mes, por metas a tiempo y por insignias. El marco cambia en los niveles 5, 10, 20, 35, 50 y 75. *De dónde sale tu XP* muestra el detalle.
 - **Rachas**: Global, De hábito, Limpia y Financiera, cada una con un emblema que cambia a los 7, 30, 90 y 180 días. La financiera se pausa si pasas 7 días sin anotar nada: no registrar no cuenta como control.
 - **Insignias**: 23, en tres grupos (finanzas y constancia, deportes, hobbys y estudio), con sus requisitos y tu avance. Las de deportes, hobbys y estudio se reconocen por el nombre del hábito, y cada uno cuenta para una sola, la más concreta: «clase de tenis» es tenis. Se ganan solas y no se pierden al eliminar un hábito o borrar un año. *Arquitecto del tiempo* cuenta desde esta versión, porque antes no se guardaban los temporizadores terminados.
-- **Foto**: PNG, JPG o WebP. Se recorta al centro y se reduce a 256 × 256 en tu dispositivo, sin datos de ubicación. Va en tus respaldos y, con sesión, en tu cuenta: quien administra la base de datos podría verla. No se envía a ninguna IA.
+- **Avatar**: PNG, JPG, WebP o GIF (hasta 2 MB). La foto fija se recorta al centro y se reduce a 256 × 256 en tu dispositivo, sin datos de ubicación; va en tus respaldos y, con sesión, en tu cuenta. De un GIF se guarda así su primer fotograma, y la animación va aparte.
+- **Banner**: estático (se ajusta a 1200 × 400, sin EXIF) o GIF (hasta 3 MB); sin archivo, un degradado del tema. Con *movimiento reducido* en el sistema, los GIF muestran su primer fotograma. Un GIF de más de 1 MB avisa de que pesa.
+- **Dónde quedan el GIF y el banner**: solo en este navegador (IndexedDB); no van en los respaldos. Si creas tu perfil público, se copian en tu cuenta. De los GIF se quitan comentarios, XMP y datos sobrantes; quedan los fotogramas, los tiempos y la paleta, tal cual (lo que se vea en la imagen, se ve).
+
+### Perfil público y socios
+
+Hay dos nombres distintos: el **nombre para Dipas** (privado, lo cambias cuando quieras) y el **@username** (único en toda la plataforma), con el que te buscan y abren tu perfil. Hace falta una cuenta.
+
+- **Nadie te ve hasta que creas tu @username.** Desde entonces, cualquiera con sesión que escriba ese nombre exacto ve solo: @username, avatar, banner, nivel con su marco, racha global e insignias desbloqueadas. Nunca tu correo, tu nombre para Dipas, las insignias que te faltan, hábitos, notas, inversiones, deudas ni presupuestos. No existe una lista de perfiles.
+- **@username**: de 3 a 20 letras minúsculas sin tilde, números o `_`. Al cambiarlo o borrarlo, el anterior queda reservado para ti 90 días, para que nadie se haga pasar por ti; con tres nombres reservados hay que volver a uno de ellos o esperar.
+- **Socios**: es *seguir*, no una amistad: agregas a alguien sin pedirle permiso ni avisarle, y no le muestra nada tuyo. Tu lista (hasta 100) solo la ves tú. Si cambia de nombre, sigue en tu lista con el nuevo; si borra su perfil, desaparece.
+- **Dejar de ser visible**: borra de la nube la ficha y las imágenes, y te quita de las listas de otros. Quien ya guardó una imagen puede conservarla, y su navegador puede tenerla en caché hasta una hora. Si vuelves con otro @username, quienes te seguían no te siguen.
+
+**Límites que conviene conocer**: nivel, racha e insignias los declara el navegador de cada quien; el servidor comprueba rangos y catálogo, pero alguien con conocimientos puede publicar un nivel inventado. No hay moderación, denuncias ni bloqueo: alguien puede subir una imagen ofensiva o hacerse pasar por otra persona con un nombre parecido, y quien administra tendría que borrarla a mano en Supabase. Tampoco hay un tope de búsquedas por persona, así que se pueden probar nombres uno a uno.
 
 **Eliminar varios hábitos**: en *Hábitos*, pulsa *Seleccionar* o mantén pulsada una fila. *Cancelar* o Escape salen sin cambiar nada. Se conservan los días pasados, igual que al eliminar uno.
 
@@ -514,13 +527,13 @@ Todo se guarda en `localStorage` del navegador y del dispositivo que uses. Si ad
 - **Cambios en dos dispositivos**: si cambiaron secciones distintas, se unen. Metas, notas, diario, resúmenes y estadísticas se unen solos (una nota editada en los dos queda en sus dos versiones). Si cambió Hábitos, Finanzas o Dipas en los dos lados, pregunta; los cierres mensuales se unen solos (si los dos cerraron el mismo mes, queda el recálculo más reciente o, si no hay, el primer cierre). Lo que se reemplaza queda en *Ajustes › Copias de seguridad* (las 3 últimas por cuenta, en ese navegador).
 - **Cerrar sesión**: eliges dejar los datos en el navegador o quitarlos (recomendado en equipos compartidos). Avisa si hay cambios sin subir.
 - **Otra cuenta en el mismo navegador**: los datos de la primera nunca se suben a la segunda. Para pasarlos a propósito, usa *Exportar* e *Importar respaldo*.
-- **Borrar**: *Ajustes › Borrar mis datos de la nube* elimina la fila y cierra la sesión. Para eliminar también la cuenta (el correo), quien administra el proyecto la borra en Supabase › Authentication › Users; eso borra sus datos en cascada.
-- **Privacidad**: los datos están en el proyecto de Supabase del autor. Las políticas RLS impiden que otros usuarios los lean, pero quien administra el proyecto puede verlos: no están cifrados de extremo a extremo.
+- **Borrar**: *Ajustes › Borrar mis datos de la nube* elimina la fila, el perfil público con sus imágenes y la lista de socios, y cierra la sesión. Para eliminar también la cuenta (el correo), quien administra el proyecto la borra en Supabase › Authentication › Users; eso borra sus datos en cascada. Supabase no deja borrar una cuenta que aún tenga archivos: si la persona no los quitó antes, bórralos primero en Storage › `perfiles`. El @username sigue reservado 90 días.
+- **Privacidad**: los datos están en el proyecto de Supabase del autor. Las políticas RLS impiden que otros usuarios los lean (solo ven la ficha pública de quien la crea), pero quien administra el proyecto puede verlos: no están cifrados de extremo a extremo.
 
 ### Activarla (una vez)
 
 1. Crea una cuenta y un proyecto en [supabase.com/dashboard](https://supabase.com/dashboard) (el plan gratuito sirve).
-2. **SQL Editor** › pega el contenido de [`supabase/schema.sql`](supabase/schema.sql) › **Run**. Se puede repetir sin perder datos.
+2. **SQL Editor** › pega **todo** el contenido de [`supabase/schema.sql`](supabase/schema.sql) › **Run**. Se puede repetir sin perder datos. Crea también el perfil público, los socios y el bucket privado `perfiles` con sus límites y políticas: no hay que crear nada a mano en Storage. Si aparece el aviso «Storage no está disponible o es antiguo», el resto queda listo, pero no se podrán publicar imágenes.
 3. **Authentication › URL Configuration**:
    - *Site URL*: `https://valtghost.github.io/AtomDip/`
    - *Redirect URLs*: `https://valtghost.github.io/AtomDip/` y, para desarrollo, `http://localhost:5173/`
@@ -532,9 +545,11 @@ Todo se guarda en `localStorage` del navegador y del dispositivo que uses. Si ad
 
 Para desarrollo, copia `.env.example` como `.env.local` (git lo ignora) y completa los dos valores. Sin variables, Ajustes indica que la sincronización no está disponible.
 
+**Si ya la tenías activada**, vuelve a ejecutar el paso 2 una vez para tener perfil público y socios. Hasta entonces todo funciona igual y *Perfil › Socios* indica que falta configurarlo. Comprueba después en **Storage** que el bucket `perfiles` figure como **privado**, y en **Settings › API** que el esquema `atomdip_private` no esté entre los expuestos (por defecto no lo está).
+
 **Plan gratuito**: un proyecto con poca actividad durante unos 7 días se pausa; se reactiva desde el panel ([detalles](https://supabase.com/docs/guides/platform/free-project-pausing)). Mientras tanto la app sigue con los datos del navegador y los cambios quedan pendientes.
 
-**Al cambiar el formato de los datos**, sube `SCHEMA` en `src/lib/cloud/document.js`: así una app antigua deja de sincronizar en vez de borrar campos que no conoce. Ahora es la 15 (precio al comprar en las inversiones; la 14, deudas; la 13 trajo el nombre y más insignias; la 12 trajo el perfil; la 11, las inversiones; la 10, metas, notas y diario, resúmenes y archivado anual, otras monedas y suscripciones; la 9 trajo los mensajes de Dipas dictados o con foto; la 8 trajo el modo claro y familias de temas; la 7 trajo la apariencia; la 6 trajo la hora en hábitos, carpetas y subtareas; la 5 trajo los hábitos a dejar o moderar y los cierres de Finanzas; la 4 trajo las versiones pasadas de los hábitos; la 3 trajo estadísticas y la 2, bloques y etiquetas); los documentos anteriores se convierten al leerlos y **no hace falta volver a ejecutar el SQL**. Un dispositivo con la app antigua abierta avisará de que hay que recargarla.
+**Al cambiar el formato de los datos**, sube `SCHEMA` en `src/lib/cloud/document.js`: así una app antigua deja de sincronizar en vez de borrar campos que no conoce. Ahora es la 15 (precio al comprar en las inversiones; la 14, deudas; la 13 trajo el nombre y más insignias; la 12 trajo el perfil; la 11, las inversiones; la 10, metas, notas y diario, resúmenes y archivado anual, otras monedas y suscripciones; la 9 trajo los mensajes de Dipas dictados o con foto; la 8 trajo el modo claro y familias de temas; la 7 trajo la apariencia; la 6 trajo la hora en hábitos, carpetas y subtareas; la 5 trajo los hábitos a dejar o moderar y los cierres de Finanzas; la 4 trajo las versiones pasadas de los hábitos; la 3 trajo estadísticas y la 2, bloques y etiquetas); los documentos anteriores se convierten al leerlos y **no hace falta volver a ejecutar el SQL** por ello. Un dispositivo con la app antigua abierta avisará de que hay que recargarla.
 
 ## Correr en local
 
@@ -586,7 +601,7 @@ AtomDip/
 │   ├── sw.js                      # Service worker (caché de la app shell, offline)
 │   └── icons/                     # Iconos de la app (SVG, 192, 512, maskable, apple-touch)
 ├── proxy/                         # Proxy opcional de Gemini (Cloudflare Worker): worker.js, rules.js, wrangler.toml, README
-├── supabase/schema.sql            # Tabla user_data y políticas RLS
+├── supabase/schema.sql            # Tabla user_data, perfil público, socios e imágenes, con sus políticas RLS
 ├── csp.js                         # Política de seguridad de contenido que se añade al compilar (csp-hosts.js: servicios de precios)
 ├── .env.example                   # Variables de Supabase (sin valores)
 ├── src/
@@ -622,9 +637,11 @@ AtomDip/
 │   │   ├── TimerPicker.jsx        # Selector de horas, minutos y segundos
 │   │   ├── HabitTimer.jsx         # Contador junto al hábito y avisos al terminar
 │   │   ├── cloud/                 # Ajustes, formulario de cuenta, elección de datos y contraseña nueva
+│   │   ├── social/                # Cabecera del perfil, @username, socios y ficha pública
 │   │   └── dipas/                 # Dipas: botón flotante, panel de chat, ajustes, tarjetas de propuesta, mensajes
 │   └── lib/
 │       ├── cloud/                 # Cuenta y sincronización: document.js (qué se sube y huellas), engine.js (reglas), local.js (navegador y copias), remote.js (tabla), auth.js, client.js, config.js, useCloud.js
+│       ├── social/                # Perfil público: username.js, card.js (qué se muestra), media.js (GIF y bytes), store.js (IndexedDB), remote.js, own.js, useSocial.js
 │       ├── dipas/                 # Dipas: client.js (bucle de herramientas común, con streaming), tools.js (herramientas y check_purchase),
 │       │   │                      # schemas.js (validación), prompt.js (prompt del sistema y de búsqueda web), history.js (historial, claves, migración),
 │       │   │                      # fixedIncome.js (efecto de crear o cambiar un ingreso fijo), spending.js (clasificar gastos, monto sugerido, gastos fijos), monthly.js (estadísticas y tarjetas de cierre), investing.js (inversiones), debting.js (deudas), engine.js (motor inicial y respaldo a Local), useDipas.js

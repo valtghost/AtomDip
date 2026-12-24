@@ -286,7 +286,7 @@ Dipas (`dipas/name.js`): `nameForTurn` decide **en código** si el turno lo llev
 pasado, y no usado en las últimas 6 respuestas); si no, el modelo ni lo recibe. Vale igual en Local. Va entrecomillado como dato, solo con letras, cifras y
 signos de nombre, y si parece una orden no sale. Nunca en turnos web, de voz ni de foto.
 
-**Foto.** PNG, JPG o WebP de hasta 15 MB, comprobado por tipo y primeros bytes; se redibuja a 256 × 256 (sin EXIF) y no pasa de 60 000 caracteres. Al leer,
+**Foto.** PNG, JPG o WebP de hasta 15 MB (o el primer fotograma de un GIF, ver sección 14), comprobado por tipo y primeros bytes; se redibuja a 256 × 256 (sin EXIF) y no pasa de 60 000 caracteres. Al leer,
 importar o sincronizar solo vale `data:image/webp|jpeg;base64` con sus bytes. Va en respaldos y en la cuenta; nunca a Dipas.
 
 **Rendimiento.** `pastOf()` devuelve el mismo objeto si solo cambió hoy, así que marcar no recorre el historial. Lo ganado se guarda 800 ms después y
@@ -320,3 +320,28 @@ hay dos cifras que puedan contradecirse y sincronizar dos veces no duplica nada.
 - **Dipas**: `get_debts` (20 activas, 5 pagadas) y `propose_debt_payment` (tarjeta `debt`). `debtGuard` rechaza montos que el usuario no dijo,
   elegir entre varias y registrar el abono como gasto suelto; al confirmar se revalida. `propose_loan` acepta `add_debt` en vez de
   `add_reminder`. Otras altas, cambios y borrados, solo en Finanzas.
+
+## 14. Perfil público, socios e imágenes (`lib/social/`, `components/social/`, `supabase/schema.sql`)
+
+**Fuera del documento sincronizado**: no hay campos nuevos, así que `SCHEMA` sigue en 15. `user_data` y sus políticas no cambian.
+
+- **Datos**: `public_profiles` (`username`, `level`, `streak`, `badges`, `avatar`, `banner`, `media_id`) y `partners` (`owner`, `partner`). `CHECK` de formato,
+  rango y catálogo; `UNIQUE` sobre `username`, que solo admite minúsculas. **Al añadir una insignia** hay que añadirla al `CHECK` y volver a ejecutar el SQL (lo
+  vigila `tests/social.test.js`).
+- **Quién lee qué**: por tabla, cada quien solo su ficha; `partners`, nadie (contiene `user_id`). De otros, solo por `find_profile(nombre exacto)` y `my_partners()`,
+  `security definer` con `search_path` vacío, que devuelven seis columnas. `anon`, nada. Lo interno vive en `atomdip_private`, que la API no publica.
+- **Nombre**: al cambiarlo o borrar la ficha, el anterior pasa a `username_holds` 90 días. Tres reservas como mucho. Un candado por nombre evita que otro lo tome
+  mientras se deja. Reservado, ocupado o retenido responden igual.
+- **Socios por `user_id`**, no por nombre: quien tome un nombre ajeno no hereda a sus seguidores.
+- **Imágenes**: bucket **privado** `perfiles`; ruta `media_id/huella.ext`, con `media_id` al azar (no revela `user_id`) y elegida por el servidor. Subir: solo a la carpeta
+  propia, seis archivos como mucho. Terceros: solo `object.get_authenticated` y solo el avatar o banner que se muestra; ni listar ni firmar enlaces. El
+  cliente descarga con su sesión, comprueba bytes, medidas y animación (`safeMedia`) y muestra `blob:`; por eso la CSP no cambia y nunca se carga una dirección externa.
+- **Propias** (`store.js`, IndexedDB): `file` es el nombre en la cuenta y `pending`, que falta publicarla. `chooseMedia` decide cuál se ve. La foto fija de 256 × 256 sigue en
+  `profile.photo`; un GIF solo vale mientras la foto fija sea la que se guardó con él. Importar un respaldo o cambiar la foto sin elegirla en Perfil no republica el avatar.
+- **Qué se publica**: solo al crear el @username y, después, al cambiar imágenes o cuando nivel, racha global o insignias cambian con la cuenta ya sincronizada.
+- **Peticiones**: ninguna hasta abrir Perfil, salvo que esta cuenta ya tenga perfil público (`atomdip:social`).
+- **No de fiar**: todo lo de terceros pasa por `readCard`; React lo escapa; nunca llega a Dipas.
+- **Bloquear**: no se hizo. Sin mensajes ni avisos aportaría poco, y se esquiva con otra cuenta; dejar de ser visible y volver con otro nombre corta a todos.
+
+**Calendario**: desde `lg`, la rejilla y el panel del día tienen altura máxima y desplazamiento propio, que continúa en la página; debajo, todo va en la página, y la semana se
+desliza a los lados en pantallas estrechas.

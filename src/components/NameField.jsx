@@ -5,7 +5,7 @@ import { Field, fieldCls } from './finance/Modal.jsx'
 import { linkBtn, plainBtn, primaryBtn } from './cloud/status.js'
 
 export const NAME_LABEL = '¿Cómo quieres que te llame Dipas? (opcional)'
-const NOTE = 'Dipas lo usa solo de vez en cuando. Con Gemini, Groq o Claude, se les envía en esos mensajes; nunca en búsquedas web.'
+const NOTE = 'Es privado: otras personas nunca lo ven. Dipas lo usa solo de vez en cuando. Con Gemini, Groq o Claude, se les envía en esos mensajes; nunca en búsquedas web.'
 
 export const NameInput = ({ value, onChange, ...props }) => <input className={fieldCls} value={value} maxLength={MAX_ALIAS} autoComplete="nickname" spellCheck={false} placeholder="Tu nombre o apodo" onChange={(e) => onChange(e.target.value)} {...props} />
 

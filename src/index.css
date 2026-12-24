@@ -565,6 +565,20 @@
 .tier-pulse { position: absolute; inset: -18%; border-radius: 9999px; pointer-events: none; background: radial-gradient(circle, rgb(var(--tier) / .3), rgb(var(--tier) / 0) 68%); animation: tierPulse 2.8s ease-in-out infinite; }
 :root[data-neon="off"] .tier-pulse { display: none; }
 
+/* Banner del perfil. Sin imagen: degradado del tema (rejilla de luces suaves; sin neón, solo el tono). */
+.profile-banner { position: relative; aspect-ratio: 3 / 1; width: 100%; max-height: 16rem; min-height: 7.5rem; overflow: hidden; border-radius: .95rem .95rem 0 0;
+  background: radial-gradient(60% 120% at 15% 0%, rgb(var(--accent) / .38), transparent 70%), radial-gradient(55% 110% at 90% 100%, rgb(var(--dipas-to) / .34), transparent 70%), rgb(var(--slate-200)); }
+.dark .profile-banner { background-color: rgb(var(--ink-800)); }
+:root[data-neon="off"] .profile-banner { background-image: linear-gradient(110deg, rgb(var(--accent) / .26), rgb(var(--accent) / .06)); }
+
+/* --- calendario (CalendarView.jsx) ---------------------------------------- */
+.calendar-scroll { position: relative; overflow-x: auto; }
+@media (min-width: 1024px) {
+  .calendar-scroll, .calendar-side { max-height: calc(100dvh - 3rem); overflow-y: auto; scrollbar-width: thin; }
+  .calendar-days { position: sticky; top: -.75rem; z-index: 1; } /* descuenta el relleno de la tarjeta */
+  .calendar-side { margin-inline: -.5rem; padding: .25rem .5rem .5rem; } /* que no recorte el foco ni la píldora de borrar */
+}
+
 /* --- hold-to-delete: botón de papelera (HoldToDeleteButton.jsx) ---------- */
 /* Variante "icon": la papelera conserva su tamaño; al pulsar, una píldora superpuesta
    (absoluta, sin mover nada) aparece mientras su fondo entra desde la derecha, y un relleno

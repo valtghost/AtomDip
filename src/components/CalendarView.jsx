@@ -56,6 +56,17 @@ export default function CalendarView({ purgedTo = '', yearArchive, habits, archi
     return financeByDay(finance, { from: k, to: k, today: todayKey, debts }).get(k) || []
   }, [finance, debts, selected, todayKey])
 
+  // Al elegir otro día, su detalle empieza desde arriba; la semana estrecha arranca en hoy.
+  const gridRef = useRef(null)
+  const sideRef = useRef(null)
+  const selDay = toKey(selected)
+  useEffect(() => { sideRef.current.scrollTop = 0 }, [selDay])
+  useEffect(() => {
+    const box = gridRef.current
+    const cell = mode === 'week' && box.querySelector('[data-today]')
+    box.scrollLeft = cell ? cell.offsetLeft - (box.clientWidth - cell.offsetWidth) / 2 : 0
+  }, [mode, cursor])
+
   const chooseFilter = (f) => {
     setFilter(f)
     try { localStorage.setItem(FILTER_KEY, f) } catch {}
@@ -105,8 +116,12 @@ export default function CalendarView({ purgedTo = '', yearArchive, habits, archi
         </div>
       </div>
 
-      <div className="card p-2 sm:p-3 lg:col-start-1 lg:row-start-2">
-        <div className="mb-1 grid grid-cols-7 text-center text-xs muted">
+      {/* Desde lg, calendario y panel se desplazan por dentro si no caben en la ventana; al llegar a su tope sigue la página. Debajo de lg
+          no hay altura máxima: todo va en el desplazamiento de la página. La semana, en pantallas estrechas, se desliza a los lados. */}
+      <div ref={gridRef} tabIndex={mode === 'week' ? 0 : undefined} role={mode === 'week' ? 'region' : undefined} aria-label={mode === 'week' ? 'Semana' : undefined}
+        className="card calendar-scroll p-2 sm:p-3 lg:col-start-1 lg:row-start-2">
+       <div className={mode === 'week' ? 'min-w-[38rem] sm:min-w-0' : ''}>
+        <div className="calendar-days mb-1 grid grid-cols-7 bg-white text-center text-xs muted dark:bg-ink-900">
           {DAY_LABELS.map((l) => <div key={l} className="py-1.5">{l}</div>)}
         </div>
         {/* imán: en la rejilla (42 celdas juntas) se atenúa para que las celdas vecinas no se pisen */}
@@ -123,6 +138,8 @@ export default function CalendarView({ purgedTo = '', yearArchive, habits, archi
               <button
                 key={d.toISOString()}
                 data-magnet
+                data-today={isToday || undefined}
+                aria-current={isToday ? 'date' : undefined}
                 onClick={() => setSelected(d)}
                 className={`flex flex-col items-center gap-1.5 rounded-xl border px-1 pb-2 pt-1.5 text-sm ${mode === 'week' ? 'min-h-[7.5rem] sm:min-h-[9rem] lg:min-h-[12rem]' : 'min-h-[3.75rem] sm:min-h-[5.5rem] lg:min-h-[7.5rem]'} ${
                   isSel ? 'border-accent/70 bg-accent/5' : 'border-transparent hover:bg-slate-100 dark:hover:bg-ink-800'
@@ -160,9 +177,10 @@ export default function CalendarView({ purgedTo = '', yearArchive, habits, archi
             )
           })}
         </div>
+       </div>
       </div>
 
-      <div className="space-y-3 lg:sticky lg:top-6 lg:col-start-2 lg:row-start-2">
+      <div ref={sideRef} className="calendar-side space-y-3 lg:sticky lg:top-6 lg:col-start-2 lg:row-start-2">
         <h2 className="section-title">{fmtLong(selected)}</h2>
         {withHabits && habitsGone && <div className="empty">Hábitos: {selKey <= purgedTo ? 'el detalle de este año se borró' : 'año archivado'}. El resumen está en Estadísticas › Año{selKey > purgedTo && ', donde también puedes reabrirlo'}.</div>}
         {withHabits && !habitsGone && (

@@ -100,7 +100,7 @@ test('.env.example, workflow y schema.sql', () => {
   assert.match(sql, /enable row level security/)
   assert.match(sql, /revoke all on table public\.user_data from public, anon, authenticated/)
   assert.match(sql, /references auth\.users \(id\) on delete cascade/)
-  const policies = [...sql.matchAll(/create policy[^;]+;/g)].map((m) => m[0])
+  const policies = [...sql.matchAll(/create policy[^;]+on public\.user_data[^;]+;/g)].map((m) => m[0])
   assert.equal(policies.length, 4)
   for (const p of policies) assert.ok(/to authenticated/.test(p) && /\(select auth\.uid\(\)\) = user_id/.test(p), p)
 })

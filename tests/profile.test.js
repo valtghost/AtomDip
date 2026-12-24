@@ -9,7 +9,7 @@ import { badgeList, earnedOf, habitHistory, habitStreaks, liveBadges, moneyHisto
 import { controlStreak } from '../src/lib/financeStats.js'
 import { cleanStreak } from '../src/lib/quit.js'
 import { createGoal, defaultGoals, settleGoal } from '../src/lib/goals.js'
-import { cropSquare, photoError } from '../src/lib/photo.js'
+import { cropCover, photoError } from '../src/lib/photo.js'
 import { settle } from '../src/lib/timers.js'
 import { applyDeleteMany, validateData } from '../src/lib/useStore.js'
 import { validateFinance } from '../src/lib/finance.js'
@@ -256,10 +256,10 @@ test('foto: el archivo se comprueba por tipo, contenido, peso y medidas, y se re
   const png = (w, h) => { const b = Buffer.alloc(24); Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52]).copy(b); b.writeUInt32BE(w, 16); b.writeUInt32BE(h, 20); return b }
   assert.equal(photoError({ size: 10, type: 'image/png' }, png(800, 600)), '')
   assert.match(photoError({ size: 10, type: 'image/png' }, png(60000, 60000)), /demasiado grande/)
-  assert.match(photoError({ size: 10, type: 'image/svg+xml' }, png(8, 8)), /PNG, JPG o WebP/)
-  assert.match(photoError({ size: 10, type: 'image/png' }, Buffer.from('<svg xmlns="http://www.w3">')), /PNG, JPG o WebP/)
+  assert.match(photoError({ size: 10, type: 'image/svg+xml' }, png(8, 8)), /PNG, JPG, WebP o GIF/)
+  assert.match(photoError({ size: 10, type: 'image/png' }, Buffer.from('<svg xmlns="http://www.w3">')), /PNG, JPG, WebP o GIF/)
   assert.match(photoError({ size: 16 * 1024 * 1024, type: 'image/png' }, png(8, 8)), /15 MB/)
-  assert.deepEqual([cropSquare(400, 200), cropSquare(201, 300)], [[100, 0, 200], [0, 49, 201]])
+  assert.deepEqual([cropCover(400, 200, 1, 1), cropCover(201, 300, 256, 256), cropCover(1000, 1000, 1200, 400)], [[100, 0, 200, 200], [0, 49, 201, 201], [0, 333, 1000, 333]])
 })
 
 test('sin recálculos: marcar algo hoy devuelve el mismo pasado, y corregir un día anterior no', () => {
