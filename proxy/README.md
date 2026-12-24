@@ -51,17 +51,21 @@ Para ver el respaldo: en F12 › Red elige *Sin conexión* y envía otro mensaje
 | --- | --- |
 | Rutas | Solo POST a `generateContent` y `streamGenerateContent?alt=sse` |
 | Modelos | Los cuatro de la lista de la app (`rules.js`) |
-| Contenido | Solo texto y funciones de la app. Sin búsqueda web, archivos ni ejecución de código |
-| Tamaño | 256 KB de entrada y 8.192 tokens de salida |
+| Contenido | Texto y funciones de la app. Sin búsqueda web, URL, archivos de Google ni ejecución de código |
+| Voz y fotos | Un solo archivo por petición, en un único mensaje: `image/jpeg`, `audio/webm`, `audio/ogg` o `audio/wav`, de hasta 1,5 MB |
+| Tamaño | 256 KB de entrada (sin contar ese archivo) y 8.192 tokens de salida |
 | Por IP | 20 peticiones por minuto. Es aproximado y se cuenta por centro de datos; quienes comparten IP comparten límite |
 | Por día (UTC) | 300 peticiones entre todos (`DAILY_LIMIT` en `wrangler.toml`). Un mensaje usa de 1 a 6 |
 
 - El tope diario usa un Durable Object con SQLite, disponible en el plan gratuito de Workers. Ese plan admite 100.000 peticiones al día; si se superan, Dipas responde en Local.
+- Una foto cuenta como una petición; un mensaje dictado, como una más que escrito. El Worker lee hasta 2,2 MB en esos casos; el plan gratuito limita la CPU por petición (10 ms), y Dipas reduce las fotos a unos 300 KB por eso. Los navegadores que graban en WAV (Safari antiguo) envían hasta 1,5 MB y pueden pasarlo: error 1102.
 - Si falta la clave o alguno de los límites, el proxy no atiende.
 - El Worker no escribe registros y los de Cloudflare están desactivados. De los errores de Google solo pasa el tipo, nunca el mensaje original.
 - **Condiciones de Google** ([términos](https://aistudio.google.com/docs/terms)): si la app está disponible para usuarios del Espacio Económico Europeo, Suiza o el Reino Unido, Google exige usar el servicio **de pago**. Tampoco permite apps dirigidas a menores de 18 o a las que probablemente accedan. El proxy no filtra por país ni por edad.
 
 ## Mantenimiento
+
+**Si ya lo tenías desplegado**, vuelve a hacer `deploy` para admitir voz y fotos. Hasta entonces las rechaza y Dipas lo dice; el resto sigue igual.
 
 ```powershell
 cd C:\Users\joaqu\Desktop\AtomDip\proxy

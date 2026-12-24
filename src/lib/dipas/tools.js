@@ -752,7 +752,7 @@ export function buildFoldersProposal(list, habits) {
         : other ? `Ya tienes otra carpeta «${other.name}» (${freqLabel(other.freq)}); esta será aparte.` : ''
       return {
         key: itemKey(), name: ex?.name || f.name, color: ex?.color || f.color, freq: f.freq, ...(f.time ? { time: f.time } : {}), include: action !== 'skip', action,
-        subs: sortItems(news.length ? news : f.items).map((x) => ({ key: itemKey(), name: x.name, ...(x.time ? { time: x.time } : {}), include: true })), ...(warning ? { warning } : {}),
+        subs: sortItems(news.length ? news : f.items).map((x) => ({ key: itemKey(), name: x.name, ...(x.time ? { time: x.time } : {}), ...(x.assumed ? { assumed: true } : {}), ...(x.doubt ? { doubt: true } : {}), include: true })), ...(warning ? { warning } : {}),
       }
     }),
   }
@@ -1170,7 +1170,7 @@ export function loanGuard(name, input, { turnText = '', userText = '', today }) 
 function withAssumed(proposal, text) {
   if (!['events', 'habits', 'folders', 'move'].includes(proposal.kind)) return proposal
   const mark = (x, t) => (t && assumedTime(text, t) ? { ...x, assumed: true } : x)
-  return { ...proposal, items: proposal.items.map((i) => (proposal.kind === 'move' ? (i.newTime !== i.time ? mark(i, i.newTime) : i) : { ...mark(i, i.time), ...(i.subs ? { subs: i.subs.map((x) => mark(x, x.time)) } : {}) })) }
+  return { ...proposal, items: proposal.items.map((i) => (proposal.kind === 'move' ? (i.newTime !== i.time ? mark(i, i.newTime) : i) : { ...mark(i, i.time), ...(i.subs ? { subs: i.subs.map(({ assumed: _a, doubt: _d, ...x }) => mark(x, x.time)) } : {}) })) }
 }
 
 // ---------- Ejecutor ----------

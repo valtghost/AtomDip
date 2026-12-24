@@ -526,13 +526,16 @@ export function validateFolders(input, todayKey) {
   return ok(out)
 }
 
+// Lo que no se leyó con seguridad en una foto (media/schedule.js): solo para avisar en la tarjeta, no se guarda en la carpeta.
+const unsure = (x) => ({ ...(x?.assumed === true ? { assumed: true } : {}), ...(x?.doubt === true ? { doubt: true } : {}) })
+
 function readItem(x) {
   const obj = isObj(x)
   const s = splitItem(cleanText(obj ? x.name : x, 120))
   const at = readTime(obj ? x.time : '', `la subtarea "${s.name}": `)
   if (at.error) return at
   const time = at.time || s.time
-  return { name: (at.time && s.time && at.time !== s.time ? cleanText(x.name, 120) : s.name).slice(0, MAX_SUBTASK_NAME).trim(), ...(time ? { time } : {}) }
+  return { name: (at.time && s.time && at.time !== s.time ? cleanText(x.name, 120) : s.name).slice(0, MAX_SUBTASK_NAME).trim(), ...(time ? { time } : {}), ...unsure(x) }
 }
 
 // Sin repetidas. El mismo curso a dos horas son dos subtareas: la segunda lleva su hora en el nombre.

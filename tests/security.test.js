@@ -15,6 +15,7 @@ test('CSP: sin scripts en línea salvo el del tema, y solo los servidores que la
   assert.equal(part('connect-src'), "connect-src 'self' https://generativelanguage.googleapis.com https://api.groq.com https://api.anthropic.com https://p.ejemplo.workers.dev https://abc.supabase.co")
   assert.equal(part('default-src'), "default-src 'none'")
   assert.ok(!part('script-src').includes('unsafe'))
+  assert.deepEqual([part('img-src'), part('media-src')], ["img-src 'self' data: blob:", 'media-src blob:'])
   // La huella no depende de los saltos de línea con los que git deje el archivo.
   assert.equal(buildCsp(html.replace(/\r?\n/g, '\r\n')), buildCsp(html.replace(/\r\n/g, '\n')))
   const out = cspPlugin({}).transformIndexHtml.handler(html)

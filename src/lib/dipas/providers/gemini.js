@@ -19,6 +19,8 @@
 //  `{ google_search: {} }`. Combinarla con functionDeclarations es Preview (exige
 //  includeServerSideToolInvocations y modo VALIDATED), así que Dipas hace un turno SEPARADO solo de
 //  búsqueda, sin herramientas de la app. En la capa gratuita figura como "Not available".
+//  Archivos (voz y fotos de horarios, ver ../media/): `media: { mimeType, data }` en un mensaje del usuario va como
+//  `inlineData`, antes del texto: https://aistudio.google.com/docs/image-understanding.md
 //  Proxy (carpeta proxy/): sin clave propia y con `proxyUrl`, la misma petición va al proxy del autor,
 //  que añade la clave en el servidor. Aquí no se envía ninguna clave.
 import { clip, DipasError, portableSchema, postJson } from './errors.js'
@@ -76,7 +78,7 @@ export function toNative(messages) {
   const out = []
   let lastCalls = []
   for (const m of messages) {
-    if (m.role === 'user') out.push({ role: 'user', parts: [{ text: m.text }] })
+    if (m.role === 'user') out.push({ role: 'user', parts: [...(m.media ? [{ inlineData: m.media }] : []), { text: m.text }] })
     else if (m.role === 'assistant') {
       lastCalls = m.toolCalls || []
       if (m.raw && m.raw.provider === 'gemini') out.push({ role: 'model', parts: m.raw.parts })
@@ -95,7 +97,8 @@ export function toNative(messages) {
   return out
 }
 
-export function buildRequest({ apiKey, proxyUrl, model, system, messages, tools, stream = false }) {
+// only: nombre de la única herramienta admitida; el modelo tiene que responder con ella (turnos con un archivo).
+export function buildRequest({ apiKey, proxyUrl, model, system, messages, tools, only, stream = false }) {
   const viaProxy = !apiKey && proxyUrl
   return {
     url: `${viaProxy ? `${proxyUrl}/v1beta/models/` : API_BASE}${encodeURIComponent(model)}:${stream ? 'streamGenerateContent?alt=sse' : 'generateContent'}`,
@@ -104,7 +107,7 @@ export function buildRequest({ apiKey, proxyUrl, model, system, messages, tools,
       systemInstruction: { parts: [{ text: system }] },
       contents: toNative(messages),
       tools: toolsToNative(tools),
-      toolConfig: { functionCallingConfig: { mode: 'AUTO' } },
+      toolConfig: { functionCallingConfig: only ? { mode: 'ANY', allowedFunctionNames: [only] } : { mode: 'AUTO' } },
       generationConfig: { maxOutputTokens: MAX_OUTPUT_TOKENS },
     },
   }
@@ -132,9 +135,9 @@ export function parseResponse(json) {
   return { text, toolCalls, stop, raw: { provider: 'gemini', parts } }
 }
 
-export async function call({ apiKey, proxyUrl, model, system, messages, tools, signal, fetchImpl }) {
+export async function call({ apiKey, proxyUrl, model, system, messages, tools, only, signal, fetchImpl }) {
   requireRoute({ apiKey, proxyUrl })
-  const req = buildRequest({ apiKey, proxyUrl, model, system, messages, tools })
+  const req = buildRequest({ apiKey, proxyUrl, model, system, messages, tools, only })
   const { res, json } = await postJson({ ...req, signal, fetchImpl, providerName: NAME })
   if (!res.ok) throw errorFor({ apiKey, proxyUrl })(res.status, json, model)
   return parseResponse(json)

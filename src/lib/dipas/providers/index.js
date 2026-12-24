@@ -14,5 +14,5 @@ import * as local from './local.js'
 
 const ADAPTERS = { local, gemini, groq, anthropic }
 export const adapterFor = (provider) => ADAPTERS[provider] || null
-export { PROVIDERS, AI_PROVIDERS, validateModel, isProvider, webSupport } from './config.js'
+export { PROVIDERS, AI_PROVIDERS, validateModel, isProvider, mediaSupport, webSupport } from './config.js'
 export { DipasError, webFailLine } from './errors.js'

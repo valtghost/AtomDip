@@ -14,7 +14,8 @@ export function buildCsp(html, { proxy = '', supabase = '' } = {}) {
     "default-src 'none'",
     `script-src 'self' ${hashes.join(' ')}`.trim(),
     "style-src 'self' 'unsafe-inline'", // colores y tamaños en línea de React y sugerencias de Google (iframe aislado)
-    "img-src 'self' data:",
+    "img-src 'self' data: blob:", // blob: vista previa de la foto que se adjunta en Dipas
+    'media-src blob:', // escuchar la nota de voz antes de enviarla
     "font-src 'self'",
     `connect-src 'self' ${servers.join(' ')}`,
     "worker-src 'self' blob:", // blob: el reloj de los temporizadores (lib/useTimers.js) crea su worker desde el propio código

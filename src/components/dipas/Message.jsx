@@ -1,4 +1,4 @@
-import { AlertCircle, Globe, Info, RotateCcw } from 'lucide-react'
+import { AlertCircle, Globe, Image, Info, Mic, RotateCcw } from 'lucide-react'
 import { hostOf, safeUrl } from '../../lib/dipas/providers/stream.js'
 import { useLook } from '../../lib/useLook.js'
 
@@ -89,6 +89,7 @@ export default function Message({ msg, onRetryLocal }) {
       <div className="flex justify-end">
         <div className="max-w-[85%] whitespace-pre-wrap break-words rounded-2xl rounded-br-md bg-accent/10 px-3.5 py-2 text-sm text-slate-900 dark:text-frost">
           {msg.web && <span className="mb-0.5 flex items-center gap-1 text-xs muted"><Globe size={12} aria-hidden="true" />Búsqueda web</span>}
+          {msg.attach && <span className="mb-0.5 flex items-center gap-1 text-xs muted">{msg.attach === 'audio' ? <><Mic size={12} aria-hidden="true" />Dictado</> : <><Image size={12} aria-hidden="true" />Foto · no se guarda</>}</span>}
           {msg.text}
           {msg.truncated && <span className="mt-1 block text-xs muted">Mensaje recortado por longitud.</span>}
         </div>

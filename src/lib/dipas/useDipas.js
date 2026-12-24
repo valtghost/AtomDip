@@ -16,11 +16,15 @@ import { splitOf } from '../budgetSplit.js'
 import { fmtOnceLong } from '../habits.js'
 import { buildContext, defaultDipas, DIPAS_KEY, keyHint, looksLikeKey, MAX_INPUT, MAX_MESSAGES, sanitizeDipas, validateApiKey } from './history.js'
 import { afterFailure, fallbackLine, resolveEngine, routeFor } from './engine.js'
-import { adapterFor, AI_PROVIDERS, DipasError, isProvider, PROVIDERS, validateModel, webFailLine, webSupport } from './providers/index.js'
+import { adapterFor, AI_PROVIDERS, DipasError, isProvider, mediaSupport, PROVIDERS, validateModel, webFailLine, webSupport } from './providers/index.js'
 import { fold } from './local/text.js'
 import { wantsRoutine } from './local/routine.js'
 import { lastMentioned } from './local/context.js'
 import { amendProposal } from './local/amend.js'
+import { prepareAudio } from './media/audio.js'
+import { readSchedule } from './media/schedule.js'
+import { mediaFailLine, readPhoto, transcribe } from './media/turns.js'
+import { MediaError } from './media/files.js'
 import { markSuspect } from '../cloud/suspect.js'
 
 // Petición inequívoca de buscar en la web dentro del propio mensaje (además del botón Web).
@@ -328,6 +332,7 @@ export function useDipas(store) {
   const hasPending = messages.some((m) => m.role === 'proposal' && m.status === 'pending')
   const engine = resolveEngine(settings)
 
+  // opts: { web: buscar en la web, attach: 'audio' si se dictó }
   const send = useCallback((raw, opts = {}) => {
     const text = typeof raw === 'string' ? raw.trim() : ''
     if (!text) return { ok: false }
@@ -337,6 +342,7 @@ export function useDipas(store) {
     const { provider, via, ready, needsNotice } = resolveEngine(s)
     if (!ready) return { ok: false, error: `Primero guarda tu clave de ${PROVIDERS[provider].label} en Ajustes o elige el modo Local.` }
     const history = messagesRef.current
+    const attach = opts.attach === 'audio' ? { attach: 'audio' } : {}
     const pendingMsg = history.findLast((m) => m.role === 'proposal' && m.status === 'pending')
     if (pendingMsg) {
       // Con una tarjeta pendiente solo se aceptan correcciones de ESA tarjeta («pásalo para mañana»):
@@ -344,7 +350,7 @@ export function useDipas(store) {
       const fix = opts.web || text.length > 300 ? null : amendProposal(pendingMsg, text, { today: toKey(new Date()), habits: storeRef.current.habits || [] })
       if (!fix) return { ok: false, error: PENDING_ERROR }
       const card = { ...pendingMsg, ...(fix.items ? { items: fix.items } : {}) }
-      setMessages((list) => [...list.filter((m) => m.id !== card.id), newMsg('user', { text }), newMsg('assistant', { text: fix.text, provider }), card].slice(-MAX_MESSAGES))
+      setMessages((list) => [...list.filter((m) => m.id !== card.id), newMsg('user', { text, ...attach }), newMsg('assistant', { text: fix.text, provider }), card].slice(-MAX_MESSAGES))
       return { ok: true }
     }
     if (needsNotice) return { ok: false, error: 'Antes de enviar, elige arriba: usar Gemini o usar Local.' }
@@ -358,7 +364,7 @@ export function useDipas(store) {
     const plan = !asked && !routine && provider !== 'local' ? parsePlan(clean, new Date(), { habits: storeRef.current.habits || [], current: storeRef.current.stats.metrics.period.month }) : null
     const planned = plan && sup.ok ? planReport(storeRef.current.stats.current(), plan) : null
     const web = asked || (routine && sup.ok)
-    const userMsg = newMsg('user', { text: clean, ...(truncated ? { truncated: true } : {}), ...(web ? { web: true } : {}) })
+    const userMsg = newMsg('user', { text: clean, ...attach, ...(truncated ? { truncated: true } : {}), ...(web ? { web: true } : {}) })
     push(userMsg)
     loopRef.current = null
     const normal = () => run({ messages: buildContext(history, routine ? clean + NO_WEB_NOTE : clean), iterations: 0 }, { provider, via, userText: clean, userMsgId: userMsg.id, history, plan: !!plan })
@@ -375,6 +381,59 @@ export function useDipas(store) {
     if (!web || routine) normal()
     return { ok: true, truncated }
   }, [push, run, runWeb])
+
+  // Turno con un archivo (media/turns.js). Sin respaldo a Local, que no puede oír ni ver: si falla se dice y el archivo
+  // sigue en el panel para reintentar. -> { ok, value } | { ok: false, error }
+  const mediaTurn = useCallback(async (kind, work) => {
+    const s = settingsRef.current
+    const { provider, via, ready, needsNotice } = resolveEngine(s)
+    const sup = mediaSupport(provider)
+    if (controllerRef.current) return { ok: false }
+    if (!sup.ok) return { ok: false, error: sup.line }
+    if (!ready) return { ok: false, error: 'Primero guarda tu clave de Gemini en Ajustes.' }
+    if (needsNotice || !s[`${kind}Ok`]) return { ok: false, error: 'Antes de enviar, acepta el aviso de privacidad.' }
+    const controller = new AbortController()
+    controllerRef.current = controller
+    setBusy(true)
+    try {
+      const value = await work({ ...routeFor(s, { provider, via }), signal: controller.signal })
+      return controller.signal.aborted ? { ok: false } : { ok: true, value, provider }
+    } catch (e) {
+      if (controller.signal.aborted) return { ok: false }
+      if (e instanceof MediaError) return { ok: false, error: e.message }
+      push(newMsg('notice', { tone: 'error', text: mediaFailLine(e, kind, via), provider }))
+      return { ok: false }
+    } finally {
+      if (controllerRef.current === controller) controllerRef.current = null
+      setBusy(false)
+    }
+  }, [push])
+
+  // Voz: se transcribe y sigue como un mensaje escrito. Si no se pudo enviar, devuelve `text` para no perderlo.
+  const sendAudio = useCallback(async (blob, opts = {}) => {
+    const r = await mediaTurn('audio', async (o) => transcribe(o, await prepareAudio(blob)))
+    if (!r.ok) return r
+    const sent = send(r.value, { ...opts, attach: 'audio' })
+    return sent.ok ? sent : { ...sent, text: r.value }
+  }, [mediaTurn, send])
+
+  // Foto de un horario: el turno acaba en la tarjeta (al confirmarla no se vuelve a llamar al modelo).
+  const sendImage = useCallback(async (blob, caption = '') => {
+    if (messagesRef.current.some((m) => m.role === 'proposal' && m.status === 'pending')) return { ok: false, error: 'Confirma o cancela la propuesta antes de enviar una foto.' }
+    const note = String(caption).trim().slice(0, 500)
+    if (looksLikeKey(note)) return { ok: false, error: 'Eso parece una clave API: no la envíes en el chat. Guárdala en Ajustes de Dipas.' }
+    const r = await mediaTurn('image', (o) => readPhoto(o, blob, note))
+    if (!r.ok) return r
+    const { provider } = r
+    const out = readSchedule(r.value, storeRef.current.habits || [], toKey(new Date()))
+    loopRef.current = null
+    push(
+      newMsg('user', { text: note || 'Lee este horario', attach: 'image' }),
+      newMsg('assistant', { text: out.text, provider }),
+      ...(out.type === 'proposal' ? [newMsg('proposal', { kind: 'folders', items: out.proposal.items, toolUseId: 'foto', status: 'pending', resultText: '', provider })] : []),
+    )
+    return { ok: true }
+  }, [mediaTurn, push])
 
   // «Reintentar en modo local»: SOLO al pulsar el botón; no cambia el proveedor elegido.
   const retryLocal = useCallback((noticeId) => {
@@ -593,6 +652,8 @@ export function useDipas(store) {
   }, [])
   // Aceptó el aviso de privacidad del Gemini compartido (proxy).
   const acceptProxy = useCallback(() => setSettings((s) => ({ ...s, proxyOk: true })), [])
+  // Aceptó el aviso previo a enviar voz ('audio') o fotos ('image').
+  const acceptMedia = useCallback((kind) => setSettings((s) => ({ ...s, [`${kind}Ok`]: true })), [])
   const setModel = useCallback((provider, model) => {
     const v = validateModel(provider, model)
     if (!v.ok) return v
@@ -607,6 +668,8 @@ export function useDipas(store) {
     needsNotice: engine.needsNotice, // falta aceptar el aviso de privacidad: no se envía nada
     providerInfo: PROVIDERS[engine.provider],
     web: webSupport(engine.provider, settings.models[engine.provider], engine.via),
+    media: mediaSupport(engine.provider),
+    mediaOk: { audio: settings.audioOk, image: settings.imageOk },
     streaming: messages.some((m) => m.streaming),
     ready: engine.ready,
     models: settings.models,
@@ -616,6 +679,9 @@ export function useDipas(store) {
     busy,
     hasPending,
     send,
+    sendAudio,
+    sendImage,
+    acceptMedia,
     retryLocal,
     stop,
     resolveProposal,

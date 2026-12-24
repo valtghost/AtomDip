@@ -33,7 +33,7 @@ export function createLocal(store = globalThis.localStorage, announce = () => gl
     write(doc, { wipeKeys = false } = {}) {
       let mine
       try { mine = sanitizeDipas(json(DIPAS_KEY) || {}).settings } catch { mine = sanitizeDipas({}).settings }
-      const settings = { ...mine, provider: doc.dipas.provider, models: doc.dipas.models, ...(wipeKeys ? { keys: emptyKeys(), proxyOk: false } : {}) }
+      const settings = { ...mine, provider: doc.dipas.provider, models: doc.dipas.models, ...(wipeKeys ? { keys: emptyKeys(), proxyOk: false, audioOk: false, imageOk: false } : {}) }
       const next = [[HABITS_KEY, doc.habits], [FINANCE_KEY, validateFinance(doc.finance)], [DIPAS_KEY, { settings, messages: doc.dipas.messages }]]
       if (doc.stats) next.push([STATS_KEY, validateStats(doc.stats)]) // una copia sin estadísticas no borra las de aquí
       if (doc.look) next.push([LOOK_KEY, validateLook(doc.look)])

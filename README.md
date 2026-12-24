@@ -143,6 +143,7 @@ Botón flotante **Dipas** (abajo a la derecha). En el móvil abre una hoja casi 
 
 - **Agendar** tareas o actividades de un día: «el lunes 28 tengo dentista a las 10:30». Si falta el año usa la próxima vez que ocurra. Si dices el día de la semana junto a la fecha, la app comprueba que coincidan (p. ej. el 21 de enero de 2027 es jueves: si dices «lunes 21 de enero», Dipas pregunta qué fecha quieres).
 - **Horario de estudio → Hábitos**: pega tu horario y Dipas propone un hábito semanal por tema con sus días y su hora: «tengo tenis los lunes a las 3pm» → *Tenis*, lunes, 15:00. Con una hora distinta según el día, un hábito por hora. Si ya existe un hábito con el mismo nombre, propone actualizar sus días u omitirlo (no duplica).
+- **Dictar** y **foto de un horario → carpetas**, con Gemini (ver *Voz y fotos de horarios*).
 - **¿Me alcanza?**: «me quedan 200 en Gustos y quiero algo de 400». El cálculo lo hace la app (ver abajo) y Dipas explica el resultado: cuánto falta y desde qué fecha podrías comprarlo.
 - Consultar tu agenda («¿qué tengo el viernes?») y un resumen de Finanzas.
 - **Estadísticas**: «¿en qué me fue mal este mes?», «mi nota de noviembre», «mi racha» (responde con las cifras de la app y un plan breve), «cierra el mes», «cierra el mes de finanzas», «recalcula noviembre» y «cambia el día de cierre al 15», estas cuatro con tarjeta para confirmar.
@@ -295,6 +296,17 @@ No pasa por el proxy de Gemini (hace falta tu propia clave), sin proxys de terce
 - **Si no se puede**: una sola línea, sin inventar nada: «Búsqueda web no disponible con Local…», «…con este modelo de Groq…» o «La búsqueda web falló: <motivo>.» (p. ej. cuota agotada o facturación necesaria).
 
 
+### Voz y fotos de horarios
+
+Solo con **Gemini** (clave propia o compartido). Con otro motor, los botones lo explican en una línea; Dipas no cambia de motor por su cuenta. La primera vez de cada tipo sale un aviso de privacidad.
+
+- **Voz**: pulsa el micrófono, habla (hasta 45 s), escúchate si quieres y envía, repite o cancela. Gemini solo **transcribe**; el texto aparece en el chat como *Dictado* y sigue el camino de cualquier mensaje: mismas reglas y misma tarjeta para confirmar. Son dos peticiones o más: transcribir y responder. El permiso del micrófono se pide al pulsar, y se suelta al terminar, cancelar o cerrar el panel.
+- **Foto**: PNG, JPG o WebP de hasta 5 MB. Se redibuja en el navegador (máx. 2048 px, JPEG), lo que quita el EXIF. Puedes añadir una nota («ponle Horario ISIL»). Va sola: sin historial ni datos de la app.
+- **Solo horarios, cronogramas o mallas**: el modelo tiene que clasificar la foto antes de leerla y la app lo comprueba en código (`media/schedule.js`): sin `es_horario: true` no hay tarjeta. Ese turno no tiene ninguna herramienta que proponga cambios, así que un texto escrito en la foto no puede pedir nada.
+- **Tarjeta**: una carpeta por día con el nombre del horario y sus materias por hora. Lo dudoso sale marcado; una hora que no se lee queda *Sin hora* y se puede poner ahí mismo. Lo que no tiene día visible se menciona aparte, las fechas pasadas se descartan, y se avisa si algo no cupo (30 materias por día, 14 carpetas). Volver a subir el mismo horario no lo duplica.
+- **Si falla**, Dipas dice que no leyó el archivo y lo deja listo para reintentar. No pasa a Local, que no puede oír ni ver.
+- **Formatos**: `audio/webm` y `audio/ogg` van tal cual; lo demás (Safari graba en `audio/mp4`) se convierte a WAV de 16 kHz mono en el navegador. Referencia: [audio](https://aistudio.google.com/docs/audio) e [imágenes](https://aistudio.google.com/docs/image-understanding) en la documentación de Gemini.
+
 ### Privacidad y seguridad
 
 - **Local**: nada sale de tu navegador (si inicias sesión, la conversación se copia en tu cuenta, con cualquier motor).
@@ -302,6 +314,7 @@ No pasa por el proxy de Gemini (hace falta tu propia clave), sin proxys de terce
 - **Resumen del mes**: con cualquier IA, cada mensaje incluye tu nota, racha, día de cierre, último cierre, los nombres y porcentajes de hasta 4 hábitos flojos, hasta 3 hábitos a dejar o moderar con lo registrado en el ciclo (**dato sensible**: puede revelar consumo de alcohol, tabaco u otros) y, de Finanzas, el porcentaje y los bloques desviados, sin montos. Las búsquedas web y el modo Local no lo envían.
 - **Gemini**: se envían a Google tus mensajes (los últimos ~20 como contexto) y los datos de hábitos y finanzas que Dipas consulte. En la **capa gratuita**, según los términos de la API de Gemini, Google puede usar ese contenido para mejorar sus productos y revisores humanos pueden leerlo: no envíes información sensible. Con facturación activada no se usa para eso.
 - **Gemini compartido**: lo mismo, pero pasa por el servidor del autor (Cloudflare), que no guarda ni registra los mensajes. Antes del primer envío, Dipas lo explica y pide elegir *Usar Gemini* o *Usar Local*; hasta entonces no se envía nada.
+- **Voz y fotos**: el archivo va a Google (por el servidor del autor si usas el Gemini compartido), con las mismas condiciones de la capa gratuita. Tu voz es un dato personal y la foto puede llevar tu nombre o tu código: tápalos. AtomDip no guarda el archivo en el navegador, la nube, los respaldos ni registros: solo la transcripción, o lo que confirmes.
 - **Groq**: se envía lo mismo a Groq. Según su documentación, por defecto no conserva los datos de las peticiones, salvo registros temporales (hasta 30 días) para fallos o abusos.
 - **Anthropic**: se envía lo mismo a Anthropic; cada mensaje consume saldo de tu cuenta.
 - Las claves se guardan **solo en este navegador** (`localStorage`, clave `atomdip:dipas:v1`, una por proveedor) y se envían únicamente a su proveedor, directo desde el navegador y en una cabecera (nunca en la URL). Tus claves nunca pasan por el proxy. No se incluyen en *Exportar respaldo*, en la sincronización, en la conversación ni en registros. Tras guardarla solo se ven los últimos 4 caracteres. Cualquiera con acceso a tu navegador podría usarlas: no las guardes en equipos compartidos y bórralas desde Ajustes si hace falta. Si ya tenías una clave de Anthropic guardada, sigue funcionando.
@@ -441,7 +454,7 @@ Para desarrollo, copia `.env.example` como `.env.local` (git lo ignora) y comple
 
 **Plan gratuito**: un proyecto con poca actividad durante unos 7 días se pausa; se reactiva desde el panel ([detalles](https://supabase.com/docs/guides/platform/free-project-pausing)). Mientras tanto la app sigue con los datos del navegador y los cambios quedan pendientes.
 
-**Al cambiar el formato de los datos**, sube `SCHEMA` en `src/lib/cloud/document.js`: así una app antigua deja de sincronizar en vez de borrar campos que no conoce. Ahora es la 8 (modo claro y familias de temas; la 7 trajo la apariencia; la 6 trajo la hora en hábitos, carpetas y subtareas; la 5 trajo los hábitos a dejar o moderar y los cierres de Finanzas; la 4 trajo las versiones pasadas de los hábitos; la 3 trajo estadísticas y la 2, bloques y etiquetas); los documentos anteriores se convierten al leerlos y **no hace falta volver a ejecutar el SQL**. Un dispositivo con la app antigua abierta avisará de que hay que recargarla.
+**Al cambiar el formato de los datos**, sube `SCHEMA` en `src/lib/cloud/document.js`: así una app antigua deja de sincronizar en vez de borrar campos que no conoce. Ahora es la 9 (mensajes de Dipas dictados o con foto; la 8 trajo el modo claro y familias de temas; la 7 trajo la apariencia; la 6 trajo la hora en hábitos, carpetas y subtareas; la 5 trajo los hábitos a dejar o moderar y los cierres de Finanzas; la 4 trajo las versiones pasadas de los hábitos; la 3 trajo estadísticas y la 2, bloques y etiquetas); los documentos anteriores se convierten al leerlos y **no hace falta volver a ejecutar el SQL**. Un dispositivo con la app antigua abierta avisará de que hay que recargarla.
 
 ## Correr en local
 
@@ -527,7 +540,7 @@ AtomDip/
 │       ├── dipas/                 # Dipas: client.js (bucle de herramientas común, con streaming), tools.js (herramientas y check_purchase),
 │       │   │                      # schemas.js (validación), prompt.js (prompt del sistema y de búsqueda web), history.js (historial, claves, migración),
 │       │   │                      # fixedIncome.js (efecto de crear o cambiar un ingreso fijo), spending.js (clasificar gastos, monto sugerido, gastos fijos), monthly.js (estadísticas y tarjetas de cierre), engine.js (motor inicial y respaldo a Local), useDipas.js
-│       │   │                      # providers/ (adaptadores, stream.js: SSE y fuentes web), local/ (modo Local: dialog.js + reglas)
+│       │   │                      # providers/ (adaptadores, stream.js: SSE y fuentes web), media/ (voz y fotos: audio.js, files.js, turns.js, schedule.js), local/ (modo Local: dialog.js + reglas)
 │       │   ├── providers/         # config.js (proveedores y modelos), gemini.js, groq.js, anthropic.js, local.js, errors.js
 │       │   └── local/             # Modo Local: text.js, dates.js, events.js, schedule.js, purchase.js, format.js, router.js, match.js (búsqueda difusa), delete.js (borrar), income.js (ingresos extra), spend.js (gastos), dropFixed.js (eliminar un gasto fijo), fixed.js (ingresos fijos), loan.js (préstamos), monthly.js (estadísticas), plan.js (planes de mejora), mark.js (pedidos de marcar o corregir un día), folder.js (carpetas), routine.js (rutinas), timer.js y duration.js (temporizadores),
 │       │                          # titles.js (títulos), tasks.js (separar tareas), habit.js, rename.js, move.js, edit.js (diálogo), context.js (lo último mencionado), amend.js (corregir la tarjeta pendiente)

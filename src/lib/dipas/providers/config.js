@@ -143,6 +143,11 @@ export function webSupport(provider, model, via = 'key') {
   return { ok: true }
 }
 
+// Voz y fotos de horarios: solo Gemini (los cuatro modelos de la lista admiten audio e imagen; con clave propia o proxy).
+export function mediaSupport(provider) {
+  return provider === 'gemini' ? { ok: true } : { ok: false, line: `La voz y las fotos necesitan Gemini: elígelo en Ajustes de Dipas. ${PROVIDERS[provider]?.short || 'Este motor'} solo lee lo que escribes.` }
+}
+
 export const PROXY_URL = cleanProxyUrl(import.meta.env?.VITE_DIPAS_PROXY_URL, { dev: !!import.meta.env?.DEV })
 
 export const WEB_NOTE = {

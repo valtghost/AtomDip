@@ -1,8 +1,9 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
-import { ArrowUp, ChevronLeft, Globe, Settings, Sparkles, Square, X } from 'lucide-react'
+import { ArrowUp, ChevronLeft, Globe, ImagePlus, Mic, Settings, Sparkles, Square, X } from 'lucide-react'
 import Message from './Message.jsx'
 import ProposalCard from './ProposalCard.jsx'
 import DipasSettings from './DipasSettings.jsx'
+import { FileInput, ImageChip, useAttach, VoiceBar } from './Attach.jsx'
 import HoldToDeleteButton from '../HoldToDeleteButton.jsx'
 
 // Sugerencias: acciones reales y rápidas, dichas como las diría el usuario. Las que no necesitan
@@ -75,6 +76,10 @@ function footerText(p, web, webOk, viaProxy, synced) {
   }
 }
 
+// Botones bajo el campo de texto: web, foto y voz.
+const tool = 'flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border transition-colors disabled:opacity-40'
+const toolOff = 'border-slate-300 muted hover:bg-slate-100 dark:border-ink-600 dark:hover:bg-ink-700'
+
 const useIsMobile = () => {
   const query = '(max-width: 639px)'
   const [m, setM] = useState(() => window.matchMedia(query).matches)
@@ -102,15 +107,24 @@ export default function DipasPanel({ dipas, synced = false, draft = '', onClose 
   const inputRef = useRef(null)
   const showSettings = view === 'settings' || !dipas.ready
 
-  // Escape cierra, salvo que haya un modal de la app abierto encima (ese se cierra primero).
+  const attach = useAttach({ dipas, onError: setError, onText: (t) => setText((draft) => (draft.trim() ? `${draft.trim()} ${t}` : t)) })
+  const photo = ['image', 'loading'].includes(attach.item?.type) ? attach.item : null
+  const voice = !!attach.item && !photo
+  const { reset: dropFile } = attach
+  // En Ajustes no se ve la barra de grabar: no se sigue grabando a escondidas.
+  useEffect(() => { if (showSettings) dropFile() }, [showSettings, dropFile])
+
+  // Escape cierra, salvo que haya un modal de la app abierto encima (ese se cierra primero) o una grabación o
+  // foto a medias (primero se descarta).
   useEffect(() => {
     const onKey = (e) => {
       if (e.key !== 'Escape' || document.querySelector('[data-overlay]:not([data-dipas-overlay])')) return
+      if (attach.item && !dipas.busy) return dropFile()
       onClose()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [onClose])
+  }, [onClose, attach.item, dipas.busy, dropFile])
 
   const blocked = dipas.hasPending && !dipas.busy
   const amendable = !dipas.messages.some((m) => m.status === 'pending' && !['events', 'habits', 'rename', 'move'].includes(m.kind))
@@ -124,14 +138,14 @@ export default function DipasPanel({ dipas, synced = false, draft = '', onClose 
   useLayoutEffect(() => {
     const el = listRef.current
     if (el && stickRef.current) el.scrollTop = el.scrollHeight
-  }, [dipas.messages, dipas.busy, dipas.needsNotice, showSettings, error, blocked])
+  }, [dipas.messages, dipas.busy, dipas.needsNotice, showSettings, error, blocked, attach.item?.type])
 
   // Al elegir motor en el aviso, el «elige antes de enviar» ya no aplica.
   useEffect(() => { if (!dipas.needsNotice) setError('') }, [dipas.needsNotice])
 
   useEffect(() => {
-    if (!showSettings && !mobile) inputRef.current?.focus()
-  }, [showSettings, mobile])
+    if (!showSettings && !voice && !mobile) inputRef.current?.focus()
+  }, [showSettings, voice, mobile])
 
   // Campo multilínea que crece con el texto (hasta ~8 líneas).
   useLayoutEffect(() => {
@@ -139,7 +153,7 @@ export default function DipasPanel({ dipas, synced = false, draft = '', onClose 
     if (!el) return
     el.style.height = 'auto'
     el.style.height = `${Math.min(el.scrollHeight, 160)}px`
-  }, [text, showSettings])
+  }, [text, showSettings, voice])
 
   const sendText = (value) => {
     if (dipas.busy) return false // con una tarjeta pendiente, send() solo acepta correcciones de esa tarjeta
@@ -149,7 +163,15 @@ export default function DipasPanel({ dipas, synced = false, draft = '', onClose 
     if (r.error) setError(r.error)
     return false
   }
-  const submit = () => { if (sendText(text)) setText('') }
+  const submit = async () => {
+    if (!attach.item) { if (sendText(text)) setText(''); return }
+    if (dipas.busy || !['clip', 'image'].includes(attach.item.type)) return
+    stickRef.current = true
+    const { type } = attach.item
+    if (!await attach.send(text, { web })) return
+    if (type === 'image') setText('')
+    else setWeb(false)
+  }
   // Plantilla editable: el cursor se coloca tras pintar el nuevo valor (ver efecto de abajo).
   const caretRef = useRef(null)
   const pickChip = (c) => {
@@ -173,7 +195,7 @@ export default function DipasPanel({ dipas, synced = false, draft = '', onClose 
     }
   }
 
-  const foot = footerText(dipas.providerInfo, web, dipas.web.ok, dipas.viaProxy, synced)
+  const foot = photo || (voice && attach.item.type !== 'notice') ? { text: `${photo ? 'La foto' : 'La grabación'} va a Google${dipas.viaProxy ? ' por el servidor del autor' : ''}; AtomDip no la guarda.` } : footerText(dipas.providerInfo, web, dipas.web.ok, dipas.viaProxy, synced)
 
   return (
     <>
@@ -231,42 +253,57 @@ export default function DipasPanel({ dipas, synced = false, draft = '', onClose 
                   <span className="flex gap-1" aria-hidden="true">
                     {[0, 1, 2].map((i) => <span key={i} className="h-1.5 w-1.5 animate-pulse rounded-full bg-dipas-text" style={{ animationDelay: `${i * 150}ms` }} />)}
                   </span>
-                  Dipas está pensando…
+                  {photo ? 'Dipas está leyendo la foto…' : voice ? 'Dipas está escuchando…' : 'Dipas está pensando…'}
                 </p>
               )}
             </div>
 
             <div className="border-t border-slate-200 px-3 pb-[calc(.75rem+env(safe-area-inset-bottom))] pt-2.5 dark:border-ink-700 sm:pb-3">
               {(error || blocked) && <p className={`mb-2 px-1 text-xs ${error ? 'text-danger' : 'muted'}`} role={error ? 'alert' : undefined}>{error || `Confirma o cancela la propuesta.${amendable ? ' También puedes corregirla: «pásalo para mañana».' : ''}`}</p>}
-              <div className="flex items-end gap-2">
-                <button type="button" onClick={() => setWeb((w) => !w)} aria-pressed={web} disabled={dipas.busy}
-                  aria-label="Buscar en la web (solo el próximo mensaje)" title="Buscar en la web (solo el próximo mensaje)"
-                  className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border transition-colors disabled:opacity-40 ${web ? 'border-accent bg-accent/15 text-accent' : 'border-slate-300 muted hover:bg-slate-100 dark:border-ink-600 dark:hover:bg-ink-700'}`}>
-                  <Globe size={16} />
-                </button>
-                <textarea
-                  ref={inputRef}
-                  rows={1}
-                  value={text}
-                  onChange={(e) => { setText(e.target.value); if (error) setError('') }}
-                  onKeyDown={onKeyDown}
-                  placeholder={web ? 'Qué busco en la web…' : 'Escribe a Dipas…'}
-                  aria-label="Mensaje para Dipas"
-                  maxLength={20000}
-                  className="max-h-40 min-h-[2.5rem] flex-1 resize-none rounded-xl border border-slate-300 bg-transparent px-3 py-2 text-sm placeholder:text-slate-500 dark:placeholder:text-slate-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 dark:border-ink-600"
-                />
-                {dipas.busy ? (
-                  <button type="button" onClick={dipas.stop} aria-label="Detener" title="Detener"
-                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-300 hover:bg-slate-100 dark:border-ink-600 dark:hover:bg-ink-700">
-                    <Square size={14} fill="currentColor" />
-                  </button>
-                ) : (
-                  <button type="button" onClick={submit} disabled={!text.trim()} aria-label="Enviar" title="Enviar (Enter; Shift+Enter: nueva línea)"
-                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl btn-primary disabled:opacity-40">
-                    <ArrowUp size={18} strokeWidth={2.5} />
-                  </button>
-                )}
-              </div>
+              <FileInput attach={attach} />
+              {voice ? <VoiceBar attach={attach} dipas={dipas} onSend={submit} /> : (
+                <>
+                  {photo && <ImageChip attach={attach} busy={dipas.busy} />}
+                  <textarea
+                    ref={inputRef}
+                    rows={1}
+                    value={text}
+                    onChange={(e) => { setText(e.target.value); if (error) setError('') }}
+                    onKeyDown={onKeyDown}
+                    placeholder={photo ? 'Nota opcional: «ponle Horario ISIL»' : web ? 'Qué busco en la web…' : 'Escribe a Dipas…'}
+                    aria-label={photo ? 'Nota para la foto' : 'Mensaje para Dipas'}
+                    maxLength={20000}
+                    className="block max-h-40 min-h-[2.5rem] w-full resize-none rounded-xl border border-slate-300 bg-transparent px-3 py-2 text-sm placeholder:text-slate-500 dark:placeholder:text-slate-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 dark:border-ink-600"
+                  />
+                  <div className="mt-2 flex items-center gap-1.5">
+                    <button type="button" onClick={() => setWeb((w) => !w)} aria-pressed={web && !photo} disabled={dipas.busy || !!photo}
+                      aria-label="Buscar en la web (solo el próximo mensaje)" title="Buscar en la web (solo el próximo mensaje)"
+                      className={`${tool} ${web && !photo ? 'border-accent bg-accent/15 text-accent' : toolOff}`}>
+                      <Globe size={16} />
+                    </button>
+                    <button type="button" onClick={() => attach.begin('image')} disabled={dipas.busy} aria-label="Adjuntar la foto de un horario" title="Adjuntar la foto de un horario"
+                      className={`${tool} ${toolOff} ${dipas.media.ok ? '' : 'opacity-60'}`}>
+                      <ImagePlus size={16} />
+                    </button>
+                    <button type="button" onClick={() => attach.begin('audio')} disabled={dipas.busy || !!photo} aria-label="Dictar con el micrófono" title="Dictar con el micrófono"
+                      className={`${tool} ${toolOff} ${dipas.media.ok ? '' : 'opacity-60'}`}>
+                      <Mic size={16} />
+                    </button>
+                    <span className="flex-1" />
+                    {dipas.busy ? (
+                      <button type="button" onClick={dipas.stop} aria-label="Detener" title="Detener"
+                        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-300 hover:bg-slate-100 dark:border-ink-600 dark:hover:bg-ink-700">
+                        <Square size={14} fill="currentColor" />
+                      </button>
+                    ) : (
+                      <button type="button" onClick={submit} disabled={photo ? photo.type !== 'image' : !text.trim()} aria-label="Enviar" title="Enviar (Enter; Shift+Enter: nueva línea)"
+                        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl btn-primary disabled:opacity-40">
+                        <ArrowUp size={18} strokeWidth={2.5} />
+                      </button>
+                    )}
+                  </div>
+                </>
+              )}
               <div className="mt-1.5 px-1 text-[11px] muted lg:text-[.6875rem]">
                 {foot.more ? (
                   <details>

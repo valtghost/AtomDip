@@ -239,7 +239,7 @@ function SubtaskPicks({ item, pending, onToggle, onTime }) {
         <li key={s.key} className="flex items-start gap-1">
           <label className="flex min-w-0 flex-1 cursor-pointer items-start gap-2 rounded-lg px-1 py-0.5 hover:bg-slate-100 dark:hover:bg-ink-800">
             <input type="checkbox" className="mt-0.5 h-4 w-4 shrink-0 accent-accent" checked={s.include && item.include} disabled={!item.include} onChange={() => onToggle(s.key)} />
-            <span className={`min-w-0 break-words text-xs leading-5 ${s.include ? '' : 'line-through opacity-60'}`}>{s.name}</span>
+            <span className={`min-w-0 break-words text-xs leading-5 ${s.include ? '' : 'line-through opacity-60'}`}>{s.name}{s.doubt && <span className={amber}> · no se lee bien, revísalo</span>}</span>
           </label>
           {s.time !== undefined && <TimeChip value={s.time} assumed={s.assumed} label={`Hora de ${s.name}`} onChange={(v) => onTime(s.key, v)} />}
         </li>

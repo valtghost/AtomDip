@@ -22,7 +22,8 @@ import { defaultLook, validateLook } from '../look.js'
 // pasadas de los hábitos (archive, since) · 5: hábitos a dejar o moderar (habitKind, slips) y cierres de Finanzas
 // 6: hora (time) en hábitos, carpetas y subtareas · 7: apariencia (look)
 // 8: apariencia con base (baseMode) y familias de temas (neonMode, themeId)
-export const SCHEMA = 8
+// 9: mensajes de Dipas dictados o con foto (attach) y dudas de lectura en sus tarjetas
+export const SCHEMA = 9
 export const MAX_BYTES = 3_000_000
 export const SECTIONS = ['habits', 'finance', 'dipas', 'stats', 'look']
 export const SECTION_LABEL = { habits: 'Hábitos', finance: 'Finanzas', dipas: 'Dipas', stats: 'Estadísticas', look: 'Apariencia' }

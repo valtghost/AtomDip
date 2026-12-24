@@ -2,7 +2,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import worker, * as entry from '../proxy/worker.js'
-import { ALLOWED_MODELS, cleanBody, ipKey, MAX_BODY_BYTES, MAX_OUTPUT_TOKENS } from '../proxy/rules.js'
+import { ALLOWED_MODELS, cleanBody, ipKey, MAX_BODY_BYTES, MAX_MEDIA_BODY_BYTES, MAX_MEDIA_BYTES, MAX_OUTPUT_TOKENS, MEDIA_TYPES } from '../proxy/rules.js'
 import { PROVIDERS } from '../src/lib/dipas/providers/config.js'
 import * as gemini from '../src/lib/dipas/providers/gemini.js'
 import { TOOL_DEFS } from '../src/lib/dipas/tools.js'
@@ -94,7 +94,7 @@ test('cuerpo grande: 413, con o sin Content-Length', async () => {
   const { send, seen } = setup()
   const big = JSON.stringify({ contents: [{ parts: [{ text: 'x'.repeat(MAX_BODY_BYTES) }] }] })
   assert.deepEqual(await status(await send(URL_JSON, { body: big })), [413, 'PAYLOAD_TOO_LARGE'])
-  assert.equal((await send(URL_JSON, { headers: { 'content-length': String(MAX_BODY_BYTES + 1) } })).status, 413)
+  assert.equal((await send(URL_JSON, { headers: { 'content-length': String(MAX_MEDIA_BODY_BYTES + 1) } })).status, 413)
   assert.equal((await send(URL_JSON, { body: '{mal' })).status, 400)
   assert.equal(seen.length, 0)
 })
@@ -110,6 +110,25 @@ test('grounding, otras herramientas y campos que no usa la app: 400', async () =
     { contents: [{ parts: [{ functionResponse: { name: 'x', parts: [] } }] }] }, { contents: [] },
   ]) assert.deepEqual(await status(await send(URL_JSON, { body: { ...BODY, ...extra } })), [400, 'INVALID_ARGUMENT'], JSON.stringify(extra))
   assert.equal(seen.length, 0)
+})
+
+test('un archivo: solo los tipos de la app, uno por petición, en un único mensaje y acotado', async () => {
+  const { send, seen } = setup()
+  const file = (over) => ({ inlineData: { mimeType: 'image/jpeg', data: 'QUJD', ...over } })
+  const body = (...parts) => ({ contents: [{ role: 'user', parts }] })
+  for (const mimeType of MEDIA_TYPES) assert.equal((await send(URL_JSON, { body: body(file({ mimeType }), { text: 'lee' }) })).status, 200, mimeType)
+  const biggest = 'A'.repeat(4 * Math.ceil(MAX_MEDIA_BYTES / 3))
+  assert.equal((await send(URL_JSON, { body: body(file({ data: biggest })) })).status, 200) // más de 256 KB, pero es el archivo
+  assert.deepEqual(JSON.parse(seen[0].init.body).contents, body(file(), { text: 'lee' }).contents)
+  const passed = seen.length
+  for (const b of [
+    body(file({ mimeType: 'image/svg+xml' })), body(file({ mimeType: 'application/pdf' })), body(file({ mimeType: 'video/mp4' })), body(file({ mimeType: 'IMAGE/JPEG' })),
+    body(file({ data: 'https://mal.example/x' })), body(file({ data: '' })), body(file({ data: 5 })), body(file({ displayName: 'x' })), body({ inlineData: null }),
+    body(file(), file()), body({ ...file(), text: 'x' }), { contents: [{ role: 'model', parts: [file()] }] }, { contents: [...body(file()).contents, ...BODY.contents] },
+    { ...BODY, systemInstruction: { parts: [file()] } }, body(file(), { fileData: { fileUri: 'https://youtu.be/x' } }), body({ inline_data: { mime_type: 'image/jpeg', data: 'QUJD' } }),
+  ]) assert.deepEqual(await status(await send(URL_JSON, { body: b })), [400, 'INVALID_ARGUMENT'], JSON.stringify(b).slice(0, 120))
+  for (const b of [body(file({ data: `${biggest}AAAA` })), body(file(), { text: 'x'.repeat(MAX_BODY_BYTES) })]) assert.deepEqual(await status(await send(URL_JSON, { body: b })), [413, 'PAYLOAD_TOO_LARGE'])
+  assert.equal(seen.length, passed)
 })
 
 test('maxOutputTokens se recorta al tope', () => {

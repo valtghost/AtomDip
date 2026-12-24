@@ -7,7 +7,7 @@
 // el resto: lista blanca de modelos y campos, topes de tamaño y de salida, límite por IP y tope diario.
 // El cuerpo no se reenvía tal cual: se reconstruye solo con los campos permitidos. No se registra nada.
 
-import { ALLOWED_MODELS, bad, cleanBody, DEFAULT_DAILY_LIMIT, ipKey, MAX_BODY_BYTES, Refusal } from './rules.js'
+import { ALLOWED_MODELS, bad, cleanBody, DEFAULT_DAILY_LIMIT, ipKey, MAX_MEDIA_BODY_BYTES, Refusal, tooLarge } from './rules.js'
 
 const GOOGLE = 'https://generativelanguage.googleapis.com/v1beta/models/'
 const HEADERS_TIMEOUT_MS = 60_000
@@ -16,9 +16,9 @@ const misconfigured = () => new Refusal(500, 'PROXY_CONFIG', 'El proxy no está 
 
 // ---------- Lectura del cuerpo ----------
 
+// -> [cuerpo, bytes leídos]. Aquí se aplica el tope mayor (con archivo); cleanBody aplica el normal al resto.
 async function readBody(request) {
-  const tooLarge = () => new Refusal(413, 'PAYLOAD_TOO_LARGE', 'La petición es demasiado grande.')
-  if (Number(request.headers.get('content-length')) > MAX_BODY_BYTES) throw tooLarge()
+  if (Number(request.headers.get('content-length')) > MAX_MEDIA_BODY_BYTES) throw tooLarge()
   if (!request.body) throw bad('Falta el cuerpo.')
   // Content-Length puede faltar o mentir: se cuenta al leer.
   const reader = request.body.getReader()
@@ -29,14 +29,14 @@ async function readBody(request) {
     const { done, value } = await reader.read()
     if (done) break
     size += value.byteLength
-    if (size > MAX_BODY_BYTES) {
+    if (size > MAX_MEDIA_BODY_BYTES) {
       reader.cancel().catch(() => {})
       throw tooLarge()
     }
     text += decoder.decode(value, { stream: true })
   }
   try {
-    return JSON.parse(text + decoder.decode())
+    return [JSON.parse(text + decoder.decode()), size]
   } catch {
     throw bad('El cuerpo no es JSON válido.')
   }
@@ -139,7 +139,7 @@ async function handle(request, env) {
   if (!env.GEMINI_API_KEY || !env.IP_LIMIT || !env.DAILY_CAP) throw misconfigured()
   const { success } = await env.IP_LIMIT.limit({ key: ipKey(request.headers.get('cf-connecting-ip')) })
   if (!success) throw new Refusal(429, 'PROXY_RATE', 'Demasiadas peticiones seguidas.', { 'retry-after': '60' })
-  const body = cleanBody(await readBody(request))
+  const body = cleanBody(...await readBody(request))
   await takeDaily(env)
   return forward(env, model, stream, body)
 }
