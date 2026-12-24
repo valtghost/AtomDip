@@ -1,7 +1,7 @@
 // Precios de mercado: respuestas no confiables, caché, límites, privacidad y de dónde sale cada precio.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { fetchQuote, MIN_REFRESH, quoteFor, readPrice, refreshPrices, sourceOf, statusText, TTL, validatePrices } from '../src/lib/prices.js'
+import { fetchQuote, MIN_REFRESH, quoteFor, readPrice, refreshPrices, sourceOf, statusText, TERMS, TTL, validatePrices } from '../src/lib/prices.js'
 import { buildCsp } from '../csp.js'
 
 const E8 = 100_000_000
@@ -83,7 +83,12 @@ test('qué precio vale: en línea reciente, último conocido con su hora, el esc
 })
 
 test('lo guardado se valida: apagado por defecto y sin claves ni precios raros', () => {
-  assert.deepEqual(validatePrices(null), { on: null, quotes: {} })
+  const empty = { on: null, terms: TERMS, key: '', quotes: {}, rates: {} }
+  assert.deepEqual(validatePrices(null), empty)
   const good = { price: 1, currency: 'USD', at: 1, fetchedAt: 1, source: 'x' }
-  assert.deepEqual(validatePrices({ on: 'sí', quotes: { 'crypto:BTC': good, 'x:<b>': good, 'gold:XAU': { ...good, price: -1 } } }), { on: null, quotes: { 'crypto:BTC': good } })
+  assert.deepEqual(validatePrices({ on: 'sí', quotes: { 'crypto:BTC': good, 'x:<b>': good, 'gold:XAU': { ...good, price: -1 } } }), { ...empty, quotes: { 'crypto:BTC': good } })
+  // Aceptó un aviso con menos destinos: se vuelve a preguntar. Quien los apagó sigue igual.
+  assert.deepEqual([{ on: true }, { on: true, terms: TERMS }, { on: false }].map((x) => validatePrices(x).on), [null, true, false])
+  const rate = { rate: 1, date: '2026-12-24', fetchedAt: 1 }
+  assert.deepEqual(validatePrices({ key: 'mala clave', rates: { 'USD>PEN': rate, USD: rate, 'EUR>PEN': { ...rate, rate: 0 } } }), { ...empty, rates: { 'USD>PEN': rate } })
 })

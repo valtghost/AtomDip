@@ -45,7 +45,8 @@ export function useMoneyInput(item, finance, prev) {
   return { base, currency, amount, rate, foreign, cents, rateValue, baseCents, setAmount, setRate, changeCurrency, errors, payload }
 }
 
-export function MoneyFields({ money, finance, errors, clear, autoFocus, example = '0.00', amountClass = '', label = 'Monto', hint }) {
+// rateNote: de dónde salió el tipo propuesto, si no lo escribió el usuario.
+export function MoneyFields({ money, finance, errors, clear, autoFocus, rateNote = '', example = '0.00', amountClass = '', label = 'Monto', hint }) {
   const { base, currency, foreign, baseCents } = money
   const codes = [...new Set([base, ...MAIN_CURRENCIES, ...CURRENCIES, currency])]
   const last = foreign ? suggestRate(finance, currency) : null
@@ -71,7 +72,8 @@ export function MoneyFields({ money, finance, errors, clear, autoFocus, example 
               Usar {rateText(last.rate)}, {last.source === 'reference' ? 'tu tipo de referencia' : `el último que usaste (${fmtShort(fromKey(last.date))} ${last.date.slice(0, 4)})`}
             </button>
           )}
-          <p className="text-xs muted" aria-live="polite">{baseCents ? `Equivale a ${formatMoney(baseCents, base)}. Ese valor queda fijo en esta operación.` : 'El tipo lo escribes tú: la app no lo busca.'}</p>
+          <p className="text-xs muted" aria-live="polite">{baseCents ? `Equivale a ${formatMoney(baseCents, base)}. Ese valor queda fijo en esta operación.` : rateNote ? '' : 'El tipo lo escribes tú: la app no lo busca.'}</p>
+          {rateNote && <p className="text-xs muted" aria-live="polite">{rateNote}</p>}
         </div>
       )}
     </div>

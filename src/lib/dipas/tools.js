@@ -1394,7 +1394,7 @@ export function createToolRunner(ctx) {
           return v.ok ? { type: 'proposal', proposal: buildClosingDayProposal(ctx.getStats(), v.value) } : err(v.error)
         }
         case 'get_investments':
-          return { type: 'result', content: investmentsReport(investments(), ctx.getFinance(), ctx.quoteOf || (() => null), today, debts()) }
+          return { type: 'result', content: investmentsReport(investments(), (ctx.getMarketFinance || ctx.getFinance)(), ctx.quoteOf || (() => null), today, debts()) }
         case 'propose_investment_return': {
           const v = validateReturn(input, investments(), today)
           return v.ok ? { type: 'proposal', proposal: buildIncomeProposal(v.value, ctx.getFinance()) } : err(v.error)

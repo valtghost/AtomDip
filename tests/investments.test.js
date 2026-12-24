@@ -256,7 +256,7 @@ test('dos dispositivos: se unen sin preguntar, borrar no resucita y los precios 
   b.edit((d) => ({ ...d, investments: removeInvestment(d.investments, 'oro') }))
   await a.engine.sync(); await b.engine.sync(); await a.engine.sync(); await b.engine.sync()
   for (const d of [a, b]) assert.deepEqual([d.engine.state.phase, d.local.read().investments.items.map((x) => x.id)], ['synced', ['btc']])
-  a.map.set(PRICES_KEY, '{"on":true,"quotes":{"crypto:BTC":{"price":1,"currency":"USD","at":1,"fetchedAt":1,"source":"MARCA"}}}')
+  a.map.set(PRICES_KEY, '{"on":true,"key":"MARCA","quotes":{"crypto:BTC":{"price":1,"currency":"USD","at":1,"fetchedAt":1,"source":"MARCA"}}}')
   assert.ok(!JSON.stringify(toRow(a.local.read())).includes('MARCA'))
   a.local.forget()
   assert.equal(a.map.has(PRICES_KEY), false)

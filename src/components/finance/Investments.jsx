@@ -9,28 +9,27 @@ import { DebtVsReturn } from './Debts.jsx'
 import { debtsOfInvestment } from '../../lib/debts.js'
 import Outcome from './Outcome.jsx'
 import { rowAction } from '../Menu.jsx'
+import { PriceConsent, StockKey } from './PriceSetup.jsx'
+import { dayText as day, priceText, unitName } from './priceText.js'
 import { usePrices } from '../../lib/usePrices.js'
-import { ASSET_TYPES, METALS, exchange, portfolio, position, rateNow, recoveryText, resultText, scaledText, unitCostText, verdictText } from '../../lib/investments.js'
-import { FAIL_TEXT, PRICE_NOTICE, sourceOf, statusText } from '../../lib/prices.js'
+import { ASSET_TYPES, METALS, exchange, portfolio, position, rateGap, rateNow, recoveryText, resultText, scaledText, unitCostText, verdictText } from '../../lib/investments.js'
+import { FAIL_TEXT, PRICES_URL, quoteKey, statusText } from '../../lib/prices.js'
 import { formatMoney } from '../../lib/finance.js'
 import { rateText } from '../../lib/fx.js'
-import { fmtShort, fromKey } from '../../lib/dates.js'
 
-const day = (k) => `${fmtShort(fromKey(k))} ${k.slice(0, 4)}`
 const typeName = (i) => (i.assetType === 'gold' ? METALS.find(([k]) => k === i.symbol)?.[1] : ASSET_TYPES.find(([k]) => k === i.assetType)[1])
 const NEEDS = { price: 'Falta un precio para calcular su valor actual.', quantity: 'Falta la cantidad para calcular su valor actual (o escribe el valor total a mano).' }
-const RATE_SOURCE = { reference: 'tu tipo de referencia', last: 'el último que usaste' }
+const RATE_SOURCE = { reference: 'tu tipo de cambio', auto: 'automático, Frankfurter', last: 'el último que usaste' }
 const rateNote = (finance, currency) => {
   const r = rateNow(finance, currency)
   return r && r.source !== 'base' ? `1 ${currency} = ${rateText(r.rate)} ${finance.currency} (${RATE_SOURCE[r.source]}${r.date ? `, ${day(r.date)}` : ''})` : ''
 }
-// Precio × 1e8 -> texto. Por debajo de 1 se muestran todas sus cifras.
-const priceText = (price, currency) => (price < 100_000_000 ? `${scaledText(price)} ${currency}` : formatMoney(Math.round(price / 1_000_000), currency))
 
 // Subvista de Finanzas. usePrices vive solo aquí: nada se consulta fuera de esta vista.
-export default function Investments({ invest, debts, finance, today, onReturn, onRates, onCurrency, needsCurrency }) {
+export default function Investments({ invest, debts, finance: saved, today, onReturn, onRates, onCurrency, needsCurrency }) {
   const items = invest.investments.items
-  const prices = usePrices(items)
+  const prices = usePrices(items, saved)
+  const finance = prices.finance // con los tipos automáticos: solo para calcular
   const [view, setView] = useState('list') // 'list' | 'stats'
   const [modal, setModal] = useState(null) // { type: 'edit' | 'price' | 'close', id? }
   const [error, setError] = useState('')
@@ -62,7 +61,7 @@ export default function Investments({ invest, debts, finance, today, onReturn, o
 
           {view === 'list' && (
             <>
-              <Prices prices={prices} />
+              <Prices prices={prices} stocks={items.some((i) => i.status === 'active' && i.assetType === 'equity')} />
               <div className="flex flex-wrap items-center gap-2 text-xs">
                 <span className="muted">Ver todas en</span>
                 <Select label="Ver todas en" className={common ? 'w-24' : 'w-52'} value={common} onChange={(c) => c && run(invest.display(null, c))} options={[...(common ? [] : [['', 'Cada una en la suya']]), ...currencyCodes(finance.currency, common).map((c) => [c, c])]} />
@@ -87,22 +86,23 @@ export default function Investments({ invest, debts, finance, today, onReturn, o
               </ul>
             </div>
           ))}
+          {prices.on && <p className="text-xs muted">Precios: Coinbase, gold-api.com{prices.hasKey ? ' y Twelve Data' : ''}. Tipos de cambio: <a className="text-accent hover:underline" href="https://frankfurter.dev" target="_blank" rel="noopener noreferrer">Frankfurter</a>, de referencia: el de tu banco o casa de cambio será otro.</p>}
           <p className="text-xs muted">Describe lo que pasó con las cifras que registraste. No es asesoría financiera ni un pronóstico.</p>
         </>
       )}
 
-      {modal?.type === 'edit' && <InvestmentModal item={item} finance={finance} today={today} api={invest} onClose={() => setModal(null)} onNeedCurrency={() => { setModal(null); onCurrency() }} />}
+      {modal?.type === 'edit' && <InvestmentModal item={item} finance={saved} today={today} api={invest} prices={prices} onClose={() => setModal(null)} onNeedCurrency={() => { setModal(null); onCurrency() }} />}
       {modal?.type === 'price' && item && <PriceModal item={item} finance={finance} api={invest} onClose={() => setModal(null)} />}
       {modal?.type === 'close' && item && <CloseModal item={item} finance={finance} today={today} api={invest} onClose={() => setModal(null)} />}
     </div>
   )
 }
 
-function Figure({ label, value, note }) {
+function Figure({ label, value, note, tone = '' }) {
   return (
     <div className="min-w-0">
       <dt className="text-xs muted">{label}</dt>
-      <dd className="mt-0.5 break-words font-medium tabular-nums">{value}</dd>
+      <dd className={`mt-0.5 break-words font-medium tabular-nums ${tone}`}>{value}</dd>
       {note && <dd className="text-[11px] muted lg:text-[.6875rem]">{note}</dd>}
     </div>
   )
@@ -134,19 +134,10 @@ function Totals({ totals: { active: a, closed: c, skipped }, money, currency }) 
   )
 }
 
-function Prices({ prices }) {
-  if (prices.on === null) {
-    return (
-      <div role="group" aria-label="Precios en línea" className="card space-y-3 px-4 py-3 text-sm">
-        <p>{PRICE_NOTICE}</p>
-        <div className="flex flex-wrap gap-2">
-          <button type="button" className="rounded-lg btn-primary px-3 py-2 text-sm font-medium" onClick={() => prices.setOn(true)}>Activar precios en línea</button>
-          <button type="button" className="rounded-lg px-3 py-2 text-sm muted hover:bg-slate-100 dark:hover:bg-ink-700" onClick={() => prices.setOn(false)}>Seguir a mano</button>
-        </div>
-      </div>
-    )
-  }
+function Prices({ prices, stocks }) {
+  if (prices.on === null) return <PriceConsent prices={prices} />
   return (
+    <div className="space-y-2">
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
       <Switch checked={prices.on} onChange={prices.setOn} label="Precios en línea" />
       <span>Precios en línea {prices.on ? 'activados' : 'apagados'}</span>
@@ -155,6 +146,8 @@ function Prices({ prices }) {
           <RefreshCw size={14} className={prices.busy ? 'animate-spin' : ''} aria-hidden="true" />{prices.busy ? 'Consultando…' : 'Actualizar'}
         </button>
       )}
+    </div>
+    {prices.on && stocks && !PRICES_URL && <StockKey prices={prices} />}
     </div>
   )
 }
@@ -171,10 +164,14 @@ function Card({ inv, p, debt, finance, prices, invest, run, onRates, onReturn, o
   const money = (c) => formatMoney(conv(c), shown)
   const view = { ...p, currency: shown, missing: conv(p.missing), profit: conv(p.profit), pnl: conv(p.pnl) }
   const value = p.value == null ? null : formatMoney(shown === quote.currency ? p.native : conv(p.value), shown)
-  const failed = prices.failed[`${inv.assetType}:${inv.symbol}`]
-  const per = quote?.per === 'total' ? 'valor total' : inv.assetType === 'gold' ? 'por onza' : 'por unidad'
+  const failed = prices.failed[quoteKey(inv)]
+  const per = quote?.per === 'total' ? 'valor total' : unitName(inv.assetType, 'oz')
+  const online = inv.assetType !== 'custom'
+  const incomplete = !closed && !p.mismatch && online && quote?.per !== 'total' && (!inv.symbol || !inv.quantity) // registrada sin decir qué activo o cuánto
+  const noKey = inv.assetType === 'equity' && !prices.hasKey && !PRICES_URL
   const each = unitCostText(conv(p.cost), inv.quantity, shown, inv)
   const notes = [shown !== p.currency && rateNote(finance, shown), p.value != null && quote.currency !== shown && rateNote(finance, quote.currency)].filter(Boolean)
+  const gap = p.value == null ? 0 : rateGap(finance, quote.currency)
   const link = (label, onClick) => <button type="button" className="text-accent hover:underline" onClick={onClick}>{label}</button>
 
   return (
@@ -200,9 +197,10 @@ function Card({ inv, p, debt, finance, prices, invest, run, onRates, onReturn, o
       <dl className="grid grid-cols-2 gap-3">
         <Figure label="Costo" value={money(p.cost)} note={inv.buyCurrency !== shown ? `pagado: ${formatMoney(inv.costBasis, inv.buyCurrency)}` : ''} />
         {each && <Figure label="Costo unitario" value={each} />}
+        {inv.buyUnitPrice && <Figure label="Precio al comprar" value={priceText(inv.buyUnitPrice, inv.buyCurrency)} note={unitName(inv.assetType, inv.unit)} />}
         <Figure label="Capital recuperado" value={money(p.returned)} note={closed ? 'incluye la venta' : `${p.progress} %`} />
-        {!closed && <Figure label="Valor actual" value={value ?? (p.mismatch ? 'No se suma' : 'Sin valor')} />}
-        {!closed && !p.partial && <Figure label="Resultado total estimado" value={`${view.pnl > 0 ? '+' : ''}${formatMoney(view.pnl, shown)}`} />}
+        {!closed && <Figure label="Valor actual" value={value ?? (p.mismatch ? 'No se suma' : prices.busy && inv.symbol && inv.quantity ? 'Consultando…' : 'Sin valor')} />}
+        {!closed && !p.partial && <Figure label={p.pnl < 0 ? 'Pérdida estimada' : p.pnl > 0 ? 'Ganancia estimada' : 'Resultado estimado'} tone={p.pnl > 0 ? 'text-ok' : p.pnl < 0 ? 'text-danger' : ''} value={`${view.pnl > 0 ? '+' : ''}${formatMoney(view.pnl, shown)} (${percent(p.roi)})`} note={p.returned > 0 ? 'incluye lo devuelto' : ''} />}
       </dl>
 
       {!closed && (
@@ -211,14 +209,16 @@ function Card({ inv, p, debt, finance, prices, invest, run, onRates, onReturn, o
             {quote && <span className="font-medium tabular-nums">{priceText(quote.price, quote.currency)} {per} · </span>}
             {statusText(quote)}
           </p>
-          {!p.mismatch && NEEDS[p.needs] && <p className="text-warn">{NEEDS[p.needs]}</p>}
-          {!p.mismatch && p.needs && !NEEDS[p.needs] && <p className="text-warn">Falta el tipo de cambio de {p.needs}. {link('Añadir en Tipos de cambio', onRates)}</p>}
+          {incomplete ? <p className="text-warn">Falta indicar {[!inv.symbol && 'qué activo es', !inv.quantity && 'la cantidad'].filter(Boolean).join(' y ')} para calcular su valor. {link('Completar', () => open('edit'))}</p>
+            : !p.mismatch && NEEDS[p.needs] && !prices.busy && <p className="text-warn">{NEEDS[p.needs]}</p>}
+          {!p.mismatch && p.needs && !NEEDS[p.needs] && !prices.busy && <p className="text-warn">{prices.failed[`${p.needs}>${p.currency}`] ? 'No se pudo consultar' : 'Falta'} el tipo de cambio de {p.needs}. {link('Añadir en Tipos de cambio', onRates)}</p>}
           {failed && prices.on && <p className="text-warn" role="status">{FAIL_TEXT[failed]}</p>}
-          {inv.assetType === 'equity' && inv.symbol && !sourceOf(inv) && <p className="muted">No hay fuente en línea para acciones: escribe el precio.</p>}
+          {noKey && !quote && <p className="muted">Las acciones necesitan una clave gratuita de Twelve Data (arriba) o un precio a mano.</p>}
         </div>
       )}
       {!can && <p className="text-xs text-warn">Se muestra en {p.currency}: falta el tipo de cambio de {wanted}. {link('Añadir en Tipos de cambio', onRates)}</p>}
       {notes.map((n) => <p key={n} className="text-xs muted tabular-nums">Convertido con {n}</p>)}
+      {gap !== 0 && <p className="text-xs text-warn">Tu tipo está {String(Math.abs(gap)).replace('.', ',')} % por {gap > 0 ? 'encima' : 'debajo'} del de referencia de hoy (1 {quote.currency} = {rateText(finance.autoRates[quote.currency].rate)} {finance.currency}): esa diferencia cuenta en el resultado. {link('Cambiar o quitar el tuyo', onRates)}</p>}
 
       <div className="flex items-center gap-2 text-xs">
         <span className="muted">Moneda de consulta</span>
@@ -245,11 +245,12 @@ function Card({ inv, p, debt, finance, prices, invest, run, onRates, onReturn, o
   )
 }
 
+const percent = (v) => `${v > 0 ? '+' : ''}${String(v).replace('.', ',')} %`
+
 // Cifras en la moneda principal, desde la fecha de compra.
 function StatsCard({ inv, p, debt }) {
   const money = (c) => formatMoney(c, p.currency)
   const closed = inv.status === 'closed'
-  const pct = (v) => `${v > 0 ? '+' : ''}${String(v).replace('.', ',')} %`
   return (
     <li className="card space-y-3 px-4 py-4 text-sm">
       <div>
@@ -264,8 +265,8 @@ function StatsCard({ inv, p, debt }) {
         {p.partial
           ? !debt && <Figure label="Por recuperar" value={money(p.missing)} note="sin valor actual" />
           : <Figure label={closed ? 'Resultado final' : 'Resultado estimado'} value={`${p.pnl > 0 ? '+' : ''}${money(p.pnl)}`} />}
-        {!p.partial && <Figure label="Rendimiento sobre el costo" value={pct(p.roi)} note="acumulado, no una promesa" />}
-        {p.yearly != null && <Figure label="Promedio simple por año" value={pct(p.yearly)} note="de lo ya ocurrido" />}
+        {!p.partial && <Figure label="Rendimiento sobre el costo" value={percent(p.roi)} note="acumulado, no una promesa" />}
+        {p.yearly != null && <Figure label="Promedio simple por año" value={percent(p.yearly)} note="de lo ya ocurrido" />}
       </dl>
     </li>
   )

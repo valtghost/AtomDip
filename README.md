@@ -89,13 +89,16 @@ Una sola lista en *Finanzas*, con filtros *Todos · Fijos · Suscripciones*, sub
 
 ### Inversiones
 
-Subsección de *Finanzas* (*Resumen · Inversiones · Historial*), sin pestaña nueva. Anota cripto, oro y metales, acciones y ETF o un activo o proyecto propio: fecha, costo, moneda (si no es la principal, con su tipo de cambio congelado), cantidad opcional y **moneda de consulta**, que solo cambia cómo se ve (por inversión o para todas; los totales siguen en la principal). La compra no crea un gasto salvo que marques *Registrar también como gasto de Ahorro / Inversión*.
+Subsección de *Finanzas* (*Resumen · Inversiones · Historial*), sin pestaña nueva. Anota cripto, oro y metales, acciones y ETF o un activo o proyecto propio: fecha, costo, moneda (si no es la principal, con su tipo de cambio congelado), cantidad (en cripto, metales y acciones se estima sola con el monto) y **moneda de consulta**, que solo cambia cómo se ve (por inversión o para todas; los totales siguen en la principal). La compra no crea un gasto salvo que marques *Registrar también como gasto de Ahorro / Inversión*.
 
 - **Costo unitario**: con el monto y la cantidad se calcula solo (S/ 100 entre 60 unidades: ≈ S/ 1.67 por unidad), también en compras al por mayor para reventa. No se guarda ni se toma como valor actual. Cuánto vale hoy es opcional: *Precio a mano*, en la tarjeta de la inversión.
 - **Retornos**: en *Ingreso extra* (o con *Registrar retorno* en la tarjeta), marca *Marcar como retorno de inversión* y elige la inversión. La barra muestra el capital recuperado: «Te faltan S/ 80.00 para recuperar tu inversión» y, al llegar al costo, «Inversión recuperada» con la ganancia sobre él. Hasta entonces es capital que vuelve, no ganancia, pero cuenta en la base del 50/30/20 como todo ingreso extra.
 - **Terminar**: fecha y lo cobrado (0 si nada); antes de confirmar ves **Pérdida**, **Sin ganancia ni pérdida** o **Profit**. Se puede reabrir. Terminada, sus retornos no se cambian. Eliminar una inversión deja sus ingresos en Finanzas.
 - **Estadísticas de inversión**: costo, devuelto, valor, resultado, rendimiento sobre el costo y días desde la compra (promedio anual solo desde un año). Describe lo que pasó; no es asesoría ni pronóstico.
-- **Precios**: apagados hasta que aceptas el aviso, y con interruptor. Solo se consultan con *Inversiones* abierta: cripto en Coinbase y metales en gold-api.com (reciben el símbolo y tu IP, nunca montos ni nombres). Cada precio dice si está en línea, es el último conocido (con su hora) o lo escribiste tú; sin precio no se muestra valor. Las acciones van a mano salvo que configures un servidor propio (ver *Publicar*).
+- **Automático**: escribe el nombre o el símbolo (`bitcoin`, `SOL`, `oro`, `AAPL`) y el monto. La app muestra qué activo detectó (se puede cambiar; si hay varios, eliges tú), toma el precio de ese momento, lo pasa a tu moneda y propone las unidades, que puedes corregir con las que recibiste de verdad. Ese precio queda guardado como *Precio al comprar*, y la tarjeta muestra valor actual y ganancia o pérdida en moneda y en %.
+- **Compra de otro día**: usa el precio y el tipo de cambio de esa fecha. Si no los hay, te pide lo que pagaste por unidad o la cantidad; nunca usa los de hoy. Las inversiones ya registradas sin activo o cantidad no se tocan: la tarjeta ofrece *Completar*.
+- **Precios y tipos de cambio**: apagados hasta que aceptas el aviso (en la vista o en el propio formulario), y con interruptor. Solo se consultan con *Inversiones* abierta: cripto en Coinbase, metales en gold-api.com y tipos de cambio (y metales de días pasados) en [Frankfurter](https://frankfurter.dev). Reciben el activo, las monedas, la fecha de compra y tu IP, nunca montos ni cantidades. Cada precio dice si está en línea, es el último conocido (con su hora) o lo escribiste tú. Si guardaste un tipo en *Tipos de cambio*, manda el tuyo, y la tarjeta avisa si se aleja más de 1 % del de referencia.
+- **Acciones y ETF**: ningún servicio fiable las da sin clave. Con una clave gratuita de [Twelve Data](https://twelvedata.com/pricing) (uso personal, EE. UU., 8 consultas por minuto y 800 al día) se calculan igual; se guarda solo en ese navegador, nunca en la nube ni en los respaldos. Sin ella, precio a mano. *Mercadería o proyecto propio* nunca se consulta.
 - **Dipas** puede proponer un retorno o el cierre de una inversión, siempre con tarjeta de confirmación.
 
 ### Deudas
@@ -110,7 +113,7 @@ Subsección de *Finanzas*. Sin deudas activas dice «Sin deudas por el momento.�
 
 ### Otras monedas
 
-- En movimientos y reglas fijas se elige la moneda, el monto original y el **tipo de cambio, que escribes tú** (la app no lo busca; puede proponer tu tipo de referencia o el último que usaste, con su fecha). El equivalente en la moneda base queda **congelado** en esa operación, y sumas, presupuesto y notas lo usan.
+- En movimientos y reglas fijas se elige la moneda, el monto original y el **tipo de cambio, que escribes tú** (la app no lo busca, salvo en *Inversiones*; puede proponer tu tipo de referencia o el último que usaste, con su fecha). El equivalente en la moneda base queda **congelado** en esa operación, y sumas, presupuesto y notas lo usan.
 - Las listas muestran el monto original junto al convertido, y hay un desglose por moneda. Con más de una en el periodo, *Saldo por moneda* muestra cada una por separado y el total en la base.
 - El tipo de referencia de cada moneda se edita en *Opciones de Finanzas › Tipos de cambio*; vacío lo quita. Solo rellena operaciones nuevas.
 - Lo que se carga solo desde una regla en otra moneda queda **por confirmar** con el tipo de la regla, hasta que confirmas el que te aplicaron (*Tipos por confirmar*).
@@ -400,7 +403,7 @@ Solo con **Gemini** (clave propia o compartido). Con otro motor, los botones lo 
 
 ### Seguridad de la web publicada
 
-- **CSP** (`csp.js`): al compilar se añade una política en una etiqueta `<meta>`. Solo se ejecutan los scripts de la app y solo se conecta con los proveedores de IA, los dos servicios de precios de Inversiones (Coinbase y gold-api.com), y el proxy, el Supabase y el servidor de precios configurados; formularios externos y `<base>` quedan bloqueados. Si añades otro servidor o un script en línea, actualízala (en `npm run dev` no se aplica: compruébalo con `npm run build` y `npm run preview`).
+- **CSP** (`csp.js`): al compilar se añade una política en una etiqueta `<meta>`. Solo se ejecutan los scripts de la app y solo se conecta con los proveedores de IA, los servicios de precios de Inversiones (Coinbase, gold-api.com, Frankfurter y Twelve Data), y el proxy, el Supabase y el servidor de precios configurados; formularios externos y `<base>` quedan bloqueados. Si añades otro servidor o un script en línea, actualízala (en `npm run dev` no se aplica: compruébalo con `npm run build` y `npm run preview`).
 - **Límites de GitHub Pages**: no admite cabeceras propias, y `frame-ancestors` no funciona en `<meta>`, así que la app no puede impedir que otra web la muestre en un marco. Los estilos en línea siguen permitidos porque la interfaz los usa.
 - **Claves de IA**: las que pegas en Ajustes se guardan en `localStorage` de tu navegador, porque sin servidor propio no hay otro sitio. No salen a la nube, a los respaldos ni al código publicado; quien use tu navegador sí podría leerlas.
 - **Antes de subir a la nube** se vuelve a validar el documento (campos permitidos, tamaño y ausencia de claves). RLS limita cada fila a su dueño (`auth.uid() = user_id`).
@@ -531,7 +534,7 @@ Para desarrollo, copia `.env.example` como `.env.local` (git lo ignora) y comple
 
 **Plan gratuito**: un proyecto con poca actividad durante unos 7 días se pausa; se reactiva desde el panel ([detalles](https://supabase.com/docs/guides/platform/free-project-pausing)). Mientras tanto la app sigue con los datos del navegador y los cambios quedan pendientes.
 
-**Al cambiar el formato de los datos**, sube `SCHEMA` en `src/lib/cloud/document.js`: así una app antigua deja de sincronizar en vez de borrar campos que no conoce. Ahora es la 14 (deudas; la 13 trajo el nombre y más insignias; la 12 trajo el perfil; la 11, las inversiones; la 10, metas, notas y diario, resúmenes y archivado anual, otras monedas y suscripciones; la 9 trajo los mensajes de Dipas dictados o con foto; la 8 trajo el modo claro y familias de temas; la 7 trajo la apariencia; la 6 trajo la hora en hábitos, carpetas y subtareas; la 5 trajo los hábitos a dejar o moderar y los cierres de Finanzas; la 4 trajo las versiones pasadas de los hábitos; la 3 trajo estadísticas y la 2, bloques y etiquetas); los documentos anteriores se convierten al leerlos y **no hace falta volver a ejecutar el SQL**. Un dispositivo con la app antigua abierta avisará de que hay que recargarla.
+**Al cambiar el formato de los datos**, sube `SCHEMA` en `src/lib/cloud/document.js`: así una app antigua deja de sincronizar en vez de borrar campos que no conoce. Ahora es la 15 (precio al comprar en las inversiones; la 14, deudas; la 13 trajo el nombre y más insignias; la 12 trajo el perfil; la 11, las inversiones; la 10, metas, notas y diario, resúmenes y archivado anual, otras monedas y suscripciones; la 9 trajo los mensajes de Dipas dictados o con foto; la 8 trajo el modo claro y familias de temas; la 7 trajo la apariencia; la 6 trajo la hora en hábitos, carpetas y subtareas; la 5 trajo los hábitos a dejar o moderar y los cierres de Finanzas; la 4 trajo las versiones pasadas de los hábitos; la 3 trajo estadísticas y la 2, bloques y etiquetas); los documentos anteriores se convierten al leerlos y **no hace falta volver a ejecutar el SQL**. Un dispositivo con la app antigua abierta avisará de que hay que recargarla.
 
 ## Correr en local
 
@@ -569,7 +572,7 @@ El proyecto incluye el workflow `.github/workflows/deploy.yml`, que compila y pu
 
 **Gemini sin clave para los visitantes (opcional)**: despliega el proxy siguiendo [`proxy/README.md`](proxy/README.md) y crea la variable del repositorio `DIPAS_PROXY_URL` con su URL. El workflow la pasa a la compilación como `VITE_DIPAS_PROXY_URL` (solo https; no es secreta). Nunca pongas la clave en una variable de GitHub ni en el código.
 
-**Precios de acciones y ETF (opcional)**: no hay una fuente fiable sin clave, así que se escriben a mano. Si tienes un servidor propio que los dé, pon su dirección https en la variable `PRICES_URL` ([contrato](docs/contratos.md)); la clave del proveedor se queda en ese servidor.
+**Precios de acciones y ETF (opcional)**: cada usuario puede poner su clave gratuita de Twelve Data en *Inversiones*. Si tienes un servidor propio que los dé, pon su dirección https en la variable `PRICES_URL` ([contrato](docs/contratos.md)); la clave del proveedor se queda en ese servidor.
 
 Vite usa `base: './'` (rutas relativas), así que la app funciona con cualquier nombre de repositorio o subruta sin cambiar configuración.
 
@@ -638,7 +641,8 @@ AtomDip/
 │       ├── subs.js                # Pagos recurrentes: tipos, subtotales y próximos cobros
 │       ├── debts.js               # Deudas: cuotas, intereses, saldo, comparación con el retorno y unión (useDebts.js: acciones)
 │       ├── investments.js         # Inversiones: retornos, valor, cierre y unión (useInvestments.js: acciones junto con Finanzas)
-│       ├── prices.js              # Precios de cripto y metales, su caché y su estado (usePrices.js: solo con Inversiones abierta)
+│       ├── prices.js              # Precios, tipos de cambio automáticos, su caché y su estado (usePrices.js: solo con Inversiones abierta)
+│       ├── assets.js, buying.js   # Activo a partir del nombre; precio en la fecha de compra y unidades (useBuying.js: formulario)
 │       ├── years.js               # Resumen anual, veredicto y avisos (useYears.js: estado; yearReport.js: HTML descargable)
 │       ├── yearArchive.js         # Archivado automático: qué se oculta desde el 6 de enero
 │       ├── purge.js               # Borrado manual de un año y sus comprobaciones (yearActions.js: acciones de la interfaz)

@@ -1,9 +1,16 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import Modal, { Field, ModalFooter, Segmented, fieldCls } from './Modal.jsx'
 import Select from '../Select.jsx'
 import { MoneyFields, useMoneyInput } from './MoneyFields.jsx'
 import { CURRENCIES, formatMoney } from '../../lib/finance.js'
-import { MAIN_CURRENCIES, RATE_SCALE } from '../../lib/fx.js'
+import { MAIN_CURRENCIES, RATE_SCALE, rateText } from '../../lib/fx.js'
+import { nameOf } from '../../lib/assets.js'
+import { unitsFor } from '../../lib/buying.js'
+import { FAIL_TEXT, PRICES_URL, TTL } from '../../lib/prices.js'
+import { useAsset, useBuyPrice, useBuyRate } from '../../lib/useBuying.js'
+import AssetFound, { metalOf } from './AssetFound.jsx'
+import { PriceConsent, StockKey } from './PriceSetup.jsx'
+import { dayText, unitName } from './priceText.js'
 import { ASSET_TYPES, closeError, closePreview, costOf, MAX_NAME, METALS, parseScaled, resultText, scaledText, unitCostText, UNITS } from '../../lib/investments.js'
 import Outcome from './Outcome.jsx'
 
@@ -12,28 +19,65 @@ export const currencyCodes = (...first) => [...new Set([...first.filter(Boolean)
 const BAD_PRICE = 'Escribe un precio mayor que cero, con un solo separador decimal (ej. 1250.50).'
 const priceLabel = (type, per) => (per === 'total' ? 'Valor actual de toda la inversión' : type === 'gold' ? 'Precio actual por onza troy de metal fino' : 'Precio actual por unidad')
 
+// Por qué no hay precio y qué se le pide al usuario.
+const askFor = (kind) => (kind === 'nopast' ? 'No hay precio de ese día.' : FAIL_TEXT[kind] || 'No se pudo consultar el precio.')
+
 // Alta y edición. Terminada, o registrada con otra moneda principal: solo nombre y moneda de consulta.
-export function InvestmentModal({ item, finance, today, api, onClose, onNeedCurrency }) {
+// El activo sale del nombre y el precio, del mercado en la fecha de compra (useBuying.js); con el monto, las unidades se estiman solas.
+export function InvestmentModal({ item, finance, today, api, prices, onClose, onNeedCurrency }) {
   const base = finance.currency
   const limited = !!item && (item.status === 'closed' || item.baseCurrency !== base)
   const cost = !item ? undefined : item.buyCurrency === base ? { amount: item.costBasis } : { amount: costOf(item), fx: { amount: item.costBasis, currency: item.buyCurrency, rate: item.fxRateAtBuy } }
   const money = useMoneyInput(cost, finance)
   const [name, setName] = useState(item?.name || '')
   const [type, setType] = useState(item?.assetType || 'crypto')
-  const [symbol, setSymbol] = useState(item && item.assetType !== 'gold' ? item.symbol || '' : '')
-  const [metal, setMetal] = useState(item?.assetType === 'gold' ? item.symbol : 'XAU')
+  const [picked, setPicked] = useState(item?.symbol ? { symbol: item.symbol, name: '' } : null) // elegido a mano: manda sobre el nombre
+  const [typing, setTyping] = useState(false) // se escribe el símbolo
   const [unit, setUnit] = useState(item?.unit || 'oz')
-  const [quantity, setQuantity] = useState(item?.quantity ? scaledText(item.quantity) : '')
+  const [quantity, setQuantity] = useState(item?.quantity ? scaledText(item.quantity) : null) // null: la que se estima
+  const [paid, setPaid] = useState('') // precio pagado por unidad, si no hay uno en línea
   const [buyDate, setBuyDate] = useState(item?.buyDate || today)
   const [display, setDisplay] = useState(item?.displayCurrency || base)
   const [expense, setExpense] = useState(false)
   const [errors, setErrors] = useState({})
   const clear = (k) => setErrors((x) => ({ ...x, [k]: '', form: '' }))
-  const amount = quantity.trim() ? parseScaled(quantity) : null
+
+  const market = type !== 'custom' && !limited
+  const on = market && prices.on === true
+  const found = useAsset({ type: limited ? 'custom' : type, text: name, on, stockKey: prices.prices.key })
+  const symbol = picked ? picked.symbol.trim().toUpperCase() : found.asset?.symbol || ''
+  const asset = !market || !symbol ? null : type === 'gold' ? metalOf(symbol) : { symbol, name: picked ? picked.name || nameOf(type, symbol) : found.asset.name }
+  const noKey = type === 'equity' && !prices.hasKey && !PRICES_URL
+  // Una inversión que ya tiene cantidad no se recalcula: es un dato del usuario.
+  const fill = !item?.quantity
+  const [again, setAgain] = useState(0)
+  const price = useBuyPrice({ again, want: on && fill && !noKey, asset: { assetType: type, symbol, unit: type === 'gold' ? unit : undefined }, day: buyDate, today, buyCurrency: money.currency, finance, prices: prices.prices, absorb: prices.absorb })
+
+  // Tipo de cambio del día de la compra, propuesto en el campo. Lo que escriba el usuario no se toca.
+  const buyRate = useBuyRate({ want: on && money.foreign && (!item || money.currency !== item.buyCurrency || buyDate !== item.buyDate), currency: money.currency, day: buyDate, today, finance, absorb: prices.absorb })
+  const auto = useRef('')
+  const proposed = buyRate.status === 'ok' ? rateText(buyRate.value.rate) : ''
+  useEffect(() => {
+    if (!money.foreign || (money.rate !== '' && money.rate !== auto.current) || money.rate === proposed) return
+    auto.current = proposed
+    money.setRate(proposed)
+  }, [proposed, money.foreign]) // eslint-disable-line react-hooks/exhaustive-deps
+  const rateNote = !on || !money.foreign ? '' : buyRate.status === 'busy' ? 'Consultando el tipo de cambio…' : buyRate.status === 'failed' ? 'No se pudo consultar el tipo de cambio de esa fecha: escríbelo.'
+    : proposed && money.rate === proposed ? (buyRate.value.source === 'reference' ? 'Tu tipo de cambio guardado.' : `Automático: Frankfurter, ${dayText(buyRate.value.date)}. Corrígelo si te aplicaron otro.`) : ''
+
+  const paidPrice = paid.trim() ? parseScaled(paid) : null
+  const unitPrice = price.status === 'ok' ? price.value.unitPrice : paidPrice
+  const estimate = market && fill ? unitsFor(money.cents, unitPrice) : null
+  const offered = !!item && quantity === null && estimate // a una ya registrada se le propone, no se le cambia
+  const shownQuantity = quantity ?? (item || !estimate ? '' : scaledText(estimate))
+  const amount = shownQuantity.trim() ? parseScaled(shownQuantity) : null
+  const estimated = quantity === null && !item && !!estimate
+  const askPaid = market && fill && !!name.trim() && price.status !== 'ok' && price.status !== 'busy' && found.status !== 'busy'
   const kind = { assetType: type, unit }
-  // Se deriva de lo escrito: no es un campo ni se guarda (unitCost en lib/investments.js).
-  const each = unitCostText(money.cents, amount, money.currency, kind)
+  // Se deriva de lo escrito: no es un campo ni se guarda (unitCost en lib/investments.js). Con las unidades estimadas sería el mismo precio.
+  const each = estimated ? '' : unitCostText(money.cents, amount, money.currency, kind)
   const eachBase = each && money.foreign ? unitCostText(money.baseCents, amount, base, kind) : ''
+  const word = type !== 'gold' ? 'unidad' : unit === 'g' ? 'gramo' : 'onza troy'
 
   const submit = (e) => {
     e.preventDefault()
@@ -43,15 +87,22 @@ export function InvestmentModal({ item, finance, today, api, onClose, onNeedCurr
       r = api.edit(item.id, { name, displayCurrency: display })
     } else {
       const errs = money.errors('100 o 100.50')
-      const q = quantity.trim() ? amount : undefined
+      const q = shownQuantity.trim() ? amount : undefined
       if (!name.trim()) errs.name = 'Escribe un nombre para la inversión.'
       if (q === null) errs.quantity = 'Escribe una cantidad mayor que cero, con un solo separador decimal, o déjala vacía.'
+      else if (!q && (price.status === 'busy' || (on && found.status === 'busy'))) errs.quantity = 'Consultando el precio: espera un segundo o escribe la cantidad.'
+      else if (estimated && buyDate === today && price.status === 'ok' && Date.now() - price.value.quote.fetchedAt > TTL) {
+        errs.quantity = 'El precio ya tenía un rato: lo estoy actualizando. Revisa la cantidad y guarda.'
+        setAgain((n) => n + 1)
+      }
+      if (askPaid && paid.trim() && !paidPrice) errs.paid = BAD_PRICE
+      if (type === 'gold' && !symbol) errs.metal = 'Elige el metal.'
       setErrors(errs)
       if (Object.keys(errs).length) return
       const draft = {
-        name, assetType: type, symbol: type === 'gold' ? metal : type === 'custom' ? undefined : symbol.trim() || undefined,
-        quantity: q, unit: type === 'gold' ? unit : undefined, buyDate, costBasis: money.cents, buyCurrency: money.currency,
+        name, assetType: type, symbol: market && symbol ? symbol : undefined, quantity: q, unit: type === 'gold' ? unit : undefined, buyDate, costBasis: money.cents, buyCurrency: money.currency,
         fxRateAtBuy: money.foreign ? money.rateValue : RATE_SCALE, displayCurrency: display,
+        ...(market && fill && unitPrice && q ? { buyUnitPrice: unitPrice } : {}),
       }
       r = item ? api.edit(item.id, draft) : api.create(draft, { expense })
     }
@@ -59,37 +110,57 @@ export function InvestmentModal({ item, finance, today, api, onClose, onNeedCurr
     if (!r.ok) return setErrors({ form: r.error })
     onClose()
   }
+  const changeType = (t) => { setType(t); setPicked(null); setTyping(false); clear('form') }
 
   return (
     <Modal title={item ? 'Editar inversión' : 'Nueva inversión'} onClose={onClose} onSubmit={submit} footer={<ModalFooter onClose={onClose} />}>
       {limited && <p className="rounded-lg bg-slate-100 px-3 py-2.5 text-xs muted dark:bg-ink-800">{item.status === 'closed' ? 'Está terminada: reábrela para corregir sus datos.' : `Se registró con ${item.baseCurrency} como moneda principal: aquí solo cambian el nombre y la moneda de consulta.`}</p>}
-      <Field label="Nombre" error={errors.name}>
-        <input autoFocus className={fieldCls} value={name} maxLength={MAX_NAME} placeholder="Ej. Oro, BTC, Mi puesto" aria-invalid={!!errors.name} onChange={(e) => { setName(e.target.value); clear('name') }} />
-      </Field>
+      <div className="space-y-1.5">
+        <Field label="Nombre" error={errors.name} hint={market && !name.trim() ? 'El nombre o el símbolo: bitcoin, SOL, oro, AAPL…' : ''}>
+          <input autoFocus className={fieldCls} value={name} maxLength={MAX_NAME} placeholder="Ej. Oro, BTC, Mi puesto" aria-invalid={!!errors.name} onChange={(e) => { setName(e.target.value); clear('name') }} />
+        </Field>
+        {market && name.trim() && !typing && <AssetFound type={type} text={name} on={on} found={found} asset={asset} price={price} past={buyDate !== today} unit={unit} currency={money.currency} base={base} canChange={type !== 'gold'}
+          onPick={(a) => { setPicked(a); clear('form') }} onType={changeType} onChange={() => { setPicked({ symbol, name: '' }); setTyping(true) }} />}
+      </div>
       {!limited && (
         <>
           <Field label="Tipo de activo">
-            <Select value={type} onChange={(t) => { setType(t); clear('form') }} options={ASSET_TYPES} />
+            <Select value={type} onChange={changeType} options={ASSET_TYPES} />
           </Field>
-          {(type === 'crypto' || type === 'equity') && (
+          {market && <PriceConsent prices={prices} />}
+          {on && type === 'equity' && !PRICES_URL && <StockKey prices={prices} />}
+          {(type === 'crypto' || type === 'equity') && (typing || (!asset && name.trim() && !found.choices.length && found.status !== 'busy')) && (
             <Field label="Símbolo (opcional)" hint={type === 'crypto' ? 'Para consultar su precio. Ej. BTC, ETH.' : 'Ej. VOO, AAPL.'}>
-              <input className={`${fieldCls} uppercase`} value={symbol} maxLength={12} autoComplete="off" onChange={(e) => { setSymbol(e.target.value); clear('form') }} />
+              <input autoFocus={typing} className={`${fieldCls} uppercase`} value={picked?.symbol || ''} maxLength={12} autoComplete="off" onFocus={() => setTyping(true)} onBlur={() => setTyping(false)}
+                onChange={(e) => { setPicked(e.target.value.trim() ? { symbol: e.target.value, name: '' } : null); clear('form') }} />
             </Field>
           )}
           {type === 'gold' && (
             <div className="grid grid-cols-2 gap-3">
-              <Field label="Metal">
-                <Select value={metal} onChange={setMetal} options={METALS} />
+              <Field label="Metal" error={errors.metal}>
+                <Select value={symbol} onChange={(s) => { setPicked(s ? { symbol: s, name: '' } : null); clear('metal') }} options={symbol ? METALS : [['', 'Elige…'], ...METALS]} />
               </Field>
               <Field label="Unidad">
                 <Select value={unit} onChange={setUnit} options={UNITS} />
               </Field>
             </div>
           )}
-          <MoneyFields money={money} finance={finance} errors={errors} clear={clear} hint="Lo que pagaste en total, no por unidad." />
-          <Field label="Cantidad (opcional)" error={errors.quantity} hint={type === 'gold' ? `${unit === 'g' ? 'Gramos' : 'Onzas troy'} de metal fino. El costo por ${unit === 'g' ? 'gramo' : 'onza'} se calcula solo.` : 'Unidades compradas. Si pones 60 y gastas 100, el costo unitario se calcula solo.'}>
-            <input inputMode="decimal" className={`${fieldCls} tabular-nums`} value={quantity} placeholder={type === 'custom' ? 'Ej. 60' : 'Ej. 0.5'} aria-invalid={!!errors.quantity} onChange={(e) => { setQuantity(e.target.value); clear('quantity') }} />
+          <Field label="Fecha de compra" hint="El día en que pagaste.">
+            <input type="date" className={fieldCls} value={buyDate} max={today} onChange={(e) => { setBuyDate(e.target.value); clear('form') }} />
           </Field>
+          <MoneyFields money={money} finance={finance} errors={errors} clear={clear} rateNote={rateNote} hint="Lo que pagaste en total, no por unidad." />
+          {askPaid && (
+            <Field label={`Precio pagado por ${word} (${money.currency}, opcional)`} error={errors.paid} hint={`${price.status === 'failed' ? `${askFor(price.kind)} ` : ''}Escríbelo y la cantidad se calcula sola, o pon la cantidad.`}>
+              <input inputMode="decimal" className={`${fieldCls} tabular-nums`} value={paid} aria-invalid={!!errors.paid} onChange={(e) => { setPaid(e.target.value); clear('paid'); clear('quantity') }} />
+            </Field>
+          )}
+          <Field label={estimated ? 'Cantidad estimada' : 'Cantidad (opcional)'} error={errors.quantity}
+            hint={`${type === 'gold' ? `${unit === 'g' ? 'Gramos' : 'Onzas troy'} de metal fino: una joya lleva menos y no se paga como onza. ` : ''}${estimated ? 'Sale de tu monto y ese precio. Corrígela con la que recibiste: la comisión la cambia.' : type === 'custom' ? 'Unidades compradas. Si pones 60 y gastas 100, el costo unitario se calcula solo.' : 'Sin ella no se puede calcular su valor.'}`}>
+            <input inputMode="decimal" className={`${fieldCls} tabular-nums`} value={shownQuantity} placeholder={type === 'custom' ? 'Ej. 60' : 'Ej. 0.5'} aria-invalid={!!errors.quantity} onChange={(e) => { setQuantity(e.target.value); clear('quantity') }} />
+          </Field>
+          {(offered || (!item && quantity !== null && estimate)) && (
+            <button type="button" className="min-h-9 text-left text-xs text-accent hover:underline tabular-nums" onClick={() => { setQuantity(item ? scaledText(estimate) : null); clear('quantity') }}>Usar la estimada: {scaledText(estimate)}</button>
+          )}
           <div aria-live="polite">
             {each && (
               <p className="flex flex-wrap items-baseline justify-between gap-x-3 rounded-lg bg-slate-100 px-3 py-2.5 text-sm dark:bg-ink-800">
@@ -99,9 +170,6 @@ export function InvestmentModal({ item, finance, today, api, onClose, onNeedCurr
               </p>
             )}
           </div>
-          <Field label="Fecha de compra" hint="El día en que pagaste.">
-            <input type="date" className={fieldCls} value={buyDate} max={today} onChange={(e) => { setBuyDate(e.target.value); clear('form') }} />
-          </Field>
         </>
       )}
       <Field label="Moneda de consulta" hint="En qué moneda quieres verla. No cambia tus totales.">
@@ -115,7 +183,7 @@ export function InvestmentModal({ item, finance, today, api, onClose, onNeedCurr
               <span className="block text-xs muted">No lo marques si ya anotaste ese gasto: se contaría dos veces.</span>
             </span>
           </label>
-          <p className="text-xs muted">¿Sabes cuánto vale hoy? Es opcional: guárdala y usa «Precio a mano».</p>
+          {!market && <p className="text-xs muted">¿Sabes cuánto vale hoy? Es opcional: guárdala y usa «Precio a mano».</p>}
         </>
       )}
       {errors.form && <p className="text-sm text-danger" role="alert">{errors.form}</p>}

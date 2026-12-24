@@ -17,8 +17,8 @@ Fuente de verdad para Metas, Resumen anual, Monedas, Pagos recurrentes, Notas, D
 | `atomdip:debts:v1` | `debts` | `validateDebts` | deudas, sin sus abonos (sección 13) |
 | `atomdip:profile:v1` | `profile` | `validateProfile` | foto, nombre y lo ya ganado: `badges`, `xp`, `goals`, `focus` (sección 12) |
 
-- `SCHEMA` = 14. **No hay que volver a ejecutar `supabase/schema.sql`**: guarda un solo `jsonb` y no cambia. Una app
-  antigua se detiene al ver la 14 y la tabla le impide sobrescribirla.
+- `SCHEMA` = 15. **No hay que volver a ejecutar `supabase/schema.sql`**: guarda un solo `jsonb` y no cambia. Una app
+  antigua se detiene al ver la 15 y la tabla le impide sobrescribirla.
 - Todo campo nuevo es opcional y solo se escribe si tiene contenido. Lo publicado antes se lee igual, sin convertir montos,
   y no cuenta como cambio al sincronizar.
 - Unión: Metas, Notas y diario, Años, Inversiones, Deudas, Perfil y Estadísticas se unen solos. Hábitos, Finanzas y Dipas preguntan si cambiaron en
@@ -144,10 +144,12 @@ Un cambio de otro dispositivo en ese año que no estaba en el archivo no se borr
 
 Subvista de Finanzas. Describe lo que pasó con cifras: sin consejos, pronósticos ni promesas.
 
-`{ id, name, assetType: crypto|gold|equity|custom, symbol?, quantity?, unit?: oz|g, buyDate, costBasis, buyCurrency, fxRateAtBuy,
+`{ id, name, assetType: crypto|gold|equity|custom, symbol?, quantity?, buyUnitPrice?, unit?: oz|g, buyDate, costBasis, buyCurrency, fxRateAtBuy,
 baseCurrency, displayCurrency, manual?, status: active|closed, closedAt, finalSettlement, createdAt, at, coreAt, statusAt, priceAt }`
 
 - `costBasis`: céntimos de `buyCurrency`. `quantity`, precios y tipos: enteros × 1e8 (`parseScaled`, `scaledText`; `parseRate` para tipos).
+- `buyUnitPrice` (× 1e8, en `buyCurrency`, por unidad, onza o gramo según `unit`): precio de mercado en la fecha de compra, o el pagado que escribió
+  el usuario. Congelado e informativo: el resultado sale siempre de `costBasis`. Cae al cambiar activo, unidad, fecha o moneda sin dar otro.
 - **`returns[]` no se guarda**: un retorno ES un ingreso extra con `investmentId`. `returnsOf(finance, id)` da la lista. Editar o borrar
   el ingreso cambia el retorno, y sincronizar dos veces no lo duplica.
 - **50/30/20**: un retorno cuenta en la base del presupuesto, como todo ingreso extra. Hay que decirlo en pantalla: hasta
@@ -164,8 +166,8 @@ baseCurrency, displayCurrency, manual?, status: active|closed, closedAt, finalSe
 - **Eliminar** no toca Finanzas: sus ingresos quedan como ingresos normales.
 - **Moneda principal**: con inversiones no se puede cambiar (`setCurrency` lo dice). Si un respaldo trae otra, `mismatch`: se ve, pero
   no suma en los totales.
-- **Valor** = cantidad × precio. Sin cantidad, precio o tipo de cambio no hay valor, y `needs` dice qué falta. Los tipos son los que
-  escribe el usuario en Finanzas (`rateNow` da tipo, fecha y origen); no se descarga ninguno.
+- **Valor** = cantidad × precio. Sin cantidad, precio o tipo de cambio no hay valor, y `needs` dice qué falta. `rateNow` da tipo, fecha y origen:
+  manda el que escribió el usuario; sin él, el automático o el último usado, el más nuevo. Ninguno cambia un tipo ya congelado.
 - `displayCurrency` solo cambia lo que se ve: `exchange(centavos, desde, hacia, finance)`. `portfolio` siempre en la principal.
 - **Archivar** un año no cambia nada. **Borrarlo** deja lo devuelto en `finance.purged.returns`, y recuperarlo no lo duplica. Una
   venta de un año borrado ya no se puede reabrir.
@@ -176,15 +178,26 @@ baseCurrency, displayCurrency, manual?, status: active|closed, closedAt, finalSe
 | Activo | Fuente | Límite publicado |
 |---|---|---|
 | Cripto | `api.coinbase.com/v2/prices/BTC-USD/spot` ([doc](https://docs.cdp.coinbase.com/coinbase-app/track-apis/prices)), sin clave, CORS | 10 000 por hora con clave; sin clave no lo publican |
+| Un día pasado | Cripto: la misma con `?date=`. Metales: Frankfurter. Acciones: `time_series` de Twelve Data, ajustado por splits | |
 | Oro, plata, platino, paladio | `api.gold-api.com/price/XAU` ([doc](https://gold-api.com/docs), [términos](https://gold-api.com/terms)), sin clave, CORS, en USD por onza | 6 por segundo; sin garantía de exactitud |
-| Acciones y ETF | Sin fuente fiable sin clave: precio a mano, o `VITE_PRICES_URL` | el del servidor propio |
+| Tipos de cambio | `api.frankfurter.dev/v2/rate/USD/PEN` ([doc](https://frankfurter.dev)), sin clave, CORS, con histórico y PEN (la v1 no lo tiene). Atribución agradecida, no obligatoria: está en la vista | sin cuota ni SLA; frena abusos |
+| Acciones y ETF | `api.twelvedata.com` ([doc](https://twelvedata.com/docs/introduction)) con la clave gratuita del usuario, o `VITE_PRICES_URL`; si no, a mano | 8 créditos por minuto y 800 al día; uso no comercial, EE. UU. |
 | Propio | A mano | |
 
 - `VITE_PRICES_URL` (variable del repositorio `PRICES_URL`): `GET <url>/price?type=equity&symbol=VOO` → `{ symbol, price, currency, at? }`
   con CORS. Se fija al compilar, porque la CSP también. La clave del proveedor vive en ese servidor. `proxy/` no cambia.
-- `atomdip:prices:v1` `{ on, quotes }`: solo en este navegador, ni nube ni respaldos; se borra al quitar los datos del dispositivo.
-- `on: null` = aún no eligió: mostrar `PRICE_NOTICE` y preguntar. No sale ninguna petición hasta `setOn(true)`.
-- Solo al abrir la vista o pulsar «Actualizar»: caché de 10 min, 1 min al forzar, de una en una y 20 por pasada.
+- `atomdip:prices:v1` `{ on, terms, key, quotes, rates }` (`key`: la de Twelve Data; va en la cabecera `Authorization`, nunca en la dirección): solo en este navegador, ni nube ni respaldos; se borra al quitar los datos del dispositivo.
+- `on: null` = aún no eligió: mostrar `PRICE_NOTICE` y preguntar. No sale ninguna petición hasta `setOn(true)`. `TERMS` sube si cambian los
+  destinos, y quien aceptó el aviso anterior vuelve a elegir.
+- Solo con la vista abierta y visible: caché de 10 min (tipos, 6 h), 1 min al forzar, de una en una, 20 por pasada y 7 acciones. El service worker
+  no toca otros dominios.
+- **Activo** (`assets.js`): tabla local; si no está, la lista pública de Coinbase (se descarga y se busca aquí, lo escrito no sale) o la búsqueda de
+  Twelve Data (recibe lo escrito, solo con clave). Solo se detecta con una coincidencia exacta y única; si no, elige el usuario. `custom`: nada.
+- **Compra** (`buying.js`): `priceAtBuy` da el precio por unidad en la fecha y moneda de compra; `unitsFor`, las unidades, como estimación editable. De
+  un día pasado, precio y tipo de ese día, o `nopast`: nunca los de hoy ni el tipo manual. Metales por onza troy; en gramos se divide entre 31.1034768.
+- `withRates(finance, prices)` añade `autoRates` solo para calcular: no se guarda, ni toca operaciones, 50/30/20 o cierres. `rateGap` avisa si el tipo
+  manual se aleja más de 1 % del automático, porque esa diferencia parecería ganancia.
+- Precisión: los precios son × 1e8, así que en monedas de menos de 0.00001 USD el redondeo pesa: 0,3 % en 0.000002 USD, y más cuanto menor sea el precio.
 - Respuesta rara, enorme, lenta o de otro símbolo: se descarta y queda el último precio, con su hora.
 
 ### Dipas
@@ -206,7 +219,7 @@ con alerta de cobro, etiquetas y búsqueda de notas, acceso rápido y aviso de m
 Con `invest` (`useInvestments(fin)`, ya en `App.jsx`), pasar `invest` a `FinanceView`. `usePrices(items)` se monta **solo** en esta vista.
 
 1. Subvista «Inversiones»: total (`portfolio`), activas, terminadas y botón «Añadir». Sin inversiones, explicar qué es.
-2. Alta y edición: nombre, tipo, fecha, costo, moneda y tipo de cambio. **No se pide el precio actual**: con costo y cantidad se muestra el
+2. Alta y edición: nombre, tipo, fecha, costo, moneda y tipo de cambio. **No se pide el precio actual**: el activo sale del nombre y las unidades, del monto; con costo y cantidad se muestra el
    costo unitario (`unitCost`, `unitCostText`), derivado, sin guardarlo ni usarlo como valor actual. Según el tipo: símbolo (cripto y acciones), metal (`METALS`) y
    unidad (`UNITS`), y cantidad opcional («sin ella no se calcula el valor actual»). Casilla «Registrar también como gasto de
    Ahorro / Inversión», desmarcada. `need: 'currency'`: abrir la elección de moneda.

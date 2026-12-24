@@ -28,7 +28,7 @@ export default function RatesModal({ finance, onSave, onClose }) {
 
   return (
     <Modal title="Tipos de cambio" onClose={onClose} onSubmit={submit} footer={<ModalFooter onClose={onClose} />}>
-      <p className="text-sm muted">Cuántos {base} es 1 unidad de cada moneda. Lo escribes tú y solo rellena operaciones nuevas: las guardadas no cambian. Déjalo vacío para quitarlo.</p>
+      <p className="text-sm muted">Cuántos {base} es 1 unidad de cada moneda. Lo escribes tú y rellena operaciones nuevas: las guardadas no cambian. En Inversiones, el tuyo manda sobre el automático. Déjalo vacío para quitarlo.</p>
       <div className="space-y-3">
         {codes.map((c) => (
           <Field key={c} label={`1 ${c} en ${base}`} error={errors[c]}>

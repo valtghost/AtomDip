@@ -6,7 +6,7 @@
 //   goals: metas · notes: notas y diario (sin cifrar) · years: resúmenes anuales · investments: inversiones · debts: deudas ·
 //   profile: foto, cómo quiere que lo llamen, insignias ganadas, XP consolidada y días con temporizador. También se unen solas.
 // Nunca salen: claves de IA, la aceptación del Gemini compartido (es por navegador), la cuenta en curso
-// de los temporizadores, la sesión de Supabase ni los precios de mercado guardados (prices.js).
+// de los temporizadores, la sesión de Supabase, los precios y tipos de mercado guardados ni la clave de Twelve Data (prices.js).
 //
 // SCHEMA: subirlo SIEMPRE que se añada o cambie un campo. Una app con un número menor deja de
 // sincronizar (no podría conservar lo que no conoce) hasta que se actualice.
@@ -41,7 +41,8 @@ import { defaultProfile, validateProfile } from '../profile.js'
 // 13: nombre en el perfil (name) y las insignias de deportes, hobbys y estudio
 // 14: deudas (debts), gastos que son un abono (debtId), su resumen en la marca de un año borrado (payments) y lo pagado en deudas en cierres
 //     y resúmenes anuales
-export const SCHEMA = 14
+// 15: precio por unidad al comprar en las inversiones (buyUnitPrice)
+export const SCHEMA = 15
 export const MAX_BYTES = 3_000_000
 export const SECTIONS = ['habits', 'finance', 'dipas', 'stats', 'look', 'goals', 'notes', 'years', 'investments', 'debts', 'profile']
 export const SECTION_LABEL = { habits: 'Hábitos', finance: 'Finanzas', dipas: 'Dipas', stats: 'Estadísticas', look: 'Apariencia', goals: 'Metas', notes: 'Notas y diario', years: 'Resúmenes anuales', investments: 'Inversiones', debts: 'Deudas', profile: 'Perfil' }

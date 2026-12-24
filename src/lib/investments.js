@@ -9,7 +9,11 @@
 // gasto normal de Ahorro / Inversión con id fijo (purchaseId), así que no se puede registrar dos veces.
 //
 // VALOR ACTUAL. Precio (en línea o escrito a mano, prices.js) × cantidad. Sin alguno de los dos no hay valor: nunca se supone.
-// Para pasarlo a la moneda principal se usa el tipo que escribió el usuario en Finanzas, con su fecha.
+// Para pasarlo a la moneda principal manda el tipo que escribió el usuario en Finanzas; sin él, el automático (finance.autoRates, que solo
+// existe al calcular: withRates en prices.js) o el último que usó, el más nuevo de los dos. Siempre con su fecha.
+//
+// PRECIO AL COMPRAR. `buyUnitPrice` (× 1e8, en la moneda de compra y por unidad, onza o gramo según `unit`) queda congelado: es el del mercado al
+// registrarla (buying.js) o el que escribió el usuario. Es informativo: el resultado se calcula siempre con el costo real.
 //
 // CIERRE. `finalSettlement` guarda las cifras del día en que se terminó y no cambia solo. Lo cobrado al vender entra en Finanzas
 // como un ingreso extra vinculado con id fijo (settlementId). Terminada, sus datos y sus retornos no se tocan sin reabrirla.
@@ -75,7 +79,7 @@ function validateInvestment(x) {
   const manual = validateManual(x.manual)
   const final = x.status === 'closed' && isValidKey(x.closedAt) && x.closedAt >= x.buyDate ? validateFinal(x.finalSettlement) : null
   return {
-    id: x.id, name, assetType: x.assetType, ...(symbol ? { symbol } : {}), ...(isScaled(x.quantity) ? { quantity: x.quantity } : {}), ...(x.assetType === 'gold' ? { unit: x.unit === 'g' ? 'g' : 'oz' } : {}),
+    id: x.id, name, assetType: x.assetType, ...(symbol ? { symbol } : {}), ...(isScaled(x.quantity) ? { quantity: x.quantity } : {}), ...(isScaled(x.buyUnitPrice) && x.assetType !== 'custom' ? { buyUnitPrice: x.buyUnitPrice } : {}), ...(x.assetType === 'gold' ? { unit: x.unit === 'g' ? 'g' : 'oz' } : {}),
     buyDate: x.buyDate, costBasis: x.costBasis, buyCurrency: x.buyCurrency, fxRateAtBuy: x.fxRateAtBuy, baseCurrency: x.baseCurrency,
     displayCurrency: isValidCurrency(x.displayCurrency) ? x.displayCurrency : x.baseCurrency, ...(manual ? { manual } : {}),
     status: final ? 'closed' : 'active', closedAt: final ? x.closedAt : '', finalSettlement: final,
@@ -162,6 +166,7 @@ export function investmentError(draft, { finance, today }) {
   if (!TYPES.has(draft.assetType)) return 'Elige el tipo de activo.'
   if (draft.symbol && draft.assetType !== 'custom' && !SYMBOL[draft.assetType].test(String(draft.symbol).trim().toUpperCase())) return 'Ese símbolo no es válido (ej. BTC, VOO).'
   if (draft.quantity != null && !isScaled(draft.quantity)) return 'Escribe una cantidad mayor que cero, con un solo separador decimal, o déjala vacía.'
+  if (draft.buyUnitPrice != null && !isScaled(draft.buyUnitPrice)) return 'Escribe un precio por unidad mayor que cero, con un solo separador decimal, o déjalo vacío.'
   if (!isCents(draft.costBasis)) return 'Escribe cuánto invertiste.'
   if (cur !== finance.currency) { const e = fxError({ amount: draft.costBasis, currency: cur, rate: draft.fxRateAtBuy }, finance.currency); if (e) return e }
   if (!isValidKey(draft.buyDate) || draft.buyDate < FAR) return 'Elige la fecha de compra.'
@@ -169,7 +174,8 @@ export function investmentError(draft, { finance, today }) {
   return draft.displayCurrency && !isValidCurrency(draft.displayCurrency) ? 'Elige una moneda válida.' : ''
 }
 
-const CORE = ['name', 'assetType', 'symbol', 'quantity', 'unit', 'buyDate', 'costBasis', 'buyCurrency', 'fxRateAtBuy', 'displayCurrency']
+const CORE = ['name', 'assetType', 'symbol', 'quantity', 'unit', 'buyDate', 'costBasis', 'buyCurrency', 'fxRateAtBuy', 'displayCurrency', 'buyUnitPrice']
+const PRICED = ['assetType', 'symbol', 'unit', 'buyDate', 'buyCurrency'] // si cambia uno, el precio al comprar ya no corresponde
 const FREE = new Set(['name', 'displayCurrency']) // lo único que se cambia en una terminada
 const settle = (draft, base) => { const buyCurrency = draft.buyCurrency || base; return { ...draft, buyCurrency, fxRateAtBuy: buyCurrency === base ? RATE_SCALE : draft.fxRateAtBuy } }
 
@@ -190,7 +196,8 @@ export function editInvestment(state, id, patch, { finance, today, now = Date.no
   if (!keys.length) return state
   if (inv.status === 'closed' && keys.some((k) => !FREE.has(k))) throw new Error('Está terminada: reábrela para corregir sus datos.')
   if (inv.baseCurrency !== finance.currency && keys.some((k) => !FREE.has(k))) throw new Error(`Se registró con ${inv.baseCurrency} como moneda principal: no se puede corregir con la actual.`)
-  const next = settle({ ...Object.fromEntries(CORE.map((k) => [k, inv[k]])), ...Object.fromEntries(keys.map((k) => [k, patch[k]])) }, inv.baseCurrency)
+  const stale = keys.some((k) => PRICED.includes(k)) && !Object.hasOwn(patch, 'buyUnitPrice')
+  const next = settle({ ...Object.fromEntries(CORE.map((k) => [k, inv[k]])), ...Object.fromEntries(keys.map((k) => [k, patch[k]])), ...(stale ? { buyUnitPrice: undefined } : {}) }, inv.baseCurrency)
   const error = investmentError(next, { finance: { currency: inv.baseCurrency }, today })
   if (error) throw new Error(error)
   if (keys.includes('buyDate') && returnsOf(finance, id)[0]?.date < next.buyDate) throw new Error('Ya hay retornos anteriores a esa fecha de compra.')
@@ -251,13 +258,21 @@ export const removeInvestment = (state, id) => { find(state, id); return { items
 
 const mulDiv = (a, b, c) => { const n = Number((BigInt(a) * BigInt(b) + BigInt(c) / 2n) / BigInt(c)); return Number.isSafeInteger(n) ? n : null }
 
-// Tipo de hoy hacia la moneda principal, el que escribió el usuario: { rate, date: 'YYYY-MM-DD' o '', source: 'base'|'reference'|'last' } o null.
+// Tipo de hoy hacia la moneda principal: { rate, date: 'YYYY-MM-DD' o '', source: 'base'|'reference' (del usuario, manda)|'auto'|'last' } o null.
 export function rateNow(finance, currency) {
   if (currency === finance.currency) return { rate: RATE_SCALE, date: '', source: 'base' }
   const ref = finance.rates?.[currency]
   if (ref) return { rate: ref.rate, date: ref.at ? toKey(new Date(ref.at)) : '', source: 'reference' }
   const last = lastRate(finance, currency)
+  const auto = finance.autoRates?.[currency]
+  if (auto && !(last?.date > auto.date)) return { rate: auto.rate, date: auto.date, source: 'auto' }
   return last && { ...last, source: 'last' }
+}
+// Cuánto se aleja el tipo manual del automático, en % (con un decimal), si pasa del 1 %; si no, 0.
+export function rateGap(finance, currency) {
+  const [mine, auto] = [finance.rates?.[currency]?.rate, finance.autoRates?.[currency]?.rate]
+  const gap = mine && auto ? Math.round((mine / auto - 1) * 1000) / 10 : 0
+  return Math.abs(gap) > 1 ? gap : 0
 }
 // Convierte n (centavos, o un precio × 1e8) entre dos monedas pasando por la principal. -> entero, o null si falta un tipo.
 export function exchange(n, from, to, finance) {
@@ -269,15 +284,17 @@ export function exchange(n, from, to, finance) {
   return Number.isSafeInteger(c) ? c : null
 }
 
-const GRAMS_PER_OZ = 311_034_768n // onza troy: 31.1034768 g, × 1e7
+const FINE = 10_000
+export const GRAMS_PER_OZ = 311_034_768n // onza troy: 31.1034768 g, × 1e7
 // Valor de toda la inversión en la moneda del precio (centavos), o null si falta la cantidad.
 // quote: { price (× 1e8), currency, per: 'unit' | 'total' }. El precio de un metal es siempre por onza troy de metal fino.
-export function marketValue(inv, quote) {
+// fine: devuelve centavos × fine, para convertir sin redondear dos veces.
+export function marketValue(inv, quote, fine = 1) {
   if (!quote) return null
-  if (quote.per === 'total') return mulDiv(quote.price, 100, SCALE)
+  if (quote.per === 'total') return mulDiv(quote.price, 100 * fine, SCALE)
   if (!inv.quantity) return null
   const grams = inv.assetType === 'gold' && inv.unit === 'g'
-  const top = BigInt(inv.quantity) * BigInt(quote.price) * (grams ? 10_000_000n : 1n)
+  const top = BigInt(inv.quantity) * BigInt(quote.price) * BigInt(fine) * (grams ? 10_000_000n : 1n)
   const low = 100_000_000_000_000n * (grams ? GRAMS_PER_OZ : 1n)
   const n = Number((top + low / 2n) / low)
   return Number.isSafeInteger(n) ? n : null
@@ -301,7 +318,9 @@ export function position(inv, finance, { quote = null, today }) {
   const returned = closed ? f.returned + f.proceeds : total(rows)
   const mismatch = inv.baseCurrency !== finance.currency
   const native = closed || mismatch ? null : marketValue(inv, quote)
-  const value = native == null ? null : exchange(native, quote.currency, finance.currency, finance)
+  const fine = native == null ? null : marketValue(inv, quote, FINE)
+  const exact = fine == null ? null : exchange(fine, quote.currency, finance.currency, finance)
+  const value = native == null ? null : exact != null ? Math.round(exact / FINE) : exchange(native, quote.currency, finance.currency, finance)
   const needs = closed || mismatch || value != null ? '' : !quote ? 'price' : native == null ? 'quantity' : quote.currency
   const pnl = returned + (value || 0) - cost
   const roi = pct(pnl, cost)

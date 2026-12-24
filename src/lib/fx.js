@@ -9,7 +9,7 @@
 // cuatro datos con esos nombres; en el almacenamiento `amount` sigue siendo el de la base para no cambiar lo ya guardado.
 //
 // TIPO DE CAMBIO: unidades de moneda base por 1 unidad de la otra, como entero × 1e8. Lo escribe el usuario; la app
-// no lo busca ni lo inventa, solo puede proponer uno (suggestRate): el de referencia que escribió en los ajustes de
+// no lo inventa ni lo busca (salvo Inversiones, con permiso: prices.js), solo puede proponer uno (suggestRate): el de referencia que escribió en los ajustes de
 // Finanzas (finance.rates) o, sin él, el último que usó. Proponer no cambia ninguna operación ya guardada.
 //
 // MOVIMIENTOS AUTOMÁTICOS: el ingreso, gasto fijo o suscripción en otra moneda guarda su propio `fx` con el tipo que

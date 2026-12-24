@@ -10,7 +10,7 @@ import { debtStatus, leftText } from '../debts.js'
 import { formatMoney } from '../finance.js'
 import { closeCardPreview, closeOps, returnPreview } from './investing.js'
 import { resultText as investmentResult } from '../investments.js'
-import { loadPrices, quoteFor } from '../prices.js'
+import { loadPrices, quoteFor, withRates } from '../prices.js'
 import { fixedPreview } from './fixedIncome.js'
 import { planReport, statsPreview, statsSnapshot } from './monthly.js'
 import { keepKnownUrls, urlsIn } from './providers/stream.js'
@@ -150,6 +150,7 @@ export function useDipas(store) {
     getCompletions: () => storeRef.current.completions || {},
     isDone: (id, date) => storeRef.current.isDone(id, date),
     getFinance: () => storeRef.current.finance,
+    getMarketFinance: () => withRates(storeRef.current.finance, loadPrices()), // para el valor de las inversiones
     getInvestments: () => storeRef.current.investments?.investments,
     getDebts: () => storeRef.current.debts?.debts,
     quoteOf: (inv) => quoteFor(inv, loadPrices()), // lo ya guardado: Dipas no consulta precios
