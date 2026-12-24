@@ -1,11 +1,12 @@
 // Préstamos: «me han prestado 135 y los tengo que devolver el 22 de enero». Nunca se decide solo: se
-// pregunta si agregar el dinero (ingreso extra) y/o agendar la devolución, y se propone SOLO lo elegido
+// pregunta si agregar el dinero (ingreso extra) y/o agendar la devolución o registrarla en Deudas, y se propone SOLO lo elegido
 // con propose_loan. parseLoan y loanChoice también sirven de salvaguarda frente a los modelos (tools.js).
 //
 // parseLoan(text, today: Date) -> null
 //   | { dir: 'in'|'out', future, amount|null, repay|null, due, dueError, received, lender, choice|null }
 //   Dinero que YO presto ('out') no es un ingreso. choice: ya lo pidió en la misma frase.
-// loanChoice(text, today) -> null | { money, reminder, due }    respuesta a la pregunta
+// loanChoice(text, today) -> null | { money, reminder, due, debt? }    respuesta a la pregunta. debt sustituye al recordatorio: la cuota
+//   ya se ve en el Calendario.
 import { fromKey, toKey, weekdayIndex, DAY_NAMES } from '../../dates.js'
 import { formatMoney } from '../../finance.js'
 import { cleanText } from '../schemas.js'
@@ -117,8 +118,23 @@ const ONLY = /\b(?:solo|solamente|unicamente|nomas)\b/
 const BOTH = /\b(?:ambas?|ambos|(?:las|los)\s+(?:dos|2)|todo|todas)\b/
 const FILLER = /^(?:solo|solamente|unicamente|nomas|nada|mas|no|sin|menos|excepto|salvo|ni|el|la|los|las|lo|de|del|al|a|en|mi|mis|me|y|e|o|pero|que|por|para|favor|porfa|porfavor|quiero|quisiera|prefiero|mejor|haz|hazlo|pon|ponlo|ponla|dale|si|ok|tu|ese|esa|este|esta|eso|opcion|opciones|cosas|numero|una?|uno|primer[oa]|segund[oa]|con|como|prestamo|prestado|prestaron|devolver|tengo|dos|ambas?|ambos|todo|todas|agregues|agregar|agendes|agendar|registres|registrar|sumes|sumar|anadas|anadir|pongas|guardes|toques|agrega(?:me|lo|la)?|registra(?:me|lo|la)?|suma(?:me|lo|la)?|anade(?:me|lo|la)?|agenda(?:me|lo|la)?|anota(?:me|lo|la)?|recuerda(?:me|melo|lo)?|recordar(?:me|melo)?|soles|\d+)$/
 
+// «3», «1 y 3», «regístrala en Deudas», «agrega el dinero y ponla en deudas».
+const AS_DEBT = /\b(?:en|a)\s+(?:mis\s+)?deudas\b|\bregistra(?:r|la|lo|me)?\s+(?:como\s+)?(?:(?:la|una|mi)\s+)?deuda\b|\bcomo\s+deuda\b/
+function debtChoice(text, today) {
+  const f = normalizeChoice(text)
+  if (/\bno\b|\bsin\b/.test(f)) return null
+  const third = /^(?:(?:solo|la|el|opcion|numero)\s+)*(?:3|tres|tercera)$/.test(f)
+  const both = /^(?:(?:la|el|opcion|numero)\s+)*(?:(?:1|uno|una|primera)\s*(?:y|e|\+)?\s*(?:la\s+)?(?:3|tres|tercera)|(?:3|tres|tercera)\s*(?:y|\+)?\s*(?:la\s+)?(?:1|uno|una|primera))$/.test(f)
+  if (!third && !both && !AS_DEBT.test(f)) return null
+  const d = AS_DEBT.test(f) ? dueIn(text, today) : null
+  return { money: both || new RegExp(`\\b(?:${MONEY_N})\\b`).test(f.replace(/\ben\s+finanzas\b/, '')), reminder: false, due: d && !d.error && d.date >= toKey(today) ? d.date : '', debt: true }
+}
+const normalizeChoice = (s) => collapse(fold(s).replace(/[^a-z0-9+]+/g, ' '))
+
 export function loanChoice(rawText, today) {
   if (/[?¿\n]/.test(rawText)) return null
+  const asDebt = String(rawText).length <= 120 && !parseLoan(rawText, today) && debtChoice(rawText, today)
+  if (asDebt) return asDebt
   const text = collapse(String(rawText).normalize('NFC').replace(/[¡!.,;:"«»]+/g, ' '))
   const full = fold(text)
   const noun = new RegExp(`\\b(?:${MONEY_N}|${DEBT_N})\\b`)
@@ -169,13 +185,13 @@ export const LOAN_LINES = {
   collect: '¿Qué día te recuerdo cobrarlo? Responde con la fecha o «no».',
   future: 'Aún no lo has recibido, así que no lo sumo a tu dinero. Cuando te lo presten, dime el monto y la fecha de devolución.',
   cancel: 'De acuerdo, no registro ni agendo nada.',
-  retry: 'Responde «1» (agregar el dinero), «2» (agendar la devolución) o «ambas».',
+  retry: 'Responde «1» (agregar el dinero), «2» (agendar la devolución), «3» (registrarla en Deudas), «ambas» (1 y 2) o «1 y 3».',
 }
 
 export function loanQuestion(p, env) {
   const m = money(p.amount, env)
   const when = p.due ? `, ${whenLabel(p.due, env.today)}` : ' (te pregunto el día)'
-  return `Te prestaron ${m}${p.due ? ` y ${p.repay ? `devuelves ${money(p.repay, env)}` : 'los devuelves'} ${whenLabel(p.due, env.today)}` : ''}. ¿Qué hago?\n1. Agregar ${m} como dinero disponible en Finanzas\n2. Agendar el recordatorio de devolución en el Calendario${when}\nResponde «1», «2» o «ambas».`
+  return `Te prestaron ${m}${p.due ? ` y ${p.repay ? `devuelves ${money(p.repay, env)}` : 'los devuelves'} ${whenLabel(p.due, env.today)}` : ''}. ¿Qué hago?\n1. Agregar ${m} como dinero disponible en Finanzas\n2. Agendar el recordatorio de devolución en el Calendario${when}\n3. Registrarla en Deudas, en vez del recordatorio: verás cuánto falta y su fecha\nResponde «1», «2», «3», «ambas» (1 y 2) o «1 y 3».`
 }
 
 const ask = (p, need, text) => ({ ask: { ...p, need }, text })
@@ -183,16 +199,16 @@ const ask = (p, need, text) => ({ ask: { ...p, need }, text })
 function next(p, env) {
   if (!p.amount) return ask(p, 'amount', LOAN_LINES.amount)
   if (!p.choice) return ask(p, 'choice', `${p.dueError ? `${p.dueError} ` : ''}${loanQuestion(p, env)}`)
-  if (p.choice.reminder && !p.due) return ask(p, 'due', `${p.dueError ? `${p.dueError} ` : ''}${LOAN_LINES.due}`)
-  const { money: add, reminder } = p.choice
-  const base = add ? 'El préstamo suma a tu disponible y también a la base de tu presupuesto, como cualquier ingreso extra.' : 'Solo agendo la devolución: no agrego dinero a Finanzas.'
+  if ((p.choice.reminder || p.choice.debt) && !p.due) return ask(p, 'due', `${p.dueError ? `${p.dueError} ` : ''}${LOAN_LINES.due}`)
+  const { money: add, reminder, debt } = p.choice
+  const base = debt ? `${add ? 'El dinero suma a tu disponible y a la base de tu presupuesto; al devolverlo, el abono lo compensa.' : 'No agrego dinero a Finanzas.'} Elige en la tarjeta si es deuda buena o mala.` : add ? 'El préstamo suma a tu disponible y también a la base de tu presupuesto, como cualquier ingreso extra.' : 'Solo agendo la devolución: no agrego dinero a Finanzas.'
   return tool('propose_loan', {
-    amount: p.amount / 100, add_money: add, add_reminder: reminder,
+    amount: p.amount / 100, add_money: add, add_reminder: reminder, ...(debt ? { add_debt: true } : {}),
     ...(add ? { received_date: p.received } : {}),
-    ...(reminder ? { due_date: p.due } : {}),
-    ...(reminder && p.repay ? { repay_amount: p.repay / 100 } : {}),
+    ...(reminder || debt ? { due_date: p.due } : {}),
+    ...((reminder || debt) && p.repay ? { repay_amount: p.repay / 100 } : {}),
     ...(p.lender ? { lender: p.lender } : {}),
-  }, {}, `${add && reminder ? 'Revisa las dos partes (puedes desmarcar una) y confirma.' : 'Revisa la tarjeta y confirma.'} ${base}`)
+  }, {}, `${add && (reminder || debt) ? 'Revisa las dos partes (puedes desmarcar una) y confirma.' : 'Revisa la tarjeta y confirma.'} ${base}`)
 }
 
 const collect = (p, env) => tool('propose_events', { events: [{ title: `Cobrar préstamo${p.lender ? ` a ${p.lender}` : ''}`, date: p.due, note: p.amount ? money(p.amount, env) : '' }] }, {}, 'Revisa la tarjeta y confirma para agendarlo.')

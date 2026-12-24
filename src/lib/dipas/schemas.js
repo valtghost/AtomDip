@@ -415,18 +415,19 @@ export function validateFixedIncome(input, rules, todayKey) {
 
 // ---------- propose_loan ----------
 
-// value: { amount, addMoney, addReminder, received, due, repay, lender } (montos en centavos)
+// value: { amount, addMoney, addReminder, addDebt (sustituye al recordatorio), received, due, repay, lender } (montos en centavos)
 export function validateLoan(input, todayKey) {
   if (!isObj(input)) return fail('Faltan los datos del préstamo.')
   const addMoney = input.add_money === true
-  const addReminder = input.add_reminder === true
-  if (!addMoney && !addReminder) return fail('Indica qué eligió el usuario: add_money, add_reminder o los dos. Si aún no eligió, pregúntale.')
+  const addDebt = input.add_debt === true
+  const addReminder = input.add_reminder === true && !addDebt
+  if (!addMoney && !addReminder && !addDebt) return fail('Indica qué eligió el usuario: add_money, add_reminder, add_debt o una combinación. Si aún no eligió, pregúntale.')
   const money = validateExtraIncome({ amount: input.amount, date: addMoney ? input.received_date : '' }, todayKey)
   if (!money.ok) return fail(money.error)
   const repay = input.repay_amount == null ? money.value.amount : toCents(input.repay_amount)
   if (!repay || repay > MAX_CENTS) return fail('"repay_amount" debe ser un monto positivo.')
   let due = ''
-  if (addReminder) {
+  if (addReminder || addDebt) {
     if (!input.due_date) return fail('Falta "due_date": pregunta al usuario qué día tiene que devolverlo.')
     const err = checkDate(input.due_date, todayKey, 'La fecha de devolución')
     if (err) return fail(err)
@@ -434,7 +435,7 @@ export function validateLoan(input, todayKey) {
     if (input.stated_weekday != null && weekdayIndex(fromKey(input.due_date)) !== input.stated_weekday) return fail(`${input.due_date} cae en ${DAY_NAMES[weekdayIndex(fromKey(input.due_date))].toLowerCase()}, no en el día que dijo el usuario. No propongas nada: pregunta qué fecha es.`)
     due = input.due_date
   }
-  return ok({ amount: money.value.amount, addMoney, addReminder, received: money.value.date, due, repay, lender: cleanText(input.lender, 30) })
+  return ok({ amount: money.value.amount, addMoney, addReminder, addDebt, received: money.value.date, due, repay, lender: cleanText(input.lender, 30) })
 }
 
 // ---------- check_purchase ----------

@@ -7,6 +7,8 @@ import { fromKey } from './dates.js'
 import { expenseRule, isDay, monthlyAmount, nextOccurrence } from './recurrence.js'
 
 export const isSub = (r) => !!r.sub
+// Tipo de un pago recurrente: lo decide `sub`. Lo guardado antes ya lo trae, así que no hay nada que migrar; se cambia al editarlo.
+export const PAYMENT_TYPES = [['all', 'Todos'], ['fixed', 'Fijos'], ['sub', 'Suscripciones']]
 export const cycleLabel = (r) => (r.sub?.cycle === 'yearly' ? 'Anual' : 'Mensual')
 
 // Motivo por el que { cycle, month, day } no vale, o ''.
@@ -25,7 +27,13 @@ export function subscriptions(finance, today) {
   return { list, active: on.length, monthly: on.reduce((a, x) => a + x.monthly, 0), yearly: on.reduce((a, { rule }) => a + (rule.sub.cycle === 'yearly' ? rule.amount : rule.amount * 12), 0) }
 }
 
-// ---------- Suscripciones y pagos fijos ----------
+// ---------- Pagos recurrentes ----------
+
+// La lista única, filtrada: las activas primero, por próximo cobro.
+export function recurringList(finance, today, filter = 'all') {
+  return finance.fixedExpenses.filter((r) => filter === 'all' || isSub(r) === (filter === 'sub')).map((rule) => ({ rule, date: nextOccurrence(expenseRule(rule), today)?.date || '9' }))
+    .sort((a, b) => b.rule.active - a.rule.active || (a.date < b.date ? -1 : a.date > b.date ? 1 : 0)).map((x) => x.rule)
+}
 
 export const ALERT_DAYS = 3 // se avisa desde 3 días antes del cobro, y también el mismo día
 const daysTo = (a, b) => Math.round((fromKey(b) - fromKey(a)) / 864e5)
@@ -45,7 +53,7 @@ export function upcomingCharges(finance, today, within = ALERT_DAYS) {
 }
 
 // Todo lo comprometido: suscripciones y demás gastos fijos.
-// -> { monthly (base; lo anual cuenta 1/12), byBlock: { needs, wants, savings }, by: [{ currency, monthly, base }], active, upcoming }
+// -> { monthly (base; lo anual cuenta 1/12) = fixed + subs, subsYearly (lo que suman en un año), byBlock: { needs, wants, savings }, by: [{ currency, monthly, base }], active, upcoming }
 export function fixedPayments(finance, today) {
   const on = finance.fixedExpenses.filter((r) => r.active)
   const byBlock = { needs: 0, wants: 0, savings: 0 }
@@ -57,5 +65,7 @@ export function fixedPayments(finance, today) {
     byBlock[r.block] += base
     map.set(m.currency, { ...g, monthly: g.monthly + monthlyAmount({ ...r, amount: m.amount }), base: g.base + base })
   }
-  return { monthly: on.reduce((a, r) => a + monthlyAmount(r), 0), byBlock, by: [...map.values()].sort((a, b) => b.base - a.base), active: on.length, upcoming: upcomingCharges(finance, today) }
+  const subs = subscriptions(finance, today)
+  const monthly = on.reduce((a, r) => a + monthlyAmount(r), 0)
+  return { monthly, fixed: monthly - subs.monthly, subs: subs.monthly, subsYearly: subs.yearly, byBlock, by: [...map.values()].sort((a, b) => b.base - a.base), active: on.length, upcoming: upcomingCharges(finance, today) }
 }

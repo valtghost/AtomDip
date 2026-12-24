@@ -1,6 +1,8 @@
 // Planes de mejora para lo más flojo de un mes (lógica pura, determinista). Son recomendaciones generales de
 // cambio de conducta: no citan estudios ni enlaces, y así se dice siempre (GENERAL_NOTE). No cambian ningún dato.
 import { fold, GOAL, phrasesOf, weakOf, weakQuits } from './advice.js'
+import { DEBT_STEPS } from './debts.js'
+import { formatMoney } from './finance.js'
 import { weakBlocks } from './financeStats.js'
 import { slipWord } from './quit.js'
 
@@ -88,6 +90,9 @@ function quitArea(q) {
 }
 const moneyArea = (b) => ({ name: b.label, kind: 'finance', reason: b.over ? 'por encima de lo asignado' : 'por debajo de lo asignado', principle: PRINCIPLE.finance, steps: MONEY[b.id][1], topic: MONEY[b.id][0] })
 
+// Abonos a deudas de consumo en Gustos: pide atención aunque el bloque no se haya pasado.
+const debtArea = (s) => ({ name: 'Deudas de consumo', kind: 'finance', reason: `${formatMoney(s.debt, s.currency)} de Gustos`, principle: PRINCIPLE.finance, steps: [...DEBT_STEPS, 'Si algún mes sobra dinero, adelanta la cuota siguiente antes de darte un gusto.'], topic: 'cómo organizar el presupuesto para terminar de pagar una deuda de consumo' })
+
 export const moneyStep = (id) => MONEY[id][1][0]
 
 export const isQuitTopic = (name) => QUIT.some(([re]) => re.test(fold(name)))
@@ -95,7 +100,7 @@ export const isQuitTopic = (name) => QUIT.some(([re]) => re.test(fold(name)))
 // scope: 'habits' | 'finance'. s: un mes de monthStats, un ciclo de financeStats o un cierre guardado.
 // -> { areas: [{ name, kind, reason, principle, steps, topic, health? }], note }, sin áreas si no hay nada flojo.
 export function improvementPlan(scope, s) {
-  const [quits, builds] = scope === 'finance' ? [[], weakBlocks(s).map(moneyArea)] : [weakQuits(s.quits).map(quitArea), weakOf(withPct(s.items)).map(buildArea)]
+  const [quits, builds] = scope === 'finance' ? [[], [...(s.debt > 0 ? [debtArea(s)] : []), ...weakBlocks(s).map(moneyArea)]] : [weakQuits(s.quits).map(quitArea), weakOf(withPct(s.items)).map(buildArea)]
   const areas = [quits[0], builds[0], ...(quits[1] ? [quits[1]] : []), ...builds.slice(1)].filter(Boolean) // uno de cada tipo antes de repetir
   return { areas: areas.slice(0, MAX_AREAS), note: GENERAL_NOTE }
 }

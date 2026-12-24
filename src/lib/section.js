@@ -1,4 +1,4 @@
-// Metas, notas, resúmenes anuales e inversiones en localStorage. Como useStats: cada cambio parte de lo guardado, no de lo que hay en
+// Metas, notas, resúmenes anuales, inversiones y deudas en localStorage. Como useStats: cada cambio parte de lo guardado, no de lo que hay en
 // pantalla (otra pestaña o la sincronización pueden haberlo cambiado), y lo dañado se aparta en vez de perderse.
 import { useCallback, useEffect, useState } from 'react'
 import { markSuspect } from './cloud/suspect.js'
@@ -7,6 +7,7 @@ export const GOALS_KEY = 'atomdip:goals:v1'
 export const NOTES_KEY = 'atomdip:notes:v1'
 export const YEARS_KEY = 'atomdip:years:v1'
 export const INVESTMENTS_KEY = 'atomdip:investments:v1'
+export const DEBTS_KEY = 'atomdip:debts:v1'
 export const PROFILE_KEY = 'atomdip:profile:v1'
 
 // -> { value, error }

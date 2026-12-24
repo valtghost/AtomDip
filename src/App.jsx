@@ -5,6 +5,7 @@ import { useFinance } from './lib/useFinance.js'
 import { useStats } from './lib/useStats.js'
 import { useGoals } from './lib/useGoals.js'
 import { useInvestments } from './lib/useInvestments.js'
+import { useDebts } from './lib/useDebts.js'
 import { useNotes } from './lib/useNotes.js'
 import { useYears } from './lib/useYears.js'
 import { validateYears } from './lib/years.js'
@@ -12,6 +13,7 @@ import { validateGoals } from './lib/goals.js'
 import { useProfile } from './lib/useProfile.js'
 import { validateProfile } from './lib/profile.js'
 import { validateInvestments } from './lib/investments.js'
+import { validateDebts } from './lib/debts.js'
 import { recentDiary, validateNotes } from './lib/notes.js'
 import { toKey } from './lib/dates.js'
 import { hasMoney, needsBaseCurrency } from './lib/fx.js'
@@ -70,9 +72,12 @@ export default function App() {
   const { habits, archive, slips, purged, slip, completions, isDone, toggle, saveError, saveHabits: storeHabits, deleteHabits: removeHabits, exportData, parseBackup, replaceData, storageError, dismissStorageError } = useStore()
   const lockedYear = useRef(null) // (fecha) -> año archivado o 0; se rellena abajo, cuando ya hay cierres y años
   const investmentsRef = useRef(null) // para que Finanzas compruebe los ingresos vinculados a una inversión
-  const fin = useFinance({ lockedYear, investments: investmentsRef })
+  const debtsRef = useRef(null) // y los abonos a una deuda
+  const fin = useFinance({ lockedYear, investments: investmentsRef, debts: debtsRef })
   const invest = useInvestments(fin)
   investmentsRef.current = invest.investments
+  const debts = useDebts(fin)
+  debtsRef.current = debts.debts
   const goals = useGoals()
   const notes = useNotes() // las notas son privadas: a useDipas solo le llega el extracto del diario
   const stats = useStats({ habits, completions, archive, slips, purged, goals: goals.goals, finance: fin.finance })
@@ -94,13 +99,13 @@ export default function App() {
   // borrar hábitos/eventos, añadir ingresos y gastos o eliminar un gasto fijo (con las mismas funciones de la app, así
   // Hábitos, Calendario y Finanzas se actualizan solos). Todo pasa por Confirmar / Cancelar.
   const diary = recentDiary(notes.notes, toKey(new Date()))
-  const dipas = useDipas({ habits, archive, completions, isDone, saveHabits, deleteHabit, finance: fin.finance, saveExtra: fin.saveExtra, saveExpense: fin.saveExpense, deleteFixedExpense: fin.deleteFixedExpense, saveFixedIncome: fin.saveFixedIncome, startTimer: timers.start, stats, investments: invest, archivedYear: yearArchive.hidden, diary, name: profile.name })
+  const dipas = useDipas({ habits, archive, completions, isDone, saveHabits, deleteHabit, finance: fin.finance, saveExtra: fin.saveExtra, saveExpense: fin.saveExpense, deleteFixedExpense: fin.deleteFixedExpense, saveFixedIncome: fin.saveFixedIncome, startTimer: timers.start, stats, investments: invest, debts, archivedYear: yearArchive.hidden, diary, name: profile.name })
   // Cuenta y copia en la nube (opcional). Los datos se guardan siempre antes en este navegador.
   const theme = useLook() // apariencia (Ajustes): claro u oscuro, familia y tema
-  const cloud = useCloud({ data: [theme, habits, completions, slips, fin.finance, dipas.streaming ? null : dipas.messages, dipas.models, dipas.auto, dipas.provider, stats.stats, goals.goals, notes.notes, years, invest.investments, profile.profile], dipas, clearTimers: timers.clearAll })
+  const cloud = useCloud({ data: [theme, habits, completions, slips, fin.finance, dipas.streaming ? null : dipas.messages, dipas.models, dipas.auto, dipas.provider, stats.stats, goals.goals, notes.notes, years, invest.investments, debts.debts, profile.profile], dipas, clearTimers: timers.clearAll })
   const look = syncLook(cloud)
   const due = [[stats.metrics.due, 'Hábitos'], [stats.money.due, 'Finanzas']].filter(([d]) => d).map(([d, l]) => `${monthName(d.month)} en ${l}`).join(' y ')
-  const exportAll = () => exportData({ finance: fin.finance, stats: stats.stats, goals: goals.goals, notes: notes.notes, years, investments: invest.investments, profile: profile.view })
+  const exportAll = () => exportData({ finance: fin.finance, stats: stats.stats, goals: goals.goals, notes: notes.notes, years, investments: invest.investments, debts: debts.debts, profile: profile.view })
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [dipasOpen, setDipasOpen] = useState(false)
   const [draft, setDraft] = useState('') // mensaje escrito al abrir Dipas desde un cierre
@@ -123,7 +128,7 @@ export default function App() {
   // Movimiento o regla que se abrió desde el Calendario: Finanzas va a su periodo y lo resalta.
   const [financeFocus, setFinanceFocus] = useState(null) // null | { id, date }
   const clearFinanceFocus = useCallback(() => setFinanceFocus(null), [])
-  const openInFinance = (item) => { setFinanceFocus({ id: item.targetId, date: item.date }); setTab('finance') }
+  const openInFinance = (item) => { setFinanceFocus({ id: item.targetId, date: item.date, ...(item.source === 'debt' ? { debt: true } : {}) }); setTab('finance') }
 
   // Resumen del año: se abre solo una vez (prompt.show) y los avisos llevan al mismo sitio.
   const [yearRequest, setYearRequest] = useState(null) // { year, n } para StatsView
@@ -178,16 +183,16 @@ export default function App() {
       const text = await file.text()
       const data = parseBackup(text)
       // Respaldos antiguos (solo hábitos) no traen "finance": en ese caso las finanzas no se tocan.
-      const { finance: rawFinance, stats: rawStats, goals: rawGoals, notes: rawNotes, years: rawYears, investments: rawInvestments, profile: rawProfile } = JSON.parse(text)
+      const { finance: rawFinance, stats: rawStats, goals: rawGoals, notes: rawNotes, years: rawYears, investments: rawInvestments, debts: rawDebts, profile: rawProfile } = JSON.parse(text)
       const finance = rawFinance != null ? validateFinance(rawFinance) : null
       const closings = rawStats != null ? validateStats(rawStats) : null // los antiguos tampoco traen cierres mensuales
-      // Metas, notas, diario, resúmenes, inversiones y lo ganado en el perfil nunca se reemplazan: se unen con los de aquí (los antiguos no los traen).
-      const extra = { goals: validateGoals(rawGoals), notes: validateNotes(rawNotes), years: validateYears(rawYears), investments: validateInvestments(rawInvestments), profile: validateProfile(rawProfile) }
-      const more = extra.goals.items.length + extra.notes.notes.length + Object.keys(extra.notes.journal).length + extra.investments.items.length
+      // Metas, notas, diario, resúmenes, inversiones, deudas y lo ganado en el perfil nunca se reemplazan: se unen con los de aquí (los antiguos no los traen).
+      const extra = { goals: validateGoals(rawGoals), notes: validateNotes(rawNotes), years: validateYears(rawYears), investments: validateInvestments(rawInvestments), debts: validateDebts(rawDebts), profile: validateProfile(rawProfile) }
+      const more = extra.goals.items.length + extra.notes.notes.length + Object.keys(extra.notes.journal).length + extra.investments.items.length + extra.debts.items.length
       const folders = data.habits.filter(isFolder).length
       const what = `${data.habits.length - folders} hábito(s)${folders ? ` y ${folders} carpeta(s)` : ''}`
       const note = closings ? `Estadísticas: se reemplazan por las del respaldo (${Object.keys(closings.closings).length + Object.keys(closings.financeClosings || {}).length} mes(es) cerrado(s)).` : 'Estadísticas: se conservan tus meses cerrados.'
-      const union = more ? '\nLas metas, notas, entradas del diario e inversiones del respaldo se añaden a las que ya tienes.' : ''
+      const union = more ? '\nLas metas, notas, entradas del diario, inversiones y deudas del respaldo se añaden a las que ya tienes.' : ''
       const msg = finance
         ? `Se importarán ${what} con su historial y tus finanzas (${finance.fixedIncomes.length} ingreso(s) fijo(s), ${finance.expenses.length} gasto(s), ${finance.extras.length} ingreso(s) extra).\n${note}${union}\nEsto reemplazará tus hábitos y finanzas actuales. ¿Continuar?`
         : `Se importarán ${what} y su historial.\nEl respaldo no incluye finanzas: esas se conservan.\n${note}${union}\nEsto reemplazará tus hábitos actuales. ¿Continuar?`
@@ -195,8 +200,8 @@ export default function App() {
         timers.clearAll()
         replaceData(data)
         if (finance) fin.replaceFinance(finance)
-        const joined = [goals.merge(extra.goals), notes.merge(extra.notes), yearApi.merge(extra.years), invest.merge(extra.investments), profile.merge(extra.profile)].find((r) => !r.ok)
-        if (joined) window.alert(`Las metas, notas, resúmenes, inversiones o el perfil del respaldo no se importaron: ${joined.error}`)
+        const joined = [goals.merge(extra.goals), notes.merge(extra.notes), yearApi.merge(extra.years), invest.merge(extra.investments), debts.merge(extra.debts), profile.merge(extra.profile)].find((r) => !r.ok)
+        if (joined) window.alert(`Las metas, notas, resúmenes, inversiones, deudas o el perfil del respaldo no se importaron: ${joined.error}`)
         if (closings) {
           const r = stats.replace(closings)
           if (!r.ok) window.alert(`Las estadísticas del respaldo no se importaron: ${r.error}`)
@@ -256,7 +261,7 @@ export default function App() {
         </div>
       </header>
 
-      {[[storageError, dismissStorageError], [stats.storageError, stats.dismissStorageError], [fin.storageError, fin.dismissStorageError], [goals.storageError, goals.dismissStorageError], [notes.storageError, notes.dismissStorageError], [yearApi.storageError, yearApi.dismissStorageError], [invest.storageError, invest.dismissStorageError], [profile.storageError, profile.dismissStorageError]].map(([msg, dismiss], i) => msg && (
+      {[[storageError, dismissStorageError], [stats.storageError, stats.dismissStorageError], [fin.storageError, fin.dismissStorageError], [goals.storageError, goals.dismissStorageError], [notes.storageError, notes.dismissStorageError], [yearApi.storageError, yearApi.dismissStorageError], [invest.storageError, invest.dismissStorageError], [debts.storageError, debts.dismissStorageError], [profile.storageError, profile.dismissStorageError]].map(([msg, dismiss], i) => msg && (
         <div key={i} role="alert" className="mb-6 flex items-start justify-between gap-3 rounded-xl border border-warn/30 bg-warn/10 px-4 py-3 text-sm text-warn">
           <span>{msg}</span>
           <button className="shrink-0 opacity-70 hover:opacity-100" onClick={dismiss} aria-label="Cerrar aviso"><X size={16} /></button>
@@ -279,8 +284,8 @@ export default function App() {
           <>
             {id === 'today' && <TodayView habits={habits} slips={slips} quitRows={stats.metrics.quits} onSlip={slip} isDone={isDone} onToggle={toggle} timers={timers} onNewFolder={newFolder}
               goalAlert={goalAlerts(stats.current())[0]} onOpenGoals={openGoals} finance={fin.finance} onOpenFinance={() => setTab('finance')} notes={notes} onOpenNotes={openNotes} />}
-            {id === 'calendar' && <CalendarView purgedTo={purged?.to} yearArchive={yearArchive} habits={habits} archive={archive} slips={slips} quitRows={stats.metrics.quits} onSlip={slip} isDone={isDone} onToggle={toggle} timers={timers} finance={fin.finance} onOpenFinance={openInFinance} />}
-            {id === 'finance' && <FinanceView fin={fin} invest={invest} yearArchive={yearArchive} focus={financeFocus} onFocused={clearFinanceFocus} />}
+            {id === 'calendar' && <CalendarView purgedTo={purged?.to} yearArchive={yearArchive} habits={habits} archive={archive} slips={slips} quitRows={stats.metrics.quits} onSlip={slip} isDone={isDone} onToggle={toggle} timers={timers} finance={fin.finance} debts={debts.debts} onOpenFinance={openInFinance} />}
+            {id === 'finance' && <FinanceView fin={fin} invest={invest} debts={debts} yearArchive={yearArchive} focus={financeFocus} onFocused={clearFinanceFocus} />}
             {id === 'stats' && <StatsView stats={stats} onAsk={askDipas} onGoals={openGoals} request={yearRequest} onRequestShown={yearShown}
               year={{ actions: cloud.year, api: yearApi, purged: { habits: purged, finance: fin.finance.purged }, years, signedIn: !!cloud.user, hasBackups: cloud.backups.length > 0, onOpenSettings: () => setSettingsOpen(true) }} />}
             {id === 'profile' && <ProfileView profile={profile} stats={stats} habits={habits} completions={completions} archive={archive} slips={slips} purged={purged} finance={fin.finance} investments={invest.investments} signedIn={!!cloud.user} />}

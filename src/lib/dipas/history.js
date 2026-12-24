@@ -22,6 +22,7 @@
 // Propuestas: kind 'events' | 'habits' | 'delete' (items: { id, name, freq, goal, doneCount })
 //   | 'rename' (items: { id, name, newName, freq }) | 'move' (items: { id, name, freq, newFreq, goal, newGoal })
 //   | 'income' (items: { amount en centavos, description, date, currency, loan, investmentId + investment: es un retorno de esa inversión })
+//   | 'debt' (abono a una deuda; items: { type: 'payment', id, name, amount en centavos de `currency`, date, rate? })
 //   | 'investment' (terminar una inversión; items: { type: 'close', id, name, proceeds en centavos, date, currency })
 //   | 'expense' (items: { amount en centavos, description, date, currency, block ('' = por elegir), tag, suggested })
 //   | 'delete_fixed' (gastos fijos; items: { id, name, amount, day, active, place, currency })
@@ -35,6 +36,7 @@ import { fmtDuration, isDuration } from '../timers.js'
 import { MAX_SUBTASK_NAME, MAX_SUBTASKS } from '../folders.js'
 import { BLOCK_IDS, blockOf, DEFAULT_CURRENCY } from '../finance.js'
 import { isLink } from '../marks.js'
+import { isRate } from '../fx.js'
 import { cleanSources } from './providers/stream.js'
 import { padTime } from '../times.js'
 import { quitFields } from '../quit.js'
@@ -54,8 +56,8 @@ const str = (x, max) => (typeof x === 'string' ? redactKeys(x).slice(0, max) : '
 
 export const emptyKeys = () => Object.fromEntries(AI_PROVIDERS.map((p) => [p, '']))
 export const defaultModels = () => Object.fromEntries(AI_PROVIDERS.map((p) => [p, defaultModel(p)]))
-// Versión del aviso del Gemini compartido. Si cambia lo que se envía, súbela: se vuelve a preguntar. 2: metas y diario. 3: inversiones. 4: el nombre.
-export const NOTICE = 4
+// Versión del aviso del Gemini compartido. Si cambia lo que se envía, súbela: se vuelve a preguntar. 2: metas y diario. 3: inversiones. 4: el nombre. 5: deudas.
+export const NOTICE = 5
 export const defaultSettings = () => ({ v: 3, provider: null, notice: NOTICE, proxyOk: false, audioOk: false, imageOk: false, keys: emptyKeys(), models: defaultModels() })
 export const defaultDipas = () => ({ settings: defaultSettings(), messages: [] })
 
@@ -115,7 +117,7 @@ export function sanitizeSettings(s, messages = []) {
 
 // ---------- Validación de mensajes guardados ----------
 
-const KINDS = new Set(['events', 'habits', 'rename', 'move', 'delete', 'delete_fixed', 'income', 'expense', 'finance', 'folders', 'timer', 'stats', 'investment'])
+const KINDS = new Set(['events', 'habits', 'rename', 'move', 'delete', 'delete_fixed', 'income', 'expense', 'finance', 'folders', 'timer', 'stats', 'investment', 'debt'])
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 const MAX_CENTS = 100_000_000_000
 
@@ -142,6 +144,10 @@ function sanitizeItem(kind, i) {
     if (i.type === 'day') return isClosingDay(i.day) && isClosingDay(i.prevDay) ? { ...item, day: i.day, prevDay: i.prevDay } : null
     return i.type === 'close' && isMonth(i.month) && Number.isInteger(i.pct) && i.pct >= 0 && i.pct <= 100 ? { ...item, ...(i.scope === 'finance' ? { scope: 'finance' } : {}), month: i.month, recalc: i.recalc === true, pct: i.pct } : null
   }
+  if (kind === 'debt') {
+    const name = str(i.name, 60)
+    return i.type === 'payment' && isLink(i.id) && name && isCents(i.amount) && DATE_RE.test(i.date) ? { key: i.key.slice(0, 40), include: true, type: 'payment', id: i.id, name, amount: i.amount, currency: currencyOf(i.currency), date: i.date, ...(isRate(i.rate) ? { rate: i.rate } : {}) } : null
+  }
   if (kind === 'investment') {
     const name = str(i.name, 60)
     return i.type === 'close' && isLink(i.id) && name && Number.isSafeInteger(i.proceeds) && i.proceeds >= 0 && i.proceeds <= MAX_CENTS && DATE_RE.test(i.date) ? { key: i.key.slice(0, 40), include: true, type: 'close', id: i.id, name, proceeds: i.proceeds, date: i.date, currency: currencyOf(i.currency) } : null
@@ -150,6 +156,10 @@ function sanitizeItem(kind, i) {
     if (i.type === 'event' || i.type === 'extra') {
       const item = sanitizeItem(i.type === 'event' ? 'events' : 'income', i)
       return item && DATE_RE.test(item.date) ? { ...item, type: i.type } : null
+    }
+    if (i.type === 'debt') {
+      const name = str(i.name, 60)
+      return name && isCents(i.amount) && DATE_RE.test(i.date) ? { key: i.key.slice(0, 40), type: 'debt', include: i.include !== false, name, amount: i.amount, date: i.date, currency: currencyOf(i.currency), debtType: i.debtType === 'good' ? 'good' : 'bad' } : null
     }
     const isDay = (d) => Number.isInteger(d) && d >= 1 && d <= 31
     const name = str(i.name, 60)
@@ -269,11 +279,12 @@ export function sanitizeDipas(data) {
 const STATUS_TEXT = { pending: 'pendiente de confirmar', confirmed: 'confirmada por el usuario', cancelled: 'cancelada por el usuario' }
 
 const freqText = (f) => (f.type === 'daily' ? 'diario' : f.type === 'once' ? `evento ${f.date}` : `días ${f.days.join(',')}`)
-const VERB_TEXT = { events: 'agendar', habits: 'crear hábitos', rename: 'renombrar', move: 'mover', delete: 'eliminar', income: 'registrar ingreso adicional', expense: 'registrar gasto', delete_fixed: 'eliminar gasto fijo', finance: 'cambios en Finanzas o el Calendario', folders: 'crear carpetas', timer: 'poner temporizador', stats: 'Estadísticas', investment: 'terminar inversión' }
+const VERB_TEXT = { events: 'agendar', habits: 'crear hábitos', rename: 'renombrar', move: 'mover', delete: 'eliminar', income: 'registrar ingreso adicional', expense: 'registrar gasto', delete_fixed: 'eliminar gasto fijo', finance: 'cambios en Finanzas o el Calendario', folders: 'crear carpetas', timer: 'poner temporizador', stats: 'Estadísticas', investment: 'terminar inversión', debt: 'registrar abono a una deuda' }
 const amountText = (i) => `${(i.amount / 100).toFixed(2)} ${i.currency || ''}`
 const FINANCE_TEXT = {
   fixed: (i) => `ingreso fijo «${i.name}» ${i.id ? `día ${i.prevDay} → ${i.day}` : `nuevo, día ${i.day}`}, ${amountText(i)}`,
   event: (i) => `recordatorio ${i.title} (${i.date})`,
+  debt: (i) => `deuda «${i.name}» ${amountText(i)}, vence ${i.date}`,
   extra: (i) => `ingreso extra ${amountText(i)} · ${i.description} (${i.date})`,
 }
 
@@ -288,6 +299,8 @@ export function summarizeProposal(p) {
       ? p.items.map((i) => `${i.name}: ${freqText(i.freq)} → ${freqText(i.newFreq)}${i.newTime ? ` ${i.newTime}` : ''}`).join('; ')
       : p.kind === 'income'
       ? p.items.map((i) => `${amountText(i)} · ${i.description} (${i.date})${i.investmentId ? ` [retorno de la inversión «${i.investment}»]` : ''}`).join('; ')
+      : p.kind === 'debt'
+      ? p.items.map((i) => `${amountText(i)} a «${i.name}» (${i.date})`).join('; ')
       : p.kind === 'investment'
       ? p.items.map((i) => `«${i.name}», cobrado ${amountText({ ...i, amount: i.proceeds })} (${i.date})`).join('; ')
       : p.kind === 'expense'

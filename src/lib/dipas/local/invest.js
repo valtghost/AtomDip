@@ -33,7 +33,7 @@ export function matchInvestments(text, items) {
 }
 
 // Quita los nombres: «S&P 500» no es un monto.
-function withoutNames(text, items) {
+export function withoutNames(text, items) {
   const f = fold(text)
   let out = text
   for (const i of items) { const n = fold(i.name); for (let k = f.indexOf(n); n && k >= 0; k = f.indexOf(n, k + n.length)) out = out.slice(0, k) + ' '.repeat(n.length) + out.slice(k + n.length) }

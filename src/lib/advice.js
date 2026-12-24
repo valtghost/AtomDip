@@ -1,5 +1,6 @@
 // Frases que rotan en Estadísticas, ligadas a los hábitos de menor cumplimiento (lógica pura). Cada una
 // propone un ancla concreta: cuándo, dónde o cuál es la versión mínima. También son el plan breve de Dipas.
+import { debtVerdict } from './debts.js'
 import { weakBlocks } from './financeStats.js'
 
 export const fold = (s) => s.toLocaleLowerCase('es').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
@@ -106,7 +107,8 @@ export const planFor = (s) => advice(s).slice(0, s.pct == null ? 1 : Math.max(1,
 export function financeAdvice(c) {
   if (c.pct == null) return MONEY_START
   const lists = weakBlocks(c).map((b) => MONEY[b.id])
-  return lists.length ? [...lists.map((l) => l[0]), ...lists.map((l) => l[1])] : MONEY_STEADY
+  const debt = c.debt > 0 ? [debtVerdict(c.debt, c.currency)] : []
+  return lists.length || debt.length ? [...debt, ...lists.map((l) => l[0]), ...lists.map((l) => l[1])] : MONEY_STEADY
 }
 
 export const rotate = (i, step, length) => (length ? (((i + step) % length) + length) % length : 0)

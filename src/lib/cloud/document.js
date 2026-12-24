@@ -1,9 +1,9 @@
 // Documento que se sincroniza (lógica pura). Es una LISTA BLANCA: solo sale de aquí lo que se nombra
-// abajo, en diez secciones:
+// abajo, en once secciones:
 //   habits:  { habits, completions, archive?, slips?, purged? }   finance: Finanzas completas   dipas: { provider, models, messages }
 //   look: base clara u oscura, familia, tema y cuándo se eligieron (gana lo último, sin preguntar)
 //   stats: día de cierre, cierres mensuales (de Hábitos y de Finanzas) y racha máxima (se unen solas, ver mergeStats)
-//   goals: metas · notes: notas y diario (sin cifrar) · years: resúmenes anuales · investments: inversiones ·
+//   goals: metas · notes: notas y diario (sin cifrar) · years: resúmenes anuales · investments: inversiones · debts: deudas ·
 //   profile: foto, cómo quiere que lo llamen, insignias ganadas, XP consolidada y días con temporizador. También se unen solas.
 // Nunca salen: claves de IA, la aceptación del Gemini compartido (es por navegador), la cuenta en curso
 // de los temporizadores, la sesión de Supabase ni los precios de mercado guardados (prices.js).
@@ -22,6 +22,7 @@ import { defaultLook, validateLook } from '../look.js'
 import { digestOf, hash, stable } from '../digest.js'
 import { defaultGoals, goalStamp, validateGoals } from '../goals.js'
 import { defaultInvestments, investmentStamp, validateInvestments } from '../investments.js'
+import { debtStamp, defaultDebts, validateDebts } from '../debts.js'
 import { stampsOf } from '../merge.js'
 import { defaultNotes, noteStamps, validateNotes } from '../notes.js'
 import { purgedOf } from '../purge.js'
@@ -38,10 +39,12 @@ import { defaultProfile, validateProfile } from '../profile.js'
 // 11: inversiones, ingresos extra vinculados a una (investmentId) y sus retornos en la marca de un año borrado
 // 12: perfil (profile) y las rachas de la marca de un año borrado (runs, clean, run)
 // 13: nombre en el perfil (name) y las insignias de deportes, hobbys y estudio
-export const SCHEMA = 13
+// 14: deudas (debts), gastos que son un abono (debtId), su resumen en la marca de un año borrado (payments) y lo pagado en deudas en cierres
+//     y resúmenes anuales
+export const SCHEMA = 14
 export const MAX_BYTES = 3_000_000
-export const SECTIONS = ['habits', 'finance', 'dipas', 'stats', 'look', 'goals', 'notes', 'years', 'investments', 'profile']
-export const SECTION_LABEL = { habits: 'Hábitos', finance: 'Finanzas', dipas: 'Dipas', stats: 'Estadísticas', look: 'Apariencia', goals: 'Metas', notes: 'Notas y diario', years: 'Resúmenes anuales', investments: 'Inversiones', profile: 'Perfil' }
+export const SECTIONS = ['habits', 'finance', 'dipas', 'stats', 'look', 'goals', 'notes', 'years', 'investments', 'debts', 'profile']
+export const SECTION_LABEL = { habits: 'Hábitos', finance: 'Finanzas', dipas: 'Dipas', stats: 'Estadísticas', look: 'Apariencia', goals: 'Metas', notes: 'Notas y diario', years: 'Resúmenes anuales', investments: 'Inversiones', debts: 'Deudas', profile: 'Perfil' }
 
 // Postgres (jsonb) rechaza el carácter nulo y los emojis cortados por la mitad (al limitar un texto): uno solo dejaría
 // la cuenta sin sincronizar.
@@ -54,7 +57,7 @@ function redact(x, secrets) {
   return x
 }
 
-// raw: { habits: { habits, completions }, finance, dipas: { settings, messages }, stats, look, goals, notes, years, investments, profile } (null = sin datos).
+// raw: { habits: { habits, completions }, finance, dipas: { settings, messages }, stats, look, goals, notes, years, investments, debts, profile } (null = sin datos).
 // Pasa por la misma validación que un respaldo.
 export function buildDoc(raw) {
   const habits = validateData(raw.habits || { habits: [] })
@@ -65,14 +68,14 @@ export function buildDoc(raw) {
   // formato conocido).
   const profile = validateProfile(raw.profile)
   if (secrets.some((k) => profile.name?.text.includes(k))) profile.name.text = ''
-  return { ...redact({ habits, finance, dipas: { provider: settings.provider, models: settings.models, messages }, stats: validateStats(raw.stats), look: validateLook(raw.look), goals: validateGoals(raw.goals), notes: validateNotes(raw.notes), years: validateYears(raw.years), investments: validateInvestments(raw.investments) }, secrets), profile }
+  return { ...redact({ habits, finance, dipas: { provider: settings.provider, models: settings.models, messages }, stats: validateStats(raw.stats), look: validateLook(raw.look), goals: validateGoals(raw.goals), notes: validateNotes(raw.notes), years: validateYears(raw.years), investments: validateInvestments(raw.investments), debts: validateDebts(raw.debts) }, secrets), profile }
 }
 
 export const toRow = (doc) => ({ app: 'atomdip', ...doc })
 
 // Última comprobación antes de subir: exactamente los campos de la lista blanca, válidos y sin claves.
 // Devuelve la fila o lanza Error.
-const SHAPE = { habits: ['habits', 'completions', 'archive', 'slips', 'purged'], finance: [...Object.keys(defaultFinance()), 'currencySet', 'rates', 'purged'], dipas: ['provider', 'models', 'messages'], stats: [...Object.keys(defaultStats()), 'financeClosings'], look: Object.keys(defaultLook()), goals: Object.keys(defaultGoals()), notes: Object.keys(defaultNotes()), years: [...Object.keys(defaultYears()), 'open', 'seen'], investments: Object.keys(defaultInvestments()), profile: [...Object.keys(defaultProfile()), 'photo', 'name'] }
+const SHAPE = { habits: ['habits', 'completions', 'archive', 'slips', 'purged'], finance: [...Object.keys(defaultFinance()), 'currencySet', 'rates', 'purged'], dipas: ['provider', 'models', 'messages'], stats: [...Object.keys(defaultStats()), 'financeClosings'], look: Object.keys(defaultLook()), goals: Object.keys(defaultGoals()), notes: Object.keys(defaultNotes()), years: [...Object.keys(defaultYears()), 'open', 'seen'], investments: Object.keys(defaultInvestments()), debts: Object.keys(defaultDebts()), profile: [...Object.keys(defaultProfile()), 'photo', 'name'] }
 const only = (x, keys) => x && typeof x === 'object' && !Array.isArray(x) && Object.keys(x).every((k) => keys.includes(k))
 export function checkedRow(doc) {
   const row = toRow(doc)
@@ -87,7 +90,7 @@ export function checkedRow(doc) {
 export function parseRow(data) {
   if (!data || typeof data !== 'object' || data.app !== 'atomdip' || !data.habits || !data.finance || !data.dipas) throw new Error('Los datos de la nube no tienen el formato de AtomDip.')
   const { provider, models, messages } = data.dipas
-  return buildDoc({ habits: data.habits, finance: data.finance, dipas: { settings: { v: 3, provider, models }, messages }, stats: data.stats, look: data.look, goals: data.goals, notes: data.notes, years: data.years, investments: data.investments, profile: data.profile })
+  return buildDoc({ habits: data.habits, finance: data.finance, dipas: { settings: { v: 3, provider, models }, messages }, stats: data.stats, look: data.look, goals: data.goals, notes: data.notes, years: data.years, investments: data.investments, debts: data.debts, profile: data.profile })
 }
 
 export const emptyDoc = () => buildDoc({})
@@ -105,7 +108,7 @@ function financeView(f, processed) {
   const after = (m) => Object.hasOwn(processed, m.ruleId) && m.occurrence > processed[m.ruleId]
   const untouched = (m) => {
     const r = rules.get(m.ruleId)
-    return r && m.date === m.occurrence && m.amount === r.amounts[0] && m.description === (r.src.name || 'Ingreso fijo') && stable(m.fx || null) === stable(r.src.fx ? { ...r.src.fx, est: true } : null) && ['block', 'tag', 'categoryId'].every((k) => (m[k] ?? r.src[k]) === r.src[k])
+    return r && !m.debtId && m.date === m.occurrence && m.amount === r.amounts[0] && m.description === (r.src.name || 'Ingreso fijo') && stable(m.fx || null) === stable(r.src.fx ? { ...r.src.fx, est: true } : null) && ['block', 'tag', 'categoryId'].every((k) => (m[k] ?? r.src[k]) === r.src[k])
   }
   const view = (list) => list.filter((m) => !m.ruleId || !after(m) || !untouched(m))
     .map((m) => { if (!m.ruleId) return stable(m); const { id: _i, createdAt: _c, ...rest } = m; return stable(rest) }).sort()
@@ -131,7 +134,7 @@ export function fingerprint(doc, processed = processedOf(doc)) {
 export function changedSections(doc, base) {
   const now = fingerprint(doc, base.processed)
   // Una versión común anterior a las estadísticas (o a otra sección) no las tenía: es lo mismo que tenerlas sin tocar.
-  const untouched = { stats: defaultStats, look: defaultLook, goals: defaultGoals, notes: defaultNotes, years: defaultYears, investments: defaultInvestments, profile: defaultProfile }
+  const untouched = { stats: defaultStats, look: defaultLook, goals: defaultGoals, notes: defaultNotes, years: defaultYears, investments: defaultInvestments, debts: defaultDebts, profile: defaultProfile }
   return SECTIONS.filter((s) => now[s] !== (base.prints[s] ?? (untouched[s] ? hash(stable(untouched[s]())) : undefined)))
 }
 
@@ -156,8 +159,8 @@ export function rebaseLook(meta, raw) {
   return { ...meta, prints: { ...meta.prints, look: hash(stable(validateLook(before))) } }
 }
 
-// stamps: cuándo cambió cada meta, nota, entrada del diario e inversión (para unirlas); purged: hasta dónde estaba borrado.
-export const baseOf = (doc) => ({ prints: fingerprint(doc), processed: processedOf(doc), stamps: { goals: stampsOf(Object.fromEntries(doc.goals.items.map((g) => [g.id, g])), goalStamp), ...noteStamps(doc.notes), investments: stampsOf(Object.fromEntries(doc.investments.items.map((x) => [x.id, x])), investmentStamp) }, purged: purgedOf(doc) })
+// stamps: cuándo cambió cada meta, nota, entrada del diario, inversión y deuda (para unirlas); purged: hasta dónde estaba borrado.
+export const baseOf = (doc) => ({ prints: fingerprint(doc), processed: processedOf(doc), stamps: { goals: stampsOf(Object.fromEntries(doc.goals.items.map((g) => [g.id, g])), goalStamp), ...noteStamps(doc.notes), investments: stampsOf(Object.fromEntries(doc.investments.items.map((x) => [x.id, x])), investmentStamp), debts: stampsOf(Object.fromEntries(doc.debts.items.map((x) => [x.id, x])), debtStamp) }, purged: purgedOf(doc) })
 export const differing = (a, b) => changedSections(a, baseOf(b))
 
 // ---------- Resumen ----------
@@ -177,6 +180,7 @@ export function summarize(doc) {
     entries: Object.keys(doc.notes?.journal || {}).length,
     years: Object.keys(doc.years?.summaries || {}).length,
     investments: doc.investments?.items.length || 0,
+    debts: doc.debts?.items.length || 0,
     badges: Object.keys(doc.profile?.badges || {}).length,
     photo: doc.profile?.photo?.data ? 1 : 0,
   }
@@ -191,5 +195,5 @@ export function isEmptyDoc(doc) {
 
 export function summaryText(s) {
   const n = (count, one, many) => count > 0 && `${count} ${count === 1 ? one : many}`
-  return [n(s.habits, 'hábito', 'hábitos'), n(s.folders, 'carpeta', 'carpetas'), n(s.rules, 'ingreso o gasto fijo', 'ingresos y gastos fijos'), n(s.movements, 'movimiento', 'movimientos'), n(s.messages, 'mensaje de Dipas', 'mensajes de Dipas'), n(s.closings, 'cierre mensual', 'cierres mensuales'), n(s.goals, 'meta', 'metas'), n(s.notes, 'nota', 'notas'), n(s.entries, 'entrada del diario', 'entradas del diario'), n(s.years, 'resumen anual', 'resúmenes anuales'), n(s.investments, 'inversión', 'inversiones'), n(s.badges, 'insignia', 'insignias'), n(s.photo, 'foto de perfil', 'fotos de perfil')].filter(Boolean).join(' · ') || 'Sin datos'
+  return [n(s.habits, 'hábito', 'hábitos'), n(s.folders, 'carpeta', 'carpetas'), n(s.rules, 'ingreso o gasto fijo', 'ingresos y gastos fijos'), n(s.movements, 'movimiento', 'movimientos'), n(s.messages, 'mensaje de Dipas', 'mensajes de Dipas'), n(s.closings, 'cierre mensual', 'cierres mensuales'), n(s.goals, 'meta', 'metas'), n(s.notes, 'nota', 'notas'), n(s.entries, 'entrada del diario', 'entradas del diario'), n(s.years, 'resumen anual', 'resúmenes anuales'), n(s.investments, 'inversión', 'inversiones'), n(s.debts, 'deuda', 'deudas'), n(s.badges, 'insignia', 'insignias'), n(s.photo, 'foto de perfil', 'fotos de perfil')].filter(Boolean).join(' · ') || 'Sin datos'
 }

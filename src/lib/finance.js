@@ -473,7 +473,7 @@ export function validateFinance(data, today = toKey(new Date())) {
   }
   const expenses = (data.expenses || []).map((x) => {
     const m = normalizeMovement(x, currency)
-    return m && { ...m, ...place(x) }
+    return m && { ...m, ...place(x), ...(isLink(x.debtId) ? { debtId: x.debtId } : {}) }
   }).filter(unique)
   const extras = (data.extras || []).map((x) => {
     const m = normalizeMovement(x, currency)

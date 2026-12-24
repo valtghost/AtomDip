@@ -36,15 +36,18 @@ export function formatSnapshot(s, meta = {}) {
     if (proj !== s.available_now) lines.push(`Tras los gastos fijos que faltan por cargar: ${fmt(s, proj)}.`)
     const next = s.upcoming_fixed_incomes_next_62_days[0]
     if (next) lines.push(`Próximo ingreso fijo: ${next.name}, ${next.amount_text} el ${dayLabel(next.date)}.`)
-    return lines.join('\n')
+    return debtLine(s, lines).join('\n')
   }
   const lines = [`**Finanzas · ${s.period.label}**`, `- Disponible ahora: ${s.available_now_text}`]
   for (const b of s.blocks) lines.push(`- ${b.label} (${b.pct}%): ${b.free_text} libres`)
   const next = s.upcoming_fixed_incomes_next_62_days[0]
   if (next) lines.push(`- Próximo ingreso fijo: ${next.name}, ${next.amount_text} el ${dayLabel(next.date)}`)
   else if (!s.has_fixed_incomes) lines.push('- No tienes ingresos fijos activos.')
-  return lines.join('\n')
+  return debtLine(s, lines).join('\n')
 }
+
+// Las cuotas no se cargan solas: no están descontadas de lo que se acaba de decir.
+const debtLine = (r, lines) => (r.deudas?.cuotas_por_pagar_este_periodo ? [...lines, `Aparte, te quedan ${r.deudas.cuotas_por_pagar_texto} en cuotas de deudas este periodo, sin descontar de lo anterior.`] : lines)
 
 const fmt = (s, n) => new Intl.NumberFormat('es', { style: 'currency', currency: s.currency, minimumFractionDigits: 2 }).format(n)
 
@@ -74,7 +77,7 @@ export function formatPurchase(r, meta = {}) {
       lines.push(`${r.note || ''}${r.next_period?.shortfall_text ? ` En el próximo periodo faltarían ${r.next_period.shortfall_text}.` : ''}`.trim())
   }
   if (r.assumptions?.[0]) lines.push(`Supuesto: ${r.assumptions[r.target === 'Disponible' ? 3 : 0] || r.assumptions[0]}`)
-  return lines.filter(Boolean).join('\n')
+  return debtLine(r, lines.filter(Boolean)).join('\n')
 }
 
 const days = (n) => `${n} ${n === 1 ? 'día' : 'días'}`
@@ -130,10 +133,23 @@ export function formatInvestments(r, meta = {}) {
   const [active, closed] = [pickOnes(r.activas), meta.ids?.length ? [] : r.terminadas]
   if (!active.length && !closed.length) return 'No tienes inversiones registradas. Se añaden en Finanzas › Inversiones.'
   const lines = []
-  for (const i of active) lines.push(`**${i.nombre}**: costó ${i.costo} y te devolvió ${i.devuelto}. ${i.recuperacion}.`, `- ${i.valor_actual ? `Valor actual: ${i.valor_actual} (${i.precio}). Resultado estimado: ${i.resultado_estimado}.` : `${i.balance}.`}`)
+  for (const i of active) lines.push(`**${i.nombre}**: costó ${i.costo} y te devolvió ${i.devuelto}. ${i.deuda_que_la_financia?.join(' ') || `${i.recuperacion}.`}`, `- ${i.valor_actual ? `Valor actual: ${i.valor_actual} (${i.precio}). Resultado estimado: ${i.resultado_estimado}.` : `${i.balance}.`}`)
   if (closed.length) lines.push('Terminadas:', ...closed.map((i) => `- ${i.nombre}: ${i.resultado}`))
   if (r.hay_mas && !meta.ids?.length) lines.push(r.hay_mas)
   return lines.join('\n')
+}
+
+// get_debts. meta.ids: solo esas.
+export function formatDebts(r, meta = {}) {
+  if (!r.activas.length) return r.mensaje
+  const only = meta.ids?.length ? r.activas.filter((d) => meta.ids.includes(d.id)) : r.activas
+  const lines = only.length > 1 ? [`En total te faltan ${r.total_por_pagar} por pagar.`] : []
+  for (const d of only) {
+    lines.push(`**${d.nombre}** (${d.tipo}): ${d.resumen.charAt(0).toLowerCase()}${d.resumen.slice(1)}. Llevas ${d.cuotas_pagadas} cuotas.`,
+      `- ${d.cuotas_vencidas ? `${d.cuotas_vencidas} cuota(s) vencida(s) desde el` : 'Próximo pago: el'} ${dayText(d.proximo_pago.fecha)}, ${d.proximo_pago.monto}.`, ...(d.frente_al_retorno ? [`- ${d.frente_al_retorno}`] : []))
+  }
+  if (r.impacto_en_gustos && !meta.ids?.length) lines.push(r.impacto_en_gustos)
+  return [...lines, 'Es una estimación: no incluye seguros, comisiones ni mora.'].join('\n')
 }
 
 export function formatProposalResult(c) {
@@ -147,6 +163,7 @@ export function formatProposalResult(c) {
   if (c?.mes_cerrado) return `Listo: ${monthName(c.mes_cerrado.mes)} ${c.mes_cerrado.recalculado ? 'quedó recalculado' : 'quedó cerrado'} con ${c.mes_cerrado.porcentaje} %. ${c.mes_cerrado.rango}`
   if (c?.dia_de_cierre) return `Listo: tu mes cierra el ${c.dia_de_cierre}. El periodo en curso termina el ${dayText(c.periodo_en_curso.hasta)}; lo ya cerrado no cambia.`
   if (c?.inversion_terminada) return `Listo: «${c.inversion_terminada.nombre}» quedó terminada. ${c.inversion_terminada.resultado}.`
+  if (c?.abono) return `Listo: registré el abono de ${c.abono.monto} a «${c.abono.deuda}». ${c.abono.resumen}.${c.abono.proximo_pago ? ` Próximo pago: el ${dayText(c.abono.proximo_pago)}.` : ''}`
   if (c?.gasto) return `Listo: registré ${c.gasto.amount_text} en ${c.gasto.block}${c.gasto.tag ? ` · ${c.gasto.tag}` : ''} por «${c.gasto.description}». Ya se refleja en Finanzas.`
   if (c?.fijos_eliminados) {
     const q = (list) => list.map((n) => `«${n}»`).join(', ')

@@ -11,6 +11,8 @@ import { closingDayText, dayText, monthName, rangeOf } from '../../lib/stats.js'
 import { fmtTime, readFormat } from '../../lib/times.js'
 import { TimeChip } from '../TimeField.jsx'
 import { BlockPicker, TagField } from '../finance/ExpenseFields.jsx'
+import { Segmented } from '../finance/Modal.jsx'
+import { DEBT_TYPES } from '../../lib/debts.js'
 import Outcome from '../finance/Outcome.jsx'
 
 const MAX_CONCEPT = 60
@@ -29,6 +31,7 @@ const NAME_FIELD = { events: 'title', habits: 'name', rename: 'newName', folders
 //  - folders: carpetas con sus subtareas, cada una con su casilla. timer: temporizador de una actividad.
 //  - stats: cerrar o recalcular un mes, o cambiar el día de cierre.
 //  - investment: terminar una inversión, con el resultado calculado.
+//  - debt: abono a una deuda, con cuotas, saldo y próxima fecha antes y después.
 //  - finance: ingreso fijo nuevo o cambiado, y préstamo con su recordatorio (elementos independientes).
 // Lo que se edita en la tarjeta (casillas, nombres, monto) se guarda en el mensaje con onEdit, así una
 // corrección escrita en el chat («pásalo para mañana») parte de lo que se ve.
@@ -80,6 +83,7 @@ export default function ProposalCard({ msg, onResolve, onEdit, preview, finance 
     income: items[0]?.loan ? 'Agregar dinero prestado' : items[0]?.investmentId ? 'Registrar retorno de inversión' : 'Registrar ingreso adicional',
     expense: 'Registrar gasto',
     investment: 'Terminar inversión',
+    debt: 'Registrar abono a una deuda',
     delete_fixed: batch ? `Eliminar ${items.length} gastos fijos` : 'Eliminar gasto fijo',
     finance: financeTitle(items),
     stats: items[0]?.type === 'day' ? 'Cambiar día de cierre' : `${items[0]?.recalc ? 'Recalcular' : 'Cerrar'} ${items[0]?.month ? monthName(items[0].month) : ''}${items[0]?.scope ? ' · Finanzas' : ''}`,
@@ -102,6 +106,8 @@ export default function ProposalCard({ msg, onResolve, onEdit, preview, finance 
           onChange={(patch) => { setError(''); setItems((list) => [{ ...list[0], ...patch }, ...list.slice(1)]) }} />
       ) : kind === 'investment' ? (
         <InvestmentBody item={items[0]} preview={pending && preview ? preview(items[0], 'investment') : null} pending={pending} />
+      ) : kind === 'debt' ? (
+        <DebtBody item={items[0]} preview={pending && preview ? preview(items[0], 'debt') : null} />
       ) : kind === 'stats' ? (
         <StatsBody item={items[0]} pending={pending} preview={preview} />
       ) : kind === 'delete_fixed' ? (
@@ -301,6 +307,7 @@ function FinanceRow({ item: i, pending, batch, preview, onToggle, onChange }) {
       )}
       {i.type === 'event' && <span className="block text-xs muted">Recordatorio en el Calendario · {fmtOnceLong(i.date)}{i.note ? ` · ${i.note}` : ''}</span>}
       {i.type === 'extra' && <span className="block text-xs muted"><span className="font-medium tabular-nums text-ok">+{money(i.amount)}</span> · Ingreso extra · {dateText(i.date)}</span>}
+      {i.type === 'debt' && <span className="block text-xs muted"><span className="font-medium tabular-nums">{money(i.amount)}</span> · Deuda en un solo pago, sin interés · vence {fmtOnceLong(i.date)}{pending ? '' : ` · ${i.debtType === 'good' ? 'buena' : 'mala'}`}</span>}
       {i.warning && pending && <span className="block text-xs text-warn">{i.warning}</span>}
     </span>
   )
@@ -312,6 +319,12 @@ function FinanceRow({ item: i, pending, batch, preview, onToggle, onChange }) {
           {text}
         </label>
       ) : <div className="flex items-start px-1 py-1">{text}</div>}
+      {pending && i.include && i.type === 'debt' && (
+        <div className="space-y-1.5 px-1 pb-1">
+          <Segmented label="Tipo de deuda" options={DEBT_TYPES} value={i.debtType} onChange={(debtType) => onChange({ debtType })} />
+          <p className="text-xs muted">{i.debtType === 'good' ? 'Buena: financia algo que te devolverá dinero. Sus abonos cuentan en Ahorro / Inversión.' : 'Mala: consumo que no devuelve dinero. Sus abonos cuentan en Gustos.'} Tasa, cuotas o inversión: edítala en Finanzas › Deudas.</p>
+        </div>
+      )}
       {p && i.type === 'extra' && <IncomeEffect p={p} item={i} money={money} />}
       {p && i.type === 'fixed' && (
         <div className="mt-1 space-y-0.5 rounded-lg bg-slate-100 px-2.5 py-2 text-xs dark:bg-ink-800">
@@ -405,6 +418,23 @@ function IncomeBody({ item, pending, editing, setEditing, preview, onChange }) {
 }
 
 const amber = 'text-warn'
+
+function DebtBody({ item, preview: p }) {
+  return (
+    <div className="space-y-1 px-1">
+      <p className="text-base font-semibold tabular-nums">−{formatMoney(item.amount, item.currency)}</p>
+      <p className="break-words font-medium">{item.name}</p>
+      <p className="text-xs muted">Abono · {dateText(item.date)}{p?.block ? ` · se registra como gasto en ${p.block}` : ''}</p>
+      {p?.error && <p className={`text-xs ${amber}`}>{p.error}</p>}
+      {p?.baseText && <p className="text-xs muted">Equivale a {p.baseText}</p>}
+      {p?.rows && (
+        <dl className="space-y-0.5 rounded-lg bg-slate-100 px-2.5 py-2 text-xs tabular-nums dark:bg-ink-800">
+          {p.rows.map(([l, v]) => <div key={l} className="flex justify-between gap-3"><dt className="muted">{l}</dt><dd className="text-right">{v}</dd></div>)}
+        </dl>
+      )}
+    </div>
+  )
+}
 
 function InvestmentBody({ item, preview: p, pending }) {
   const money = (c) => formatMoney(c, item.currency)

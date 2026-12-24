@@ -13,7 +13,7 @@
 // finish(messages)  -> { text, toolCalls: [], stop }     tras recibir los resultados de herramientas
 // env: { today:'YYYY-MM-DD', tags:[{ name, block }], habits:[hábitos del store], currency, dialog,
 //        last:[lo último mencionado en el chat, ver context.js], fixedIncomes:[los de Finanzas],
-//        fixedExpenses:[los de Finanzas], investments:[{ id, name } activas], recentIncome:{ amount, total, description }|null (spending.js),
+//        fixedExpenses:[los de Finanzas], investments y debts:[{ id, name } activas], recentIncome:{ amount, total, description }|null (spending.js),
 //        recent:[mensajes anteriores del chat], month: periodo en curso de Estadísticas,
 //        monthDue: mes terminado sin cerrar o '' }
 import { addDays, fromKey, startOfWeek, toKey, weekdayIndex, DAY_NAMES } from '../../dates.js'
@@ -22,7 +22,7 @@ import { findDate } from './dates.js'
 import { parseEvents } from './events.js'
 import { parseSchedule } from './schedule.js'
 import { parsePurchase } from './purchase.js'
-import { formatFinanceMonth, formatInvestments, formatMonth, formatPlan, formatProposalResult, formatPurchase, formatSchedule, formatSnapshot } from './format.js'
+import { formatDebts, formatFinanceMonth, formatInvestments, formatMonth, formatPlan, formatProposalResult, formatPurchase, formatSchedule, formatSnapshot } from './format.js'
 import { fold } from './text.js'
 import { isInstructionTitle, quotedTexts } from './titles.js'
 import { findTime, findDayPart } from './dates.js'
@@ -183,6 +183,7 @@ export function finish(messages) {
     else if (r.name === 'check_purchase') out.push(formatPurchase(r.content, meta))
     else if (r.name === 'get_month_stats') out.push(r.content.alcance === 'finanzas' ? formatFinanceMonth(r.content) : formatMonth(r.content, meta))
     else if (r.name === 'get_investments') out.push(formatInvestments(r.content, meta))
+    else if (r.name === 'get_debts') out.push(formatDebts(r.content, meta))
     else if (r.name === 'get_improvement_plan') out.push(formatPlan(r.content))
     else if (/^(?:propose_|rename_)/.test(r.name)) out.push(formatProposalResult(r.content))
   }

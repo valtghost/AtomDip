@@ -1,11 +1,11 @@
 // Herramientas de Dipas (lógica pura, sin React ni red).
 //
 // - Lectura (se ejecutan al momento): get_schedule, get_finance_snapshot, check_purchase, find_items,
-//   get_month_stats, get_improvement_plan, get_investments.
+//   get_month_stats, get_improvement_plan, get_investments, get_debts (debting.js).
 // - Escritura (SOLO PROPONEN): propose_events, propose_habits, rename_habit, propose_move,
 //   propose_delete, propose_folders, propose_timer, propose_extra_income, propose_expense,
 //   propose_delete_fixed_expense, propose_fixed_income, propose_loan, propose_month_closing,
-//   propose_closing_day, propose_investment_return y propose_close_investment (investing.js). Devuelven una "propuesta" que la UI muestra en una tarjeta con
+//   propose_closing_day, propose_investment_return y propose_close_investment (investing.js), propose_debt_payment (debting.js). Devuelven una "propuesta" que la UI muestra en una tarjeta con
 //   Confirmar / Cancelar; nada se escribe ni se borra hasta que el usuario confirma.
 //   propose_delete solo puede borrar hábitos y eventos de un día (ids reales del store);
 //   rename_habit y propose_move solo cambian el nombre o la fecha/días (id, historial y color siguen);
@@ -43,6 +43,8 @@ import { fmtTime, noteOf, readFormat, sortItems, timeOf } from '../times.js'
 import { assumedTime } from './local/schedule.js'
 import { cleanTag, MAX_TAG } from '../tags.js'
 import { linkError } from '../investments.js'
+import { debtError, DEFAULT_BLOCK } from '../debts.js'
+import { buildPaymentProposal, debtGuard, debtsBrief, debtsReport, validatePayment } from './debting.js'
 import { buildCloseProposal, investGuard, investmentsReport, validateClose, validateReturn } from './investing.js'
 import { buildClosingDayProposal, buildClosingProposal, financeReport, monthReport, planReport, StatsError } from './monthly.js'
 
@@ -356,7 +358,7 @@ export const TOOL_DEFS = [
   {
     name: 'propose_loan',
     description:
-      'Dinero que LE PRESTARON al usuario y debe devolver. Primero PREGUNTA qué quiere (agregar el dinero a Finanzas, agendar la devolución o ambas) y llama a esta herramienta solo cuando haya elegido, con exactamente eso. NO guarda nada: el usuario confirma en una tarjeta. ' +
+      'Dinero que LE PRESTARON al usuario y debe devolver. Primero PREGUNTA qué quiere (agregar el dinero a Finanzas, agendar la devolución o registrarla en Deudas; puede combinar el dinero con una de las otras dos) y llama a esta herramienta solo cuando haya elegido, con exactamente eso. NO guarda nada: el usuario confirma en una tarjeta. ' +
       'No la uses si el dinero lo prestó él.',
     input_schema: {
       type: 'object',
@@ -364,7 +366,8 @@ export const TOOL_DEFS = [
         amount: { type: 'number', exclusiveMinimum: 0, description: 'Monto prestado, en unidades normales de la moneda.' },
         add_money: { type: 'boolean', description: 'true si eligió agregar el dinero a Finanzas.' },
         add_reminder: { type: 'boolean', description: 'true si eligió agendar la devolución.' },
-        due_date: { ...dateProp, description: 'Fecha de devolución YYYY-MM-DD (obligatoria con add_reminder).' },
+        add_debt: { type: 'boolean', description: 'true si eligió registrarla en Deudas. Sustituye al recordatorio: la fecha ya se ve en el Calendario.' },
+        due_date: { ...dateProp, description: 'Fecha de devolución YYYY-MM-DD (obligatoria con add_reminder o add_debt).' },
         stated_weekday: { type: 'integer', minimum: 0, maximum: 6, description: 'Día de la semana que dijo para la devolución: 0 = lunes … 6 = domingo.' },
         received_date: { ...dateProp, description: 'Fecha en que lo recibió; por defecto hoy. Nunca futura.' },
         repay_amount: { type: 'number', exclusiveMinimum: 0, description: 'Solo si devuelve un monto distinto (intereses).' },
@@ -439,6 +442,25 @@ export const TOOL_DEFS = [
         date: { ...dateProp, description: 'Fecha YYYY-MM-DD en que terminó; por defecto hoy. Nunca futura.' },
       },
       required: ['id', 'sale_amount'],
+    },
+  },
+  {
+    name: 'get_debts',
+    description: 'Lee las deudas del usuario (solo lectura): cuánto falta por pagar, cuota estimada, cuotas pagadas, intereses, próxima fecha, cuotas vencidas, si es deuda buena o mala y, en una buena, su avance frente al retorno de la inversión que financia. Úsalo para "¿cuánto debo?" o "¿cuánto me falta pagar de la laptop?", y SIEMPRE antes de propose_debt_payment: los ids salen de aquí.',
+    input_schema: { type: 'object', properties: {} },
+  },
+  {
+    name: 'propose_debt_payment',
+    description: 'Propone registrar un abono que el usuario YA pagó a una deuda activa ("aboné 100 a la laptop", "pagué la cuota del préstamo"). NO guarda nada: el usuario confirma en una tarjeta que muestra cuotas, saldo y próxima fecha. Se registra como gasto, así que no uses además propose_expense. Con el monto que dijo (amount), o con pay si dijo que pagó la cuota o todo. Si no lo dijo, o hay varias deudas y no está claro cuál, pregunta.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        id: { type: 'string', description: 'id exacto de get_debts.' },
+        amount: { type: 'number', exclusiveMinimum: 0, description: 'Monto abonado, en la moneda de la deuda. Solo si el usuario lo dijo.' },
+        pay: { type: 'string', enum: ['installment', 'all'], description: 'Sin amount: installment si pagó lo que faltaba de la cuota, all si pagó todo lo que faltaba.' },
+        date: { ...dateProp, description: 'Fecha YYYY-MM-DD en que pagó; por defecto hoy. Nunca futura.' },
+      },
+      required: ['id'],
     },
   },
 ]
@@ -1135,6 +1157,7 @@ export function spendGuard(name, input, { turnText = '', userText = '', today, f
 //   fixed: { id ('' = nuevo), name, day, amount, prevDay, prevAmount, startDate, skipSecond, currency }
 //   event: { title, date, note, color }          recordatorio en el Calendario
 //   extra: { amount, description, date, currency, loan }
+//   debt:  { name, amount, date (devolución), currency, debtType }     préstamo de un solo pago, sin interés, en Deudas
 
 const eventItem = (title, date, note, habits) => {
   const [item] = buildEventsProposal([{ title: title.slice(0, MAX_TITLE), date, note, color: 'amber' }], habits).items
@@ -1157,6 +1180,10 @@ export function buildFixedProposal(v, finance, habits, todayKey) {
 export function buildLoanProposal(v, finance, habits) {
   const dup = { amount: v.amount, date: v.received, description: `Préstamo${v.lender ? ` de ${v.lender}` : ''}` }
   const event = () => eventItem(`Devolver préstamo${v.lender ? ` a ${v.lender}` : ''}`, v.due, formatMoney(v.repay, finance.currency), habits)
+  if (v.addDebt) {
+    const debt = { key: itemKey(), type: 'debt', include: true, name: dup.description, amount: v.repay, date: v.due, currency: finance.currency, debtType: 'bad' }
+    return { kind: 'finance', items: [...(v.addMoney ? [{ ...buildIncomeProposal(dup, finance).items[0], loan: true, type: 'extra' }] : []), debt] }
+  }
   if (!v.addMoney) { const { type: _t, ...e } = event(); return { kind: 'events', items: [e] } }
   const income = buildIncomeProposal(dup, finance)
   income.items[0].loan = true
@@ -1164,9 +1191,9 @@ export function buildLoanProposal(v, finance, habits) {
 }
 
 // Al confirmar: revalida TODO lo marcado con los datos actuales antes de devolver nada.
-// -> { rule, extra, events, done: [textos] } o lanza Error.
+// -> { rule, extra, events, debt, done: [textos] } o lanza Error.
 export function financeOps(proposal, finance, habits, todayKey) {
-  const out = { rule: null, extra: null, events: [], done: [] }
+  const out = { rule: null, extra: null, events: [], debt: null, done: [] }
   const clean = (msg) => new Error(msg.replace(/ (?:Si el usuario|Usa los ids|No propongas).*$/, ''))
   for (const i of proposal.items.filter((x) => x.include)) {
     if (i.type === 'fixed') {
@@ -1179,6 +1206,14 @@ export function financeOps(proposal, finance, habits, todayKey) {
       const changes = [i.prevDay !== i.day && `día ${i.prevDay} → ${i.day}`, i.prevAmount !== i.amount && `${formatMoney(i.prevAmount, finance.currency)} → ${formatMoney(i.amount, finance.currency)}`].filter(Boolean)
       const next = fixedPreview(finance, todayKey, { ...i, startDate: start })?.next
       out.done.push(`${current ? `«${v.value.name}»: ${changes.join(', ') || 'actualizado'}` : `ingreso fijo «${v.value.name}», día ${i.day}, ${formatMoney(i.amount, finance.currency)}`}${next ? ` (próximo abono: ${longDate(next)})` : ''}`)
+    } else if (i.type === 'debt') {
+      if (i.currency !== finance.currency) throw new Error('Tu moneda principal cambió desde esta propuesta. Pídemelo de nuevo.')
+      if (i.date < todayKey) throw new Error('La fecha de devolución ya pasó. Pídemelo de nuevo con otra fecha.')
+      const draft = { name: i.name, principal: i.amount, currency: finance.currency, interestRate: 0, ratePeriod: 'annual', installmentsTotal: 1, installmentsPaid: 0, nextDueDate: i.date, debtType: i.debtType, block: DEFAULT_BLOCK[i.debtType] }
+      const wrong = debtError(draft, { finance })
+      if (wrong) throw new Error(wrong)
+      out.debt = draft
+      out.done.push(`deuda «${i.name}» de ${formatMoney(i.amount, finance.currency)}, vence el ${longDate(i.date)}`)
     } else if (i.type === 'extra') {
       const r = incomeOps({ items: [i] }, finance, todayKey)
       out.extra = r.extra
@@ -1203,12 +1238,13 @@ export function loanGuard(name, input, { turnText = '', userText = '', today }) 
   if (told?.future) return 'El usuario aún no recibió ese préstamo: no registres nada. Dile que te avise cuando lo reciba.'
   const recent = told || userText.split('\n').some((l) => parseLoan(l, day)?.dir === 'in')
   const choice = told ? told.choice : recent ? loanChoice(turnText, day) : null
-  if (told && !choice) return 'Le prestaron dinero y aún no eligió qué hacer. No propongas nada: pregunta si quiere (1) agregar el dinero a Finanzas, (2) agendar el recordatorio de devolución en el Calendario, o ambas.'
+  if (told && !choice) return 'Le prestaron dinero y aún no eligió qué hacer. No propongas nada: pregunta si quiere (1) agregar el dinero a Finanzas, (2) agendar el recordatorio de devolución en el Calendario, o (3) registrarla en Deudas en vez del recordatorio. Puede elegir 1 y 2, o 1 y 3.'
   if (name === 'propose_extra_income' && /\bprest(?:amo|ad[oa]s?)\b/.test(normName(input?.description))) return 'Para dinero prestado usa propose_loan, con lo que eligió el usuario.'
   if (!choice) return ''
   const wantsMoney = name === 'propose_extra_income' || (name === 'propose_loan' && input?.add_money === true)
   const wantsReminder = name === 'propose_events' || (name === 'propose_loan' && input?.add_reminder === true)
-  if ((wantsMoney && !choice.money) || (wantsReminder && !choice.reminder)) return `El usuario eligió solo ${choice.money ? 'agregar el dinero' : 'agendar la devolución'}: propón únicamente eso.`
+  const wantsDebt = name === 'propose_loan' && input?.add_debt === true
+  if ((wantsMoney && !choice.money) || (wantsReminder && !choice.reminder) || (wantsDebt && !choice.debt)) return `El usuario eligió solo ${[choice.money && 'agregar el dinero', choice.reminder && 'agendar la devolución', choice.debt && 'registrarla en Deudas'].filter(Boolean).join(' y ')}: propón únicamente eso.`
   return ''
 }
 
@@ -1228,13 +1264,15 @@ function currencyGuard(name, { turnText = '', userText = '', finance }) {
 }
 
 // ---------- Ejecutor ----------
-// ctx: { getRecentIncome() (opcional: ver recentIncome en spending.js), getTurnText() (opcional: mensaje del usuario de este turno), getUserText() (opcional: últimos mensajes del usuario, para respetar títulos entre comillas), getHabits(), getArchive() (opcional), getCompletions(), isDone(id, date), getFinance(), getInvestments() y quoteOf(inv) (opcionales), getToday(), getStats(): { habits, completions, archive, slips, finance, today, stats } } — se leen en cada llamada (datos actuales).
+// ctx: { getRecentIncome() (opcional: ver recentIncome en spending.js), getTurnText() (opcional: mensaje del usuario de este turno), getUserText() (opcional: últimos mensajes del usuario, para respetar títulos entre comillas), getHabits(), getArchive() (opcional), getCompletions(), isDone(id, date), getFinance(), getInvestments(), getDebts() y quoteOf(inv) (opcionales), getToday(), getStats(): { habits, completions, archive, slips, finance, today, stats } } — se leen en cada llamada (datos actuales).
 // Devuelve { type: 'result', content, isError } o { type: 'proposal', proposal }.
 export function createToolRunner(ctx) {
   const err = (message) => ({ type: 'result', content: { error: message }, isError: true })
   // Un nombre entre comillas o de un hábito que ya existe se respeta aunque lleve una duración.
   const keep = (name) => quotedTexts(ctx.getUserText?.() || '').map(normName).includes(normName(name)) || ctx.getHabits().some((h) => normName(h.name) === normName(name))
   const investments = () => ctx.getInvestments?.() || { items: [] }
+  const debts = () => ctx.getDebts?.() || { items: [] }
+  const brief = (finance, today) => { const debt = debtsBrief(debts(), finance, today, periodOf(finance.period, fromKey(today))); return debt ? { deudas: debt } : {} }
   const run = (name, input) => {
     const today = ctx.getToday()
     try {
@@ -1246,6 +1284,8 @@ export function createToolRunner(ctx) {
       if (spend) return err(spend)
       const invest = investGuard(name, input, { turnText: ctx.getTurnText?.(), userText: ctx.getUserText?.(), today, investments: investments() })
       if (invest) return err(invest)
+      const debt = debtGuard(name, input, { turnText: ctx.getTurnText?.(), userText: ctx.getUserText?.(), today, debts: debts(), finance: ctx.getFinance() })
+      if (debt) return err(debt)
       const money = currencyGuard(name, { turnText: ctx.getTurnText?.(), userText: ctx.getUserText?.(), finance: ctx.getFinance() })
       if (money) return err(money)
       const closed = pastGuard(name, ctx.getTurnText?.(), fromKey(today))
@@ -1256,11 +1296,11 @@ export function createToolRunner(ctx) {
           return v.ok ? { type: 'result', content: hideArchived(getSchedule(ctx.getHabits(), ctx.isDone, v.value, { archive: ctx.getArchive?.() || [], today }), ctx.getArchivedYear) } : err(v.error)
         }
         case 'get_finance_snapshot':
-          return { type: 'result', content: financeSnapshot(ctx.getFinance(), today) }
+          return { type: 'result', content: { ...financeSnapshot(ctx.getFinance(), today), ...brief(ctx.getFinance(), today) } }
         case 'check_purchase': {
           const finance = ctx.getFinance()
           const v = validatePurchase(input, finance.tags)
-          return v.ok ? { type: 'result', content: checkPurchase(finance, today, v.value) } : err(v.error)
+          return v.ok ? { type: 'result', content: { ...checkPurchase(finance, today, v.value), ...brief(finance, today) } } : err(v.error)
         }
         case 'propose_events': {
           const v = validateEvents(input, today, { keep })
@@ -1354,7 +1394,7 @@ export function createToolRunner(ctx) {
           return v.ok ? { type: 'proposal', proposal: buildClosingDayProposal(ctx.getStats(), v.value) } : err(v.error)
         }
         case 'get_investments':
-          return { type: 'result', content: investmentsReport(investments(), ctx.getFinance(), ctx.quoteOf || (() => null), today) }
+          return { type: 'result', content: investmentsReport(investments(), ctx.getFinance(), ctx.quoteOf || (() => null), today, debts()) }
         case 'propose_investment_return': {
           const v = validateReturn(input, investments(), today)
           return v.ok ? { type: 'proposal', proposal: buildIncomeProposal(v.value, ctx.getFinance()) } : err(v.error)
@@ -1362,6 +1402,16 @@ export function createToolRunner(ctx) {
         case 'propose_close_investment': {
           const v = validateClose(input, investments(), ctx.getFinance(), today)
           return v.ok ? { type: 'proposal', proposal: buildCloseProposal(v.value, ctx.getFinance(), itemKey()) } : err(v.error)
+        }
+        case 'get_debts': {
+          const finance = ctx.getFinance()
+          const period = periodOf(finance.period, fromKey(today))
+          return { type: 'result', content: debtsReport(debts(), finance, investments(), today, { summary: periodSummary(finance, period, today), period }) }
+        }
+        case 'propose_debt_payment': {
+          const turn = ctx.getTurnText?.() || ''
+          const v = validatePayment(input, debts(), ctx.getFinance(), today, /\d/.test(turn) ? turn : (ctx.getUserText?.() || '').split('\n').slice(-3).join('\n'))
+          return v.ok ? { type: 'proposal', proposal: buildPaymentProposal(v.value, itemKey()) } : err(v.error)
         }
         default:
           return err(`Herramienta desconocida: ${String(name).slice(0, 40)}.`)

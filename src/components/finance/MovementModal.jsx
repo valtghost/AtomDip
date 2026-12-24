@@ -6,11 +6,12 @@ import Modal, { Field, ModalFooter, fieldCls } from './Modal.jsx'
 import { DATE_RE } from '../../lib/finance.js'
 import { MoneyFields, useMoneyInput } from './MoneyFields.jsx'
 import ReturnLink from './ReturnLink.jsx'
+import DebtLink from './DebtLink.jsx'
 
 // Crear / editar un gasto (kind="expense"), un ingreso extra (kind="extra") o editar un abono de
 // ingreso fijo ya registrado (kind="income"). Editar un movimiento automático no lo duplica:
 // conserva su ruleId y su fecha de ocurrencia.
-export default function MovementModal({ kind, item, defaultDate, finance, investments = [], linkTo, onSave, onDelete, onClose }) {
+export default function MovementModal({ kind, item, defaultDate, finance, investments = [], debts = [], linkTo, onSave, onDelete, onClose }) {
   const isExpense = kind === 'expense'
   const isIncome = kind === 'income'
   const money = useMoneyInput(item, finance, item)
@@ -21,6 +22,11 @@ export default function MovementModal({ kind, item, defaultDate, finance, invest
   const [isReturn, setIsReturn] = useState(!!linked)
   const [investmentId, setInvestmentId] = useState(linked?.id || '')
   const returnOf = isReturn && !locked ? investments.find((x) => x.id === investmentId) : undefined
+  // Abono a una deuda (solo gastos). El vínculo con una que ya no existe se conserva y no cambia nada.
+  const owed = isExpense ? debts.find((x) => x.id === item?.debtId) : undefined
+  const [isPayment, setIsPayment] = useState(!!owed)
+  const [debtId, setDebtId] = useState(owed?.id || '')
+  const paymentOf = isPayment ? debts.find((x) => x.id === debtId) : undefined
   const [description, setDescription] = useState(item?.description || '')
   const [block, setBlock] = useState(item?.block || '')
   const [tag, setTag] = useState(item?.tag || '')
@@ -32,6 +38,7 @@ export default function MovementModal({ kind, item, defaultDate, finance, invest
     if (!DATE_RE.test(date)) errs.date = 'Elige una fecha válida.'
     if (isExpense && !block) errs.block = 'Elige a qué bloque pertenece.'
     if (isReturn && !locked && !returnOf) errs.investment = 'Elige la inversión.'
+    if (isPayment && !paymentOf) errs.debt = 'Elige la deuda.'
     if (kind === 'extra' && !description.trim() && !returnOf) errs.description = 'Describe de dónde viene este ingreso.'
     setErrors(errs)
     if (Object.keys(errs).length) return
@@ -39,7 +46,8 @@ export default function MovementModal({ kind, item, defaultDate, finance, invest
       ...(item?.id ? { id: item.id } : {}),
       ...money.payload(),
       date,
-      description: description.trim() || (returnOf ? `Retorno: ${returnOf.name}` : ''),
+      description: description.trim() || (returnOf ? `Retorno: ${returnOf.name}` : paymentOf ? `Abono: ${paymentOf.name}` : ''),
+      ...(paymentOf ? { debtId: paymentOf.id } : owed ? { debtId: null } : {}),
       ...(returnOf ? { investmentId: returnOf.id } : linked && !locked ? { investmentId: null } : {}),
       ...(isExpense ? { block, tag } : {}),
     })
@@ -81,6 +89,12 @@ export default function MovementModal({ kind, item, defaultDate, finance, invest
       {kind === 'extra' && (
         <ReturnLink investments={investments} linked={linked} finance={finance} checked={isReturn} value={investmentId} error={errors.investment}
           onToggle={(v) => { setIsReturn(v); clear('investment') }} onSelect={(v) => { setInvestmentId(v); clear('investment') }} />
+      )}
+
+      {isExpense && (
+        <DebtLink debts={debts} linked={owed} finance={finance} checked={isPayment} value={debtId} error={errors.debt}
+          draft={money.baseCents > 0 && DATE_RE.test(date) ? { id: item?.id, amount: money.baseCents, date, ...(money.foreign ? { fx: { amount: money.cents, currency: money.currency, rate: money.rateValue } } : {}) } : null}
+          onToggle={(v) => { setIsPayment(v); clear('debt') }} onSelect={(v) => { setDebtId(v); if (!block) setBlock(debts.find((x) => x.id === v)?.block || ''); clear('debt') }} />
       )}
 
       {isExpense && <BlockPicker value={block} onChange={(b) => { setBlock(b); setErrors((x) => ({ ...x, block: '' })) }} error={errors.block} />}

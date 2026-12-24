@@ -9,6 +9,7 @@ import { createRemote } from './remote.js'
 import { isValidCurrency } from '../fx.js'
 import { importGoals } from '../goals.js'
 import { importInvestments } from '../investments.js'
+import { importDebts } from '../debts.js'
 import { cleanName, mergeProfile } from '../profile.js'
 import { createYearActions } from '../yearActions.js'
 
@@ -239,9 +240,9 @@ export function useCloud({ data, dipas, clearTimers }) {
       await lock(() => {
         const now = core.local.read()
         core.local.addBackup(b.owner, 'restore', now)
-        // Restaurar no reabre ni quita metas, ni quita inversiones ni lo ganado en el perfil: se unen con lo de ahora.
-        const { goals, investments, profile } = b.doc
-        core.local.write({ ...b.doc, ...(goals ? { goals: importGoals(now.goals, goals) } : {}), ...(investments ? { investments: importInvestments(now.investments, investments) } : {}), ...(profile ? { profile: mergeProfile(now.profile, profile) } : {}) })
+        // Restaurar no reabre ni quita metas, ni quita inversiones, deudas ni lo ganado en el perfil: se unen con lo de ahora.
+        const { goals, investments, debts, profile } = b.doc
+        core.local.write({ ...b.doc, ...(goals ? { goals: importGoals(now.goals, goals) } : {}), ...(investments ? { investments: importInvestments(now.investments, investments) } : {}), ...(debts ? { debts: importDebts(now.debts, debts) } : {}), ...(profile ? { profile: mergeProfile(now.profile, profile) } : {}) })
       })
       live.current.clearTimers()
       refreshBackups()

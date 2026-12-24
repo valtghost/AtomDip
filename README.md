@@ -54,7 +54,7 @@ Pestaña *Finanzas*, junto a *Hoy* y *Calendario*.
 - **Ingresos fijos** (sección propia, justo antes de *Gastos fijos* y con el mismo aspecto): puedes tener **varios**. Cada uno es *un nombre, un monto y un día del mes* (p. ej. `Depa 2B – Carlos`, `S/ 950.00`, día 10). Ese día se registra solo un abono **Automático** que se suma al disponible y queda en el historial. Cada fila muestra `Día N · próximo <fecha>`, el monto en verde, y el botón «⋯» despliega el interruptor para pausar/activar, **Editar**, **Duplicar** y eliminar (los abonos ya registrados se quedan). El encabezado muestra el total mensual de los activos y lo que aún falta por llegar en el periodo. Si cobras dos veces al mes, crea dos ingresos (o duplica uno y cambia el día). Ejemplo: quien alquila tres departamentos crea tres ingresos, días 3, 10 y 25, cada uno con su monto.
   - El modal pide solo nombre, monto y día; la fecha de inicio está en *Opciones avanzadas* (por defecto hoy). Si el día de este mes ya pasó, el modal avisa de que ese abono no se registrará, salvo que elijas una fecha de inicio anterior (entonces se registra al guardar).
 - **Ingresos extra**: monto, fecha y descripción. Se suman al periodo según su fecha.
-- **Gastos fijos**: alquiler, servicios, suscripciones… con nombre, monto, bloque del método y etiqueta opcional, día del mes y, tras «⋯», interruptor activar/pausar, editar y eliminar. Encima de la lista, una línea dice si caben en tu ingreso o qué bloque se pasa; al abrirla sale el detalle. El día indicado se registra solo un gasto **Automático** que descuenta del disponible y entra al historial y al presupuesto.
+- **Pagos recurrentes** (los «gastos fijos» de las reglas de abajo): alquiler, servicios, membresías… con nombre, monto, bloque del método y etiqueta opcional, día del mes y, tras «⋯», interruptor activar/pausar, editar y eliminar. Encima de la lista, una línea dice si caben en tu ingreso o qué bloque se pasa; al abrirla sale el detalle. El día indicado se registra solo un gasto **Automático** que descuenta del disponible y entra al historial y al presupuesto.
 - **Reglas de la programación automática** (ingresos fijos y gastos fijos):
   - *Fin de mes*: si el día no existe en el mes (29, 30 o 31 en meses cortos), se ejecuta el último día de ese mes (28 o 29 de febrero según el año).
   - *Fecha de inicio*: por defecto hoy. Si el día de este mes ya pasó, no se registra hacia atrás, salvo que elijas una fecha de inicio anterior.
@@ -83,9 +83,9 @@ Pestaña *Finanzas*, junto a *Hoy* y *Calendario*.
   - *Sin días de pago* (antiguo modo clásico): se crea `Ingreso fijo` con el monto mensual el día 1 (en vista quincenal, dos ingresos, día 1 y día 16, con la mitad cada uno) que empieza el 1.º del mes actual; se registra a lo sumo el abono de este mes, así que el periodo actual muestra lo mismo que antes. Los periodos anteriores, que antes calculaban el ingreso sin guardarlo, ahora muestran solo lo realmente registrado (sin ingreso fijo). Si ya había abonos este mes, no se genera el del día 1.
 - Los montos se guardan en centavos (enteros) para evitar errores de redondeo.
 
-### Suscripciones y pagos fijos
+### Pagos recurrentes
 
-Una sola subsección de *Finanzas*, con el total comprometido al mes (también por bloque y por moneda) y dos listas: **pagos fijos** y **suscripciones** (gastos fijos marcados como tales, **mensuales** o **anuales**, con su mes de cobro). Cada registro lleva nombre, monto, moneda, bloque y día de cobro, y se carga solo con las reglas de arriba. La anual cuenta 1/12 al mes y se cobra entera en su mes. Desde 3 días antes de un cobro aparece un aviso discreto en *Finanzas* y en *Hoy* («Netflix se cobra en 2 días»).
+Una sola lista en *Finanzas*, con filtros *Todos · Fijos · Suscripciones*, subtotales y el total comprometido al mes en tu moneda principal (también por bloque y por moneda; las cuotas de *Deudas* van en su propia línea). Cada pago es **Fijo** (obligaciones y servicios base) o **Suscripción** (membresías y apps, **mensuales** o **anuales**, con su mes de cobro), y el tipo se cambia al editarlo. Cada registro lleva nombre, monto, moneda, bloque y día de cobro, y se carga solo con las reglas de arriba. La anual cuenta 1/12 al mes y se cobra entera en su mes. Desde 3 días antes de un cobro aparece un aviso discreto en *Finanzas* y en *Hoy* («Netflix se cobra en 2 días»).
 
 ### Inversiones
 
@@ -97,6 +97,16 @@ Subsección de *Finanzas* (*Resumen · Inversiones · Historial*), sin pestaña 
 - **Estadísticas de inversión**: costo, devuelto, valor, resultado, rendimiento sobre el costo y días desde la compra (promedio anual solo desde un año). Describe lo que pasó; no es asesoría ni pronóstico.
 - **Precios**: apagados hasta que aceptas el aviso, y con interruptor. Solo se consultan con *Inversiones* abierta: cripto en Coinbase y metales en gold-api.com (reciben el símbolo y tu IP, nunca montos ni nombres). Cada precio dice si está en línea, es el último conocido (con su hora) o lo escribiste tú; sin precio no se muestra valor. Las acciones van a mano salvo que configures un servidor propio (ver *Publicar*).
 - **Dipas** puede proponer un retorno o el cierre de una inversión, siempre con tarjeta de confirmación.
+
+### Deudas
+
+Subsección de *Finanzas*. Sin deudas activas dice «Sin deudas por el momento.» Se anota nombre, capital, moneda, tasa (vacía = 0 %; **anual/TEA** o **mensual**), cuotas en total y ya pagadas, próxima fecha y tipo.
+
+- **Cálculo**: cuota fija (sistema francés); la TEA pasa a mensual con `(1 + TEA)^(1/12) − 1` y la última cuota absorbe el redondeo. Muestra cuota estimada, interés pagado y por venir, y lo que falta. **Es una estimación**: no incluye seguros, comisiones ni mora; manda el cronograma de quien prestó.
+- **Abonos**: *Registrar abono* enseña qué cambia y pide confirmar. Cada abono es un gasto vinculado: si lo corriges o borras, la deuda se recalcula. Un monto menor queda a cuenta y no mueve la fecha; uno mayor adelanta cuotas. No se puede abonar más de lo que falta. *Dar por pagada* no registra ningún gasto y se puede reabrir.
+- **Deuda mala** (consumo): sus abonos cuentan en *Gustos*. Allí ves cuánto se fue en deudas y cuánto queda para gustos nuevos, y sale en el veredicto del mes y del año. Si el nombre parece una necesidad (salud, estudios), la app lo avisa y ofrece *Necesidades*; no lo cambia sola.
+- **Deuda buena** (financia una inversión o proyecto): sus abonos van en *Ahorro / Inversión*, sin contar como ahorro para tus metas. Mientras se paga, la tarjeta de la inversión dice cuánto falta para pagar la deuda, frente a lo que ya devolvió.
+- **Avisos**: la próxima cuota sale en *Finanzas*, *Hoy* y *Calendario*. Las cuotas no se cargan solas ni se descuentan del disponible hasta que registras el abono.
 
 ### Otras monedas
 
@@ -222,6 +232,7 @@ Botón flotante **Dipas** (abajo a la derecha). En el móvil abre una hoja casi 
 - **Gastos**: «gasté 20 en taxi», «lo gasté en cerveza», «tuve un accidente y gasté 300» (ver *Gastos desde el chat*).
 - **Eliminar un gasto fijo**: «me salí del gym, elimina ese gasto fijo» (ver *Eliminar un gasto fijo desde el chat*).
 - **Ingresos fijos**: «cambia mi sueldo a los días 2 de cada mes», «el lunes me pagan mi sueldo, me van a empezar a pagar los 20» (ver *Ingresos fijos desde el chat*).
+- **Deudas**: «¿cuánto debo?», «aboné 100 a la laptop», «pagué la cuota del préstamo». Si hay varias y no dices cuál, o falta el monto, pregunta; el abono se confirma en una tarjeta. Con IA: `get_debts` y `propose_debt_payment`.
 - **Préstamos**: «me han prestado 135 y los tengo que devolver el 22 de enero» (ver *Préstamos desde el chat*).
 - **Carpetas y rutinas**: «crea una carpeta Brazo los lunes con curl, press y fondos», «dame una rutina de gym» (ver *Carpetas, rutinas y temporizadores desde el chat*).
 - **Temporizadores**: «voy a meditar 15 minutos», «voy a leer un libro hoy», «establece un temporizador de una hora, voy a leer».
@@ -287,7 +298,7 @@ Botón flotante **Dipas** (abajo a la derecha). En el móvil abre una hoja casi 
 
 ### Préstamos desde el chat
 
-- **Pregunta antes de proponer**: 1) agregar el monto como dinero disponible en Finanzas, 2) agendar la devolución en el Calendario. Responde «1», «la 2», «solo agenda la deuda», «nomás el recordatorio», «solo agrega el dinero», «ambas»…: la tarjeta lleva **solo** lo elegido. Con «ambas», una tarjeta con dos elementos que puedes desmarcar. Si faltan el monto o la fecha, los pide.
+- **Pregunta antes de proponer**: 1) agregar el monto como dinero disponible en Finanzas, 2) agendar la devolución en el Calendario, 3) registrarla en *Deudas* en vez del recordatorio (un solo pago, sin interés; eliges si es buena o mala). También «1 y 3». Responde «1», «la 2», «solo agenda la deuda», «nomás el recordatorio», «solo agrega el dinero», «ambas»…: la tarjeta lleva **solo** lo elegido. Con «ambas», una tarjeta con dos elementos que puedes desmarcar. Si faltan el monto o la fecha, los pide.
 - **El dinero** entra como ingreso extra «Préstamo», con fecha de hoy (o la pasada que digas). Suma al disponible y **también a la base del 50/30/20**, como cualquier extra; la tarjeta lo avisa. **El recordatorio** es un evento de un día, «Devolver préstamo», con el monto en la nota.
 - **Si prestaste tú** («le presté 100 a Juan»), es una salida: no se registra como ingreso; ofrece un recordatorio para cobrarlo. «Me van a prestar» tampoco registra nada todavía.
 - Con IA: herramienta `propose_loan`. Además de las reglas del prompt, el código rechaza cualquier propuesta hasta que elijas, y lo que no elegiste (`loanGuard` en `tools.js`).
@@ -520,7 +531,7 @@ Para desarrollo, copia `.env.example` como `.env.local` (git lo ignora) y comple
 
 **Plan gratuito**: un proyecto con poca actividad durante unos 7 días se pausa; se reactiva desde el panel ([detalles](https://supabase.com/docs/guides/platform/free-project-pausing)). Mientras tanto la app sigue con los datos del navegador y los cambios quedan pendientes.
 
-**Al cambiar el formato de los datos**, sube `SCHEMA` en `src/lib/cloud/document.js`: así una app antigua deja de sincronizar en vez de borrar campos que no conoce. Ahora es la 13 (el nombre y más insignias; la 12 trajo el perfil; la 11, las inversiones; la 10, metas, notas y diario, resúmenes y archivado anual, otras monedas y suscripciones; la 9 trajo los mensajes de Dipas dictados o con foto; la 8 trajo el modo claro y familias de temas; la 7 trajo la apariencia; la 6 trajo la hora en hábitos, carpetas y subtareas; la 5 trajo los hábitos a dejar o moderar y los cierres de Finanzas; la 4 trajo las versiones pasadas de los hábitos; la 3 trajo estadísticas y la 2, bloques y etiquetas); los documentos anteriores se convierten al leerlos y **no hace falta volver a ejecutar el SQL**. Un dispositivo con la app antigua abierta avisará de que hay que recargarla.
+**Al cambiar el formato de los datos**, sube `SCHEMA` en `src/lib/cloud/document.js`: así una app antigua deja de sincronizar en vez de borrar campos que no conoce. Ahora es la 14 (deudas; la 13 trajo el nombre y más insignias; la 12 trajo el perfil; la 11, las inversiones; la 10, metas, notas y diario, resúmenes y archivado anual, otras monedas y suscripciones; la 9 trajo los mensajes de Dipas dictados o con foto; la 8 trajo el modo claro y familias de temas; la 7 trajo la apariencia; la 6 trajo la hora en hábitos, carpetas y subtareas; la 5 trajo los hábitos a dejar o moderar y los cierres de Finanzas; la 4 trajo las versiones pasadas de los hábitos; la 3 trajo estadísticas y la 2, bloques y etiquetas); los documentos anteriores se convierten al leerlos y **no hace falta volver a ejecutar el SQL**. Un dispositivo con la app antigua abierta avisará de que hay que recargarla.
 
 ## Correr en local
 
@@ -594,7 +605,7 @@ AtomDip/
 │   │   ├── GoalsView.jsx          # Hábitos › Metas
 │   │   ├── NotesView.jsx          # Hábitos › Notas y diario
 │   │   ├── YearView.jsx           # Estadísticas › Año: resumen, descarga, reabrir, borrar y recuperar
-│   │   ├── finance/               # Modales y bloques de Finanzas (50/30/20, gastos, ingresos y gastos fijos, suscripciones, monedas, etiquetas, historial)
+│   │   ├── finance/               # Modales y bloques de Finanzas (50/30/20, gastos, ingresos fijos, pagos recurrentes, inversiones, deudas, monedas, etiquetas, historial)
 │   │   ├── CalendarView.jsx       # Calendario mensual/semanal y detalle del día
 │   │   ├── CalendarFinance.jsx    # Ingresos y gastos en el calendario (marcas, líneas y detalle)
 │   │   ├── HabitList.jsx          # Lista de hábitos (marcar o gestionar)
@@ -613,10 +624,10 @@ AtomDip/
 │       ├── cloud/                 # Cuenta y sincronización: document.js (qué se sube y huellas), engine.js (reglas), local.js (navegador y copias), remote.js (tabla), auth.js, client.js, config.js, useCloud.js
 │       ├── dipas/                 # Dipas: client.js (bucle de herramientas común, con streaming), tools.js (herramientas y check_purchase),
 │       │   │                      # schemas.js (validación), prompt.js (prompt del sistema y de búsqueda web), history.js (historial, claves, migración),
-│       │   │                      # fixedIncome.js (efecto de crear o cambiar un ingreso fijo), spending.js (clasificar gastos, monto sugerido, gastos fijos), monthly.js (estadísticas y tarjetas de cierre), investing.js (inversiones), engine.js (motor inicial y respaldo a Local), useDipas.js
+│       │   │                      # fixedIncome.js (efecto de crear o cambiar un ingreso fijo), spending.js (clasificar gastos, monto sugerido, gastos fijos), monthly.js (estadísticas y tarjetas de cierre), investing.js (inversiones), debting.js (deudas), engine.js (motor inicial y respaldo a Local), useDipas.js
 │       │   │                      # providers/ (adaptadores, stream.js: SSE y fuentes web), media/ (voz y fotos: audio.js, files.js, turns.js, schedule.js), local/ (modo Local: dialog.js + reglas)
 │       │   ├── providers/         # config.js (proveedores y modelos), gemini.js, groq.js, anthropic.js, local.js, errors.js
-│       │   └── local/             # Modo Local: text.js, dates.js, events.js, schedule.js, purchase.js, format.js, router.js, match.js (búsqueda difusa), delete.js (borrar), income.js (ingresos extra), spend.js (gastos), dropFixed.js (eliminar un gasto fijo), fixed.js (ingresos fijos), loan.js (préstamos), monthly.js (estadísticas), plan.js (planes de mejora), mark.js (pedidos de marcar o corregir un día), invest.js (inversiones), folder.js (carpetas), routine.js (rutinas), timer.js y duration.js (temporizadores),
+│       │   └── local/             # Modo Local: text.js, dates.js, events.js, schedule.js, purchase.js, format.js, router.js, match.js (búsqueda difusa), delete.js (borrar), income.js (ingresos extra), spend.js (gastos), dropFixed.js (eliminar un gasto fijo), fixed.js (ingresos fijos), loan.js (préstamos), monthly.js (estadísticas), plan.js (planes de mejora), mark.js (pedidos de marcar o corregir un día), invest.js (inversiones), debt.js (deudas), folder.js (carpetas), routine.js (rutinas), timer.js y duration.js (temporizadores),
 │       │                          # titles.js (títulos), tasks.js (separar tareas), habit.js, rename.js, move.js, edit.js (diálogo), context.js (lo último mencionado), amend.js (corregir la tarjeta pendiente)
 │       ├── goals.js               # Metas: reglas, puntos, constancia y unión (useGoals.js: estado; goalLinks.js: avance y avisos de sus hábitos)
 │       ├── level.js, badges.js, activities.js, progress.js  # Perfil: curva de XP y tramos, insignias y cálculo desde el historial
@@ -624,7 +635,8 @@ AtomDip/
 │       ├── selection.js           # Selección múltiple de hábitos
 │       ├── notes.js               # Notas y diario: límites, validación y unión (useNotes.js: estado)
 │       ├── fx.js                  # Otras monedas: conversión, tipos por confirmar y desglose
-│       ├── subs.js                # Suscripciones
+│       ├── subs.js                # Pagos recurrentes: tipos, subtotales y próximos cobros
+│       ├── debts.js               # Deudas: cuotas, intereses, saldo, comparación con el retorno y unión (useDebts.js: acciones)
 │       ├── investments.js         # Inversiones: retornos, valor, cierre y unión (useInvestments.js: acciones junto con Finanzas)
 │       ├── prices.js              # Precios de cripto y metales, su caché y su estado (usePrices.js: solo con Inversiones abierta)
 │       ├── years.js               # Resumen anual, veredicto y avisos (useYears.js: estado; yearReport.js: HTML descargable)

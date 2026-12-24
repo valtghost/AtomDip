@@ -145,11 +145,11 @@ export function removeGoal(goals, id, today) {
 
 // ---------- Metas de ahorro ----------
 
-// Lo apartado en Ahorro / Inversión: [{ date, tag, amount }]. Incluye lo que resume un año borrado (purge.js).
+// Lo apartado en Ahorro / Inversión: [{ date, tag, amount }]. Pagar una deuda no es ahorrar. Incluye lo que resume un año borrado (purge.js).
 export function savingsOf(finance) {
   const past = []
   for (let m = finance.purged; m; m = m.prev) past.push(...(m.saved || []))
-  return [...past, ...finance.expenses.filter((e) => e.block === 'savings')]
+  return [...past, ...finance.expenses.filter((e) => e.block === 'savings' && !e.debtId)]
 }
 
 // -> { saved, reached: 'YYYY-MM-DD' en que se llegó al monto o '' }

@@ -5,6 +5,8 @@ import { Bar } from './BudgetSummary.jsx'
 import { Segmented, Switch } from './Modal.jsx'
 import Select from '../Select.jsx'
 import { CloseModal, InvestmentModal, PriceModal, currencyCodes } from './InvestmentModals.jsx'
+import { DebtVsReturn } from './Debts.jsx'
+import { debtsOfInvestment } from '../../lib/debts.js'
 import Outcome from './Outcome.jsx'
 import { rowAction } from '../Menu.jsx'
 import { usePrices } from '../../lib/usePrices.js'
@@ -26,7 +28,7 @@ const rateNote = (finance, currency) => {
 const priceText = (price, currency) => (price < 100_000_000 ? `${scaledText(price)} ${currency}` : formatMoney(Math.round(price / 1_000_000), currency))
 
 // Subvista de Finanzas. usePrices vive solo aquí: nada se consulta fuera de esta vista.
-export default function Investments({ invest, finance, today, onReturn, onRates, onCurrency, needsCurrency }) {
+export default function Investments({ invest, debts, finance, today, onReturn, onRates, onCurrency, needsCurrency }) {
   const items = invest.investments.items
   const prices = usePrices(items)
   const [view, setView] = useState('list') // 'list' | 'stats'
@@ -75,9 +77,12 @@ export default function Investments({ invest, finance, today, onReturn, onRates,
               <ul className="space-y-3 lg:grid lg:grid-cols-2 lg:items-start lg:gap-3 lg:space-y-0">
                 {list.map((inv) => {
                   const p = position(inv, finance, { quote: prices.quoteOf(inv), today })
+                  // Financiada con una deuda buena sin terminar: lo que importa es cuánto falta para pagarla, no para recuperar el costo.
+                  const owed = inv.status === 'active' ? debtsOfInvestment(inv.id, debts, finance, today) : []
+                  const debt = owed.length > 0 && owed.map((x) => <DebtVsReturn key={x.debt.id} d={x.debt} s={x.status} finance={finance} investments={items} titled />)
                   return view === 'stats'
-                    ? <StatsCard key={inv.id} inv={inv} p={p} />
-                    : <Card key={inv.id} inv={inv} p={p} finance={finance} prices={prices} invest={invest} run={run} onRates={onRates} onReturn={onReturn} open={(type) => setModal({ type, id: inv.id })} />
+                    ? <StatsCard key={inv.id} inv={inv} p={p} debt={debt} />
+                    : <Card key={inv.id} inv={inv} p={p} debt={debt} finance={finance} prices={prices} invest={invest} run={run} onRates={onRates} onReturn={onReturn} open={(type) => setModal({ type, id: inv.id })} />
                 })}
               </ul>
             </div>
@@ -154,7 +159,7 @@ function Prices({ prices }) {
   )
 }
 
-function Card({ inv, p, finance, prices, invest, run, onRates, onReturn, open }) {
+function Card({ inv, p, debt, finance, prices, invest, run, onRates, onReturn, open }) {
   const closed = inv.status === 'closed'
   const [reopening, setReopening] = useState(false)
   const quote = prices.quoteOf(inv)
@@ -184,7 +189,7 @@ function Card({ inv, p, finance, prices, invest, run, onRates, onReturn, open })
           <Outcome result={conv(p.pnl)} text={resultText(conv(p.pnl), shown)} />
           {p.drift && <p className="text-xs text-warn" role="status">Sus movimientos ya no coinciden con las cifras del cierre. Reábrela y vuelve a terminarla.</p>}
         </>
-      ) : (
+      ) : debt || (
         <div className="space-y-1.5">
           <Bar value={p.progress} max={100} color="rgb(var(--ok))" label={`${inv.name}: ${p.progress} % del costo recuperado`} />
           <p className="font-medium">{recoveryText(view)}</p>
@@ -241,7 +246,7 @@ function Card({ inv, p, finance, prices, invest, run, onRates, onReturn, open })
 }
 
 // Cifras en la moneda principal, desde la fecha de compra.
-function StatsCard({ inv, p }) {
+function StatsCard({ inv, p, debt }) {
   const money = (c) => formatMoney(c, p.currency)
   const closed = inv.status === 'closed'
   const pct = (v) => `${v > 0 ? '+' : ''}${String(v).replace('.', ',')} %`
@@ -251,13 +256,13 @@ function StatsCard({ inv, p }) {
         <h3 className="break-words font-medium">{inv.name}</h3>
         <p className="text-xs muted">Desde {day(inv.buyDate)} · {p.days} día{p.days === 1 ? '' : 's'}</p>
       </div>
-      {closed ? <Outcome result={p.pnl} text={resultText(p.pnl, p.currency)} /> : <p className="font-medium">{verdictText(p)}</p>}
+      {closed ? <Outcome result={p.pnl} text={resultText(p.pnl, p.currency)} /> : debt || <p className="font-medium">{verdictText(p)}</p>}
       <dl className="grid grid-cols-2 gap-3">
         <Figure label="Costo" value={money(p.cost)} />
         <Figure label="Devuelto" value={money(p.returned)} />
         {!closed && <Figure label="Valor actual" value={p.value == null ? 'Sin valor' : money(p.value)} />}
         {p.partial
-          ? <Figure label="Por recuperar" value={money(p.missing)} note="sin valor actual" />
+          ? !debt && <Figure label="Por recuperar" value={money(p.missing)} note="sin valor actual" />
           : <Figure label={closed ? 'Resultado final' : 'Resultado estimado'} value={`${p.pnl > 0 ? '+' : ''}${money(p.pnl)}`} />}
         {!p.partial && <Figure label="Rendimiento sobre el costo" value={pct(p.roi)} note="acumulado, no una promesa" />}
         {p.yearly != null && <Figure label="Promedio simple por año" value={pct(p.yearly)} note="de lo ya ocurrido" />}

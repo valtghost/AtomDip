@@ -6,6 +6,7 @@
 // después da lo mismo, y un reloj adelantado se corrige solo al volver a su hora.
 import { improvementPlan, moneyStep } from './plans.js'
 import { balances, isValidCurrency, MAX_CENTS } from './fx.js'
+import { DEBT_STEPS, debtVerdict, wantsDebtSpent } from './debts.js'
 import { cycleStats, own, weakBlocks } from './financeStats.js'
 import { goalStats, isFail, OUTCOMES, resolveGoals, REWARD } from './goals.js'
 import { fromKey, isValidKey } from './dates.js'
@@ -84,6 +85,7 @@ export function buildSummary({ habits: h, finance, stats, goals: saved }, year, 
       blocks: Object.fromEntries(BLOCK_IDS.map((b) => [b, sum(expenses.filter((e) => e.block === b))])),
       tags: [...tags].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).slice(0, MAX_TAGS).map(([tag, amount]) => ({ tag, amount })),
       currencies: balances(finance, period).filter((c) => c.in || c.out),
+      debt: { paid: sum(expenses.filter((e) => e.debtId)), wants: wantsDebtSpent(expenses) }, // ya incluido en los bloques
     },
     goals: { rows: g.rows },
   })
@@ -109,6 +111,7 @@ export function yearVerdict(s) {
   const [met, failed] = [g.met, g.failed]
   const tips = [
     ...plan.slice(0, 2).map((a) => (a.kind === 'build' ? a.steps[0] : `«${a.name}»: ${a.steps[0]}`)),
+    ...(f.debt?.wants ? [`${debtVerdict(f.debt.wants, f.currency, 'este año')} ${DEBT_STEPS[1]}`] : []),
     ...(f.weak[0] ? [`Dinero: el bloque que más se te fue fue ${f.weak[0].label} (${plural(f.weak[0].months, 'mes', 'meses')}). ${moneyStep(f.weak[0].id)}`] : []),
     ...(failed > met ? ['Pon menos metas y con fechas que puedas mirar de frente. Una cumplida vale más que tres vencidas.'] : met ? [`Cumpliste ${plural(met, 'meta', 'metas')} a tiempo. Pon la siguiente antes de que acabe enero.`] : ['Elige una meta con fecha para el año que entra y átala a un hábito que ya tengas.']),
   ]
@@ -199,6 +202,7 @@ function validateSummary(year, s) {
         const x = { currency: c.currency, in: cents(c.in), out: cents(c.out), baseIn: cents(c.baseIn), baseOut: cents(c.baseOut) }
         return { ...x, net: x.in - x.out, baseNet: x.baseIn - x.baseOut }
       }),
+      ...(cents(f.debt?.paid) ? { debt: { paid: cents(f.debt.paid), wants: Math.min(cents(f.debt.wants), cents(f.debt.paid)) } } : {}),
     },
     goals: { met, failed, points: met * REWARD, rows },
   }

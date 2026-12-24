@@ -6,6 +6,7 @@ import Modal, { Field, ModalFooter, Segmented, Switch, fieldCls } from './Modal.
 import Select from '../Select.jsx'
 import { MoneyFields, useMoneyInput } from './MoneyFields.jsx'
 import { subError } from '../../lib/subs.js'
+import { debtRules } from '../../lib/debts.js'
 import { DATE_RE, blocksOf, fixedPlan, formatMoney, halfLabel, halfOfDay, pctText } from '../../lib/finance.js'
 import { isDay } from '../../lib/recurrence.js'
 
@@ -13,13 +14,13 @@ const NEG = 'text-danger'
 
 // Vista previa del efecto del gasto (se recalcula al escribir monto, día o bloque): cómo quedaría
 // su bloque del método al mes y el total de fijos frente al ingreso; en vista quincenal, también la
-// quincena donde cae su día. Usa fixedPlan con este gasto como borrador (sustituye al original si se edita).
-function Preview({ finance, periodType, rule, cents, sub, block, dayNum, active }) {
+// quincena donde cae su día. extra: las cuotas de deudas, que también comprometen el ingreso. Usa fixedPlan con este gasto como borrador (sustituye al original si se edita).
+function Preview({ finance, extra, periodType, rule, cents, sub, block, dayNum, active }) {
   if (!block || !cents) return null
   const money = (c) => formatMoney(c, finance.currency)
   const box = (children) => <div aria-live="polite" className="space-y-0.5 rounded-xl bg-slate-100 px-3 py-2.5 text-xs tabular-nums dark:bg-ink-800">{children}</div>
-  if (!active) return box(<p className="muted">Pausado: no cuenta en tus gastos fijos hasta que lo actives.</p>)
-  const plan = fixedPlan(finance, { id: rule?.id, amount: cents, block, day: isDay(dayNum) ? dayNum : rule?.day, sub, active: true })
+  if (!active) return box(<p className="muted">Pausado: no cuenta en lo comprometido hasta que lo actives.</p>)
+  const plan = fixedPlan({ ...finance, fixedExpenses: [...finance.fixedExpenses, ...extra] }, { id: rule?.id, amount: cents, block, day: isDay(dayNum) ? dayNum : rule?.day, sub, active: true })
   const line = (b, where) => b.over > 0
     ? <p className={NEG}>Con este gasto, {b.label} quedaría en {money(b.fixed)} de {money(b.assigned)}{where}: te excedes por {money(b.over)}.</p>
     : <p>Con este gasto, {b.label} quedaría en {money(b.fixed)} de {money(b.assigned)}{where}.</p>
@@ -31,7 +32,7 @@ function Preview({ finance, periodType, rule, cents, sub, block, dayNum, active 
     <>
       {line(m.blocks.find((b) => b.id === block), ' al mes')}
       <p className={m.over > 0 ? NEG : 'muted'}>
-        Tus gastos fijos sumarían {money(m.fixed)}/mes, el {pctText(m.pct)} de tus ingresos fijos ({money(m.income)}/mes){m.over > 0 ? `: los superan en ${money(m.over)}` : ''}.
+        Lo comprometido{extra.length ? ', con las cuotas de tus deudas,' : ''} sumaría {money(m.fixed)}/mes, el {pctText(m.pct)} de tus ingresos fijos ({money(m.income)}/mes){m.over > 0 ? `: lo supera en ${money(m.over)}` : ''}.
       </p>
       {h && (h.income > 0
         ? line(h.blocks.find((b) => b.id === block), ` en la ${halfLabel(half)}`)
@@ -40,13 +41,16 @@ function Preview({ finance, periodType, rule, cents, sub, block, dayNum, active 
   )
 }
 
-// Crear / editar un gasto fijo recurrente (alquiler, servicios, suscripciones...).
+// Crear / editar un pago recurrente: Fijo (obligaciones y servicios base) o Suscripción (membresías y apps).
 const MONTHS = Array.from({ length: 12 }, (_, i) => new Date(2026, i, 1).toLocaleDateString('es', { month: 'long' }))
 
-// `asSub`: un gasto fijo nuevo que nace como suscripción.
-export default function FixedExpenseModal({ rule, asSub = false, finance, periodType, today, onSave, onDelete, onClose }) {
+const TYPE_HINT = { fixed: 'Obligaciones y servicios base: alquiler, luz, agua, internet.', sub: 'Membresías y apps: música, series, nube, gimnasio.' }
+
+// `asSub`: uno nuevo que nace como suscripción. `draft`: con qué se rellena una copia.
+export default function FixedExpenseModal({ rule: saved, draft, asSub = false, debts, finance, periodType, today, onSave, onDelete, onClose }) {
+  const rule = saved || draft
   const [name, setName] = useState(rule?.name || '')
-  const money = useMoneyInput(rule, finance, rule)
+  const money = useMoneyInput(rule, finance, saved)
   const [isSub, setIsSub] = useState(rule ? !!rule.sub : asSub)
   const [cycle, setCycle] = useState(rule?.sub?.cycle || 'monthly')
   const [month, setMonth] = useState(rule?.sub?.month || Number(today.slice(5, 7)))
@@ -54,7 +58,7 @@ export default function FixedExpenseModal({ rule, asSub = false, finance, period
   const [tag, setTag] = useState(rule?.tag || '')
   const [day, setDay] = useState(rule ? String(rule.day) : '')
   const [startDate, setStartDate] = useState(rule?.startDate || today)
-  const [active, setActive] = useState(rule ? rule.active : true)
+  const [active, setActive] = useState(saved ? saved.active : true)
   const [errors, setErrors] = useState({})
   const clear = (k) => setErrors((x) => ({ ...x, [k]: '', form: '' }))
   const sub = !isSub ? undefined : cycle === 'yearly' ? { cycle, month } : { cycle: 'monthly' }
@@ -72,20 +76,20 @@ export default function FixedExpenseModal({ rule, asSub = false, finance, period
     if (!DATE_RE.test(startDate)) errs.startDate = 'Elige una fecha de inicio válida.'
     setErrors(errs)
     if (Object.keys(errs).length) return
-    const r = onSave({ ...(rule ? { id: rule.id } : {}), name: name.trim(), ...money.payload(), block, tag, day: dayNum, startDate, active, ...(sub || rule?.sub ? { sub } : {}) })
+    const r = onSave({ ...(saved ? { id: saved.id } : {}), name: name.trim(), ...money.payload(), block, tag, day: dayNum, startDate, active, ...(sub || saved?.sub ? { sub } : {}) })
     if (!r.ok) return setErrors({ form: r.error })
     onClose()
   }
 
   return (
     <Modal
-      title={`${rule ? 'Editar' : isSub ? 'Nueva' : 'Nuevo'} ${isSub ? 'suscripción' : 'gasto fijo'}`}
+      title={`${saved ? 'Editar' : isSub ? 'Nueva' : 'Nuevo'} ${isSub ? 'suscripción' : 'pago fijo'}`}
       onClose={onClose}
       onSubmit={submit}
       footer={
         <ModalFooter
           onClose={onClose}
-          left={rule && (
+          left={saved && (
             <HoldToDeleteButton variant="label" exitTarget={null} onConfirm={() => { onDelete(rule.id); onClose() }} label={`Eliminar ${rule.name}`}
               hint="Mantén pulsado para eliminar (los cargos ya registrados se quedan)"
               confirmText={`¿Eliminar "${rule.name}"? Dejará de descontarse; los cargos ya registrados se quedan en el historial.`}
@@ -97,15 +101,15 @@ export default function FixedExpenseModal({ rule, asSub = false, finance, period
       }
     >
       <Field label="Nombre" error={errors.name}>
-        <input autoFocus className={fieldCls} value={name} maxLength={60} placeholder="Ej. Alquiler, Internet, Spotify" aria-invalid={!!errors.name}
+        <input autoFocus className={fieldCls} value={name} maxLength={60} placeholder={isSub ? 'Ej. Spotify, Gimnasio' : 'Ej. Alquiler, Internet'} aria-invalid={!!errors.name}
           onChange={(e) => { setName(e.target.value); clear('name') }} />
       </Field>
 
       <MoneyFields money={money} finance={finance} errors={errors} clear={clear} />
 
-      <div className="flex items-center justify-between gap-3">
-        <span className="text-sm">Es una suscripción</span>
-        <Switch checked={isSub} onChange={setIsSub} label="Es una suscripción" />
+      <div className="space-y-1.5">
+        <Segmented label="Tipo de pago" options={[['fixed', 'Fijo'], ['sub', 'Suscripción']]} value={isSub ? 'sub' : 'fixed'} onChange={(v) => { setIsSub(v === 'sub'); clear('form') }} />
+        <p className="text-xs muted">{TYPE_HINT[isSub ? 'sub' : 'fixed']}</p>
       </div>
       {isSub && <Segmented label="Se cobra" options={[['monthly', 'Cada mes'], ['yearly', 'Cada año']]} value={cycle} onChange={setCycle} />}
 
@@ -125,15 +129,15 @@ export default function FixedExpenseModal({ rule, asSub = false, finance, period
       <BlockPicker value={block} onChange={setBlock} hint={`Cuenta en ${label}: ${pct} % de tus ingresos.`} />
       <TagField finance={finance} block={block} value={tag} onChange={setTag} />
 
-      <Preview finance={finance} periodType={periodType} rule={rule} cents={money.baseCents} sub={sub} block={block} dayNum={dayNum} active={active} />
+      <Preview finance={finance} extra={debtRules(debts, finance, today)} periodType={periodType} rule={saved} cents={money.baseCents} sub={sub} block={block} dayNum={dayNum} active={active} />
 
-      <Field label="Empieza el" error={errors.startDate} hint={rule ? 'Los cambios solo afectan a los próximos cargos.' : 'Si el día de este mes ya pasó, el primer cargo será el próximo mes (salvo que elijas una fecha anterior).'}>
+      <Field label="Empieza el" error={errors.startDate} hint={saved ? 'Los cambios solo afectan a los próximos cargos.' : 'Si el día de este mes ya pasó, el primer cargo será el próximo mes (salvo que elijas una fecha anterior).'}>
         <input type="date" className={fieldCls} value={startDate} aria-invalid={!!errors.startDate} onChange={(e) => { setStartDate(e.target.value); clear('startDate') }} />
       </Field>
 
       <div className="flex items-center justify-between gap-3">
         <span className="text-sm">Activo</span>
-        <Switch checked={active} onChange={setActive} label="Gasto fijo activo" />
+        <Switch checked={active} onChange={setActive} label="Pago recurrente activo" />
       </div>
       {errors.form && <p className="text-sm text-danger" role="alert">{errors.form}</p>}
     </Modal>

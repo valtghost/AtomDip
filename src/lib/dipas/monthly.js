@@ -5,6 +5,7 @@
 import { uid } from '../habits.js'
 import { advice, financeAdvice, fold, planFor } from '../advice.js'
 import { formatMoney } from '../finance.js'
+import { debtVerdict } from '../debts.js'
 import { splitText } from '../budgetSplit.js'
 import { blockLabel, closeFinanceMonth, cycleStats, financeStats, weakBlocks } from '../financeStats.js'
 import { improvementPlan, isQuitTopic, planForHabit } from '../plans.js'
@@ -92,6 +93,7 @@ export function financeReport(ctx, month) {
     alcance: 'finanzas', ...span(c), estado: closed ? 'cerrado' : target === f.period.month ? 'en curso' : 'terminado, sin cerrar', porcentaje: c.pct,
     rango: rangeOf(c.pct)?.phrase || 'Sin nota: faltan ingresos o gastos registrados.', ingresos: text(c.income), plan: splitText(c.split),
     bloques: c.blocks.map((b) => ({ bloque: blockLabel(b.id), asignado: text(b.assigned), gastado: text(b.spent) })), desviados: weakBlocks(c, !!closed || c.finished).map((b) => ({ bloque: b.label, monto: text(b.amount), motivo: b.over ? 'exceso' : 'faltó' })),
+    ...(c.debt > 0 ? { abonos_a_deudas_de_consumo: `${text(c.debt)} (ya incluidos en Gustos)`, veredicto_deudas: debtVerdict(c.debt, c.currency) } : {}),
     ...(c.goals?.length ? { metas_del_mes: c.goals.slice(0, 10).map(goalRow), puntos_restados_por_metas: goalsPenalty(c.goals) } : {}),
     ...(closed?.advice?.length ? { consejos_al_cerrar: closed.advice.map((a) => ({ area: a.name, pasos: a.steps })) } : {}),
     racha_ciclos: f.streak, falta_cerrar: f.due?.month || null, dia_de_cierre: closingDayText(ctx.stats.closingDay), plan_sugerido: financeAdvice(c).slice(0, 2),

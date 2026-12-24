@@ -26,7 +26,7 @@ const segBtn = (on) => `relative rounded-md px-2 py-1 sm:px-3 ${on ? 'font-mediu
 
 // `finance` es el estado de Finanzas (solo lectura); `onOpenFinance(item)` lleva a la pestaña Finanzas.
 // `archive`: cómo eran los hábitos antes (los días pasados se ven como fueron). Solo se marca hoy.
-export default function CalendarView({ purgedTo = '', yearArchive, habits, archive, slips, quitRows, onSlip, isDone, onToggle, timers, finance, onOpenFinance }) {
+export default function CalendarView({ purgedTo = '', yearArchive, habits, archive, slips, quitRows, onSlip, isDone, onToggle, timers, finance, debts, onOpenFinance }) {
   const [mode, setMode] = useState('month')
   const [cursor, setCursor] = useState(() => new Date())
   const [selected, setSelected] = useState(() => new Date())
@@ -49,12 +49,12 @@ export default function CalendarView({ purgedTo = '', yearArchive, habits, archi
     [mode, cursor]
   )
 
-  const finByDay = useMemo(() => financeByDay(finance, { from: toKey(days[0]), to: toKey(days[days.length - 1]), today: todayKey }), [finance, days, todayKey])
+  const finByDay = useMemo(() => financeByDay(finance, { from: toKey(days[0]), to: toKey(days[days.length - 1]), today: todayKey, debts }), [finance, debts, days, todayKey])
   // El día elegido puede quedar fuera de la rejilla al cambiar de mes: se calcula aparte.
   const selFinance = useMemo(() => {
     const k = toKey(selected)
-    return financeByDay(finance, { from: k, to: k, today: todayKey }).get(k) || []
-  }, [finance, selected, todayKey])
+    return financeByDay(finance, { from: k, to: k, today: todayKey, debts }).get(k) || []
+  }, [finance, debts, selected, todayKey])
 
   const chooseFilter = (f) => {
     setFilter(f)

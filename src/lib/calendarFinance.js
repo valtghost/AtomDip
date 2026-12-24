@@ -5,13 +5,15 @@
 //    monto reales. Es lo único que muestran los días pasados y hoy.
 //  - Programado: próximas fechas de los ingresos y gastos fijos activos (projectedBetween: después de
 //    hoy, desde su fecha de inicio, sin las pausadas, día 29–31 -> último día en meses cortos).
+//  - Cuotas de deudas sin pagar, desde hoy: programadas; al registrar el abono pasan a ser su gasto.
+import { dueBetween } from './debts.js'
 import { expenseTitle, inRange } from './finance.js'
 import { expenseRule, incomeRule, occurrenceKey, projectedBetween } from './recurrence.js'
 
-// Ítem: { key, kind: 'income'|'expense', source: 'fixed'|'extra'|'expense', name, amount (centavos),
-//         date, scheduled, targetId (id del movimiento o, si está programado, de la regla) }
+// Ítem: { key, kind: 'income'|'expense', source: 'fixed'|'extra'|'expense'|'debt', name, amount (centavos),
+//         date, scheduled, targetId (id del movimiento o, si está programado, de la regla o la deuda) }
 // Devuelve Map 'YYYY-MM-DD' -> ítems (ingresos primero; dentro de cada tipo, registrados primero).
-export function financeByDay(state, { from, to, today }) {
+export function financeByDay(state, { from, to, today, debts = null }) {
   const items = []
   const registered = new Set()
 
@@ -39,6 +41,8 @@ export function financeByDay(state, { from, to, today }) {
   }
   addRules(state.fixedIncomes, incomeRule)
   addRules(state.fixedExpenses, expenseRule)
+
+  for (const x of debts ? dueBetween(debts, state, from > today ? from : today, to, today) : []) items.push({ key: `d:${x.id}:${x.number}`, kind: 'expense', source: 'debt', name: x.name, amount: x.base, date: x.date, scheduled: true, targetId: x.id })
 
   const rank = (x) => (x.kind === 'income' ? 0 : 2) + (x.scheduled ? 1 : 0)
   items.sort((a, b) => rank(a) - rank(b)) // estable: conserva el orden de Finanzas

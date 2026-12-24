@@ -34,7 +34,7 @@ ${table('Nota de cada mes', h.months.map(grade))}
 ${table('Por hábito', h.items.map((i) => [i.name, `${i.done} de ${i.total}`]))}
 ${table('Dejar y moderar (veces anotadas)', h.quits.map((q) => [q.name, q.used]))}
 ${table('Metas', g.rows.length ? [['Cumplidas a tiempo', g.met], ['Falladas', g.failed], ['Puntos', g.points], ...g.rows.map((r) => [r.title, STATE[r.state]])] : [])}
-${table('Finanzas', f.income || f.spent ? [['Promedio anual', f.avg == null ? 'Sin nota' : `${f.avg} %`], ['Ingresos', money(f.income)], ['Gastos', money(f.spent)], ['Balance', money(f.net)], ...Object.entries({ needs: 'Necesidades', wants: 'Gustos', savings: 'Ahorro / Inversión' }).map(([id, label]) => [label, money(f.blocks[id])])] : [])}
+${table('Finanzas', f.income || f.spent ? [['Promedio anual', f.avg == null ? 'Sin nota' : `${f.avg} %`], ['Ingresos', money(f.income)], ['Gastos', money(f.spent)], ['Balance', money(f.net)], ...Object.entries({ needs: 'Necesidades', wants: 'Gustos', savings: 'Ahorro / Inversión' }).map(([id, label]) => [label, money(f.blocks[id])]), ...(f.debt ? [['Abonado a deudas (ya incluido)', money(f.debt.paid)]] : [])] : [])}
 ${table('Saldo por moneda', f.currencies.length > 1 ? f.currencies.map((c) => [c.currency, formatMoney(c.net, c.currency)]) : [])}
 <p class="muted">Generado por AtomDip en este dispositivo.</p>
 </body></html>

@@ -1,6 +1,6 @@
 # Contratos de datos y reglas
 
-Fuente de verdad para Metas, Resumen anual, Monedas, Suscripciones, Notas, Diario e Inversiones. La lógica está hecha y probada en
+Fuente de verdad para Metas, Resumen anual, Monedas, Pagos recurrentes, Notas, Diario, Inversiones y Deudas. La lógica está hecha y probada en
 `src/lib/`; la interfaz solo la llama. Fechas: siempre el día local (`toKey(new Date())`). Dinero: céntimos enteros.
 
 ## 1. Almacenamiento
@@ -8,22 +8,23 @@ Fuente de verdad para Metas, Resumen anual, Monedas, Suscripciones, Notas, Diari
 | Clave de localStorage | Sección en la nube | Validador | Contenido |
 |---|---|---|---|
 | `atomdip:v1` | `habits` | `validateData` | `purged` |
-| `atomdip:finance:v2` | `finance` | `validateFinance` | `fx` en movimientos y reglas, `sub` en gastos fijos, `currencySet`, `rates`, `purged`, `investmentId` en ingresos extra |
+| `atomdip:finance:v2` | `finance` | `validateFinance` | `fx` en movimientos y reglas, `sub` en gastos fijos, `currencySet`, `rates`, `purged`, `investmentId` en ingresos extra, `debtId` en gastos |
 | `atomdip:stats:v1` | `stats` | `validateStats` | `goals` y `advice` dentro de cada cierre |
 | `atomdip:goals:v1` | `goals` | `validateGoals` | metas |
 | `atomdip:notes:v1` | `notes` | `validateNotes` | notas (con `tags`) y diario |
 | `atomdip:years:v1` | `years` | `validateYears` | `summaries` (años borrados), `open` (años reabiertos), `seen` (avisos vistos) |
 | `atomdip:investments:v1` | `investments` | `validateInvestments` | inversiones, sin sus retornos |
+| `atomdip:debts:v1` | `debts` | `validateDebts` | deudas, sin sus abonos (sección 13) |
 | `atomdip:profile:v1` | `profile` | `validateProfile` | foto, nombre y lo ya ganado: `badges`, `xp`, `goals`, `focus` (sección 12) |
 
-- `SCHEMA` = 13. **No hay que volver a ejecutar `supabase/schema.sql`**: guarda un solo `jsonb` y no cambia. Una app
-  antigua se detiene al ver la 13 y la tabla le impide sobrescribirla.
+- `SCHEMA` = 14. **No hay que volver a ejecutar `supabase/schema.sql`**: guarda un solo `jsonb` y no cambia. Una app
+  antigua se detiene al ver la 14 y la tabla le impide sobrescribirla.
 - Todo campo nuevo es opcional y solo se escribe si tiene contenido. Lo publicado antes se lee igual, sin convertir montos,
   y no cuenta como cambio al sincronizar.
-- Unión: Metas, Notas y diario, Años, Inversiones, Perfil y Estadísticas se unen solos. Hábitos, Finanzas y Dipas preguntan si cambiaron en
+- Unión: Metas, Notas y diario, Años, Inversiones, Deudas, Perfil y Estadísticas se unen solos. Hábitos, Finanzas y Dipas preguntan si cambiaron en
   los dos lados.
 - Respaldo: todo menos claves de IA y conversaciones. Al importar, Hábitos y Finanzas se reemplazan (con aviso); Metas,
-  Notas, Diario, Años, Inversiones y Perfil se unen.
+  Notas, Diario, Años, Inversiones, Deudas y Perfil se unen.
 
 ## 2. Metas (`goals.js`, `goalLinks.js`, `useGoals.js`)
 
@@ -66,12 +67,16 @@ Fuente de verdad para Metas, Resumen anual, Monedas, Suscripciones, Notas, Diari
 - Cambiar la moneda base: libre sin montos; con montos, solo como corrección de etiqueta y confirmándolo; bloqueado si hay
   algún `fx` o un año borrado. Nunca convierte. Quita los tipos de referencia, que eran hacia la anterior.
 
-## 4. Suscripciones y pagos fijos (`subs.js`)
+## 4. Pagos recurrentes (`subs.js`)
 
-Son gastos fijos; una suscripción lleva `sub: { cycle: 'monthly' }` o `{ cycle: 'yearly', month: 1-12 }`. Mismo cargo
+Una sola lista, `finance.fixedExpenses`. El tipo se deduce de `sub` y se cambia al editar: sin `sub` es **Fijo** (obligaciones y
+servicios base) y con `sub`, **Suscripción** (membresías y apps). No hubo migración: lo guardado conserva su tipo. Una suscripción lleva `sub: { cycle: 'monthly' }` o `{ cycle: 'yearly', month: 1-12 }`. Mismo cargo
 automático y mismas reglas. La anual cuenta 1/12 al mes y se cobra entera en su mes.
 
-- `fixedPayments(finance, today)` -> `{ monthly, byBlock, by, active, upcoming }`: total mensual comprometido, en base.
+- `recurringList(finance, today, 'all' | 'fixed' | 'sub')`: la lista filtrada, por próxima fecha.
+- `fixedPayments(finance, today)` -> `{ monthly, fixed, subs, subsYearly, byBlock, by, active, upcoming }`: comprometido al mes, en base.
+- El **total comprometido** de la vista suma además `debtCommitment(...)` en su propia línea, «Cuotas de deudas». Las cuotas nunca están en
+  `fixedExpenses`; las deudas de un solo pago no cuentan, porque no son mensuales.
 - `upcomingCharges(finance, today)`: cobros desde 3 días antes y el mismo día. Pausados, no.
 
 ## 5. Notas y diario (`notes.js`, `useNotes.js`)
@@ -124,7 +129,7 @@ En un cierre antiguo esos campos **no existen** (`undefined`): no mostrar la sec
 
 Desde el 6 de enero, con todos los meses cerrados (y sincronizado, si hay sesión): elegir **desde el disco** el JSON
 descargado y escribir `BORRAR AAAA`. Si al archivo le falta algo de lo que se borraría, no se borra nada. `restore()` lo deshace
-con el mismo archivo. La marca `purged { to, at, digest, streak, best, quits, saved, returns, prev }` mantiene rachas, metas de ahorro y retornos de inversiones.
+con el mismo archivo. La marca `purged { to, at, digest, streak, best, quits, saved, returns, payments, prev }` mantiene rachas, metas de ahorro, retornos de inversiones y abonos a deudas.
 Un cambio de otro dispositivo en ese año que no estaba en el archivo no se borra: se pregunta.
 
 ## 8. Seguridad
@@ -187,13 +192,13 @@ baseCurrency, displayCurrency, manual?, status: active|closed, closedAt, finalSe
 `get_investments` (lee; 20 activas y 5 terminadas; precios ya guardados), `propose_investment_return` (tarjeta `income` con `investmentId`)
 y `propose_close_investment` (tarjeta `investment`). Nada se guarda sin confirmar y al confirmar se revalida. El código impide
 montos que el usuario no dijo, elegir entre varias y registrar el retorno como ingreso suelto. `NOTICE` 3: se vuelve a pedir la
-aceptación del Gemini compartido, porque ahora puede leer inversiones. `NOTICE` 4: otra vez, porque ahora puede recibir el nombre.
+aceptación del Gemini compartido, porque ahora puede leer inversiones. `NOTICE` 4: otra vez, porque ahora puede recibir el nombre. `NOTICE` 5: deudas.
 
 ## 10. Fase de interfaz
 
 Las acciones devuelven `{ ok, error?, need? }`: con `ok` falso, mostrar `error` y no cerrar ni vaciar el formulario.
 
-Hecha: apertura y avisos de fin de año, tipos de referencia, primera configuración de moneda, saldo por divisa, suscripciones y pagos fijos
+Hecha: apertura y avisos de fin de año, tipos de referencia, primera configuración de moneda, saldo por divisa, pagos recurrentes
 con alerta de cobro, etiquetas y búsqueda de notas, acceso rápido y aviso de metas en Hoy, e historial de resúmenes.
 
 ### Inversiones: hecha (`components/finance/Investments.jsx`, `InvestmentModals.jsx`, `ReturnLink.jsx`, `Outcome.jsx`)
@@ -221,7 +226,7 @@ No dar a Dipas acceso a las notas. No escribir `targetDate`, `rate` ni `amount` 
 
 ## 11. Fase de pruebas
 
-Cubierto en `tests/`: `goals`, `years`, `purge`, `fx`, `notes`, `stats`, `finance-stats`, `sync-sections`, `edges`, `investments`, `prices`, `investing`. Falta probar en la interfaz:
+Cubierto en `tests/`: `goals`, `years`, `purge`, `fx`, `notes`, `stats`, `finance-stats`, `sync-sections`, `edges`, `investments`, `prices`, `investing`, `debts`, `debting`. Falta probar en la interfaz:
 
 - 31 dic, 5 y 6 ene y 29 feb con la app abierta al pasar la medianoche; cierre 1, 15, 28 y último.
 - Dos dispositivos con sesión: reabrir un año en uno, y avisos vistos en el otro.
@@ -277,3 +282,28 @@ con el navegador libre. Los hábitos siguen guardándose en el momento: aplazarl
 **Selección múltiple** (`selection.js`, `HabitManager.jsx`): `deleteHabits(ids)` aplica `applyDelete` a cada uno en una sola escritura.
 
 **Movimiento.** Solo `opacity`, `transform` y `translate`; lo vigila `tests/motion.test.js`.
+
+## 13. Deudas (`debts.js`, `useDebts.js`, `dipas/debting.js`)
+
+**Una sola fuente**: la deuda guarda lo que se escribió al registrarla; cada abono es un gasto con `debtId`. Cuotas pagadas, saldo,
+interés, próxima fecha y si sigue activa se **deducen** con `debtStatus(d, finance, today)`. Editar o borrar el gasto corrige la deuda, no
+hay dos cifras que puedan contradecirse y sincronizar dos veces no duplica nada.
+
+- Guardado: `principal` (céntimos de `currency`), `fxRate`, `interestRate` (% × 10 000), `ratePeriod` (`annual` = TEA, `monthly`),
+  `installmentsTotal`, `installmentsPaid` y `nextDueDate` (**al registrarla**; no crean gastos hacia atrás), `dueDay`, `debtType`, `block`,
+  `investmentId?`, `settledAt`. Límites: 480 cuotas, 1000 % anual, 100 % mensual, 100 deudas.
+- **Cálculo** (`schedule`): cuota fija en céntimos; `(1 + TEA)^(1/12) − 1`; la última cuota absorbe el redondeo. Pagar antes no baja el
+  interés estimado: depende del contrato. Vence el mismo día de cada mes, o el último si no existe (31 ene, 28 feb, 31 mar).
+- **Abono** (`paymentError`, `paymentPreview`): en la moneda de la deuda, nunca futuro ni mayor que lo que falta. Una cuota cuenta cuando se
+  completa. Seguros, comisiones y mora van en un gasto aparte. Vencida: se dice cuántas y desde cuándo, sin inventar mora.
+- **Dar por pagada** (`settledAt`): sin gasto y reversible. Eliminar la deuda deja sus gastos. Con deudas no se cambia la moneda principal.
+- **Mala** -> bloque `wants` por defecto. `wantsImpact` separa lo pagado de lo que falta en el periodo; no se suma otra vez a lo gastado.
+  `cycleStats().debt`, los cierres y `summary.finance.debt` alimentan el veredicto. Con `needs` no toca Gustos.
+- **Buena** -> bloque `savings`, excluida de `savingsOf` (pagar una deuda no es ahorrar para una meta). `debtReturn` compara con los retornos de
+  su inversión. En `Investments.jsx` sustituye a `recoveryText` y `verdictText` mientras siga abierta; pagada, vuelve lo de siempre.
+  Si la inversión se elimina, la deuda sigue sin comparación.
+- **Doble conteo** (`doubleCountNotes`): avisa si ya hay un pago recurrente parecido, la compra entera como gasto o el préstamo como ingreso.
+- **Unión** (`mergeDebts`): datos y «dada por pagada» se eligen por separado; lo borrado no reaparece.
+- **Dipas**: `get_debts` (20 activas, 5 pagadas) y `propose_debt_payment` (tarjeta `debt`). `debtGuard` rechaza montos que el usuario no dijo,
+  elegir entre varias y registrar el abono como gasto suelto; al confirmar se revalida. `propose_loan` acepta `add_debt` en vez de
+  `add_reminder`. Otras altas, cambios y borrados, solo en Finanzas.

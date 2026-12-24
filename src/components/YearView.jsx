@@ -82,6 +82,7 @@ function Summary({ s }) {
           <Stat label="Promedio anual" value={f.avg == null ? '—' : `${f.avg}%`} />
         </dl>
         <Lines title="Por bloque" rows={Object.entries(f.blocks).filter(([, v]) => v).map(([id, v]) => [blockLabel(id), money(v)])} />
+        {f.debt && <Lines title="Deudas (ya incluido en los bloques)" rows={[['Abonado', money(f.debt.paid)], ...(f.debt.wants ? [['De eso, en Gustos', money(f.debt.wants)]] : [])]} />}
         <Lines title="Por mes (ingresos / gastos)" rows={f.months.map((m) => [cap(monthName(m.month)), `${money(m.income)} / ${money(m.spent)}`])} />
         <Lines title="Etiquetas que más pesan" rows={f.tags.map((t) => [t.tag, money(t.amount)])} />
         {f.currencies.length > 1 && <Lines title="Saldo por moneda" rows={f.currencies.map((c) => [c.currency, formatMoney(c.net, c.currency)])} />}

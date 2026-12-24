@@ -50,7 +50,7 @@ export function FinanceLines({ items, max = Infinity, maxLg = max, amounts = fal
   )
 }
 
-const typeLabel = (x) => (x.source === 'fixed' ? (x.kind === 'income' ? 'Ingreso fijo' : 'Gasto fijo') : x.source === 'extra' ? 'Ingreso extra' : 'Gasto')
+const typeLabel = (x) => (x.source === 'fixed' ? (x.kind === 'income' ? 'Ingreso fijo' : 'Gasto fijo') : x.source === 'extra' ? 'Ingreso extra' : x.source === 'debt' ? 'Cuota de deuda' : 'Gasto')
 
 // Detalle del día: cada fila lleva a Finanzas (onOpen). Sin casilla ni borrar.
 export function FinanceDayList({ items, currency, onOpen }) {
@@ -66,7 +66,7 @@ export function FinanceDayList({ items, currency, onOpen }) {
               <Mark item={x} className="h-3 w-3" />
               <span className="min-w-0 flex-1">
                 <span className="block break-words text-sm font-medium">{x.name}</span>
-                <span className="block text-xs muted">{typeLabel(x)} · {x.scheduled ? 'Programado' : 'Registrado'}</span>
+                <span className="block text-xs muted">{typeLabel(x)} · {x.scheduled ? (x.source === 'debt' ? 'Por pagar' : 'Programado') : 'Registrado'}</span>
               </span>
               <span className={`shrink-0 text-sm font-medium tabular-nums ${x.kind === 'income' ? 'text-ok' : ''}`}>{signed(x, currency)}</span>
               <ChevronRight size={14} className="shrink-0 muted" aria-hidden="true" />

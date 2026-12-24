@@ -401,6 +401,7 @@ function MoneyStats({ m, api, onAsk }) {
           <section className="card space-y-4 px-5 py-4">
             <h2 className="section-title">Por bloque</h2>
             {m.income || m.blocks.some((b) => b.spent) ? <Blocks blocks={m.blocks} currency={m.currency} finished={m.finished} /> : <p className="text-sm muted">Todavía no hay movimientos en este periodo.</p>}
+            {m.debt > 0 && <p className="text-sm">De Gustos, {formatMoney(m.debt, m.currency)} fueron a pagar deudas.</p>}
           </section>
           <Ranges pct={m.pct}>
             <li>Nota = (ingresos − desvío) ÷ ingresos. El desvío es lo que gastaste de más en Necesidades y Gustos, más lo que faltó en Ahorro / Inversión.</li>

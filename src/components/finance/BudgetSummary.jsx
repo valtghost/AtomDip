@@ -59,7 +59,8 @@ function Status({ remaining, pending, color, money, suffix = '', overText }) {
 // + los que aún llegan en el periodo + extras; el Disponible, en cambio, solo cuenta lo ya acreditado.
 // "Gastado" es solo lo ya cargado; los gastos fijos activos que aún faltan en el periodo se muestran
 // aparte como "Por cargar" (tramo rayado) y se descuentan de lo que queda libre en cada bloque.
-export default function BudgetSummary({ summary, currency, onEdit }) {
+// notes: { [bloque]: texto } bajo su barra (p. ej. las deudas de consumo en Gustos).
+export default function BudgetSummary({ summary, currency, onEdit, notes = {} }) {
   const money = (c) => formatMoney(c, currency)
   const left = summary.total - summary.spent
   const pending = summary.pendingExpenses
@@ -97,6 +98,7 @@ export default function BudgetSummary({ summary, currency, onEdit }) {
             </div>
             <Bar value={b.spent} pending={b.pending} max={b.assigned} color={b.color} label={`${b.label}: gastado sobre asignado${b.pending > 0 ? `; ${money(b.pending)} por cargar` : ''}`} />
             <Status remaining={b.remaining} pending={b.pending} color={b.color} money={money} overText={(x) => `Excedido por ${money(x)}`} />
+            {notes[b.id] && <p className="text-xs tabular-nums">{notes[b.id]}</p>}
           </li>
         ))}
       </ul>

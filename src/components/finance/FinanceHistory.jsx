@@ -33,7 +33,7 @@ function rangeFor(preset, today, period, custom) {
 }
 
 // Historial con filtros, resumen por etiqueta y lista cronológica.
-export default function FinanceHistory({ finance, hiddenTo = '', period, today, investments, onEdit, onDelete }) {
+export default function FinanceHistory({ finance, hiddenTo = '', period, today, investments, debts, onEdit, onDelete }) {
   const { currency } = finance
   const [preset, setPreset] = useState('period')
   const [custom, setCustom] = useState(() => ({ from: period.start, to: period.end }))
@@ -176,7 +176,7 @@ export default function FinanceHistory({ finance, hiddenTo = '', period, today, 
             <ExpandingSearch value={query} onChange={setQuery} className="min-w-0 flex-1" />
           </div>
           {archived && <p className="rounded-lg bg-slate-100 px-3 py-2.5 text-xs muted dark:bg-ink-800">Archivado: el detalle hasta el {fromKey(cut).toLocaleDateString('es', { day: 'numeric', month: 'long', year: 'numeric' })} no se lista. El resumen, y reabrirlo si no lo borraste, está en Estadísticas › Año.</p>}
-          <MovementList rows={rows} currency={currency} investments={investments} onEdit={onEdit} onDelete={onDelete} empty={allArchived ? 'Archivado.' : 'No hay movimientos con estos filtros. Prueba con otro rango o quita alguno.'} />
+          <MovementList rows={rows} currency={currency} investments={investments} debts={debts} onEdit={onEdit} onDelete={onDelete} empty={allArchived ? 'Archivado.' : 'No hay movimientos con estos filtros. Prueba con otro rango o quita alguno.'} />
         </div>
       </div>
     </div>

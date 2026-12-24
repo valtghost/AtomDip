@@ -21,7 +21,7 @@
 //
 // QUE NADA CAMBIE. La marca `purged` guarda las rachas (general, limpia, financiera y las de cada hábito) tal como iban al corte, y los
 // hábitos cuentan desde el día siguiente (`since`). Lo ahorrado para una meta que aún existe se resume en ella (`saved`), y lo que
-// devolvió cada inversión, también (`returns`).
+// devolvió cada inversión y lo abonado a cada deuda, también (`returns`, `payments`).
 // Los ciclos cerrados ya no se recalculan.
 //
 // OTROS DISPOSITIVOS (reconcilePurge, en engine.js). La marca viaja dentro de cada sección, con la huella de lo borrado:
@@ -32,6 +32,7 @@
 import { digestOf, stable } from './digest.js'
 import { isValidKey } from './dates.js'
 import { returnsUpTo } from './investments.js'
+import { paymentsUpTo } from './debts.js'
 import { validateFinance } from './finance.js'
 import { controlStreak, cycleStats, own } from './financeStats.js'
 import { periodAt, periodOf, shiftDay, shiftMonth } from './periods.js'
@@ -168,7 +169,8 @@ export function purgeYear(doc, { year, today, file, confirm, now = Date.now() })
   const markH = { to, at: now, digest: digestOf(habitHistory(h, to)), streak: run.current, best: run.settled, quits: quitCarry(h.habits, h.archive || [], h.slips || {}, to, h.purged?.quits), runs, clean: { streak: clean.current, best: clean.best }, ...(h.purged ? { prev: h.purged } : {}) }
   const saved = savedFor(goals, f, moneyTo)
   const returns = returnsUpTo(f, moneyTo)
-  const markF = { to: moneyTo, at: now, digest: digestOf(financeHistory(f, moneyTo)), run: { streak: control.current, best: control.best }, ...(saved.length ? { saved } : {}), ...(returns.length ? { returns } : {}), ...(f.purged ? { prev: f.purged } : {}) }
+  const payments = paymentsUpTo(f, moneyTo)
+  const markF = { to: moneyTo, at: now, digest: digestOf(financeHistory(f, moneyTo)), run: { streak: control.current, best: control.best }, ...(saved.length ? { saved } : {}), ...(returns.length ? { returns } : {}), ...(payments.length ? { payments } : {}), ...(f.purged ? { prev: f.purged } : {}) }
   return { ...doc, habits: trimHabits(h, markH), finance: trimFinance(f, markF), stats: { ...stats, best: Math.max(stats.best, best) }, years: { ...doc.years, summaries } }
 }
 

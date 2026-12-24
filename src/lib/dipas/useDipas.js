@@ -5,6 +5,9 @@ import { callStreaming, resumeState, runToolLoop, webStreaming } from './client.
 import { nameForTurn } from './name.js'
 import { buildSystemPrompt, buildWebPrompt } from './prompt.js'
 import { createToolRunner, deleteFixedOps, deleteOps, expenseOps, financeOps, folderOps, incomeOps, incomePreview, moveOps, proposalOps, renameOps, timerOps, TOOL_DEFS } from './tools.js'
+import { paymentCard, paymentOps } from './debting.js'
+import { debtStatus, leftText } from '../debts.js'
+import { formatMoney } from '../finance.js'
 import { closeCardPreview, closeOps, returnPreview } from './investing.js'
 import { resultText as investmentResult } from '../investments.js'
 import { loadPrices, quoteFor } from '../prices.js'
@@ -70,7 +73,7 @@ const newMsg = (role, fields) => ({ id: uid(), role, ts: Date.now(), ...fields }
 
 // Estado del chat, ajustes (proveedor, claves, modelos) y bucle de herramientas de Dipas.
 // store: { habits, archive, completions, isDone, saveHabits, deleteHabit, finance, saveExtra, saveExpense, deleteFixedExpense, saveFixedIncome, startTimer, stats: useStats(),
-// investments: useInvestments(), archivedYear: (sección, fecha) -> año archivado o 0, diary: recentDiary(notas, hoy), name: cómo quiere que lo llamen } (datos y acciones actuales de la
+// investments: useInvestments(), debts: useDebts(), archivedYear: (sección, fecha) -> año archivado o 0, diary: recentDiary(notas, hoy), name: cómo quiere que lo llamen } (datos y acciones actuales de la
 // app; las de Finanzas son las mismas que usan sus modales). Nunca recibe las notas, solo ese extracto del diario.
 export function useDipas(store) {
   const initial = useRef(null)
@@ -148,6 +151,7 @@ export function useDipas(store) {
     isDone: (id, date) => storeRef.current.isDone(id, date),
     getFinance: () => storeRef.current.finance,
     getInvestments: () => storeRef.current.investments?.investments,
+    getDebts: () => storeRef.current.debts?.debts,
     quoteOf: (inv) => quoteFor(inv, loadPrices()), // lo ya guardado: Dipas no consulta precios
     getToday: () => toKey(new Date()),
     getStats: () => storeRef.current.stats.current(),
@@ -233,6 +237,7 @@ export function useDipas(store) {
               fixedIncomes: storeRef.current.finance?.fixedIncomes || [],
               fixedExpenses: storeRef.current.finance?.fixedExpenses || [],
               investments: (storeRef.current.investments?.investments.items || []).filter((i) => i.status === 'active').map((i) => ({ id: i.id, name: i.name })),
+              debts: (storeRef.current.debts?.debts.items || []).filter((d) => debtStatus(d, storeRef.current.finance, toKey(new Date())).active).map((d) => ({ id: d.id, name: d.name })),
               recentIncome: recentIncome(job.history, storeRef.current.finance),
               recent: job.history || [],
               month: storeRef.current.stats.metrics.period.month,
@@ -468,6 +473,8 @@ export function useDipas(store) {
     if (kind === 'stats') return statsPreview(storeRef.current.stats.current(), item)
     const finance = storeRef.current.finance
     const investments = storeRef.current.investments?.investments
+    if (kind === 'debt') return finance ? paymentCard(item, storeRef.current.debts?.debts, finance, toKey(new Date())) : null
+    if (item?.type === 'debt') return null
     if (kind === 'investment') return finance ? closeCardPreview(item, investments, finance) : null
     if (!finance || !(item?.amount > 0)) return null
     try {
@@ -553,14 +560,37 @@ export function useDipas(store) {
           return { ok: false, error: `No se pudo aplicar: ${e.message}` }
         }
         // Primero el movimiento: es lo único que puede rechazar la fecha, y así no queda nada a medias.
+        // La deuda va antes y se retira si lo demás no se pudo guardar.
+        const owed = res.debt && storeRef.current.debts.create(res.debt)
+        if (owed && !owed.ok) return { ok: false, error: owed.error }
         for (const [save, x] of [[storeRef.current.saveExtra, res.extra], [storeRef.current.saveFixedIncome, res.rule]]) {
           const saved = x && save(x)
-          if (saved?.ok === false) return { ok: false, error: saved.error }
+          if (saved?.ok === false) {
+            if (owed) storeRef.current.debts.remove(owed.id)
+            return { ok: false, error: saved.error }
+          }
         }
         resolvedRef.current.add(id)
         if (res.events.length) storeRef.current.saveHabits(res.events)
         resultText = `Guardado: ${res.done.join('; ')}.`
         content = { estado: 'confirmado', tipo: 'finance', aplicado: res.done, desmarcado: proposal.items.filter((i) => !i.include).map((i) => i.title || i.name || i.description) }
+      } else if (msg.kind === 'debt') {
+        // Misma acción que Deudas › Registrar abono: guarda un gasto y la deuda se recalcula.
+        const { debts, finance } = storeRef.current
+        const item = proposal.items[0]
+        let abono // el texto se arma antes de guardar: después ya nada puede fallar
+        try {
+          const res = paymentOps(proposal, debts.debts, finance, today)
+          const { after } = paymentCard(item, debts.debts, finance, today)
+          abono = { deuda: item.name, monto: formatMoney(item.amount, item.currency), resumen: leftText(after), ...(after.next ? { proximo_pago: after.next.date } : {}) }
+          const r = debts.pay(res.id, res.input)
+          if (!r.ok) return { ok: false, error: r.error }
+        } catch (e) {
+          return { ok: false, error: e.message }
+        }
+        resolvedRef.current.add(id)
+        resultText = `Abono de ${abono.monto} a «${abono.deuda}». ${abono.resumen}.`
+        content = { estado: 'confirmado', tipo: 'debt', abono }
       } else if (msg.kind === 'investment') {
         // Misma acción que Inversiones › Terminar inversión.
         let res

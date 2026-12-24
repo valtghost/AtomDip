@@ -80,15 +80,15 @@ export function AutoBadge() {
 }
 
 // Control segmentado con pastilla deslizante (SlidingPill). `magnet`: el grupo entero lleva imán y
-// las etiquetas se desplazan algo más (data-magnet="group" + data-magnet-inner).
-export function Segmented({ options, value, onChange, label, className = '', magnet = false }) {
+// las etiquetas se desplazan algo más (data-magnet="group" + data-magnet-inner). `compact`: cuatro opciones caben a 320 px.
+export function Segmented({ options, value, onChange, label, className = '', magnet = false, compact = false }) {
   return (
     <PillGroup index={options.findIndex(([k]) => k === value)} pillClassName="rounded-md pill-on"
       role="radiogroup" aria-label={label} data-magnet={magnet ? 'group' : undefined}
       className={`flex rounded-lg border border-slate-200 p-0.5 text-sm dark:border-ink-700 ${className}`}>
       {options.map(([k, l]) => (
         <button type="button" role="radio" aria-checked={value === k} key={k} onClick={() => onChange(k)}
-          className={`relative flex-1 rounded-md px-3 py-1.5 ${value === k ? 'font-medium text-accent' : 'muted'}`}>{magnet ? <span data-magnet-inner>{l}</span> : l}</button>
+          className={`relative rounded-md py-1.5 ${compact ? 'flex-auto px-1 max-[374px]:text-xs sm:px-3' : 'flex-1 px-3'} ${value === k ? 'font-medium text-accent' : 'muted'}`}>{magnet ? <span data-magnet-inner>{l}</span> : l}</button>
       ))}
     </PillGroup>
   )
