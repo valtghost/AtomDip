@@ -39,6 +39,8 @@ jobs:
           # Sin ellas, la app funciona solo con los datos del navegador.
           VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
           VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
+          # Servidor propio de precios de acciones y ETF (opcional, no es secreta).
+          VITE_PRICES_URL: ${{ vars.PRICES_URL }}
 
       - name: Configure Pages
         uses: actions/configure-pages@v5

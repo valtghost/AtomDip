@@ -12,8 +12,8 @@ const CHANGED = ['habits', 'finance', 'stats', 'years']
 // Archivo anual: un respaldo completo (se puede importar como cualquiera) marcado con su año. Lleva notas y diario en
 // claro; nunca claves de IA ni conversaciones.
 export function yearFile(doc, year, today, now = new Date()) {
-  const { habits, finance, stats, goals, notes, years } = doc
-  const text = JSON.stringify(buildBackup(habits, { annual: { year, summary: yearView(doc, year, today) }, finance, stats, goals, notes, years }, now), null, 2)
+  const { habits, finance, stats, goals, notes, years, investments } = doc
+  const text = JSON.stringify(buildBackup(habits, { annual: { year, summary: yearView(doc, year, today) }, finance, stats, goals, notes, years, investments }, now), null, 2)
   return { name: `atomdip-anual-${year}.json`, text }
 }
 

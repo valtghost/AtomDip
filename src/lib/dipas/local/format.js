@@ -124,8 +124,20 @@ export function formatPlan(r, { note = true } = {}) {
   return lines.join('\n')
 }
 
+// get_investments. meta.ids: solo esas.
+export function formatInvestments(r, meta = {}) {
+  const pickOnes = (l) => (meta.ids?.length ? l.filter((i) => meta.ids.includes(i.id)) : l)
+  const [active, closed] = [pickOnes(r.activas), meta.ids?.length ? [] : r.terminadas]
+  if (!active.length && !closed.length) return 'No tienes inversiones registradas. Se añaden en Finanzas › Inversiones.'
+  const lines = []
+  for (const i of active) lines.push(`**${i.nombre}**: costó ${i.costo} y te devolvió ${i.devuelto}. ${i.recuperacion}.`, `- ${i.valor_actual ? `Valor actual: ${i.valor_actual} (${i.precio}). Resultado estimado: ${i.resultado_estimado}.` : `${i.balance}.`}`)
+  if (closed.length) lines.push('Terminadas:', ...closed.map((i) => `- ${i.nombre}: ${i.resultado}`))
+  if (r.hay_mas && !meta.ids?.length) lines.push(r.hay_mas)
+  return lines.join('\n')
+}
+
 export function formatProposalResult(c) {
-  if (c?.estado === 'cancelado') return c.tipo === 'delete' || c.tipo === 'delete_fixed' ? 'De acuerdo, no borré nada.' : ['rename', 'move', 'stats'].includes(c.tipo) ? 'De acuerdo, no cambié nada.' : 'De acuerdo, no guardé nada.'
+  if (c?.estado === 'cancelado') return c.tipo === 'delete' || c.tipo === 'delete_fixed' ? 'De acuerdo, no borré nada.' : ['rename', 'move', 'stats', 'investment'].includes(c.tipo) ? 'De acuerdo, no cambié nada.' : 'De acuerdo, no guardé nada.'
   if (c?.deleted) {
     const parts = []
     if (c.deleted.length) parts.push(c.deleted.length === 1 ? `Listo: eliminé «${c.deleted[0].name}» desde hoy; lo que ya pasó se conserva.` : `Listo: eliminé ${c.deleted.length} elementos desde hoy; lo que ya pasó se conserva.`)
@@ -134,6 +146,7 @@ export function formatProposalResult(c) {
   }
   if (c?.mes_cerrado) return `Listo: ${monthName(c.mes_cerrado.mes)} ${c.mes_cerrado.recalculado ? 'quedó recalculado' : 'quedó cerrado'} con ${c.mes_cerrado.porcentaje} %. ${c.mes_cerrado.rango}`
   if (c?.dia_de_cierre) return `Listo: tu mes cierra el ${c.dia_de_cierre}. El periodo en curso termina el ${dayText(c.periodo_en_curso.hasta)}; lo ya cerrado no cambia.`
+  if (c?.inversion_terminada) return `Listo: «${c.inversion_terminada.nombre}» quedó terminada. ${c.inversion_terminada.resultado}.`
   if (c?.gasto) return `Listo: registré ${c.gasto.amount_text} en ${c.gasto.block}${c.gasto.tag ? ` · ${c.gasto.tag}` : ''} por «${c.gasto.description}». Ya se refleja en Finanzas.`
   if (c?.fijos_eliminados) {
     const q = (list) => list.map((n) => `«${n}»`).join(', ')

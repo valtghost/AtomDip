@@ -8,6 +8,7 @@ import { AUTH_KEY, createLocal, META_KEY } from './local.js'
 import { createRemote } from './remote.js'
 import { isValidCurrency } from '../fx.js'
 import { importGoals } from '../goals.js'
+import { importInvestments } from '../investments.js'
 import { createYearActions } from '../yearActions.js'
 
 const FOCUS_EVERY = 10000 // al volver a la pestaña, como mucho una consulta cada 10 s
@@ -237,8 +238,9 @@ export function useCloud({ data, dipas, clearTimers }) {
       await lock(() => {
         const now = core.local.read()
         core.local.addBackup(b.owner, 'restore', now)
-        // Restaurar no reabre ni quita metas: se unen con las de ahora.
-        core.local.write(b.doc.goals ? { ...b.doc, goals: importGoals(now.goals, b.doc.goals) } : b.doc)
+        // Restaurar no reabre ni quita metas ni quita inversiones: se unen con las de ahora.
+        const { goals, investments } = b.doc
+        core.local.write({ ...b.doc, ...(goals ? { goals: importGoals(now.goals, goals) } : {}), ...(investments ? { investments: importInvestments(now.investments, investments) } : {}) })
       })
       live.current.clearTimers()
       refreshBackups()

@@ -1,11 +1,11 @@
 // Herramientas de Dipas (lógica pura, sin React ni red).
 //
 // - Lectura (se ejecutan al momento): get_schedule, get_finance_snapshot, check_purchase, find_items,
-//   get_month_stats, get_improvement_plan.
+//   get_month_stats, get_improvement_plan, get_investments.
 // - Escritura (SOLO PROPONEN): propose_events, propose_habits, rename_habit, propose_move,
 //   propose_delete, propose_folders, propose_timer, propose_extra_income, propose_expense,
-//   propose_delete_fixed_expense, propose_fixed_income, propose_loan, propose_month_closing y
-//   propose_closing_day. Devuelven una "propuesta" que la UI muestra en una tarjeta con
+//   propose_delete_fixed_expense, propose_fixed_income, propose_loan, propose_month_closing,
+//   propose_closing_day, propose_investment_return y propose_close_investment (investing.js). Devuelven una "propuesta" que la UI muestra en una tarjeta con
 //   Confirmar / Cancelar; nada se escribe ni se borra hasta que el usuario confirma.
 //   propose_delete solo puede borrar hábitos y eventos de un día (ids reales del store);
 //   rename_habit y propose_move solo cambian el nombre o la fecha/días (id, historial y color siguen);
@@ -42,6 +42,8 @@ import { fmtDuration } from '../timers.js'
 import { fmtTime, noteOf, readFormat, sortItems, timeOf } from '../times.js'
 import { assumedTime } from './local/schedule.js'
 import { cleanTag, MAX_TAG } from '../tags.js'
+import { linkError } from '../investments.js'
+import { buildCloseProposal, investGuard, investmentsReport, validateClose, validateReturn } from './investing.js'
 import { buildClosingDayProposal, buildClosingProposal, financeReport, monthReport, planReport, StatsError } from './monthly.js'
 
 // ---------- Definiciones para la API (tools) ----------
@@ -406,6 +408,38 @@ export const TOOL_DEFS = [
     name: 'propose_closing_day',
     description: 'Propone cambiar el día en que termina cada mes de Estadísticas. NO cambia nada: el usuario confirma en una tarjeta. Los meses ya cerrados no se tocan.',
     input_schema: { type: 'object', properties: { day: { type: 'string', description: 'Un número del "1" al "28", o "last" para el último día del mes.' } }, required: ['day'] },
+  },
+  {
+    name: 'get_investments',
+    description: 'Lee las inversiones del usuario (solo lectura): costo, lo que le han devuelto, cuánto falta para recuperarla, valor actual si hay precio (con su fecha) y resultado; y las últimas terminadas con su resultado. Úsalo para "¿cómo va mi inversión en oro?" o "¿ya la recuperé?", y SIEMPRE antes de propose_investment_return y propose_close_investment: los ids salen de aquí. No consulta precios nuevos.',
+    input_schema: { type: 'object', properties: {} },
+  },
+  {
+    name: 'propose_investment_return',
+    description: 'Propone registrar dinero que YA devolvió una inversión activa ("mi inversión Oro me generó 20"): dividendos, intereses, venta parcial, ganancias de un proyecto. NO guarda nada: el usuario confirma en una tarjeta. Se registra como ingreso extra vinculado a esa inversión, así que no uses además propose_extra_income. Solo con el monto que dijo; si hay varias y no está claro cuál, pregunta.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        id: { type: 'string', description: 'id exacto de get_investments.' },
+        amount: { type: 'number', exclusiveMinimum: 0, description: 'Monto recibido, en unidades normales de la moneda principal.' },
+        description: { type: 'string', maxLength: MAX_CONCEPT, description: 'Concepto breve opcional ("Dividendos").' },
+        date: { ...dateProp, description: 'Fecha YYYY-MM-DD en que lo recibió; por defecto hoy. Nunca futura.' },
+      },
+      required: ['id', 'amount'],
+    },
+  },
+  {
+    name: 'propose_close_investment',
+    description: 'Propone TERMINAR una inversión activa ("cierra mi inversión Oro, la vendí por 150"). NO guarda nada: el usuario confirma en una tarjeta con el resultado (pérdida, sin ganancia ni pérdida o ganancia). Lo cobrado al vender entra como ingreso extra. Si no dijo cuánto recibió, pregúntaselo antes (0 si nada).',
+    input_schema: {
+      type: 'object',
+      properties: {
+        id: { type: 'string', description: 'id exacto de get_investments.' },
+        sale_amount: { type: 'number', minimum: 0, description: 'Lo que recibió al venderla o liquidarla, en unidades de la moneda principal, sin contar lo ya registrado. 0 solo si dijo que no recibió nada.' },
+        date: { ...dateProp, description: 'Fecha YYYY-MM-DD en que terminó; por defecto hoy. Nunca futura.' },
+      },
+      required: ['id', 'sale_amount'],
+    },
   },
 ]
 
@@ -977,7 +1011,7 @@ export function buildIncomeProposal(value, finance) {
   const dup = isDuplicateExtra(finance, value)
   return {
     kind: 'income',
-    items: [{ key: itemKey(), amount: value.amount, description: value.description, date: value.date, currency: finance?.currency, include: true, ...(dup ? { warning: DUPLICATE_WARNING } : {}) }],
+    items: [{ key: itemKey(), amount: value.amount, description: value.description, date: value.date, currency: finance?.currency, include: true, ...(value.inv ? { investmentId: value.inv.id, investment: value.inv.name } : {}), ...(dup ? { warning: DUPLICATE_WARNING } : {}) }],
   }
 }
 
@@ -1003,14 +1037,17 @@ export function incomePreview(finance, todayKey, { amount, date, description }) 
 }
 
 // Al confirmar: revalida (monto, concepto, fecha). Devuelve { extra, summary } o lanza Error.
-export function incomeOps(proposal, finance, todayKey) {
+// investments: para comprobar que la inversión vinculada sigue activa.
+export function incomeOps(proposal, finance, todayKey, investments = { items: [] }) {
   const item = proposal.items.find((i) => i.include)
   if (!item) return { extra: null, summary: null }
   const v = validateExtraIncome({ amount: item.amount / 100, description: item.description, date: item.date }, todayKey)
   if (!v.ok) throw new Error(v.error.replace(/ Si el usuario no lo dijo.*$/, ''))
   if (dateError(finance, v.value.date)) throw new Error(dateError(finance, v.value.date))
-  const extra = { amount: v.value.amount, date: v.value.date, description: v.value.description }
-  return { extra, summary: { registrado: { amount: units(extra.amount), amount_text: formatMoney(extra.amount, finance.currency), description: extra.description, date: extra.date } } }
+  const extra = { amount: v.value.amount, date: v.value.date, description: v.value.description, ...(item.investmentId ? { investmentId: item.investmentId } : {}) }
+  const link = linkError(null, extra, investments, todayKey)
+  if (link) throw new Error(link)
+  return { extra, summary: { registrado: { amount: units(extra.amount), amount_text: formatMoney(extra.amount, finance.currency), description: extra.description, date: extra.date, ...(item.investmentId ? { inversion: item.investment } : {}) } } }
 }
 
 // ---------- Gasto puntual ----------
@@ -1183,7 +1220,7 @@ function withAssumed(proposal, text) {
 }
 
 // Dipas trabaja en la moneda principal: un monto en otra se registra en Finanzas, donde el usuario da el tipo de cambio.
-const MONEY_TOOLS = new Set(['check_purchase', 'propose_extra_income', 'propose_expense', 'propose_fixed_income', 'propose_loan'])
+const MONEY_TOOLS = new Set(['check_purchase', 'propose_extra_income', 'propose_expense', 'propose_fixed_income', 'propose_loan', 'propose_investment_return', 'propose_close_investment'])
 function currencyGuard(name, { turnText = '', userText = '', finance }) {
   if (!MONEY_TOOLS.has(name)) return ''
   const code = foreignIn(/\d/.test(turnText) ? turnText : userText.split('\n').slice(-3).join('\n'), finance.currency)
@@ -1191,12 +1228,13 @@ function currencyGuard(name, { turnText = '', userText = '', finance }) {
 }
 
 // ---------- Ejecutor ----------
-// ctx: { getRecentIncome() (opcional: ver recentIncome en spending.js), getTurnText() (opcional: mensaje del usuario de este turno), getUserText() (opcional: últimos mensajes del usuario, para respetar títulos entre comillas), getHabits(), getArchive() (opcional), getCompletions(), isDone(id, date), getFinance(), getToday(), getStats(): { habits, completions, archive, slips, finance, today, stats } } — se leen en cada llamada (datos actuales).
+// ctx: { getRecentIncome() (opcional: ver recentIncome en spending.js), getTurnText() (opcional: mensaje del usuario de este turno), getUserText() (opcional: últimos mensajes del usuario, para respetar títulos entre comillas), getHabits(), getArchive() (opcional), getCompletions(), isDone(id, date), getFinance(), getInvestments() y quoteOf(inv) (opcionales), getToday(), getStats(): { habits, completions, archive, slips, finance, today, stats } } — se leen en cada llamada (datos actuales).
 // Devuelve { type: 'result', content, isError } o { type: 'proposal', proposal }.
 export function createToolRunner(ctx) {
   const err = (message) => ({ type: 'result', content: { error: message }, isError: true })
   // Un nombre entre comillas o de un hábito que ya existe se respeta aunque lleve una duración.
   const keep = (name) => quotedTexts(ctx.getUserText?.() || '').map(normName).includes(normName(name)) || ctx.getHabits().some((h) => normName(h.name) === normName(name))
+  const investments = () => ctx.getInvestments?.() || { items: [] }
   const run = (name, input) => {
     const today = ctx.getToday()
     try {
@@ -1206,6 +1244,8 @@ export function createToolRunner(ctx) {
       if (flow) return err(flow)
       const spend = spendGuard(name, input, { turnText: ctx.getTurnText?.(), userText: ctx.getUserText?.(), today, finance: ctx.getFinance() })
       if (spend) return err(spend)
+      const invest = investGuard(name, input, { turnText: ctx.getTurnText?.(), userText: ctx.getUserText?.(), today, investments: investments() })
+      if (invest) return err(invest)
       const money = currencyGuard(name, { turnText: ctx.getTurnText?.(), userText: ctx.getUserText?.(), finance: ctx.getFinance() })
       if (money) return err(money)
       const closed = pastGuard(name, ctx.getTurnText?.(), fromKey(today))
@@ -1312,6 +1352,16 @@ export function createToolRunner(ctx) {
         case 'propose_closing_day': {
           const v = validateClosingDay(input)
           return v.ok ? { type: 'proposal', proposal: buildClosingDayProposal(ctx.getStats(), v.value) } : err(v.error)
+        }
+        case 'get_investments':
+          return { type: 'result', content: investmentsReport(investments(), ctx.getFinance(), ctx.quoteOf || (() => null), today) }
+        case 'propose_investment_return': {
+          const v = validateReturn(input, investments(), today)
+          return v.ok ? { type: 'proposal', proposal: buildIncomeProposal(v.value, ctx.getFinance()) } : err(v.error)
+        }
+        case 'propose_close_investment': {
+          const v = validateClose(input, investments(), ctx.getFinance(), today)
+          return v.ok ? { type: 'proposal', proposal: buildCloseProposal(v.value, ctx.getFinance(), itemKey()) } : err(v.error)
         }
         default:
           return err(`Herramienta desconocida: ${String(name).slice(0, 40)}.`)

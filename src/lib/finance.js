@@ -7,7 +7,7 @@ import { cleanTag, mergeTags, tagKey } from './tags.js'
 import { DEFAULT_SPLIT, allocate, normalizeSplit, splitOf } from './budgetSplit.js'
 import { effectiveDay, incomeRule, isDay, monthlyAmount, nextKey, projectedBetween, expenseRule, splitAmount } from './recurrence.js'
 import { isValidCurrency, MAX_CENTS, normalizeFx, validateRates } from './fx.js'
-import { cleanMark } from './marks.js'
+import { cleanMark, isLink } from './marks.js'
 
 export const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 export { isValidCurrency, MAX_CENTS } from './fx.js'
@@ -309,7 +309,7 @@ export const defaultFinance = () => ({
   fixedIncomes: [], // { id, name, amount, day, active, startDate, lastProcessed, createdAt }
   tags: [], // etiquetas ya usadas, para sugerirlas: { name, block } (se guardan solas, ver tags.js)
   expenses: [], // { id, amount, date, block, tag ('' = sin etiqueta), description, createdAt, ruleId?, occurrence? }
-  extras: [],
+  extras: [], // como los gastos, sin block ni tag; `investmentId`? = es un retorno de esa inversión (investments.js)
   incomes: [], // abonos generados por los ingresos fijos (ruleId + occurrence)
   fixedExpenses: [], // { id, name, amount, block, tag, day, active, startDate, lastProcessed, createdAt, sub? (suscripción: subs.js) }
   // Opcionales, solo si hacen falta: `fx` en movimientos y reglas (otra moneda), `currencySet` (ya eligió su moneda base) y
@@ -476,7 +476,7 @@ export function validateFinance(data, today = toKey(new Date())) {
   }).filter(unique)
   const extras = (data.extras || []).map((x) => {
     const m = normalizeMovement(x, currency)
-    if (m) { delete m.ruleId; delete m.occurrence }
+    if (m) { delete m.ruleId; delete m.occurrence; if (isLink(x.investmentId)) m.investmentId = x.investmentId }
     return m
   }).filter(unique)
   let incomes = (data.incomes || []).map((x) => normalizeMovement(x, currency)).filter(unique)

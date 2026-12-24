@@ -18,6 +18,7 @@ import Balances from './finance/Balances.jsx'
 import RatesModal from './finance/RatesModal.jsx'
 import PendingRates from './finance/PendingRates.jsx'
 import { CurrencyBreakdown } from './finance/MoneyFields.jsx'
+import Investments from './finance/Investments.jsx'
 import Menu, { MenuChoice, MenuItem, MenuLine } from './Menu.jsx'
 import { byDateDesc, fixedPlan, formatMoney, inPeriod, periodLabel, periodOf, periodSummary, shiftPeriod } from '../lib/finance.js'
 import { fromKey, toKey } from '../lib/dates.js'
@@ -60,12 +61,14 @@ function Projection({ summary, money }) {
 
 // `focus` ({ id, date }): movimiento o regla abierto desde el Calendario. Se muestra el periodo de esa
 // fecha, se lleva la fila a la vista y se resalta un momento; `onFocused` avisa de que ya se atendió.
-export default function FinanceView({ fin, yearArchive, focus, onFocused }) {
+export default function FinanceView({ fin, invest, yearArchive, focus, onFocused }) {
   const { finance } = fin
   const today = useToday()
   const [anchor, setAnchor] = useState(() => (focus ? fromKey(focus.date) : null)) // null = periodo actual
-  const [view, setView] = useState('summary') // 'summary' | 'history'
-  const [modal, setModalRaw] = useState(null) // { type: 'expense'|'extra'|'income'|'currency'|'fixedIncome'|'fixed'|'split', item?, draft? }
+  const [view, setView] = useState('summary') // 'summary' | 'invest' | 'history'
+  const [modal, setModalRaw] = useState(null) // { type: 'expense'|'extra'|'income'|'currency'|'fixedIncome'|'fixed'|'split', item?, draft?, linkTo? }
+  const [refused, setRefused] = useState('') // por qué no se pudo borrar un movimiento
+  const investments = invest.investments.items
   const todayKey = toKey(today)
   // Sin moneda principal elegida no se registra nada (useFinance lo rechaza): primero se pregunta.
   const noCurrency = needsBaseCurrency(finance)
@@ -104,7 +107,7 @@ export default function FinanceView({ fin, yearArchive, focus, onFocused }) {
   const deleteFns = { extra: fin.deleteExtra, income: fin.deleteIncomeMovement, expense: fin.deleteExpense }
   // hold-to-delete: la confirmación es mantener pulsada la papelera (HoldToDeleteButton); los avisos
   // que antes iban en el window.confirm están en la pista del botón (MovementList, FixedIncomes...).
-  const askDelete = (kind, item) => deleteFns[kind](item.id)
+  const askDelete = (kind, item) => { const r = deleteFns[kind](item.id); setRefused(r.ok ? '' : r.error) }
   const askDeleteIncome = (rule) => fin.deleteFixedIncome(rule.id)
   const archivedTo = finance.purged?.to || ''
   const off = (k) => k <= archivedTo || !!yearArchive.hidden('finance', k) // borrado, o archivado (se puede reabrir)
@@ -131,13 +134,17 @@ export default function FinanceView({ fin, yearArchive, focus, onFocused }) {
     <section ref={rootRef} className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <p className="text-sm muted">Finanzas · {finance.period === 'biweekly' ? 'Quincena' : 'Mes'}{isCurrent ? ' actual' : ''}</p>
-          <h1 className="page-title mt-1">{periodLabel(period)}</h1>
+          <p className="text-sm muted">{view === 'invest' ? 'Finanzas' : `Finanzas · ${finance.period === 'biweekly' ? 'Quincena' : 'Mes'}${isCurrent ? ' actual' : ''}`}</p>
+          <h1 className="page-title mt-1">{view === 'invest' ? 'Inversiones' : periodLabel(period)}</h1>
         </div>
         <div className="flex items-center gap-1">
-          <button className="icon-btn" onClick={() => move(-1)} aria-label="Periodo anterior"><ChevronLeft size={18} /></button>
-          <button className="rounded-lg px-2.5 py-1.5 text-sm muted hover:bg-slate-100 disabled:opacity-40 dark:hover:bg-ink-700" onClick={() => setAnchor(null)} disabled={isCurrent && !anchor}>Actual</button>
-          <button className="icon-btn" onClick={() => move(1)} aria-label="Periodo siguiente"><ChevronRight size={18} /></button>
+          {view !== 'invest' && (
+            <>
+              <button className="icon-btn" onClick={() => move(-1)} aria-label="Periodo anterior"><ChevronLeft size={18} /></button>
+              <button className="rounded-lg px-2.5 py-1.5 text-sm muted hover:bg-slate-100 disabled:opacity-40 dark:hover:bg-ink-700" onClick={() => setAnchor(null)} disabled={isCurrent && !anchor}>Actual</button>
+              <button className="icon-btn" onClick={() => move(1)} aria-label="Periodo siguiente"><ChevronRight size={18} /></button>
+            </>
+          )}
           <Menu label="Opciones de Finanzas" icon={<EllipsisVertical size={18} />}>
             {(close) => (
               <>
@@ -152,7 +159,7 @@ export default function FinanceView({ fin, yearArchive, focus, onFocused }) {
       </div>
 
       <div>
-        <Segmented magnet label="Sección de finanzas" className="sm:max-w-xs" options={[['summary', 'Resumen'], ['history', 'Historial']]} value={view} onChange={setView} />
+        <Segmented magnet label="Sección de finanzas" className="sm:max-w-md" options={[['summary', 'Resumen'], ['invest', 'Inversiones'], ['history', 'Historial']]} value={view} onChange={(v) => { setRefused(''); setView(v) }} />
       </div>
 
       {noCurrency && (
@@ -162,11 +169,16 @@ export default function FinanceView({ fin, yearArchive, focus, onFocused }) {
         </div>
       )}
 
-      {archived && <p role="status" className="rounded-lg bg-slate-100 px-3 py-2.5 text-xs muted dark:bg-ink-800">{period.start <= archivedTo ? 'El detalle de este periodo se borró y no se puede añadir ni cambiar.' : 'Este periodo es de un año archivado: es de solo lectura y sus movimientos no se listan. Puedes reabrirlo en Estadísticas › Año.'}</p>}
+      {refused && <p role="alert" className="rounded-lg bg-warn/10 px-3 py-2.5 text-sm text-warn">{refused}</p>}
+
+      {view !== 'invest' && archived && <p role="status" className="rounded-lg bg-slate-100 px-3 py-2.5 text-xs muted dark:bg-ink-800">{period.start <= archivedTo ? 'El detalle de este periodo se borró y no se puede añadir ni cambiar.' : 'Este periodo es de un año archivado: es de solo lectura y sus movimientos no se listan. Puedes reabrirlo en Estadísticas › Año.'}</p>}
 
       {view === 'summary' && <ChargeAlerts charges={upcomingCharges(finance, todayKey)} base={finance.currency} />}
 
-      {view === 'summary' ? (
+      {view === 'invest' ? (
+        <Investments invest={invest} finance={finance} today={todayKey} needsCurrency={noCurrency} onCurrency={() => setModal({ type: 'currency' })}
+          onRates={() => setModal({ type: 'rates' })} onReturn={(inv) => setModal({ type: 'extra', linkTo: inv.id })} />
+      ) : view === 'summary' ? (
         // escritorio (lg+): dos columnas. Izquierda: disponible, acciones y método de presupuesto; derecha: ingresos y
         // gastos fijos y movimientos del periodo. En móvil los envoltorios no cambian nada (mismo espaciado).
         <div className="space-y-6 lg:grid lg:grid-cols-2 lg:items-start lg:gap-8 lg:space-y-0">
@@ -255,27 +267,29 @@ export default function FinanceView({ fin, yearArchive, focus, onFocused }) {
 
             <div className="space-y-3">
               <h2 className="section-title">Gastos del periodo</h2>
-              <MovementList rows={expenseRows} currency={finance.currency} onEdit={openEdit} onDelete={askDelete} empty={allArchived ? 'Archivado.' : 'Aún sin gastos en este periodo. Anotar cada uno es el primer paso para decidir a dónde va tu dinero.'} />
+              <MovementList rows={expenseRows} currency={finance.currency} investments={investments} onEdit={openEdit} onDelete={askDelete} empty={allArchived ? 'Archivado.' : 'Aún sin gastos en este periodo. Anotar cada uno es el primer paso para decidir a dónde va tu dinero.'} />
               <CurrencyBreakdown title="Gastos" list={summary.expenses} base={finance.currency} />
             </div>
 
             <div className="space-y-3">
               <h2 className="section-title">Ingresos del periodo</h2>
-              <MovementList rows={incomeRows} currency={finance.currency} onEdit={openEdit} onDelete={askDelete} empty={allArchived ? 'Archivado.' : 'Aún sin ingresos en este periodo. Los fijos se abonan solos en su día; los extra, cuando los registres.'} />
+              <MovementList rows={incomeRows} currency={finance.currency} investments={investments} onEdit={openEdit} onDelete={askDelete} empty={allArchived ? 'Archivado.' : 'Aún sin ingresos en este periodo. Los fijos se abonan solos en su día; los extra, cuando los registres.'} />
               <CurrencyBreakdown title="Ingresos" list={[...summary.extras, ...summary.incomes]} base={finance.currency} />
             </div>
           </div>
         </div>
       ) : (
-        <FinanceHistory finance={shown} hiddenTo={shown === finance ? archivedTo : yearArchive.hiddenTo('finance')} period={period} today={today} onEdit={openEdit} onDelete={askDelete} />
+        <FinanceHistory finance={shown} hiddenTo={shown === finance ? archivedTo : yearArchive.hiddenTo('finance')} period={period} today={today} investments={investments} onEdit={openEdit} onDelete={askDelete} />
       )}
 
       {['expense', 'extra', 'income'].includes(modal?.type) && (
         <MovementModal
           kind={modal.type}
           item={modal.item}
-          defaultDate={defaultDate}
+          defaultDate={modal.linkTo ? todayKey : defaultDate}
           finance={finance}
+          investments={investments}
+          linkTo={modal.linkTo}
           onSave={{ expense: fin.saveExpense, extra: fin.saveExtra, income: fin.saveIncomeMovement }[modal.type]}
           onDelete={deleteFns[modal.type]}
           onClose={() => setModal(null)}

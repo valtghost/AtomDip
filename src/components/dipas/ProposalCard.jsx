@@ -11,6 +11,7 @@ import { closingDayText, dayText, monthName, rangeOf } from '../../lib/stats.js'
 import { fmtTime, readFormat } from '../../lib/times.js'
 import { TimeChip } from '../TimeField.jsx'
 import { BlockPicker, TagField } from '../finance/ExpenseFields.jsx'
+import Outcome from '../finance/Outcome.jsx'
 
 const MAX_CONCEPT = 60
 const MAX_NAME = 60
@@ -27,6 +28,7 @@ const NAME_FIELD = { events: 'title', habits: 'name', rename: 'newName', folders
 //  - delete_fixed: eliminar gastos fijos (destructiva; lo ya registrado se conserva).
 //  - folders: carpetas con sus subtareas, cada una con su casilla. timer: temporizador de una actividad.
 //  - stats: cerrar o recalcular un mes, o cambiar el día de cierre.
+//  - investment: terminar una inversión, con el resultado calculado.
 //  - finance: ingreso fijo nuevo o cambiado, y préstamo con su recordatorio (elementos independientes).
 // Lo que se edita en la tarjeta (casillas, nombres, monto) se guarda en el mensaje con onEdit, así una
 // corrección escrita en el chat («pásalo para mañana») parte de lo que se ve.
@@ -75,8 +77,9 @@ export default function ProposalCard({ msg, onResolve, onEdit, preview, finance 
     rename: items[0]?.folder ? 'Renombrar carpeta' : items[0]?.freq?.type === 'once' ? 'Renombrar evento' : 'Renombrar hábito',
     move: batch ? `Mover ${items.length} elementos` : items[0]?.freq?.type === 'once' ? 'Mover evento' : 'Cambiar días del hábito',
     delete: batch ? `Eliminar ${items.length} elementos` : items[0]?.freq?.type === 'once' && !items[0].folder ? 'Eliminar evento' : items[0]?.folder ? 'Eliminar carpeta' : 'Eliminar hábito',
-    income: items[0]?.loan ? 'Agregar dinero prestado' : 'Registrar ingreso adicional',
+    income: items[0]?.loan ? 'Agregar dinero prestado' : items[0]?.investmentId ? 'Registrar retorno de inversión' : 'Registrar ingreso adicional',
     expense: 'Registrar gasto',
+    investment: 'Terminar inversión',
     delete_fixed: batch ? `Eliminar ${items.length} gastos fijos` : 'Eliminar gasto fijo',
     finance: financeTitle(items),
     stats: items[0]?.type === 'day' ? 'Cambiar día de cierre' : `${items[0]?.recalc ? 'Recalcular' : 'Cerrar'} ${items[0]?.month ? monthName(items[0].month) : ''}${items[0]?.scope ? ' · Finanzas' : ''}`,
@@ -97,6 +100,8 @@ export default function ProposalCard({ msg, onResolve, onEdit, preview, finance 
       ) : kind === 'expense' ? (
         <ExpenseBody item={shown[0]} pending={pending} editing={editing} setEditing={setEditing} preview={preview} finance={finance}
           onChange={(patch) => { setError(''); setItems((list) => [{ ...list[0], ...patch }, ...list.slice(1)]) }} />
+      ) : kind === 'investment' ? (
+        <InvestmentBody item={items[0]} preview={pending && preview ? preview(items[0], 'investment') : null} pending={pending} />
       ) : kind === 'stats' ? (
         <StatsBody item={items[0]} pending={pending} preview={preview} />
       ) : kind === 'delete_fixed' ? (
@@ -386,6 +391,7 @@ function IncomeBody({ item, pending, editing, setEditing, preview, onChange }) {
           <span className="block text-base font-semibold tabular-nums text-ok">+{money(item.amount)}</span>
           <span className="block break-words font-medium">{item.description}</span>
           <span className="block text-xs muted">Ingreso extra · {dateText(item.date)}</span>
+          {item.investmentId && <span className="block break-words text-xs muted">Retorno de «{item.investment}»{p?.investment ? `. ${p.investment.text}.` : ''}</span>}
         </span>
         {pending && (
           <button type="button" onClick={() => setEditing(true)} className="icon-btn !h-8 !w-8" aria-label="Editar monto y concepto" title="Editar monto y concepto">
@@ -399,6 +405,20 @@ function IncomeBody({ item, pending, editing, setEditing, preview, onChange }) {
 }
 
 const amber = 'text-warn'
+
+function InvestmentBody({ item, preview: p, pending }) {
+  const money = (c) => formatMoney(c, item.currency)
+  return (
+    <div className="space-y-1 px-1">
+      <p className="break-words font-medium">{item.name}</p>
+      <p className="text-xs muted">Cobrado al terminar: {money(item.proceeds)} · {dateText(item.date)}</p>
+      {p && <p className="text-xs muted tabular-nums">Costo {money(p.cost)} · devuelto antes {money(p.returned)}</p>}
+      {p && <Outcome result={p.result} text={p.text} className="text-sm" />}
+      {pending && !p && <p className={`text-xs ${amber}`}>Esa inversión ya no está activa.</p>}
+      {pending && p && item.proceeds > 0 && <p className="text-xs muted">Lo cobrado se registra también como ingreso extra.</p>}
+    </div>
+  )
+}
 
 function ExpenseBody({ item, pending, editing, setEditing, preview, finance, onChange }) {
   const money = (c) => formatMoney(c, item.currency)

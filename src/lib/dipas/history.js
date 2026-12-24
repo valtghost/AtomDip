@@ -21,7 +21,8 @@
 //   (`streaming` es solo de la sesión: no se guarda).
 // Propuestas: kind 'events' | 'habits' | 'delete' (items: { id, name, freq, goal, doneCount })
 //   | 'rename' (items: { id, name, newName, freq }) | 'move' (items: { id, name, freq, newFreq, goal, newGoal })
-//   | 'income' (items: { amount en centavos, description, date, currency, loan })
+//   | 'income' (items: { amount en centavos, description, date, currency, loan, investmentId + investment: es un retorno de esa inversión })
+//   | 'investment' (terminar una inversión; items: { type: 'close', id, name, proceeds en centavos, date, currency })
 //   | 'expense' (items: { amount en centavos, description, date, currency, block ('' = por elegir), tag, suggested })
 //   | 'delete_fixed' (gastos fijos; items: { id, name, amount, day, active, place, currency })
 //   | 'finance' (items con `type`: 'fixed' | 'event' | 'extra', ver tools.js)
@@ -33,6 +34,7 @@ import { AI_PROVIDERS, defaultModel, hasKeyPrefix, isProvider, PROVIDERS, redact
 import { fmtDuration, isDuration } from '../timers.js'
 import { MAX_SUBTASK_NAME, MAX_SUBTASKS } from '../folders.js'
 import { BLOCK_IDS, blockOf, DEFAULT_CURRENCY } from '../finance.js'
+import { isLink } from '../marks.js'
 import { cleanSources } from './providers/stream.js'
 import { padTime } from '../times.js'
 import { quitFields } from '../quit.js'
@@ -52,8 +54,8 @@ const str = (x, max) => (typeof x === 'string' ? redactKeys(x).slice(0, max) : '
 
 export const emptyKeys = () => Object.fromEntries(AI_PROVIDERS.map((p) => [p, '']))
 export const defaultModels = () => Object.fromEntries(AI_PROVIDERS.map((p) => [p, defaultModel(p)]))
-// Versión del aviso del Gemini compartido. Si cambia lo que se envía, súbela: se vuelve a preguntar. 2: metas y diario.
-export const NOTICE = 2
+// Versión del aviso del Gemini compartido. Si cambia lo que se envía, súbela: se vuelve a preguntar. 2: metas y diario. 3: inversiones.
+export const NOTICE = 3
 export const defaultSettings = () => ({ v: 3, provider: null, notice: NOTICE, proxyOk: false, audioOk: false, imageOk: false, keys: emptyKeys(), models: defaultModels() })
 export const defaultDipas = () => ({ settings: defaultSettings(), messages: [] })
 
@@ -113,7 +115,7 @@ export function sanitizeSettings(s, messages = []) {
 
 // ---------- Validación de mensajes guardados ----------
 
-const KINDS = new Set(['events', 'habits', 'rename', 'move', 'delete', 'delete_fixed', 'income', 'expense', 'finance', 'folders', 'timer', 'stats'])
+const KINDS = new Set(['events', 'habits', 'rename', 'move', 'delete', 'delete_fixed', 'income', 'expense', 'finance', 'folders', 'timer', 'stats', 'investment'])
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 const MAX_CENTS = 100_000_000_000
 
@@ -139,6 +141,10 @@ function sanitizeItem(kind, i) {
     const item = { key: i.key.slice(0, 40), include: true, type: i.type }
     if (i.type === 'day') return isClosingDay(i.day) && isClosingDay(i.prevDay) ? { ...item, day: i.day, prevDay: i.prevDay } : null
     return i.type === 'close' && isMonth(i.month) && Number.isInteger(i.pct) && i.pct >= 0 && i.pct <= 100 ? { ...item, ...(i.scope === 'finance' ? { scope: 'finance' } : {}), month: i.month, recalc: i.recalc === true, pct: i.pct } : null
+  }
+  if (kind === 'investment') {
+    const name = str(i.name, 60)
+    return i.type === 'close' && isLink(i.id) && name && Number.isSafeInteger(i.proceeds) && i.proceeds >= 0 && i.proceeds <= MAX_CENTS && DATE_RE.test(i.date) ? { key: i.key.slice(0, 40), include: true, type: 'close', id: i.id, name, proceeds: i.proceeds, date: i.date, currency: currencyOf(i.currency) } : null
   }
   if (kind === 'finance') {
     if (i.type === 'event' || i.type === 'extra') {
@@ -197,14 +203,14 @@ function sanitizeItem(kind, i) {
   if (kind === 'expense') {
     const item = sanitizeItem('income', i)
     if (!item) return null
-    const { loan: _l, ...rest } = item
+    const { loan: _l, investmentId: _v, investment: _n, ...rest } = item
     // Tarjetas de versiones con categorías: su nombre queda como etiqueta y, si sigue pendiente, se elige el bloque.
     return { ...rest, description: str(i.description, 60) || 'Gasto', block: BLOCK_IDS.includes(i.block) ? i.block : '', tag: str(i.tag ?? i.category, 40), ...(typeof i.suggested === 'string' && i.suggested ? { suggested: str(i.suggested, 200) } : {}) }
   }
   if (kind === 'income') {
     if (!isCents(i.amount) || typeof i.date !== 'string' || !DATE_RE.test(i.date)) return null
     const { color: _c, ...rest } = base
-    return { ...rest, amount: i.amount, description: str(i.description, 60) || 'Ingreso extra', date: i.date, currency: currencyOf(i.currency), ...(i.loan === true ? { loan: true } : {}) }
+    return { ...rest, amount: i.amount, description: str(i.description, 60) || 'Ingreso extra', date: i.date, currency: currencyOf(i.currency), ...(i.loan === true ? { loan: true } : {}), ...(isLink(i.investmentId) ? { investmentId: i.investmentId, investment: str(i.investment, 60) } : {}) }
   }
   if (kind === 'events') {
     if (typeof i.title !== 'string' || typeof i.date !== 'string') return null
@@ -263,7 +269,7 @@ export function sanitizeDipas(data) {
 const STATUS_TEXT = { pending: 'pendiente de confirmar', confirmed: 'confirmada por el usuario', cancelled: 'cancelada por el usuario' }
 
 const freqText = (f) => (f.type === 'daily' ? 'diario' : f.type === 'once' ? `evento ${f.date}` : `días ${f.days.join(',')}`)
-const VERB_TEXT = { events: 'agendar', habits: 'crear hábitos', rename: 'renombrar', move: 'mover', delete: 'eliminar', income: 'registrar ingreso adicional', expense: 'registrar gasto', delete_fixed: 'eliminar gasto fijo', finance: 'cambios en Finanzas o el Calendario', folders: 'crear carpetas', timer: 'poner temporizador', stats: 'Estadísticas' }
+const VERB_TEXT = { events: 'agendar', habits: 'crear hábitos', rename: 'renombrar', move: 'mover', delete: 'eliminar', income: 'registrar ingreso adicional', expense: 'registrar gasto', delete_fixed: 'eliminar gasto fijo', finance: 'cambios en Finanzas o el Calendario', folders: 'crear carpetas', timer: 'poner temporizador', stats: 'Estadísticas', investment: 'terminar inversión' }
 const amountText = (i) => `${(i.amount / 100).toFixed(2)} ${i.currency || ''}`
 const FINANCE_TEXT = {
   fixed: (i) => `ingreso fijo «${i.name}» ${i.id ? `día ${i.prevDay} → ${i.day}` : `nuevo, día ${i.day}`}, ${amountText(i)}`,
@@ -281,7 +287,9 @@ export function summarizeProposal(p) {
       : p.kind === 'move'
       ? p.items.map((i) => `${i.name}: ${freqText(i.freq)} → ${freqText(i.newFreq)}${i.newTime ? ` ${i.newTime}` : ''}`).join('; ')
       : p.kind === 'income'
-      ? p.items.map((i) => `${amountText(i)} · ${i.description} (${i.date})`).join('; ')
+      ? p.items.map((i) => `${amountText(i)} · ${i.description} (${i.date})${i.investmentId ? ` [retorno de la inversión «${i.investment}»]` : ''}`).join('; ')
+      : p.kind === 'investment'
+      ? p.items.map((i) => `«${i.name}», cobrado ${amountText({ ...i, amount: i.proceeds })} (${i.date})`).join('; ')
       : p.kind === 'expense'
       ? p.items.map((i) => `${amountText(i)}${i.suggested ? ' [monto sugerido]' : ''} · ${i.description} · ${i.block ? blockOf(i.block).label : 'bloque por elegir'}${i.tag ? ` · ${i.tag}` : ''} (${i.date})`).join('; ')
       : p.kind === 'delete_fixed'

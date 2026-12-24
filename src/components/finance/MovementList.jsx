@@ -5,25 +5,27 @@ import HoldToDeleteButton from '../HoldToDeleteButton.jsx'
 import { blockOf, expenseTitle, formatMoney } from '../../lib/finance.js'
 import { fmtShort, fromKey } from '../../lib/dates.js'
 import { Original } from './MoneyFields.jsx'
+import { settlementId } from '../../lib/investments.js'
 
 // Lista de movimientos. Cada elemento: { kind: 'expense'|'extra'|'income', item }.
 // Los generados por una regla recurrente (item.ruleId) llevan la etiqueta "Automático".
-export default function MovementList({ rows, currency, onEdit, onDelete, empty }) {
+export default function MovementList({ rows, currency, investments = [], onEdit, onDelete, empty }) {
   if (!rows.length) return <div className="empty">{empty}</div>
   return (
     <ul className="rows">
-      {rows.map(({ kind, item }, i) => <Row key={`${kind}-${item.id}`} kind={kind} item={item} index={i} currency={currency} onEdit={onEdit} onDelete={onDelete} />)}
+      {rows.map(({ kind, item }, i) => <Row key={`${kind}-${item.id}`} kind={kind} item={item} index={i} currency={currency} investment={item.investmentId && investments.find((x) => x.id === item.investmentId)} onEdit={onEdit} onDelete={onDelete} />)}
     </ul>
   )
 }
 
 // Tocar la fila la edita; «⋯» abre debajo Editar y Eliminar.
-function Row({ kind, item, index, currency, onEdit, onDelete }) {
+function Row({ kind, item, index, currency, investment, onEdit, onDelete }) {
   const isIncome = kind === 'income'
   const isExtra = kind === 'extra' || isIncome
   const kindLabel = isIncome ? 'Ingreso fijo' : 'Ingreso extra'
   const title = isExtra ? item.description || kindLabel : expenseTitle(item)
-  const meta = [...(isExtra ? [kindLabel] : [blockOf(item.block).label, item.description && item.tag]), fmtShort(fromKey(item.date))].filter(Boolean).join(' · ')
+  const link = investment && `${item.id === settlementId(investment.id) ? 'Venta' : 'Retorno'} de «${investment.name}»`
+  const meta = [...(isExtra ? [link || kindLabel] : [blockOf(item.block).label, item.description && item.tag]), fmtShort(fromKey(item.date))].filter(Boolean).join(' · ')
   const menu = useRowMenu(title)
   return (
     <li data-fin-id={item.id} className="fade-up" style={{ animationDelay: `${Math.min(index, 10) * 25}ms` }}>

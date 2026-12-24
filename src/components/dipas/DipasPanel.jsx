@@ -49,7 +49,7 @@ function ProxyNotice({ dipas, synced }) {
   return (
     <div role="region" aria-label="Aviso de privacidad" className="space-y-2 rounded-xl border border-warn/40 bg-warn/10 p-3 text-sm">
       <p className="font-medium">Antes de empezar: ¿Gemini o Local?</p>
-      <p>Con Gemini, tus mensajes y los datos de hábitos y finanzas que Dipas use (también lo que registras para dejar o moderar, tus metas y tus últimas entradas del diario) van a Google a través del servidor del autor de AtomDip. Google puede usarlos para mejorar sus productos y personas pueden revisarlos: no escribas nada sensible.</p>
+      <p>Con Gemini, tus mensajes y los datos de hábitos y finanzas que Dipas use (también tus inversiones, lo que registras para dejar o moderar, tus metas y tus últimas entradas del diario) van a Google a través del servidor del autor de AtomDip. Google puede usarlos para mejorar sus productos y personas pueden revisarlos: no escribas nada sensible.</p>
       <details className="text-xs">
         <summary className="cursor-pointer rounded font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60">Más información</summary>
         <p className="mt-1.5">Cada mensaje lleva también el resumen de tu mes: notas de Hábitos y Finanzas, racha, nombres de los hábitos más flojos y lo que registraste en los que quieres dejar o moderar, como fumar o beber; tus metas activas, y hasta 5 entradas del diario de los últimos 7 días. Tus notas no se envían nunca. Lo anterior aplica a la capa gratuita de Gemini.</p>

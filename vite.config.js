@@ -12,12 +12,14 @@ export default defineConfig(({ command, mode }) => {
   const env = loadEnv(mode, process.cwd(), 'VITE_')
   const raw = (env.VITE_DIPAS_PROXY_URL || '').trim()
   if (raw && !cleanProxyUrl(raw, { dev: command === 'serve' })) throw new Error('VITE_DIPAS_PROXY_URL no es una URL https válida (ejemplo: https://dipas-proxy.<cuenta>.workers.dev).')
+  const prices = (env.VITE_PRICES_URL || '').trim()
+  if (prices && !cleanProxyUrl(prices, { dev: command === 'serve' })) throw new Error('VITE_PRICES_URL no es una URL https válida: solo la dirección de tu servidor de precios, sin clave.')
   // Igual con Supabase: una clave secreta publicada daría acceso a los datos de todos.
   const cloud = readCloudConfig(env, { dev: command === 'serve' })
   if (cloud.error) throw new Error(cloud.error)
   return {
     base: './',
-    plugins: [react(), cspPlugin({ proxy: raw, supabase: cloud.config?.url })],
+    plugins: [react(), cspPlugin({ proxy: raw, supabase: cloud.config?.url, prices })],
     server: { host: true },
     preview: { host: true },
   }

@@ -6,6 +6,7 @@ import { isValidSplit, normalizeSplit } from './budgetSplit.js'
 import { editRule, processRecurring } from './recurrence.js'
 import { toKey } from './dates.js'
 import { useToday } from './useToday.js'
+import { linkError } from './investments.js'
 import { FINANCE_KEY, LEGACY_KEY, loadFinance, saveFinance } from './financeStorage.js'
 import { saveTagged } from './tags.js'
 import { markSuspect } from './cloud/suspect.js'
@@ -33,7 +34,8 @@ const lockedError = (year) => `El detalle de ${year} está archivado y es de sol
 
 // lockedYear: ref con (fecha) -> año archivado al que pertenece, o 0 (yearArchive.js). Lo archivado no se añade, no se
 // edita y no se borra hasta reabrir el año; los cargos automáticos atrasados sí entran.
-export function useFinance({ lockedYear } = {}) {
+// investments: ref con las inversiones, para no falsear una terminada ni vincular un ingreso a una que no existe.
+export function useFinance({ lockedYear, investments } = {}) {
   const initial = useRef(null)
   if (!initial.current) initial.current = readStorage()
   const [state, setState] = useState(initial.current.state)
@@ -99,12 +101,13 @@ export function useFinance({ lockedYear } = {}) {
   const setCurrency = useCallback((currency, { relabel = false } = {}) => {
     if (!isValidCurrency(currency)) return { ok: false, error: 'Elige una moneda válida.' }
     const kind = currencyChange(live.current, currency)
+    if (kind !== 'same' && investments?.current?.items.length) return { ok: false, error: 'No se puede cambiar: tus inversiones están registradas en tu moneda actual.' }
     if (kind === 'same') { if (!live.current.currencySet) update({ currencySet: true }); return { ok: true } }
     if (kind === 'blocked') return { ok: false, error: 'No se puede cambiar: hay operaciones con tipo de cambio, o un año borrado, en tu moneda actual.' }
     if (kind === 'relabel' && !relabel) return { ok: false, need: 'relabel', error: `Ya tienes montos en ${live.current.currency}. Cambiarla no convierte nada: solo sirve si en realidad ya estaban en ${currency}.` }
     update({ currency, currencySet: true, rates: undefined }) // los tipos de referencia eran hacia la anterior
     return { ok: true }
-  }, [update])
+  }, [update, investments])
 
   // Tipo de cambio de referencia: unidades de la moneda principal por 1 de `currency` (entero, ver parseRate). null: lo quita.
   // Solo rellena operaciones nuevas; las guardadas conservan el suyo. -> { ok, error? }
@@ -152,30 +155,37 @@ export function useFinance({ lockedYear } = {}) {
   const setFixedExpenseActive = useCallback((id, active) => setRuleActive('fixedExpenses', id, active), [setRuleActive])
 
   // Guarda (crea o edita) un elemento de una lista: 'expenses' | 'extras' | 'incomes'. `fx`, como en saveRule. -> { ok, error? }
-  const saveIn = useCallback((list, item) => {
-    const id = uid()
+  // Un ingreso extra puede llevar `investmentId` (retorno de esa inversión); null lo desvincula.
+  // fixed: el id lo pone quien llama (compra o venta de una inversión): si ya existe se sustituye, nunca se duplica.
+  const saveIn = useCallback((list, item, { fixed = false } = {}) => {
+    const id = fixed ? item.id : uid()
     if (needsBaseCurrency(live.current)) return NO_CURRENCY
     const before = item.id && live.current[list].find((x) => x.id === item.id)
     const locked = [item.date, before?.date].map((d) => (d ? lockedYear?.current?.(d) || 0 : 0)).find(Boolean)
     const error = (item.fx && fxError(item.fx, live.current.currency)) || (item.date && dateError(live.current, item.date)) || (locked && lockedError(locked))
     if (error) return { ok: false, error }
+    if (list === 'extras' && !fixed && investments?.current) {
+      const link = linkError(before || null, { ...before, ...settleMoney(item, before) }, investments.current, toKey(new Date()))
+      if (link) return { ok: false, error: link }
+    }
     setState((s) => {
       const prev = item.id && s[list].find((x) => x.id === item.id)
-      const next = settleMoney(item, prev)
+      const next = settleMoney(item.investmentId === null ? { ...item, investmentId: undefined } : item, prev)
       const apply = (st, it) => (prev
         ? { ...st, [list]: st[list].map((x) => (x.id === it.id ? { ...x, ...it } : x)) }
         : { ...st, [list]: [...st[list], { ...it, id, createdAt: Date.now() }] })
       return list === 'expenses' ? saveTagged(s, next, prev, apply) : apply(s, next)
     })
     return { ok: true }
-  }, [lockedYear])
-  const removeIn = useCallback((list, id) => {
+  }, [lockedYear, investments])
+  const removeIn = useCallback((list, id, { fixed = false } = {}) => {
     const x = live.current[list].find((i) => i.id === id)
     const locked = x?.date ? lockedYear?.current?.(x.date) || 0 : 0 // las reglas fijas no tienen fecha: siempre se pueden borrar
-    if (locked) return { ok: false, error: lockedError(locked) }
+    const link = list === 'extras' && x && !fixed && investments?.current ? linkError(x, null, investments.current, '') : ''
+    if (locked || link) return { ok: false, error: locked ? lockedError(locked) : link }
     setState((s) => ({ ...s, [list]: s[list].filter((i) => i.id !== id) }))
     return { ok: true }
-  }, [lockedYear])
+  }, [lockedYear, investments])
 
   const saveExpense = useCallback((x) => saveIn('expenses', x), [saveIn])
   const deleteExpense = useCallback((id) => removeIn('expenses', id), [removeIn])
@@ -183,6 +193,9 @@ export function useFinance({ lockedYear } = {}) {
   const deleteExtra = useCallback((id) => removeIn('extras', id), [removeIn])
   const saveIncomeMovement = useCallback((x) => saveIn('incomes', x), [saveIn])
   const deleteIncomeMovement = useCallback((id) => removeIn('incomes', id), [removeIn])
+  // Compra ('expenses') o venta ('extras') de una inversión, con su id fijo. Solo para useInvestments.
+  const saveLinked = useCallback((list, x) => saveIn(list, x, { fixed: true }), [saveIn])
+  const removeLinked = useCallback((list, id) => removeIn(list, id, { fixed: true }), [removeIn])
   // Eliminar una regla conserva los movimientos que ya generó.
   const deleteFixedExpense = useCallback((id) => removeIn('fixedExpenses', id), [removeIn])
   const deleteFixedIncome = useCallback((id) => removeIn('fixedIncomes', id), [removeIn])
@@ -212,6 +225,8 @@ export function useFinance({ lockedYear } = {}) {
     deleteExpense,
     saveExtra,
     deleteExtra,
+    saveLinked,
+    removeLinked,
     replaceFinance,
     storageError,
     dismissStorageError,

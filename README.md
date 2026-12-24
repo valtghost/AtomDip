@@ -87,6 +87,16 @@ Pestaña *Finanzas*, junto a *Hoy* y *Calendario*.
 
 Una sola subsección de *Finanzas*, con el total comprometido al mes (también por bloque y por moneda) y dos listas: **pagos fijos** y **suscripciones** (gastos fijos marcados como tales, **mensuales** o **anuales**, con su mes de cobro). Cada registro lleva nombre, monto, moneda, bloque y día de cobro, y se carga solo con las reglas de arriba. La anual cuenta 1/12 al mes y se cobra entera en su mes. Desde 3 días antes de un cobro aparece un aviso discreto en *Finanzas* y en *Hoy* («Netflix se cobra en 2 días»).
 
+### Inversiones
+
+Subsección de *Finanzas* (*Resumen · Inversiones · Historial*), sin pestaña nueva. Anota cripto, oro y metales, acciones y ETF o un activo o proyecto propio: fecha, costo, moneda (si no es la principal, con su tipo de cambio congelado), cantidad opcional y **moneda de consulta**, que solo cambia cómo se ve (por inversión o para todas; los totales siguen en la principal). La compra no crea un gasto salvo que marques *Registrar también como gasto de Ahorro / Inversión*.
+
+- **Retornos**: en *Ingreso extra* (o con *Registrar retorno* en la tarjeta), marca *Marcar como retorno de inversión* y elige la inversión. La barra muestra el capital recuperado: «Te faltan S/ 80.00 para recuperar tu inversión» y, al llegar al costo, «Inversión recuperada» con la ganancia sobre él. Hasta entonces es capital que vuelve, no ganancia, pero cuenta en la base del 50/30/20 como todo ingreso extra.
+- **Terminar**: fecha y lo cobrado (0 si nada); antes de confirmar ves **Pérdida**, **Sin ganancia ni pérdida** o **Profit**. Se puede reabrir. Terminada, sus retornos no se cambian. Eliminar una inversión deja sus ingresos en Finanzas.
+- **Estadísticas de inversión**: costo, devuelto, valor, resultado, rendimiento sobre el costo y días desde la compra (promedio anual solo desde un año). Describe lo que pasó; no es asesoría ni pronóstico.
+- **Precios**: apagados hasta que aceptas el aviso, y con interruptor. Solo se consultan con *Inversiones* abierta: cripto en Coinbase y metales en gold-api.com (reciben el símbolo y tu IP, nunca montos ni nombres). Cada precio dice si está en línea, es el último conocido (con su hora) o lo escribiste tú; sin precio no se muestra valor. Las acciones van a mano salvo que configures un servidor propio (ver *Publicar*).
+- **Dipas** puede proponer un retorno o el cierre de una inversión, siempre con tarjeta de confirmación.
+
 ### Otras monedas
 
 - En movimientos y reglas fijas se elige la moneda, el monto original y el **tipo de cambio, que escribes tú** (la app no lo busca; puede proponer tu tipo de referencia o el último que usaste, con su fecha). El equivalente en la moneda base queda **congelado** en esa operación, y sumas, presupuesto y notas lo usan.
@@ -366,7 +376,7 @@ Solo con **Gemini** (clave propia o compartido). Con otro motor, los botones lo 
 
 ### Seguridad de la web publicada
 
-- **CSP** (`csp.js`): al compilar se añade una política en una etiqueta `<meta>`. Solo se ejecutan los scripts de la app y solo se conecta con los proveedores de IA, el proxy y el Supabase configurados; formularios externos y `<base>` quedan bloqueados. Si añades otro servidor o un script en línea, actualízala (en `npm run dev` no se aplica: compruébalo con `npm run build` y `npm run preview`).
+- **CSP** (`csp.js`): al compilar se añade una política en una etiqueta `<meta>`. Solo se ejecutan los scripts de la app y solo se conecta con los proveedores de IA, los dos servicios de precios de Inversiones (Coinbase y gold-api.com), y el proxy, el Supabase y el servidor de precios configurados; formularios externos y `<base>` quedan bloqueados. Si añades otro servidor o un script en línea, actualízala (en `npm run dev` no se aplica: compruébalo con `npm run build` y `npm run preview`).
 - **Límites de GitHub Pages**: no admite cabeceras propias, y `frame-ancestors` no funciona en `<meta>`, así que la app no puede impedir que otra web la muestre en un marco. Los estilos en línea siguen permitidos porque la interfaz los usa.
 - **Claves de IA**: las que pegas en Ajustes se guardan en `localStorage` de tu navegador, porque sin servidor propio no hay otro sitio. No salen a la nube, a los respaldos ni al código publicado; quien use tu navegador sí podría leerlas.
 - **Antes de subir a la nube** se vuelve a validar el documento (campos permitidos, tamaño y ausencia de claves). RLS limita cada fila a su dueño (`auth.uid() = user_id`).
@@ -534,6 +544,8 @@ El proyecto incluye el workflow `.github/workflows/deploy.yml`, que compila y pu
 
 **Gemini sin clave para los visitantes (opcional)**: despliega el proxy siguiendo [`proxy/README.md`](proxy/README.md) y crea la variable del repositorio `DIPAS_PROXY_URL` con su URL. El workflow la pasa a la compilación como `VITE_DIPAS_PROXY_URL` (solo https; no es secreta). Nunca pongas la clave en una variable de GitHub ni en el código.
 
+**Precios de acciones y ETF (opcional)**: no hay una fuente fiable sin clave, así que se escriben a mano. Si tienes un servidor propio que los dé, pon su dirección https en la variable `PRICES_URL` ([contrato](docs/contratos.md)); la clave del proveedor se queda en ese servidor.
+
 Vite usa `base: './'` (rutas relativas), así que la app funciona con cualquier nombre de repositorio o subruta sin cambiar configuración.
 
 ## Estructura del proyecto
@@ -547,7 +559,7 @@ AtomDip/
 │   └── icons/                     # Iconos de la app (SVG, 192, 512, maskable, apple-touch)
 ├── proxy/                         # Proxy opcional de Gemini (Cloudflare Worker): worker.js, rules.js, wrangler.toml, README
 ├── supabase/schema.sql            # Tabla user_data y políticas RLS
-├── csp.js                         # Política de seguridad de contenido que se añade al compilar
+├── csp.js                         # Política de seguridad de contenido que se añade al compilar (csp-hosts.js: servicios de precios)
 ├── .env.example                   # Variables de Supabase (sin valores)
 ├── src/
 │   ├── App.jsx                    # Layout, pestañas, tema, exportar/importar
@@ -584,15 +596,17 @@ AtomDip/
 │       ├── cloud/                 # Cuenta y sincronización: document.js (qué se sube y huellas), engine.js (reglas), local.js (navegador y copias), remote.js (tabla), auth.js, client.js, config.js, useCloud.js
 │       ├── dipas/                 # Dipas: client.js (bucle de herramientas común, con streaming), tools.js (herramientas y check_purchase),
 │       │   │                      # schemas.js (validación), prompt.js (prompt del sistema y de búsqueda web), history.js (historial, claves, migración),
-│       │   │                      # fixedIncome.js (efecto de crear o cambiar un ingreso fijo), spending.js (clasificar gastos, monto sugerido, gastos fijos), monthly.js (estadísticas y tarjetas de cierre), engine.js (motor inicial y respaldo a Local), useDipas.js
+│       │   │                      # fixedIncome.js (efecto de crear o cambiar un ingreso fijo), spending.js (clasificar gastos, monto sugerido, gastos fijos), monthly.js (estadísticas y tarjetas de cierre), investing.js (inversiones), engine.js (motor inicial y respaldo a Local), useDipas.js
 │       │   │                      # providers/ (adaptadores, stream.js: SSE y fuentes web), media/ (voz y fotos: audio.js, files.js, turns.js, schedule.js), local/ (modo Local: dialog.js + reglas)
 │       │   ├── providers/         # config.js (proveedores y modelos), gemini.js, groq.js, anthropic.js, local.js, errors.js
-│       │   └── local/             # Modo Local: text.js, dates.js, events.js, schedule.js, purchase.js, format.js, router.js, match.js (búsqueda difusa), delete.js (borrar), income.js (ingresos extra), spend.js (gastos), dropFixed.js (eliminar un gasto fijo), fixed.js (ingresos fijos), loan.js (préstamos), monthly.js (estadísticas), plan.js (planes de mejora), mark.js (pedidos de marcar o corregir un día), folder.js (carpetas), routine.js (rutinas), timer.js y duration.js (temporizadores),
+│       │   └── local/             # Modo Local: text.js, dates.js, events.js, schedule.js, purchase.js, format.js, router.js, match.js (búsqueda difusa), delete.js (borrar), income.js (ingresos extra), spend.js (gastos), dropFixed.js (eliminar un gasto fijo), fixed.js (ingresos fijos), loan.js (préstamos), monthly.js (estadísticas), plan.js (planes de mejora), mark.js (pedidos de marcar o corregir un día), invest.js (inversiones), folder.js (carpetas), routine.js (rutinas), timer.js y duration.js (temporizadores),
 │       │                          # titles.js (títulos), tasks.js (separar tareas), habit.js, rename.js, move.js, edit.js (diálogo), context.js (lo último mencionado), amend.js (corregir la tarjeta pendiente)
 │       ├── goals.js               # Metas: reglas, puntos, constancia y unión (useGoals.js: estado; goalLinks.js: avance y avisos de sus hábitos)
 │       ├── notes.js               # Notas y diario: límites, validación y unión (useNotes.js: estado)
 │       ├── fx.js                  # Otras monedas: conversión, tipos por confirmar y desglose
 │       ├── subs.js                # Suscripciones
+│       ├── investments.js         # Inversiones: retornos, valor, cierre y unión (useInvestments.js: acciones junto con Finanzas)
+│       ├── prices.js              # Precios de cripto y metales, su caché y su estado (usePrices.js: solo con Inversiones abierta)
 │       ├── years.js               # Resumen anual, veredicto y avisos (useYears.js: estado; yearReport.js: HTML descargable)
 │       ├── yearArchive.js         # Archivado automático: qué se oculta desde el 6 de enero
 │       ├── purge.js               # Borrado manual de un año y sus comprobaciones (yearActions.js: acciones de la interfaz)

@@ -4,7 +4,7 @@
 // - La ficha `meta` recuerda de qué cuenta son los datos locales y cuál fue la última versión común
 //   (huella por sección). Con ella se sabe quién cambió: solo local -> subir; solo la nube -> bajar;
 //   secciones distintas -> unir; la misma sección en ambos -> preguntar (Estadísticas no:
-//   los cierres de los dos lados se unen; tampoco Metas, Notas y diario ni Resúmenes anuales).
+//   los cierres de los dos lados se unen; tampoco Metas, Notas y diario, Resúmenes anuales ni Inversiones).
 // - Si solo uno de los dos lados borró un año, antes de comparar se ajusta lo local (reconcilePurge, en purge.js).
 // - La apariencia va aparte: siempre queda la última elegida, y nunca provoca una pregunta, un aviso ni una copia.
 // - Toda escritura en la nube exige que siga en la versión conocida. Sin ficha (primer inicio de sesión)
@@ -21,6 +21,7 @@ import { mergeStats } from '../stats.js'
 import { DEFAULT_CURRENCY, validateFinance } from '../finance.js'
 import { hasMoney } from '../fx.js'
 import { mergeGoals } from '../goals.js'
+import { mergeInvestments } from '../investments.js'
 import { mergeNotes } from '../notes.js'
 import { mergeYears } from '../years.js'
 import { purgedOf, reconcilePurge } from '../purge.js'
@@ -32,6 +33,7 @@ const UNION = {
   goals: (a, b, base) => mergeGoals(a, b, base?.goals),
   notes: (a, b, base) => mergeNotes(a, b, base),
   years: mergeYears,
+  investments: (a, b, base) => mergeInvestments(a, b, base?.investments),
 }
 const RETRY = [5000, 15000, 60000, 300000]
 const BLOCKED_RETRY = 3000
@@ -141,7 +143,7 @@ export function createEngine({ remote, local, lock = (fn) => fn(), canApply = ()
     // Lo local ya es lo de la nube, salvo quizá la apariencia: si la de aquí es más nueva, la próxima vuelta la sube.
     const settled = () => { adoptDoc(uid, version, cloud); return sameLook(look, cloud.look) ? 'done' : 'again' }
     // Cuenta nueva: la moneda elegida al crearla vale si aquí aún no hay montos; si los hay, manda la suya.
-    const signup = !linked && !meta && !row && !hasMoney(doc.finance) ? local.signupCurrency?.() || '' : ''
+    const signup = !linked && !meta && !row && !hasMoney(doc.finance) && !doc.investments.items.length ? local.signupCurrency?.() || '' : ''
     const wanted = signup && (signup !== doc.finance.currency || !doc.finance.currencySet) ? { ...doc.finance, currency: signup, currencySet: true, rates: signup === doc.finance.currency ? doc.finance.rates : undefined } : doc.finance
     const pushLocal = async (prev) => {
       const next = { ...doc, look, finance: validateFinance(wanted) }

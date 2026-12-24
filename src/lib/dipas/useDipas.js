@@ -4,6 +4,9 @@ import { uid } from '../habits.js'
 import { callStreaming, resumeState, runToolLoop, webStreaming } from './client.js'
 import { buildSystemPrompt, buildWebPrompt } from './prompt.js'
 import { createToolRunner, deleteFixedOps, deleteOps, expenseOps, financeOps, folderOps, incomeOps, incomePreview, moveOps, proposalOps, renameOps, timerOps, TOOL_DEFS } from './tools.js'
+import { closeCardPreview, closeOps, returnPreview } from './investing.js'
+import { resultText as investmentResult } from '../investments.js'
+import { loadPrices, quoteFor } from '../prices.js'
 import { fixedPreview } from './fixedIncome.js'
 import { planReport, statsPreview, statsSnapshot } from './monthly.js'
 import { keepKnownUrls, urlsIn } from './providers/stream.js'
@@ -66,7 +69,7 @@ const newMsg = (role, fields) => ({ id: uid(), role, ts: Date.now(), ...fields }
 
 // Estado del chat, ajustes (proveedor, claves, modelos) y bucle de herramientas de Dipas.
 // store: { habits, archive, completions, isDone, saveHabits, deleteHabit, finance, saveExtra, saveExpense, deleteFixedExpense, saveFixedIncome, startTimer, stats: useStats(),
-// archivedYear: (sección, fecha) -> año archivado o 0, diary: recentDiary(notas, hoy) } (datos y acciones actuales de la
+// investments: useInvestments(), archivedYear: (sección, fecha) -> año archivado o 0, diary: recentDiary(notas, hoy) } (datos y acciones actuales de la
 // app; las de Finanzas son las mismas que usan sus modales). Nunca recibe las notas, solo ese extracto del diario.
 export function useDipas(store) {
   const initial = useRef(null)
@@ -143,6 +146,8 @@ export function useDipas(store) {
     getCompletions: () => storeRef.current.completions || {},
     isDone: (id, date) => storeRef.current.isDone(id, date),
     getFinance: () => storeRef.current.finance,
+    getInvestments: () => storeRef.current.investments?.investments,
+    quoteOf: (inv) => quoteFor(inv, loadPrices()), // lo ya guardado: Dipas no consulta precios
     getToday: () => toKey(new Date()),
     getStats: () => storeRef.current.stats.current(),
     getTurnText: () => turnTextRef.current,
@@ -224,6 +229,7 @@ export function useDipas(store) {
               habits: storeRef.current.habits || [], currency: storeRef.current.finance?.currency,
               fixedIncomes: storeRef.current.finance?.fixedIncomes || [],
               fixedExpenses: storeRef.current.finance?.fixedExpenses || [],
+              investments: (storeRef.current.investments?.investments.items || []).filter((i) => i.status === 'active').map((i) => ({ id: i.id, name: i.name })),
               recentIncome: recentIncome(job.history, storeRef.current.finance),
               recent: job.history || [],
               month: storeRef.current.stats.metrics.period.month,
@@ -458,11 +464,13 @@ export function useDipas(store) {
   const preview = useCallback((item, kind) => {
     if (kind === 'stats') return statsPreview(storeRef.current.stats.current(), item)
     const finance = storeRef.current.finance
+    const investments = storeRef.current.investments?.investments
+    if (kind === 'investment') return finance ? closeCardPreview(item, investments, finance) : null
     if (!finance || !(item?.amount > 0)) return null
     try {
       if (kind === 'expense') return expensePreview(finance, toKey(new Date()), item)
       if (kind === 'delete_fixed') return fixedDeletePreview(finance, toKey(new Date()), item)
-      return item.type === 'fixed' ? fixedPreview(finance, toKey(new Date()), item) : incomePreview(finance, toKey(new Date()), item)
+      return item.type === 'fixed' ? fixedPreview(finance, toKey(new Date()), item) : { ...incomePreview(finance, toKey(new Date()), item), ...(item.investmentId ? { investment: returnPreview(item, investments, finance, toKey(new Date())) } : {}) }
     } catch {
       return null
     }
@@ -523,7 +531,7 @@ export function useDipas(store) {
         // recalculan solos con el código de Finanzas.
         let res
         try {
-          res = incomeOps(proposal, storeRef.current.finance, today)
+          res = incomeOps(proposal, storeRef.current.finance, today, storeRef.current.investments?.investments)
         } catch (e) {
           return { ok: false, error: e.message }
         }
@@ -531,7 +539,7 @@ export function useDipas(store) {
         if (saved?.ok === false) return { ok: false, error: saved.error }
         resolvedRef.current.add(id)
         const r = res.summary.registrado
-        resultText = `Registrado: +${r.amount_text} · ${r.description} · ${r.date === today ? 'hoy' : fmtOnceLong(r.date)}.`
+        resultText = `Registrado: +${r.amount_text} · ${r.description} · ${r.date === today ? 'hoy' : fmtOnceLong(r.date)}${r.inversion ? ` · retorno de «${r.inversion}»` : ''}.`
         content = { estado: 'confirmado', tipo: 'income', ...res.summary }
       } else if (msg.kind === 'finance') {
         // Se valida todo antes de guardar nada; se usan las mismas acciones que Finanzas y Hábitos.
@@ -550,6 +558,20 @@ export function useDipas(store) {
         if (res.events.length) storeRef.current.saveHabits(res.events)
         resultText = `Guardado: ${res.done.join('; ')}.`
         content = { estado: 'confirmado', tipo: 'finance', aplicado: res.done, desmarcado: proposal.items.filter((i) => !i.include).map((i) => i.title || i.name || i.description) }
+      } else if (msg.kind === 'investment') {
+        // Misma acción que Inversiones › Terminar inversión.
+        let res
+        try {
+          res = closeOps(proposal, storeRef.current.investments.investments, storeRef.current.finance, today)
+        } catch (e) {
+          return { ok: false, error: e.message }
+        }
+        const r = storeRef.current.investments.close(res.id, { date: res.date, sale: { amount: res.proceeds } })
+        if (!r.ok) return { ok: false, error: r.error }
+        resolvedRef.current.add(id)
+        const end = { nombre: proposal.items[0].name, resultado: investmentResult(r.final.result, storeRef.current.finance.currency) }
+        resultText = `«${end.nombre}» terminada. ${end.resultado}.`
+        content = { estado: 'confirmado', tipo: 'investment', inversion_terminada: end }
       } else if (msg.kind === 'stats') {
         // Mismas acciones que Estadísticas: se calcula todo de nuevo al confirmar.
         const item = proposal.items[0]

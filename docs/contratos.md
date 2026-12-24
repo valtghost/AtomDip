@@ -1,6 +1,6 @@
 # Contratos de datos y reglas
 
-Fuente de verdad para Metas, Resumen anual, Monedas, Suscripciones, Notas y Diario. La lógica está hecha y probada en
+Fuente de verdad para Metas, Resumen anual, Monedas, Suscripciones, Notas, Diario e Inversiones. La lógica está hecha y probada en
 `src/lib/`; la interfaz solo la llama. Fechas: siempre el día local (`toKey(new Date())`). Dinero: céntimos enteros.
 
 ## 1. Almacenamiento
@@ -8,20 +8,21 @@ Fuente de verdad para Metas, Resumen anual, Monedas, Suscripciones, Notas y Diar
 | Clave de localStorage | Sección en la nube | Validador | Contenido |
 |---|---|---|---|
 | `atomdip:v1` | `habits` | `validateData` | `purged` |
-| `atomdip:finance:v2` | `finance` | `validateFinance` | `fx` en movimientos y reglas, `sub` en gastos fijos, `currencySet`, `rates`, `purged` |
+| `atomdip:finance:v2` | `finance` | `validateFinance` | `fx` en movimientos y reglas, `sub` en gastos fijos, `currencySet`, `rates`, `purged`, `investmentId` en ingresos extra |
 | `atomdip:stats:v1` | `stats` | `validateStats` | `goals` y `advice` dentro de cada cierre |
 | `atomdip:goals:v1` | `goals` | `validateGoals` | metas |
 | `atomdip:notes:v1` | `notes` | `validateNotes` | notas (con `tags`) y diario |
 | `atomdip:years:v1` | `years` | `validateYears` | `summaries` (años borrados), `open` (años reabiertos), `seen` (avisos vistos) |
+| `atomdip:investments:v1` | `investments` | `validateInvestments` | inversiones, sin sus retornos |
 
-- `SCHEMA` = 10. **No hay que volver a ejecutar `supabase/schema.sql`**: guarda un solo `jsonb` y no cambia. Una app
-  antigua se detiene al ver la 10 y la tabla le impide sobrescribirla.
+- `SCHEMA` = 11. **No hay que volver a ejecutar `supabase/schema.sql`**: guarda un solo `jsonb` y no cambia. Una app
+  antigua se detiene al ver la 11 y la tabla le impide sobrescribirla.
 - Todo campo nuevo es opcional y solo se escribe si tiene contenido. Lo publicado antes se lee igual, sin convertir montos,
   y no cuenta como cambio al sincronizar.
-- Unión: Metas, Notas y diario, Años y Estadísticas se unen solos. Hábitos, Finanzas y Dipas preguntan si cambiaron en
+- Unión: Metas, Notas y diario, Años, Inversiones y Estadísticas se unen solos. Hábitos, Finanzas y Dipas preguntan si cambiaron en
   los dos lados.
 - Respaldo: todo menos claves de IA y conversaciones. Al importar, Hábitos y Finanzas se reemplazan (con aviso); Metas,
-  Notas, Diario y Años se unen.
+  Notas, Diario, Años e Inversiones se unen.
 
 ## 2. Metas (`goals.js`, `goalLinks.js`, `useGoals.js`)
 
@@ -122,7 +123,7 @@ En un cierre antiguo esos campos **no existen** (`undefined`): no mostrar la sec
 
 Desde el 6 de enero, con todos los meses cerrados (y sincronizado, si hay sesión): elegir **desde el disco** el JSON
 descargado y escribir `BORRAR AAAA`. Si al archivo le falta algo de lo que se borraría, no se borra nada. `restore()` lo deshace
-con el mismo archivo. La marca `purged { to, at, digest, streak, best, quits, saved, prev }` mantiene rachas y metas de ahorro.
+con el mismo archivo. La marca `purged { to, at, digest, streak, best, quits, saved, returns, prev }` mantiene rachas, metas de ahorro y retornos de inversiones.
 Un cambio de otro dispositivo en ese año que no estaba en el archivo no se borra: se pregunta.
 
 ## 8. Seguridad
@@ -133,23 +134,96 @@ Un cambio de otro dispositivo en ese año que no estaba en el archivo no se borr
 - RLS: cada cuenta solo lee y escribe su fila; sin sesión no hay acceso.
 - `buildDoc` es la lista blanca de lo que sube. Un campo nuevo no sube hasta añadirlo ahí y a su validador.
 
-## 9. Fase de interfaz
+## 9. Inversiones (`investments.js`, `prices.js`, `useInvestments.js`, `usePrices.js`, `dipas/investing.js`)
+
+Subvista de Finanzas. Describe lo que pasó con cifras: sin consejos, pronósticos ni promesas.
+
+`{ id, name, assetType: crypto|gold|equity|custom, symbol?, quantity?, unit?: oz|g, buyDate, costBasis, buyCurrency, fxRateAtBuy,
+baseCurrency, displayCurrency, manual?, status: active|closed, closedAt, finalSettlement, createdAt, at, coreAt, statusAt, priceAt }`
+
+- `costBasis`: céntimos de `buyCurrency`. `quantity`, precios y tipos: enteros × 1e8 (`parseScaled`, `scaledText`; `parseRate` para tipos).
+- **`returns[]` no se guarda**: un retorno ES un ingreso extra con `investmentId`. `returnsOf(finance, id)` da la lista. Editar o borrar
+  el ingreso cambia el retorno, y sincronizar dos veces no lo duplica.
+- **50/30/20**: un retorno cuenta en la base del presupuesto, como todo ingreso extra. Hay que decirlo en pantalla: hasta
+  recuperar el costo es capital que vuelve, no ganancia.
+- **Compra**: no crea un gasto. `create(draft, { expense: true })` lo registra en Ahorro / Inversión, etiqueta «Inversión», con id fijo
+  `buy.<id>`. Ofrecerlo sin marcar: si la compra ya está en Gastos, se contaría dos veces. Cuenta para metas de ahorro como
+  cualquier otro de ese bloque. `edit` corrige ese gasto a la vez.
+- **Corregir**: costo, fecha, cantidad, símbolo y moneda, solo activa y nunca con una compra posterior a un retorno. Terminada: solo
+  nombre y moneda de consulta.
+- **Terminar**: resultado = retornos + venta − costo, en moneda principal, congelado en `finalSettlement { cost, returned, proceeds,
+  result, recorded }`. La venta entra como ingreso extra vinculado con id fijo `settle.<id>` (`record: false` si ya estaba
+  registrada como ingreso suelto). Sus ingresos quedan bloqueados hasta `reopen`, que quita el de la venta. `drift`: otro
+  dispositivo cambió algo y las cifras ya no coinciden; avisar y ofrecer reabrir.
+- **Eliminar** no toca Finanzas: sus ingresos quedan como ingresos normales.
+- **Moneda principal**: con inversiones no se puede cambiar (`setCurrency` lo dice). Si un respaldo trae otra, `mismatch`: se ve, pero
+  no suma en los totales.
+- **Valor** = cantidad × precio. Sin cantidad, precio o tipo de cambio no hay valor, y `needs` dice qué falta. Los tipos son los que
+  escribe el usuario en Finanzas (`rateNow` da tipo, fecha y origen); no se descarga ninguno.
+- `displayCurrency` solo cambia lo que se ve: `exchange(centavos, desde, hacia, finance)`. `portfolio` siempre en la principal.
+- **Archivar** un año no cambia nada. **Borrarlo** deja lo devuelto en `finance.purged.returns`, y recuperarlo no lo duplica. Una
+  venta de un año borrado ya no se puede reabrir.
+- **Unión** sola: datos, estado y precio a mano se eligen por separado. Importar o restaurar nunca quita inversiones.
+
+### Precios
+
+| Activo | Fuente | Límite publicado |
+|---|---|---|
+| Cripto | `api.coinbase.com/v2/prices/BTC-USD/spot` ([doc](https://docs.cdp.coinbase.com/coinbase-app/track-apis/prices)), sin clave, CORS | 10 000 por hora con clave; sin clave no lo publican |
+| Oro, plata, platino, paladio | `api.gold-api.com/price/XAU` ([doc](https://gold-api.com/docs), [términos](https://gold-api.com/terms)), sin clave, CORS, en USD por onza | 6 por segundo; sin garantía de exactitud |
+| Acciones y ETF | Sin fuente fiable sin clave: precio a mano, o `VITE_PRICES_URL` | el del servidor propio |
+| Propio | A mano | |
+
+- `VITE_PRICES_URL` (variable del repositorio `PRICES_URL`): `GET <url>/price?type=equity&symbol=VOO` → `{ symbol, price, currency, at? }`
+  con CORS. Se fija al compilar, porque la CSP también. La clave del proveedor vive en ese servidor. `proxy/` no cambia.
+- `atomdip:prices:v1` `{ on, quotes }`: solo en este navegador, ni nube ni respaldos; se borra al quitar los datos del dispositivo.
+- `on: null` = aún no eligió: mostrar `PRICE_NOTICE` y preguntar. No sale ninguna petición hasta `setOn(true)`.
+- Solo al abrir la vista o pulsar «Actualizar»: caché de 10 min, 1 min al forzar, de una en una y 20 por pasada.
+- Respuesta rara, enorme, lenta o de otro símbolo: se descarta y queda el último precio, con su hora.
+
+### Dipas
+
+`get_investments` (lee; 20 activas y 5 terminadas; precios ya guardados), `propose_investment_return` (tarjeta `income` con `investmentId`)
+y `propose_close_investment` (tarjeta `investment`). Nada se guarda sin confirmar y al confirmar se revalida. El código impide
+montos que el usuario no dijo, elegir entre varias y registrar el retorno como ingreso suelto. `NOTICE` 3: se vuelve a pedir la
+aceptación del Gemini compartido, porque ahora puede leer inversiones.
+
+## 10. Fase de interfaz
 
 Las acciones devuelven `{ ok, error?, need? }`: con `ok` falso, mostrar `error` y no cerrar ni vaciar el formulario.
 
 Hecha: apertura y avisos de fin de año, tipos de referencia, primera configuración de moneda, saldo por divisa, suscripciones y pagos fijos
 con alerta de cobro, etiquetas y búsqueda de notas, acceso rápido y aviso de metas en Hoy, e historial de resúmenes.
 
+### Inversiones: hecha (`components/finance/Investments.jsx`, `InvestmentModals.jsx`, `ReturnLink.jsx`, `Outcome.jsx`)
+
+Con `invest` (`useInvestments(fin)`, ya en `App.jsx`), pasar `invest` a `FinanceView`. `usePrices(items)` se monta **solo** en esta vista.
+
+1. Subvista «Inversiones»: total (`portfolio`), activas, terminadas y botón «Añadir». Sin inversiones, explicar qué es.
+2. Alta y edición: nombre, tipo, fecha, costo, moneda y tipo de cambio. Según el tipo: símbolo (cripto y acciones), metal (`METALS`) y
+   unidad (`UNITS`), y cantidad opcional («sin ella no se calcula el valor actual»). Casilla «Registrar también como gasto de
+   Ahorro / Inversión», desmarcada. `need: 'currency'`: abrir la elección de moneda.
+3. Tarjeta: `position(inv, fin.finance, { quote: quoteOf(inv), today })`. Barra con `progress`, `recoveryText(p)`, `verdictText(p)` y
+   siempre `statusText(quote)` junto al precio. Con `needs`, decir qué falta, nunca 0. Con `partial`, no llamar pérdida a `pnl`.
+4. Precio a mano: `setPrice(id, { price, currency, per })`, por unidad o valor total; `null` lo quita.
+5. Moneda de consulta por activo y para todas (`display(id | null, moneda)`), con la fecha del tipo usado; sin tipo, enlazar a los de referencia.
+6. Precios en línea: aviso, interruptor, «Actualizar» y `FAIL_TEXT[failed[clave]]`.
+7. «Estadísticas de inversión»: costo, devuelto, valor, resultado, `roi`, días y `yearly` (solo desde un año). `roi` no es una promesa.
+8. «Terminar inversión»: fecha, cobrado y casilla «Registrar como ingreso extra»; mostrar `closePreview` y `resultText` **antes** de confirmar.
+   Terminada: resultado, «Reabrir» y aviso si `drift`. «Eliminar» con confirmación: los ingresos se quedan.
+9. Ingreso extra: casilla «Marcar como retorno de inversión» y selector de activas (`investmentId`; `null` lo desvincula), solo si hay. Decir
+   que cuenta en el 50/30/20. En la lista, mostrar de qué inversión es.
+10. Tarjetas de Dipas: ya funcionan en `ProposalCard`; falta el diseño final. Que lean el resultado sin depender del color.
+
 No dar a Dipas acceso a las notas. No escribir `targetDate`, `rate` ni `amount` fuera de las funciones de `src/lib`.
 
-## 10. Fase de pruebas
+## 11. Fase de pruebas
 
-Cubierto en `tests/`: `goals`, `years`, `purge`, `fx`, `notes`, `stats`, `finance-stats`, `sync-sections`, `edges`. Falta probar en la interfaz:
+Cubierto en `tests/`: `goals`, `years`, `purge`, `fx`, `notes`, `stats`, `finance-stats`, `sync-sections`, `edges`, `investments`, `prices`, `investing`. Falta probar en la interfaz:
 
 - 31 dic, 5 y 6 ene y 29 feb con la app abierta al pasar la medianoche; cierre 1, 15, 28 y último.
 - Dos dispositivos con sesión: reabrir un año en uno, y avisos vistos en el otro.
 - Formularios: que un `{ ok: false }` no cierre ni pierda lo escrito, también sin moneda elegida.
 - HTML descargado: abrirlo e imprimirlo en PDF en móvil y escritorio.
-
-**Inversiones** (fase posterior): nada de esto las bloquea. Necesitarán sección, clave y validador propios, entrar en `SHAPE` y subir
-`SCHEMA`. Un retorno es un ingreso extra normal que apunta a la inversión, para no contarlo dos veces.
+- Inversiones: ninguna petición antes de aceptar ni con los precios apagados; sin red; símbolo inexistente; cambiar de vista a media
+  consulta; terminar y reabrir con el año archivado; editar en Finanzas un ingreso vinculado; dos dispositivos.
