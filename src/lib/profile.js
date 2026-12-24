@@ -6,13 +6,15 @@
 //     goals: { idDeMeta: 'YYYY-MM-DD' }               metas a tiempo que ya dieron su XP
 //     focus: [ 'YYYY-MM-DD']                          días con un temporizador terminado (los últimos MAX_TIMER_DAYS)
 //     photo?: { data, at }                            data '' = se quitó
-//     name?: { text, at } }                           cómo quiere que lo llamen; text '' = se quitó
+//     name?: { text, at }                             cómo quiere que lo llamen; text '' = se quitó
+//     reset?: { n, day, at, notes, kept } }           marca de corte de «Empezar de 0» (epoch.js)
 //
 // SIN DOBLE CONTEO. Nada se suma al guardar: cada mes se queda con el MAYOR valor entre lo guardado y lo recalculado, cada insignia y
 // cada meta con su fecha más antigua, y los días son un conjunto. Unir dos dispositivos es la misma operación, así que repetirla, o
-// hacerla en otro orden, da lo mismo.
+// hacerla en otro orden, da lo mismo. Entre dos épocas distintas manda la mayor: de la otra solo quedan insignias (sin XP), foto y nombre.
 import { isValidKey } from './dates.js'
 import { BADGE_IDS } from './badges.js'
+import { epochOf, mergeReset, validateReset } from './epoch.js'
 import { fixedOf } from './goals.js'
 import { GOALS_PER_MONTH, MAX_CLOSING_XP, MAX_DAY_XP } from './level.js'
 import { isMonth } from './periods.js'
@@ -68,6 +70,7 @@ export function validateProfile(raw) {
     return [m, { ...(d ? { d } : {}), ...(c ? { c } : {}) }]
   }).filter(([, x]) => x.d || x.c)
   const at = cap(raw.photo?.at, Number.MAX_SAFE_INTEGER)
+  const reset = validateReset(raw.reset)
   const nameAt = cap(raw.name?.at, Number.MAX_SAFE_INTEGER)
   return {
     badges: Object.fromEntries(BADGE_IDS.filter((id) => Object.hasOwn(badges, id) && isValidKey(badges[id])).map((id) => [id, badges[id]])),
@@ -76,6 +79,7 @@ export function validateProfile(raw) {
     focus: [...new Set((Array.isArray(raw.focus) ? raw.focus : []).filter(isValidKey))].sort().slice(-MAX_TIMER_DAYS),
     ...(at ? { photo: { data: isPhoto(raw.photo.data) ? raw.photo.data : '', at } } : {}),
     ...(nameAt ? { name: { text: cleanName(raw.name.text), at: nameAt } } : {}),
+    ...(reset ? { reset } : {}),
   }
 }
 
@@ -88,17 +92,34 @@ const latest = (p, q, k) => (!p || !q ? p || q : p.at !== q.at ? (p.at > q.at ? 
 // Dos perfiles, sin preguntar y en cualquier orden. La foto y el nombre: el último cambio, quitarlos incluido.
 export function mergeProfile(a, b) {
   const [photo, name] = [latest(a.photo, b.photo, 'data'), latest(a.name, b.name, 'text')]
+  let reset = mergeReset(a.reset, b.reset)
+  if (epochOf(a) !== epochOf(b)) {
+    const old = epochOf(a) < epochOf(b) ? a : b
+    reset = { ...reset, kept: [...reset.kept, ...Object.keys(old.badges)] }
+    const bare = { ...old, xp: {}, goals: {}, focus: [] }
+    if (old === a) a = bare; else b = bare
+  }
   return validateProfile({
     badges: joinMaps(a.badges, b.badges, earliest), goals: joinMaps(a.goals, b.goals, earliest),
     xp: joinMaps(a.xp, b.xp, (x, y) => ({ d: Math.max(x.d || 0, y.d || 0), c: Math.max(x.c || 0, y.c || 0) })),
-    focus: [...a.focus, ...b.focus], ...(photo ? { photo } : {}), ...(name ? { name } : {}),
+    focus: [...a.focus, ...b.focus], ...(photo ? { photo } : {}), ...(name ? { name } : {}), ...(reset ? { reset } : {}),
   })
+}
+
+// Traer un perfil a propósito (respaldo, copia, datos de este navegador a una cuenta): nunca cambia la época de aquí. Si el que llega es de una
+// época mayor, sus insignias conservadas siguen sin dar XP, salvo las que aquí ya la daban.
+export function importProfile(now, incoming) {
+  const n = epochOf(now)
+  if (epochOf(incoming) <= n) return mergeProfile(now, incoming)
+  const fresh = !Object.keys(now.xp).length && !Object.keys(now.badges).length
+  const kept = incoming.reset.kept.filter((id) => !now.badges[id] || now.reset?.kept.includes(id))
+  return mergeProfile(now, { ...incoming, reset: { n, day: now.reset?.day || (fresh ? incoming.reset.day : ''), at: now.reset?.at || 0, notes: now.reset?.notes || 0, kept } })
 }
 
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
 // Lo guardado más lo que se acaba de calcular ({ badges, xp, goals }). El mismo objeto si no hay nada nuevo.
 export function consolidate(profile, earned) {
-  const next = mergeProfile(profile, { ...defaultProfile(), ...earned })
+  const next = mergeProfile(profile, { ...defaultProfile(), ...earned, ...(profile.reset ? { reset: profile.reset } : {}) })
   return same(next, validateProfile(profile)) ? profile : next
 }
 

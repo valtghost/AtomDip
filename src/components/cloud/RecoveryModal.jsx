@@ -1,7 +1,8 @@
 import { useState } from 'react'
-import { checkPassword, MIN_PASSWORD } from '../../lib/cloud/auth.js'
+import { checkPassword } from '../../lib/cloud/auth.js'
 import Modal from '../finance/Modal.jsx'
 import PasswordField from './PasswordField.jsx'
+import PasswordRules from './PasswordRules.jsx'
 import { plainBtn, primaryBtn } from './status.js'
 
 // Contraseña nueva, al llegar desde el enlace de recuperación. Hasta terminar no se sincroniza nada.
@@ -26,7 +27,8 @@ export default function RecoveryModal({ cloud }) {
       <Modal title="Elige una contraseña nueva" onClose={cancel} onSubmit={submit}>
         {cloud.user?.email && <p className="text-sm muted">Cuenta: {cloud.user.email}</p>}
         <input type="email" autoComplete="username" value={cloud.user?.email || ''} readOnly hidden />
-        <PasswordField label={`Contraseña nueva (mínimo ${MIN_PASSWORD} caracteres)`} value={password} onChange={setPassword} autoComplete="new-password" autoFocus />
+        <PasswordField label="Contraseña nueva" aria-describedby="password-rules" value={password} onChange={setPassword} autoComplete="new-password" autoFocus />
+        <PasswordRules id="password-rules" password={password} />
         <PasswordField label="Repítela" value={repeat} onChange={setRepeat} autoComplete="new-password" />
         {error && <p className="text-sm text-danger" role="alert">{error}</p>}
         <p className="text-xs muted">Se cerrará la sesión en tus otros dispositivos.</p>

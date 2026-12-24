@@ -271,7 +271,7 @@ test('sin recálculos: marcar algo hoy devuelve el mismo pasado, y corregir un d
   assert.equal(Object.keys(past(map, '2026-12-22')).length, 3)
   // El hook usa ese pasado, no el mapa entero, y guarda fuera del momento en que se pulsa.
   const hook = readFileSync(new URL('../src/lib/useProfile.js', import.meta.url), 'utf8')
-  assert.match(hook, /habitHistory\(\{ habits, completions: done, archive, slips: slipped/)
+  assert.match(hook, /habitHistory\(habitsSince\(\{ habits, completions: done, archive, slips: slipped/)
   assert.match(hook, /requestIdleCallback/)
 })
 

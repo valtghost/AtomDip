@@ -53,8 +53,10 @@ export function usePrices(items, finance) {
   }, [run])
   useEffect(() => {
     const onStorage = (e) => { if (e.key === PRICES_KEY) setPrices(loadPrices()) }
+    const onReload = () => setPrices(loadPrices()) // «Empezar de 0» vacía la caché
     window.addEventListener('storage', onStorage)
-    return () => window.removeEventListener('storage', onStorage)
+    window.addEventListener('atomdip:reload', onReload)
+    return () => { window.removeEventListener('storage', onStorage); window.removeEventListener('atomdip:reload', onReload) }
   }, [])
 
   const setOn = useCallback((on) => {

@@ -12,6 +12,7 @@ import { validateYears } from './lib/years.js'
 import { validateGoals } from './lib/goals.js'
 import { useProfile } from './lib/useProfile.js'
 import { validateProfile } from './lib/profile.js'
+import { epochOf } from './lib/epoch.js'
 import { validateInvestments } from './lib/investments.js'
 import { validateDebts } from './lib/debts.js'
 import { recentDiary, validateNotes } from './lib/notes.js'
@@ -102,7 +103,7 @@ export default function App() {
   // borrar hábitos/eventos, añadir ingresos y gastos o eliminar un gasto fijo (con las mismas funciones de la app, así
   // Hábitos, Calendario y Finanzas se actualizan solos). Todo pasa por Confirmar / Cancelar.
   const diary = recentDiary(notes.notes, toKey(new Date()))
-  const dipas = useDipas({ habits, archive, completions, isDone, saveHabits, deleteHabit, finance: fin.finance, saveExtra: fin.saveExtra, saveExpense: fin.saveExpense, deleteFixedExpense: fin.deleteFixedExpense, saveFixedIncome: fin.saveFixedIncome, startTimer: timers.start, stats, investments: invest, debts, archivedYear: yearArchive.hidden, diary, name: profile.name })
+  const dipas = useDipas({ habits, archive, completions, isDone, saveHabits, deleteHabit, finance: fin.finance, saveExtra: fin.saveExtra, saveExpense: fin.saveExpense, deleteFixedExpense: fin.deleteFixedExpense, saveFixedIncome: fin.saveFixedIncome, startTimer: timers.start, stats, investments: invest, debts, goals, archivedYear: yearArchive.hidden, diary, name: profile.name })
   // Cuenta y copia en la nube (opcional). Los datos se guardan siempre antes en este navegador.
   const theme = useLook() // apariencia (Ajustes): claro u oscuro, familia y tema
   const cloud = useCloud({ data: [theme, habits, completions, slips, fin.finance, dipas.streaming ? null : dipas.messages, dipas.models, dipas.auto, dipas.provider, stats.stats, goals.goals, notes.notes, years, invest.investments, debts.debts, profile.profile], dipas, clearTimers: timers.clearAll })
@@ -200,9 +201,10 @@ export default function App() {
       const what = `${data.habits.length - folders} hábito(s)${folders ? ` y ${folders} carpeta(s)` : ''}`
       const note = closings ? `Estadísticas: se reemplazan por las del respaldo (${Object.keys(closings.closings).length + Object.keys(closings.financeClosings || {}).length} mes(es) cerrado(s)).` : 'Estadísticas: se conservan tus meses cerrados.'
       const union = more ? '\nLas metas, notas, entradas del diario, inversiones y deudas del respaldo se añaden a las que ya tienes.' : ''
+      const before = epochOf(extra.profile) < epochOf(profile.profile) ? '\nEste respaldo es de antes de empezar de 0: vuelven sus datos, pero no suman nivel ni XP.' : ''
       const msg = finance
-        ? `Se importarán ${what} con su historial y tus finanzas (${finance.fixedIncomes.length} ingreso(s) fijo(s), ${finance.expenses.length} gasto(s), ${finance.extras.length} ingreso(s) extra).\n${note}${union}\nEsto reemplazará tus hábitos y finanzas actuales. ¿Continuar?`
-        : `Se importarán ${what} y su historial.\nEl respaldo no incluye finanzas: esas se conservan.\n${note}${union}\nEsto reemplazará tus hábitos actuales. ¿Continuar?`
+        ? `Se importarán ${what} con su historial y tus finanzas (${finance.fixedIncomes.length} ingreso(s) fijo(s), ${finance.expenses.length} gasto(s), ${finance.extras.length} ingreso(s) extra).\n${note}${union}${before}\nEsto reemplazará tus hábitos y finanzas actuales. ¿Continuar?`
+        : `Se importarán ${what} y su historial.\nEl respaldo no incluye finanzas: esas se conservan.\n${note}${union}${before}\nEsto reemplazará tus hábitos actuales. ¿Continuar?`
       if (window.confirm(msg)) {
         timers.clearAll()
         replaceData(data)

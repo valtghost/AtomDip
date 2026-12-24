@@ -175,3 +175,9 @@ test('qué imagen propia se ve: la de aquí, la de la cuenta o la foto fija', ()
   assert.equal(at('banner', { blob, owner: 'u', file: FILE('c') }, { ...me, banner: '' }), 'none')
   assert.equal(at('banner', { blob, owner: 'u', file: '', pending: true }), 'local')
 })
+
+test('perfil público tras Empezar de 0: nivel 1, racha 0, insignias intactas y ni rastro de la marca de corte', () => {
+  const mine = statsForCard({ level: { level: 1, reset: { n: 1 } }, streak: 0, badges: { reader: '2026-08-31' }, today: '2026-12-24' })
+  assert.deepEqual(mine, { level: 1, streak: 0, badges: ['reader'] })
+  assert.deepEqual(Object.keys(readCard({ username: 'ana_prueba', ...mine, reset: { n: 1 }, notes: ['x'], debts: [1], habits: ['Leer'], email: 'a@b.co' })).sort(), ['avatar', 'badges', 'banner', 'level', 'streak', 'username'])
+})

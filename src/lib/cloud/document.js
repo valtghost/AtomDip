@@ -28,6 +28,7 @@ import { defaultNotes, noteStamps, validateNotes } from '../notes.js'
 import { purgedOf } from '../purge.js'
 import { defaultYears, validateYears } from '../years.js'
 import { defaultProfile, validateProfile } from '../profile.js'
+import { epochOf } from '../epoch.js'
 
 // 1: con categorías · 2: bloque + etiqueta (los documentos 1 se migran al leerlos) · 3: estadísticas · 4: versiones
 // pasadas de los hábitos (archive, since) · 5: hábitos a dejar o moderar (habitKind, slips) y cierres de Finanzas
@@ -44,7 +45,8 @@ import { defaultProfile, validateProfile } from '../profile.js'
 // 15: precio por unidad al comprar en las inversiones (buyUnitPrice)
 // 16: en los gastos de Ahorro / Inversión, si fue ahorro o inversión (subtype) y a qué meta (goalId) o inversión (investmentId)
 //     se vincula; también en la marca de un año borrado (saved)
-export const SCHEMA = 16
+// 17: marca de corte de «Empezar de 0» en el perfil (reset). Una app anterior la perdería y volvería a subir lo borrado: por eso se detiene.
+export const SCHEMA = 17
 export const MAX_BYTES = 3_000_000
 export const SECTIONS = ['habits', 'finance', 'dipas', 'stats', 'look', 'goals', 'notes', 'years', 'investments', 'debts', 'profile']
 export const SECTION_LABEL = { habits: 'Hábitos', finance: 'Finanzas', dipas: 'Dipas', stats: 'Estadísticas', look: 'Apariencia', goals: 'Metas', notes: 'Notas y diario', years: 'Resúmenes anuales', investments: 'Inversiones', debts: 'Deudas', profile: 'Perfil' }
@@ -78,7 +80,7 @@ export const toRow = (doc) => ({ app: 'atomdip', ...doc })
 
 // Última comprobación antes de subir: exactamente los campos de la lista blanca, válidos y sin claves.
 // Devuelve la fila o lanza Error.
-const SHAPE = { habits: ['habits', 'completions', 'archive', 'slips', 'purged'], finance: [...Object.keys(defaultFinance()), 'currencySet', 'rates', 'purged'], dipas: ['provider', 'models', 'messages'], stats: [...Object.keys(defaultStats()), 'financeClosings'], look: Object.keys(defaultLook()), goals: Object.keys(defaultGoals()), notes: Object.keys(defaultNotes()), years: [...Object.keys(defaultYears()), 'open', 'seen'], investments: Object.keys(defaultInvestments()), debts: Object.keys(defaultDebts()), profile: [...Object.keys(defaultProfile()), 'photo', 'name'] }
+const SHAPE = { habits: ['habits', 'completions', 'archive', 'slips', 'purged'], finance: [...Object.keys(defaultFinance()), 'currencySet', 'rates', 'purged'], dipas: ['provider', 'models', 'messages'], stats: [...Object.keys(defaultStats()), 'financeClosings'], look: Object.keys(defaultLook()), goals: Object.keys(defaultGoals()), notes: Object.keys(defaultNotes()), years: [...Object.keys(defaultYears()), 'open', 'seen'], investments: Object.keys(defaultInvestments()), debts: Object.keys(defaultDebts()), profile: [...Object.keys(defaultProfile()), 'photo', 'name', 'reset'] }
 const only = (x, keys) => x && typeof x === 'object' && !Array.isArray(x) && Object.keys(x).every((k) => keys.includes(k))
 export function checkedRow(doc) {
   const row = toRow(doc)
@@ -162,8 +164,9 @@ export function rebaseLook(meta, raw) {
   return { ...meta, prints: { ...meta.prints, look: hash(stable(validateLook(before))) } }
 }
 
-// stamps: cuándo cambió cada meta, nota, entrada del diario, inversión y deuda (para unirlas); purged: hasta dónde estaba borrado.
-export const baseOf = (doc) => ({ prints: fingerprint(doc), processed: processedOf(doc), stamps: { goals: stampsOf(Object.fromEntries(doc.goals.items.map((g) => [g.id, g])), goalStamp), ...noteStamps(doc.notes), investments: stampsOf(Object.fromEntries(doc.investments.items.map((x) => [x.id, x])), investmentStamp), debts: stampsOf(Object.fromEntries(doc.debts.items.map((x) => [x.id, x])), debtStamp) }, purged: purgedOf(doc) })
+// stamps: cuándo cambió cada meta, nota, entrada del diario, inversión y deuda (para unirlas); purged: hasta dónde estaba borrado; epoch:
+// cuántas veces se había empezado de 0.
+export const baseOf = (doc) => ({ prints: fingerprint(doc), processed: processedOf(doc), stamps: { goals: stampsOf(Object.fromEntries(doc.goals.items.map((g) => [g.id, g])), goalStamp), ...noteStamps(doc.notes), investments: stampsOf(Object.fromEntries(doc.investments.items.map((x) => [x.id, x])), investmentStamp), debts: stampsOf(Object.fromEntries(doc.debts.items.map((x) => [x.id, x])), debtStamp) }, purged: purgedOf(doc), epoch: epochOf(doc.profile) })
 export const differing = (a, b) => changedSections(a, baseOf(b))
 
 // ---------- Resumen ----------

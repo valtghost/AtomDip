@@ -6,6 +6,7 @@ import { nameForTurn } from './name.js'
 import { buildSystemPrompt, buildWebPrompt } from './prompt.js'
 import { createToolRunner, deleteFixedOps, deleteOps, expenseOps, financeOps, folderOps, incomeOps, incomePreview, moveOps, proposalOps, renameOps, timerOps, TOOL_DEFS } from './tools.js'
 import { paymentCard, paymentOps } from './debting.js'
+import { goalCard, goalOps, goalText } from './goaling.js'
 import { debtStatus, leftText } from '../debts.js'
 import { formatMoney } from '../finance.js'
 import { closeCardPreview, closeOps, returnPreview } from './investing.js'
@@ -73,7 +74,7 @@ const newMsg = (role, fields) => ({ id: uid(), role, ts: Date.now(), ...fields }
 
 // Estado del chat, ajustes (proveedor, claves, modelos) y bucle de herramientas de Dipas.
 // store: { habits, archive, completions, isDone, saveHabits, deleteHabit, finance, saveExtra, saveExpense, deleteFixedExpense, saveFixedIncome, startTimer, stats: useStats(),
-// investments: useInvestments(), debts: useDebts(), archivedYear: (sección, fecha) -> año archivado o 0, diary: recentDiary(notas, hoy), name: cómo quiere que lo llamen } (datos y acciones actuales de la
+// investments: useInvestments(), debts: useDebts(), goals: useGoals(), archivedYear: (sección, fecha) -> año archivado o 0, diary: recentDiary(notas, hoy), name: cómo quiere que lo llamen } (datos y acciones actuales de la
 // app; las de Finanzas son las mismas que usan sus modales). Nunca recibe las notas, solo ese extracto del diario.
 export function useDipas(store) {
   const initial = useRef(null)
@@ -153,6 +154,7 @@ export function useDipas(store) {
     getMarketFinance: () => withRates(storeRef.current.finance, loadPrices()), // para el valor de las inversiones
     getInvestments: () => storeRef.current.investments?.investments,
     getDebts: () => storeRef.current.debts?.debts,
+    getGoals: () => storeRef.current.goals?.goals,
     quoteOf: (inv) => quoteFor(inv, loadPrices()), // lo ya guardado: Dipas no consulta precios
     getToday: () => toKey(new Date()),
     getStats: () => storeRef.current.stats.current(),
@@ -476,6 +478,7 @@ export function useDipas(store) {
     if (kind === 'stats') return statsPreview(storeRef.current.stats.current(), item)
     const finance = storeRef.current.finance
     const investments = storeRef.current.investments?.investments
+    if (kind === 'goal') return goalCard(item, { goals: storeRef.current.goals.goals, habits: storeRef.current.habits, today: toKey(new Date()), finance })
     if (kind === 'debt') return finance ? paymentCard(item, storeRef.current.debts?.debts, finance, toKey(new Date())) : null
     if (item?.type === 'debt') return null
     if (kind === 'investment') return finance ? closeCardPreview(item, investments, finance) : null
@@ -577,6 +580,16 @@ export function useDipas(store) {
         if (res.events.length) storeRef.current.saveHabits(res.events)
         resultText = `Guardado: ${res.done.join('; ')}.`
         content = { estado: 'confirmado', tipo: 'finance', aplicado: res.done, desmarcado: proposal.items.filter((i) => !i.include).map((i) => i.title || i.name || i.description) }
+      } else if (msg.kind === 'goal') {
+        // Misma acción que Hábitos › Metas › Crear meta.
+        const { goals, habits, finance } = storeRef.current
+        let draft
+        try { draft = goalOps(proposal, { goals: goals.goals, habits, today, finance }) } catch (e) { return { ok: false, error: e.message } }
+        const r = goals.create(draft, habits)
+        if (!r.ok) return { ok: false, error: r.error }
+        resolvedRef.current.add(id)
+        resultText = `Meta creada: «${draft.title}», hasta el ${fmtOnceLong(draft.targetDate)}.`
+        content = { estado: 'confirmado', tipo: 'goal', meta_creada: { titulo: draft.title, detalle: goalText(proposal.items[0]), fecha_limite: draft.targetDate } }
       } else if (msg.kind === 'debt') {
         // Misma acción que Deudas › Registrar abono: guarda un gasto y la deuda se recalcula.
         const { debts, finance } = storeRef.current

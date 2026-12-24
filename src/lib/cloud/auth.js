@@ -4,6 +4,18 @@ import { isValidCurrency } from '../fx.js'
 import { normalizeUsername, usernameError } from '../social/username.js'
 
 export const MIN_PASSWORD = 8
+const MAX_PASSWORD_BYTES = 72 // Supabase (bcrypt) no admite más
+
+// Requisitos de una contraseña NUEVA (crear cuenta, cambiarla o restablecerla). Al iniciar sesión no se miran: las cuentas antiguas entran igual.
+// Las letras son las que cuenta el servidor (a-z, A-Z); esto se puede saltar, así que el mínimo se configura también en Supabase (README).
+const PASSWORD_RULES = [
+  { id: 'length', label: `Mínimo ${MIN_PASSWORD} caracteres`, test: (p) => p.length >= MIN_PASSWORD },
+  { id: 'upper', label: 'Una mayúscula (A-Z)', test: (p) => /[A-Z]/.test(p) },
+  { id: 'lower', label: 'Una minúscula (a-z)', test: (p) => /[a-z]/.test(p) },
+  { id: 'mark', label: 'Un número o un símbolo', test: (p) => /[0-9]|[^\p{L}\p{N}\s]/u.test(p) },
+]
+// -> [{ id, label, ok }]
+export const passwordRules = (password) => PASSWORD_RULES.map(({ id, label, test }) => ({ id, label, ok: test(String(password || '')) }))
 
 // username: el @ elegido al crear la cuenta (solo se mira su forma: si está libre se sabe al entrar, ver takeUsername en useCloud.js).
 export function checkCredentials({ email, password, repeat, currency, username }, mode) {
@@ -24,7 +36,11 @@ export function profileAccess({ available, user, entering, sync }) {
 
 export function checkPassword(password, repeat, isNew = true) {
   if (!password) return 'Escribe tu contraseña.'
-  if (isNew && password.length < MIN_PASSWORD) return `Usa al menos ${MIN_PASSWORD} caracteres.`
+  if (isNew) {
+    const missing = passwordRules(password).filter((r) => !r.ok).map((r) => r.label.toLowerCase().replace('(a-z)', r.id === 'upper' ? '(A-Z)' : '(a-z)'))
+    if (missing.length) return `A tu contraseña le falta: ${missing.join(', ')}.`
+    if (new TextEncoder().encode(password).length > MAX_PASSWORD_BYTES) return `Usa como mucho ${MAX_PASSWORD_BYTES} caracteres.`
+  }
   if (repeat !== undefined && repeat !== password) return 'Las contraseñas no coinciden.'
   return ''
 }
@@ -34,7 +50,7 @@ const BY_CODE = {
   email_not_confirmed: 'Falta confirmar el correo: abre el enlace que te enviamos.',
   user_already_exists: 'No se pudo crear la cuenta con esos datos. Si ya tienes una, inicia sesión o recupera la contraseña.',
   email_exists: 'No se pudo crear la cuenta con esos datos. Si ya tienes una, inicia sesión o recupera la contraseña.',
-  weak_password: 'Esa contraseña es muy débil o aparece en filtraciones conocidas. Elige otra más larga.',
+  weak_password: 'El servidor no acepta esa contraseña: es débil o aparece en filtraciones conocidas. Prueba una más larga, con mayúsculas, minúsculas, números y símbolos.',
   same_password: 'La contraseña nueva debe ser distinta de la anterior.',
   signup_disabled: 'Por ahora no se pueden crear cuentas nuevas.',
   email_provider_disabled: 'El acceso con correo está desactivado en el servidor.',
@@ -57,6 +73,12 @@ export function authError(error) {
   if (error.status === 429) return BY_CODE.over_request_rate_limit
   return 'No se pudo completar. Prueba de nuevo.'
 }
+
+// Pedir un correo (recuperar la contraseña o reenviar la confirmación). El límite de un envío por minuto, el del proyecto y los fallos al enviar
+// solo ocurren si la cuenta existe: contarlos lo revelaría. Se muestra solo lo que no depende de ella: sin red, correo mal escrito o
+// demasiados intentos desde esta conexión.
+const MAIL_ERRORS = ['email_address_invalid', 'validation_failed', 'over_request_rate_limit', 'captcha_failed']
+export const mailError = (error) => (!error || (error.status && !MAIL_ERRORS.includes(error.code)) ? '' : error.code === 'validation_failed' ? BY_CODE.email_address_invalid : authError(error))
 
 // Datos que trae la dirección al volver de un enlace del correo (flujo implícito: van en el #).
 // -> null | { type: 'recovery' | 'signup' | …, error: '' | código }

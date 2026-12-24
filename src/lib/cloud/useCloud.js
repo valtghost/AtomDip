@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { appUrl, authError, readAuthLink } from './auth.js'
+import { appUrl, authError, mailError, readAuthLink } from './auth.js'
 import { loadClient } from './client.js'
 import { CLOUD } from './config.js'
 import { emptyDoc } from './document.js'
@@ -10,7 +10,8 @@ import { isValidCurrency } from '../fx.js'
 import { importGoals } from '../goals.js'
 import { importInvestments } from '../investments.js'
 import { importDebts } from '../debts.js'
-import { cleanName, mergeProfile } from '../profile.js'
+import { cleanName, importProfile } from '../profile.js'
+import { createStartOver } from '../reset.js'
 import { createYearActions } from '../yearActions.js'
 import { createSocial } from '../social/remote.js'
 import { clearMedia } from '../social/store.js'
@@ -169,8 +170,10 @@ export function useCloud({ data, dipas, clearTimers }) {
     const cleared = await auth((a) => a.updateUser({ data: { username: null } }))
     return cleared.ok ? { ok: true, name } : { ok: false, name: '' }
   }, [auth])
-  const resend = useCallback((email) => auth((a) => a.resend({ type: 'signup', email, options: { emailRedirectTo: appUrl(location.href) } })), [auth])
-  const resetPassword = useCallback((email) => auth((a) => a.resetPasswordForEmail(email, { redirectTo: appUrl(location.href) })), [auth])
+  // Piden un correo. La respuesta no dice si la cuenta existe (mailError).
+  const mail = useCallback((fn) => auth(async (a) => { const { error } = await fn(a); const text = mailError(error); return { data: null, error: text ? error : null } }), [auth])
+  const resend = useCallback((email) => mail((a) => a.resend({ type: 'signup', email, options: { emailRedirectTo: appUrl(location.href) } })), [mail])
+  const resetPassword = useCallback((email) => mail((a) => a.resetPasswordForEmail(email, { redirectTo: appUrl(location.href) })), [mail])
 
   // Contraseña nueva tras el enlace de recuperación. Las demás sesiones de la cuenta se cierran.
   const setPassword = useCallback(async (password) => {
@@ -183,6 +186,17 @@ export function useCloud({ data, dipas, clearTimers }) {
     core.engine.setUser(live.current.user.id)
     return r
   }, [auth, core])
+
+  // Cambiarla con la sesión iniciada: primero se comprueba la actual (una sesión olvidada abierta no basta para quedarse con la cuenta).
+  const changePassword = useCallback(async (current, password) => {
+    const known = await auth((a) => a.signInWithPassword({ email: live.current.user.email, password: current }))
+    if (!known.ok) return known.code === 'invalid_credentials' ? { ok: false, error: 'La contraseña actual no es correcta.' } : known
+    const r = await auth((a) => a.updateUser({ password, current_password: current }))
+    if (!r.ok) return r
+    await auth((a) => a.signOut({ scope: 'others' }))
+    setNotice({ tone: 'ok', text: 'Contraseña cambiada. Se cerró la sesión en tus otros dispositivos.' })
+    return r
+  }, [auth])
 
   const quiet = useCallback(async () => {
     live.current.dipas.stop()
@@ -262,7 +276,7 @@ export function useCloud({ data, dipas, clearTimers }) {
         core.local.addBackup(b.owner, 'restore', now)
         // Restaurar no reabre ni quita metas, ni quita inversiones, deudas ni lo ganado en el perfil: se unen con lo de ahora.
         const { goals, investments, debts, profile } = b.doc
-        core.local.write({ ...b.doc, ...(goals ? { goals: importGoals(now.goals, goals) } : {}), ...(investments ? { investments: importInvestments(now.investments, investments) } : {}), ...(debts ? { debts: importDebts(now.debts, debts) } : {}), ...(profile ? { profile: mergeProfile(now.profile, profile) } : {}) })
+        core.local.write({ ...b.doc, ...(goals ? { goals: importGoals(now.goals, goals) } : {}), ...(investments ? { investments: importInvestments(now.investments, investments) } : {}), ...(debts ? { debts: importDebts(now.debts, debts) } : {}), ...(profile ? { profile: importProfile(now.profile, profile) } : {}) })
       })
       live.current.clearTimers()
       refreshBackups()
@@ -273,10 +287,19 @@ export function useCloud({ data, dipas, clearTimers }) {
     }
   }, [core, quiet, refreshBackups])
   // Resumen anual y borrado manual del año (yearActions.js), con o sin cuenta. Con sesión, borrar exige estar al día.
-  const year = useMemo(() => createYearActions({
-    local: core?.local || createLocal(), lock,
-    synced: async () => { if (!live.current.user) return true; await core.engine?.sync(); return core.engine?.state.phase === 'synced' },
-  }), [core])
+  const synced = useCallback(async () => { if (!live.current.user) return true; await core.engine?.sync(); return core.engine?.state.phase === 'synced' }, [core])
+  const year = useMemo(() => createYearActions({ local: core?.local || createLocal(), lock, synced }), [core, synced])
+  // «Empezar de 0» (reset.js). Con sesión exige estar al día y lo sube enseguida.
+  const startOver = useCallback(async (opts) => {
+    await quiet()
+    const r = await createStartOver({ local: core?.local || createLocal(), lock, synced })(opts)
+    refreshBackups()
+    if (!r.ok) return r
+    live.current.clearTimers()
+    setNotice({ tone: 'ok', text: 'Listo: empiezas de 0. Tu perfil y tus insignias siguen aquí.' })
+    if (live.current.user) core.engine.sync()
+    return r
+  }, [core, quiet, refreshBackups, synced])
   const removeBackup = useCallback((id) => { core.local.removeBackup(id); refreshBackups() }, [core, refreshBackups])
 
   return {
@@ -285,13 +308,13 @@ export function useCloud({ data, dipas, clearTimers }) {
     known: useMemo(() => !!core?.local.meta()?.owner, [core, user]), // eslint-disable-line react-hooks/exhaustive-deps -- en este navegador ya entró una cuenta
     askedUsername: () => core?.local.signupUsername() || '', takeUsername,
     clearNotice: useCallback(() => setNotice(null), []),
-    signIn, signUp, resend, resetPassword, setPassword,
+    signIn, signUp, resend, resetPassword, setPassword, changePassword,
     prepareSignOut, signOut, deleteCloud,
     syncNow: useCallback(() => core.engine?.sync(), [core]),
     resolve,
     dismissChoice: useCallback(() => core.engine.dismiss(), [core]),
     reopenChoice: useCallback(() => core.engine.reopen(), [core]),
-    restoreBackup, removeBackup, year,
+    restoreBackup, removeBackup, year, startOver,
     client: core?.ensure, // para la parte social (lib/social)
   }
 }

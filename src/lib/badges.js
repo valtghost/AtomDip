@@ -71,7 +71,7 @@ export const isGym = (text) => activityOf(text) === 'gym'
 
 // ---------- Evaluadores ----------
 
-const daysBetween = (a, b) => Math.round((fromKey(b) - fromKey(a)) / 864e5)
+export const daysBetween = (a, b) => Math.round((fromKey(b) - fromKey(a)) / 864e5)
 
 // Ciclos ya terminados desde `first`, del más antiguo al más reciente.
 function finished(first, stats, today) {

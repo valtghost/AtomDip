@@ -1,11 +1,12 @@
 import { useState } from 'react'
-import { checkCredentials, MIN_PASSWORD } from '../../lib/cloud/auth.js'
+import { checkCredentials } from '../../lib/cloud/auth.js'
 import { fieldCls, Segmented } from '../finance/Modal.jsx'
 import { CURRENCIES } from '../../lib/finance.js'
 import Select from '../Select.jsx'
 import { NAME_LABEL, NameInput } from '../NameField.jsx'
 import { MAX_USERNAME } from '../../lib/social/username.js'
 import PasswordField from './PasswordField.jsx'
+import PasswordRules from './PasswordRules.jsx'
 import { linkBtn, primaryBtn } from './status.js'
 
 const SUBMIT = { signin: 'Iniciar sesión', signup: 'Crear cuenta', reset: 'Enviar enlace' }
@@ -39,7 +40,7 @@ export default function AuthForm({ cloud, moneyIn = '', name = '', onName, start
     act(async () => {
       if (mode === 'reset') {
         const r = await cloud.resetPassword(to)
-        return r.ok ? { tone: 'ok', text: 'Si ese correo tiene una cuenta, te llegará un enlace para elegir otra contraseña. Mira también en spam.' } : { tone: 'error', text: r.error }
+        return r.ok ? { tone: 'ok', text: 'Si ese correo tiene una cuenta, te llegará un enlace para elegir otra contraseña. Mira también en spam; si en unos minutos no llega, prueba de nuevo.' } : { tone: 'error', text: r.error }
       }
       const r = mode === 'signup' ? await cloud.signUp(to, password, currency, alias, username) : await cloud.signIn(to, password)
       if (r.ok && mode === 'signup' && alias.trim()) onName?.(alias) // si aquí ya había otro, vale el recién escrito
@@ -51,7 +52,7 @@ export default function AuthForm({ cloud, moneyIn = '', name = '', onName, start
   }
   const resend = () => act(async () => {
     const r = await cloud.resend(email.trim())
-    return r.ok ? { tone: 'ok', text: 'Si la cuenta está pendiente de confirmar, te enviamos otro enlace.' } : { tone: 'error', text: r.error }
+    return r.ok ? { tone: 'ok', text: 'Si la cuenta está pendiente de confirmar, te llegará otro enlace. Si acabas de pedir uno, espera un minuto.' } : { tone: 'error', text: r.error }
   })
 
   return (
@@ -63,9 +64,10 @@ export default function AuthForm({ cloud, moneyIn = '', name = '', onName, start
         <span className="text-xs muted">Correo</span>
         <input type="email" className={fieldCls} value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" autoCapitalize="off" spellCheck={false} />
       </label>
-      {mode !== 'reset' && <PasswordField key={mode} label={mode === 'signup' ? `Contraseña (mínimo ${MIN_PASSWORD} caracteres)` : 'Contraseña'} value={password} onChange={setPassword} autoComplete={mode === 'signup' ? 'new-password' : 'current-password'} />}
+      {mode !== 'reset' && <PasswordField key={mode} label="Contraseña" aria-describedby={mode === 'signup' ? 'password-rules' : undefined} value={password} onChange={setPassword} autoComplete={mode === 'signup' ? 'new-password' : 'current-password'} />}
       {mode === 'signup' && (
         <>
+          <PasswordRules id="password-rules" password={password} />
           <PasswordField label="Repite la contraseña" value={repeat} onChange={setRepeat} autoComplete="new-password" />
           <label className="block space-y-1.5">
             <span className="text-xs muted">Tu @username (único)</span>

@@ -5,7 +5,7 @@
 // - Escritura (SOLO PROPONEN): propose_events, propose_habits, rename_habit, propose_move,
 //   propose_delete, propose_folders, propose_timer, propose_extra_income, propose_expense,
 //   propose_delete_fixed_expense, propose_fixed_income, propose_loan, propose_month_closing,
-//   propose_closing_day, propose_investment_return y propose_close_investment (investing.js), propose_debt_payment (debting.js). Devuelven una "propuesta" que la UI muestra en una tarjeta con
+//   propose_closing_day, propose_investment_return y propose_close_investment (investing.js), propose_debt_payment (debting.js), propose_goal (goaling.js). Devuelven una "propuesta" que la UI muestra en una tarjeta con
 //   Confirmar / Cancelar; nada se escribe ni se borra hasta que el usuario confirma.
 //   propose_delete solo puede borrar hábitos y eventos de un día (ids reales del store);
 //   rename_habit y propose_move solo cambian el nombre o la fecha/días (id, historial y color siguen);
@@ -44,6 +44,7 @@ import { assumedTime } from './local/schedule.js'
 import { cleanTag, MAX_TAG } from '../tags.js'
 import { linkError } from '../investments.js'
 import { debtError, DEFAULT_BLOCK } from '../debts.js'
+import { buildGoalProposal, goalGuard, validateGoalInput } from './goaling.js'
 import { buildPaymentProposal, debtGuard, debtsBrief, debtsReport, validatePayment } from './debting.js'
 import { buildCloseProposal, investGuard, investmentsReport, validateClose, validateReturn } from './investing.js'
 import { buildClosingDayProposal, buildClosingProposal, financeReport, monthReport, planReport, StatsError } from './monthly.js'
@@ -461,6 +462,22 @@ export const TOOL_DEFS = [
         date: { ...dateProp, description: 'Fecha YYYY-MM-DD en que pagó; por defecto hoy. Nunca futura.' },
       },
       required: ['id'],
+    },
+  },
+  {
+    name: 'propose_goal',
+    description: 'Propone crear una meta con fecha límite: ahorrar un monto (type "saving") o lograr algo sostenido por hábitos que YA existen (type "habits"). NO guarda nada: el usuario confirma en una tarjeta con título, tipo, monto o hábitos y fecha límite. La fecha límite no se puede cambiar después, y vencer sin cumplirla resta puntos. Usa solo el monto y la fecha que dijo el usuario; si falta algo, pregunta antes. Los ids de hábitos salen de find_items.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        type: { type: 'string', enum: ['saving', 'habits'], description: 'saving: ahorrar un monto. habits: un objetivo que depende de sus hábitos.' },
+        title: { type: 'string', description: 'Qué quiere lograr, corto y con sus palabras: "Fondo para el viaje", "Terminar el curso de inglés".' },
+        deadline: { type: 'string', description: 'Fecha límite YYYY-MM-DD, desde mañana. Solo la que dijo el usuario; si dijo un mes, el último día de ese mes.' },
+        amount: { type: 'number', exclusiveMinimum: 0, description: 'Solo en saving: cuánto quiere ahorrar, en su moneda principal, tal como lo dijo.' },
+        tag: { type: 'string', description: 'Solo en saving y si lo pidió: contar únicamente lo ahorrado con esta etiqueta.' },
+        habit_ids: { type: 'array', items: { type: 'string' }, maxItems: 5, description: 'Solo en habits: de 1 a 5 ids exactos de find_items.' },
+      },
+      required: ['type', 'title', 'deadline'],
     },
   },
 ]
@@ -1286,6 +1303,8 @@ export function createToolRunner(ctx) {
       if (invest) return err(invest)
       const debt = debtGuard(name, input, { turnText: ctx.getTurnText?.(), userText: ctx.getUserText?.(), today, debts: debts(), finance: ctx.getFinance(), picked: ctx.getPicked?.() })
       if (debt) return err(debt)
+      const goal = goalGuard(name, input, { turnText: ctx.getTurnText?.(), userText: ctx.getUserText?.(), today, finance: ctx.getFinance() })
+      if (goal) return err(goal)
       const money = currencyGuard(name, { turnText: ctx.getTurnText?.(), userText: ctx.getUserText?.(), finance: ctx.getFinance() })
       if (money) return err(money)
       const closed = pastGuard(name, ctx.getTurnText?.(), fromKey(today))
@@ -1407,6 +1426,10 @@ export function createToolRunner(ctx) {
           const finance = ctx.getFinance()
           const period = periodOf(finance.period, fromKey(today))
           return { type: 'result', content: debtsReport(debts(), finance, investments(), today, { summary: periodSummary(finance, period, today), period }) }
+        }
+        case 'propose_goal': {
+          const v = validateGoalInput(input, { goals: ctx.getGoals?.() || { items: [] }, habits: ctx.getHabits(), today, finance: ctx.getFinance() })
+          return v.ok ? { type: 'proposal', proposal: buildGoalProposal(v.value, itemKey()) } : err(v.error)
         }
         case 'propose_debt_payment': {
           const turn = ctx.getTurnText?.() || ''

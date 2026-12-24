@@ -8,7 +8,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { baseOf, buildDoc, changedSections, differing, emptyDoc, fingerprint, isEmptyDoc, parseRow, processedOf, toRow } from '../src/lib/cloud/document.js'
 import { cleanSupabaseUrl, readCloudConfig } from '../src/lib/cloud/config.js'
-import { appUrl, authError, checkCredentials, checkPassword, readAuthLink } from '../src/lib/cloud/auth.js'
+import { appUrl, authError, checkCredentials, checkPassword, mailError, passwordRules, readAuthLink } from '../src/lib/cloud/auth.js'
 import { classify, createRemote } from '../src/lib/cloud/remote.js'
 import { processRecurring } from '../src/lib/recurrence.js'
 import { defaultFinance, validateFinance } from '../src/lib/finance.js'
@@ -109,7 +109,7 @@ test('cuenta: validación, mensajes sin revelar si el correo existe y enlaces', 
   assert.match(checkCredentials({ email: 'x', password: '12345678' }, 'signin'), /correo/)
   assert.equal(checkCredentials({ email: 'a@b.co', password: 'corta' }, 'signin'), '') // la política nueva no bloquea cuentas ya creadas
   assert.match(checkCredentials({ email: 'a@b.co', password: 'corta', repeat: 'corta' }, 'signup'), /8/)
-  assert.match(checkPassword('12345678', '123456789'), /coinciden/)
+  assert.match(checkPassword('Abcdefg1', 'Abcdefg12'), /coinciden/)
   assert.equal(checkCredentials({ email: 'a@b.co' }, 'reset'), '')
   assert.ok(!/ya existe|ya está registrad|no existe/i.test([authError({ code: 'user_already_exists', status: 422 }), authError({ code: 'invalid_credentials', status: 400 })].join()))
   assert.match(authError(new TypeError('Failed to fetch')), /conectar/)
@@ -157,4 +157,30 @@ test('Ajustes: sin variables lo dice; sin sesión ofrece el formulario; con sesi
   } finally {
     await vite.close()
   }
+})
+
+test('contraseña nueva: longitud, mayúscula, minúscula y número o símbolo; entrar con una antigua no se bloquea', () => {
+  const met = (p) => passwordRules(p).filter((r) => r.ok).map((r) => r.id).join()
+  assert.equal(met(''), '')
+  assert.equal(met('Abcdefg1'), 'length,upper,lower,mark')
+  assert.equal(met('Abcdefg!'), 'length,upper,lower,mark') // un símbolo vale tanto como un número
+  assert.equal(met('Ñandúúúú'), 'length,lower') // el servidor solo cuenta A-Z
+  assert.equal(met('Abc defg'), 'length,upper,lower') // un espacio no es un símbolo
+  assert.match(checkPassword('abcdefgh', 'abcdefgh'), /mayúscula \(A-Z\), un número o un símbolo/)
+  assert.match(checkPassword(`Aa1${'x'.repeat(80)}`), /72/)
+  assert.equal(checkPassword('Abcdefg1', 'Abcdefg1'), '')
+  assert.equal(checkPassword('vieja', undefined, false), '')
+  assert.match(checkCredentials({ email: 'a@b.co', password: 'abcdefgh', repeat: 'abcdefgh', currency: 'PEN' }, 'signup'), /le falta/)
+  assert.equal(checkCredentials({ email: 'a@b.co', password: 'abcdefgh' }, 'signin'), '')
+})
+
+test('recuperar la contraseña no revela si la cuenta existe', () => {
+  // Esto solo pasa cuando hay una cuenta a la que enviar: se responde lo mismo que si no la hubiera.
+  for (const e of [null, { code: 'over_email_send_rate_limit', status: 429 }, { code: 'email_address_not_authorized', status: 400 }, { code: 'unexpected_failure', status: 500 }, { code: 'user_not_found', status: 400 }]) assert.equal(mailError(e), '')
+  assert.match(mailError(new TypeError('Failed to fetch')), /conectar/)
+  assert.match(mailError({ code: 'over_request_rate_limit', status: 429 }), /Demasiados/)
+  assert.match(mailError({ code: 'validation_failed', status: 400 }), /correo/)
+  // Vuelta del enlace en GitHub Pages: a la carpeta de la app, y se reconoce como recuperación.
+  assert.equal(appUrl('https://u.github.io/AtomDip/index.html?x=1#y'), 'https://u.github.io/AtomDip/')
+  assert.equal(readAuthLink('https://u.github.io/AtomDip/#access_token=a&refresh_token=b&type=recovery').type, 'recovery')
 })

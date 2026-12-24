@@ -14,6 +14,7 @@ function copy(c, email) {
     text: `Iniciaste sesión como ${email} y este navegador ya tiene datos.`,
     local: 'Subir datos de este navegador a mi cuenta',
     cloud: 'Cargar los datos de la nube',
+    warn: c.resetAt ? `En tu cuenta empezaste de 0 el ${when(c.resetAt)}. Si subes los datos de este navegador, reemplazarán a los de ahora; no vuelven a dar XP.` : '',
     note: c.cloudEmpty ? 'Tu cuenta aún está vacía.' : 'Los datos que no elijas se guardan como copia en este navegador (Ajustes › Copias de seguridad).',
     main: c.cloudEmpty ? 'local' : null,
   }
@@ -74,6 +75,7 @@ export default function ChoiceModal({ cloud, onExport }) {
           <Side title="En este navegador" text={foreign ? 'Datos de otra cuenta' : summaryText(c.local)} />
           <Side title="En la nube" text={summaryText(c.cloud)} sub={c.cloudAt && `Guardado: ${when(c.cloudAt)}`} />
         </div>
+        {t.warn && <p className="text-sm text-warn">{t.warn}</p>}
         <p className="text-xs muted">{t.note}</p>
         {foreign && (
           <label className="flex items-center gap-2 text-sm">

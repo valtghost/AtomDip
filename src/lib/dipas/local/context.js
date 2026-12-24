@@ -18,7 +18,7 @@ function fromProposal(m, habits) {
   const ref = (h) => h && { id: h.id, name: h.name }
   const items = m.items.filter((i) => i.include !== false)
   const chosen = items.length ? items : m.items
-  if (['income', 'expense', 'delete_fixed', 'stats', 'investment', 'debt'].includes(m.kind)) return null // no es un hábito ni un evento: se sigue mirando atrás
+  if (['income', 'expense', 'delete_fixed', 'stats', 'investment', 'debt', 'goal'].includes(m.kind)) return null // no es un hábito ni un evento: se sigue mirando atrás
   if (m.kind === 'finance') { // solo cuenta el recordatorio, si lo hay
     const events = chosen.filter((i) => i.type === 'event')
     return events.length ? fromProposal({ ...m, kind: 'events', items: events }, habits) : null

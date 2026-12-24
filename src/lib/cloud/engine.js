@@ -6,6 +6,8 @@
 //   secciones distintas -> unir; la misma sección en ambos -> preguntar (Estadísticas no:
 //   los cierres de los dos lados se unen; tampoco Metas, Notas y diario, Resúmenes anuales, Inversiones, Deudas ni Perfil).
 // - Si solo uno de los dos lados borró un año, antes de comparar se ajusta lo local (reconcilePurge, en purge.js).
+// - «Empezar de 0» sube la época del perfil (epoch.js) y manda la mayor, sin preguntar: lo de una época anterior no se une ni se sube.
+//   Con la cuenta ya enlazada; al entrar por primera vez, la época que vale es la de la cuenta.
 // - La apariencia va aparte: siempre queda la última elegida, y nunca provoca una pregunta, un aviso ni una copia.
 // - Toda escritura en la nube exige que siga en la versión conocida. Sin ficha (primer inicio de sesión)
 //   no se sube nada sin haber descargado antes, y si hay datos en los dos lados se pregunta.
@@ -25,7 +27,8 @@ import { mergeGoals } from '../goals.js'
 import { mergeInvestments } from '../investments.js'
 import { mergeDebts } from '../debts.js'
 import { mergeNotes } from '../notes.js'
-import { mergeProfile } from '../profile.js'
+import { importProfile, mergeProfile } from '../profile.js'
+import { epochOf } from '../epoch.js'
 import { mergeYears } from '../years.js'
 import { purgedOf, reconcilePurge } from '../purge.js'
 
@@ -103,12 +106,14 @@ export function createEngine({ remote, local, lock = (fn) => fn(), canApply = ()
     let emptied = false
     if (linked && !decision) {
       const dirty = changedSections(doc, meta)
-      emptied = dataOnly(dirty).length > 0 && ((isEmptyDoc(doc) && !meta.empty) || local.suspect())
+      // Quedar vacío por «Empezar de 0» es a propósito. Y con una época menor que la ya vista (marca perdida) no se sube sin mirar la nube.
+      const cleared = epochOf(doc.profile) > (meta.epoch || 0)
+      emptied = dataOnly(dirty).length > 0 && ((isEmptyDoc(doc) && !meta.empty && !cleared) || local.suspect())
       if (!dirty.length) {
         local.clearSuspect()
         const head = await remote.head(uid)
         if ((head?.version ?? null) === meta.version) return 'done'
-      } else if (!emptied && await push(uid, doc, meta.version)) return 'done'
+      } else if (!emptied && epochOf(doc.profile) >= (meta.epoch || 0) && await push(uid, doc, meta.version)) return 'done'
     }
 
     const row = await remote.fetch(uid)
@@ -125,7 +130,7 @@ export function createEngine({ remote, local, lock = (fn) => fn(), canApply = ()
     if (linked) {
       const mine = meta.sending?.find((s) => s.version === version)
       if (mine && version !== meta.version) {
-        adopt(uid, version, { prints: mine.prints, processed: mine.processed, stamps: mine.stamps, purged: mine.purged }, mine.empty)
+        adopt(uid, version, { prints: mine.prints, processed: mine.processed, stamps: mine.stamps, purged: mine.purged, epoch: mine.epoch }, mine.empty)
         return 'again'
       }
     }
@@ -137,6 +142,29 @@ export function createEngine({ remote, local, lock = (fn) => fn(), canApply = ()
       if (linked && ['habits', 'finance'].some((s) => purgedOf(target)[s] > purgedOf(doc)[s])) { try { local.addBackup(uid, 'purge', doc) } catch {} }
       local.write(target, opts)
       return true
+    }
+    const [here, there] = [epochOf(doc.profile), epochOf(cloud.profile)]
+    if (linked && row && here !== there) {
+      const profile = mergeProfile(doc.profile, cloud.profile)
+      // Aquí ya se había aplicado ese corte y se perdió la marca (datos dañados, una pestaña con la app anterior): se repone.
+      if (here < there && (meta.epoch || 0) >= there) return load({ ...doc, profile }) ? 'again' : 'blocked'
+      const [last, old] = here > there ? [doc, cloud] : [cloud, doc]
+      const notes = last.profile.reset.notes > epochOf(old.profile) ? last.notes : mergeNotes(doc.notes, cloud.notes, meta.stamps)
+      const next = { ...last, look: mergeLook(doc.look, cloud.look), notes, profile }
+      if (here > there) {
+        // Se empezó de 0 en este dispositivo (sin sesión, o mientras otro subía algo): lo de la nube es de antes.
+        if (version !== meta.version) local.addBackup(uid, 'cloud', cloud)
+        if (differing(next, doc).length && !load(next)) return 'blocked'
+        return (await push(uid, next, version)) ? 'done' : 'again'
+      }
+      // Se empezó de 0 en otro dispositivo. Lo que aquí no se había subido queda como copia, que solo vuelve si el usuario la restaura.
+      if (!canApply()) return 'blocked'
+      const unsent = changedSections(doc, meta).some((s) => !['look', 'profile'].includes(s))
+      const copy = unsent ? local.addBackup(uid, 'reset', doc) : ''
+      load(next)
+      local.startOver(uid, copy)
+      adoptDoc(uid, version, cloud)
+      return 'again'
     }
     if (linked && row) {
       const fixed = reconcilePurge(doc, cloud, meta.purged)
@@ -165,7 +193,8 @@ export function createEngine({ remote, local, lock = (fn) => fn(), canApply = ()
     }
     const pushLocal = async (prev) => {
       // Elegir lo de este dispositivo no quita insignias, XP ni foto que ya estaban en la cuenta.
-      const profile = row ? mergeProfile(own, cloud.profile) : own
+      // Tampoco cambia cuándo empezó de 0 la cuenta: si fue después, lo que se sube no vuelve a dar XP.
+      const profile = !row ? own : linked ? mergeProfile(own, cloud.profile) : importProfile(cloud.profile, own)
       const next = { ...doc, look, finance: validateFinance(wanted), profile }
       if ((!sameLook(look, doc.look) || wanted !== doc.finance || stable(profile) !== stable(doc.profile)) && !load(next)) return 'blocked'
       return (await push(uid, next, prev)) ? 'done' : 'again'
@@ -191,7 +220,7 @@ export function createEngine({ remote, local, lock = (fn) => fn(), canApply = ()
       if (isEmptyDoc(doc)) {
         // Desde la 10, una moneda guardada en una cuenta vacía es la que se eligió.
         const chosen = row?.schema_version >= 10 && (cloud.finance.currency !== doc.finance.currency || (cloud.finance.currencySet && !doc.finance.currencySet))
-        if (isEmptyDoc(cloud) && !chosen) {
+        if (isEmptyDoc(cloud) && !chosen && !cloud.profile.reset) {
           if (!sameLook(look, cloud.look) || !sameName(own, cloud.profile) || !sameName(own, doc.profile)) return pushLocal(version) // solo se eligió un tema o un nombre
           if (!sameLook(look, doc.look) && !load({ ...doc, look })) return 'blocked'
           adoptDoc(uid, version, { ...doc, look })
@@ -199,7 +228,7 @@ export function createEngine({ remote, local, lock = (fn) => fn(), canApply = ()
         }
         return adoptCloud()
       }
-      if (!pick || (pick === 'cloud' && isEmptyDoc(cloud))) return ask('first', doc, row, cloud)
+      if (!pick || (pick === 'cloud' && isEmptyDoc(cloud))) return ask('first', doc, row, cloud, cloud.profile.reset?.n && epochOf(doc.profile) < epochOf(cloud.profile) ? { resetAt: cloud.profile.reset.at } : {})
       if (pick === 'cloud') {
         if (!canApply()) return 'blocked'
         local.addBackup(uid, 'local', doc)

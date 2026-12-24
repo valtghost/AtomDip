@@ -14,9 +14,10 @@ export const weekly = (...days) => ({ type: 'weekly', days })
 export const daily = { type: 'daily' }
 export const finance = { currency: 'PEN', extras: [], incomes: [], expenses: [], tags: [], fixedIncomes: [], fixedExpenses: [], period: 'monthly' }
 
-export const runner = (habits, userText = '', fin = finance, turnText = userText, investments = { items: [] }, debts = { items: [] }, picked = '') => createToolRunner({
+export const runner = (habits, userText = '', fin = finance, turnText = userText, investments = { items: [] }, debts = { items: [] }, picked = '', goals = { items: [] }) => createToolRunner({
   getPicked: () => picked,
   getDebts: () => debts,
+  getGoals: () => goals,
   getInvestments: () => investments,
   getHabits: () => habits, getCompletions: () => ({}), isDone: () => false, getFinance: () => fin, getToday: () => TODAY, getUserText: () => userText, getTurnText: () => turnText,
 })

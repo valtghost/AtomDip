@@ -17,14 +17,14 @@ Fuente de verdad para Metas, Resumen anual, Monedas, Pagos recurrentes, Notas, D
 | `atomdip:debts:v1` | `debts` | `validateDebts` | deudas, sin sus abonos (sección 13) |
 | `atomdip:profile:v1` | `profile` | `validateProfile` | foto, nombre y lo ya ganado: `badges`, `xp`, `goals`, `focus` (sección 12) |
 
-- `SCHEMA` = 16. **No hay que volver a ejecutar `supabase/schema.sql`**: guarda un solo `jsonb` y no cambia. Una app
-  antigua se detiene al ver la 16 y la tabla le impide sobrescribirla.
+- `SCHEMA` = 17. **No hay que volver a ejecutar `supabase/schema.sql`**: guarda un solo `jsonb` y no cambia. Una app
+  antigua se detiene al ver la 17 y la tabla le impide sobrescribirla.
 - Todo campo nuevo es opcional y solo se escribe si tiene contenido. Lo publicado antes se lee igual, sin convertir montos,
   y no cuenta como cambio al sincronizar.
 - Unión: Metas, Notas y diario, Años, Inversiones, Deudas, Perfil y Estadísticas se unen solos. Hábitos, Finanzas y Dipas preguntan si cambiaron en
   los dos lados.
 - Respaldo: todo menos claves de IA y conversaciones. Al importar, Hábitos y Finanzas se reemplazan (con aviso); Metas,
-  Notas, Diario, Años, Inversiones, Deudas y Perfil se unen.
+  Notas, Diario, Años, Inversiones, Deudas y Perfil se unen. Nunca cambia la marca de corte (sección 17).
 
 ## 2. Metas (`goals.js`, `goalLinks.js`, `useGoals.js`)
 
@@ -48,7 +48,9 @@ Fuente de verdad para Metas, Resumen anual, Monedas, Pagos recurrentes, Notas, D
   Finanzas; si no, la nota en curso) + 5 por meta cumplida a tiempo en los últimos 12 meses, hasta +20. Sin notas, `null`.
 - **Aviso**: `goalAlerts` da las metas activas con un hábito vinculado que falló en los últimos 7 días (lo pendiente de hoy
   no es un fallo), con el texto de lo que cuesta.
-- **Dipas** recibe `metas_activas` (5 como mucho, sin montos), puntos y constancia. No puede crear, marcar ni cambiar metas.
+- **Dipas** recibe `metas_activas` (5 como mucho, sin montos), puntos y constancia. No puede marcar ni cambiar metas.
+- **Dipas crea** (`dipas/goaling.js`, `propose_goal`, tarjeta `goal`): `goalGuard` rechaza montos y fechas que el usuario no dijo; `goalError` se aplica al proponer y otra vez al confirmar, y
+  crea `useGoals.create`, la misma acción que la pantalla. Local usa la misma herramienta (`local/goal.js`). El proxy no cambia: no filtra nombres de herramientas.
 
 ## 3. Monedas (`fx.js`)
 
@@ -373,3 +375,19 @@ Solo con `npm run dev`. **Sustituye lo que se pinta, nunca los datos**: monta su
 - **Sin estado**: nada de almacenamiento, red, sesión ni acciones de la app. No añadas una forma de activarlo por URL, preferencia o variable.
 - **Fuera de lo publicado**: `devOnlyPlugin` (`vite.config.js`) detiene la compilación si entra un archivo de `dev/`. Su CSS es propio porque Tailwind lee las clases de `src/`.
 - `tests/profile-lab.test.js` compila de verdad y vigila las tres reglas.
+
+## 17. Empezar de 0 (`epoch.js`, `reset.js`, `StartOverModal.jsx`)
+
+**Marca de corte**: `profile.reset { n, day, at, notes, kept }`. `n` es la época (0 si falta), `day` el día del corte, `notes` la época en que se borraron notas y diario, y `kept` las
+insignias anteriores, que ya no dan XP.
+
+- **Gana la época mayor, sin preguntar.** Un documento de una época menor nunca se sube ni se une: el dispositivo toma el de la nube y lo que no había subido queda como copia (`reset`). Notas y
+  diario sí se unen, salvo que se borraran. Dos reinicios sin conexión con la misma `n` convergen (`mergeReset`).
+- **XP**: `habitsSince`, `moneySince` y `earnedSince` ignoran lo anterior a `day`. Todo cálculo nuevo de XP o de insignias debe pasar por ellas.
+- **Marca perdida**: `sync.meta.epoch` recuerda la última vista; si lo local tiene una menor, no se sube.
+- **Importar o restaurar** (`importProfile`): vuelven los datos, no la XP, y la época de aquí no cambia. **Invitado**: su reinicio no afecta a la cuenta en la que entra.
+- **Reloj adelantado**: `healReset` baja `day` a hoy. **App antigua**: se detiene por `SCHEMA`.
+- **Con sesión** exige estar sincronizado; el nivel y la racha públicos se actualizan después, como siempre (sección 14).
+- Las listas del diálogo son `ERASED` y `KEPT`: **toda sección nueva del documento** debe decidir ahí y en `startOver` si se borra.
+
+**Contraseñas** (`auth.js`): `passwordRules` es la única lista de requisitos y solo se aplica a contraseñas nuevas. `mailError` calla todo error que delate si la cuenta existe.

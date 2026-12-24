@@ -47,7 +47,7 @@ test('sin sesión: crear cuenta con @username, nombre para Dipas y moneda; quien
 })
 
 test('alta: el @username se valida antes de enviar; viaja con la cuenta y solo si vale', () => {
-  const form = { email: 'a@b.co', password: 'una-clave-larga', repeat: 'una-clave-larga', currency: 'PEN' }
+  const form = { email: 'a@b.co', password: 'Una-clave-larga', repeat: 'Una-clave-larga', currency: 'PEN' }
   assert.equal(checkCredentials({ ...form, username: '@Ana_Dip' }, 'signup'), '')
   assert.match(checkCredentials({ ...form, username: '' }, 'signup'), /nombre de usuario/)
   assert.match(checkCredentials({ ...form, username: 'ana dip' }, 'signup'), /letras/)

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { focusBadges, MIN_FOCUS } from './badges.js'
-import { addTimerDays, consolidate, mergeProfile, nameOf, setName, setPhoto, validateProfile } from './profile.js'
+import { earnedSince, epochOf, financeSince, habitsSince, healReset, moneySince } from './epoch.js'
+import { addTimerDays, consolidate, importProfile, nameOf, setName, setPhoto, validateProfile } from './profile.js'
 import { earnedOf, habitHistory, moneyHistory, pastOf, todayXp, totalXp } from './progress.js'
 import { PROFILE_KEY, useSection } from './section.js'
 
@@ -15,10 +16,13 @@ export function useProfile({ habits, completions, archive, slips, purged, stats:
   past.current ||= [pastOf(), pastOf()]
   const [done, slipped] = [past.current[0](completions, today), past.current[1](slips, today)]
   // Marcar algo hoy no cambia ninguna de estas dependencias.
-  const history = useMemo(() => habitHistory({ habits, completions: done, archive, slips: slipped, purged, stats, today }), [habits, done, archive, slipped, purged, stats, today])
-  const money = useMemo(() => moneyHistory({ finance, investments, goals, stats, today }), [finance, investments, goals, stats, today])
+  // Tras «Empezar de 0», solo cuenta lo de ese día en adelante (epoch.js).
+  const day = profile.reset?.day || ''
+  const oldMoney = useMemo(() => !!day && [finance.incomes, finance.extras, finance.expenses].some((l) => l.some((m) => m.date < day)), [finance, day])
+  const history = useMemo(() => habitHistory(habitsSince({ habits, completions: done, archive, slips: slipped, purged, stats: financeSince(stats, day, oldMoney), today }, day)), [habits, done, archive, slipped, purged, stats, today, day, oldMoney])
+  const money = useMemo(() => moneyHistory(moneySince({ finance, investments, goals, stats, today }, day)), [finance, investments, goals, stats, today, day])
   const focus = useMemo(() => ({ badges: focusBadges({ timers: profile.focus, today }) }), [profile.focus, today])
-  const earned = useMemo(() => earnedOf(history, money, focus), [history, money, focus])
+  const earned = useMemo(() => earnedSince(earnedOf(history, money, focus), day), [history, money, focus, day])
   const view = useMemo(() => consolidate(profile, earned), [profile, earned])
   const live = todayXp({ habits, completions, today, streak: history.streak, failed: slips[today] ? metrics.streak === 0 : false })
   const level = useMemo(() => totalXp(view, live, today), [view, live, today])
@@ -27,10 +31,13 @@ export function useProfile({ habits, completions, archive, slips, purged, stats:
   useEffect(() => {
     if (view === profile) return
     let idle = 0
-    const save = () => update((p) => consolidate(p, earned))
+    // Si otra pestaña empezó de 0 mientras tanto, esto era de antes: no se guarda.
+    const save = () => update((p) => (epochOf(p) === epochOf(profile) ? consolidate(p, earned) : p))
     const t = setTimeout(() => { if (window.requestIdleCallback) idle = requestIdleCallback(save, { timeout: 2000 }); else save() }, SAVE_AFTER)
     return () => { clearTimeout(t); if (idle) cancelIdleCallback(idle) }
   }, [view, profile, earned, update])
+
+  useEffect(() => { if (healReset(profile, today) !== profile) update((p) => validateProfile(healReset(p, today))) }, [profile, today, update])
 
   return {
     profile, view, level, clean: history.clean,
@@ -40,7 +47,7 @@ export function useProfile({ habits, completions, archive, slips, purged, stats:
     savePhoto: useCallback((data) => update((p) => setPhoto(p, data)), [update]),
     saveName: useCallback((text) => update((p) => setName(p, text)), [update]),
     recordTimers: useCallback((ended) => { const days = ended.filter((e) => e.duration >= MIN_FOCUS).map((e) => e.day); if (days.length) update((p) => addTimerDays(p, days)) }, [update]),
-    merge: useCallback((incoming) => update((p) => mergeProfile(p, validateProfile(incoming))), [update]),
+    merge: useCallback((incoming) => update((p) => importProfile(p, validateProfile(incoming))), [update]),
     storageError: status.error, dismissStorageError: status.dismiss,
   }
 }

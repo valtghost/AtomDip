@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { syncError } from '../../lib/cloud/auth.js'
+import { checkPassword, syncError } from '../../lib/cloud/auth.js'
 import { forgetLegacy, legacyFinance } from '../../lib/financeStorage.js'
 import { downloadJson } from '../../lib/useStore.js'
 import { summaryText } from '../../lib/cloud/document.js'
@@ -9,6 +9,9 @@ import HoldToDeleteButton from '../HoldToDeleteButton.jsx'
 import NameField from '../NameField.jsx'
 import ThemeSettings from '../ThemeSettings.jsx'
 import AuthForm from './AuthForm.jsx'
+import PasswordField from './PasswordField.jsx'
+import PasswordRules from './PasswordRules.jsx'
+import StartOverModal from './StartOverModal.jsx'
 import { dangerBtn, linkBtn, plainBtn, primaryBtn, syncLook } from './status.js'
 
 const REASON = {
@@ -17,6 +20,7 @@ const REASON = {
   account: 'Cambios sin subir al entrar otra cuenta',
   restore: 'Lo que había antes de restaurar',
   purge: 'Lo que había antes de borrar un año',
+  reset: 'Cambios sin subir de antes de empezar de 0',
 }
 const when = (ms) => new Date(ms).toLocaleString('es', { dateStyle: 'medium', timeStyle: 'short' })
 
@@ -68,8 +72,43 @@ function DeleteCloud({ cloud, onDone }) {
   )
 }
 
+function ChangePassword({ cloud, onDone }) {
+  const [current, setCurrent] = useState('')
+  const [password, setPassword] = useState('')
+  const [repeat, setRepeat] = useState('')
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const submit = async (e) => {
+    e.preventDefault()
+    if (busy) return
+    const bad = !current ? 'Escribe tu contraseña actual.' : checkPassword(password, repeat)
+    setError(bad)
+    if (bad) return
+    setBusy(true)
+    const r = await cloud.changePassword(current, password)
+    if (r.ok) return onDone()
+    setBusy(false)
+    setError(r.error)
+  }
+  return (
+    <form onSubmit={submit} noValidate className="space-y-3 rounded-xl border border-slate-200 p-3.5 dark:border-ink-700">
+      <input type="email" autoComplete="username" value={cloud.user.email} readOnly hidden />
+      <PasswordField label="Contraseña actual" value={current} onChange={setCurrent} autoComplete="current-password" autoFocus />
+      <PasswordField label="Contraseña nueva" value={password} onChange={setPassword} autoComplete="new-password" aria-describedby="password-rules" />
+      <PasswordRules id="password-rules" password={password} />
+      <PasswordField label="Repítela" value={repeat} onChange={setRepeat} autoComplete="new-password" />
+      {error && <p className="text-sm text-danger" role="alert">{error}</p>}
+      <p className="text-xs muted">Se cerrará la sesión en tus otros dispositivos.</p>
+      <div className="flex justify-end gap-2">
+        <button type="button" disabled={busy} className={plainBtn} onClick={onDone}>Cancelar</button>
+        <button type="submit" disabled={busy} className={primaryBtn}>{busy ? 'Guardando…' : 'Cambiar contraseña'}</button>
+      </div>
+    </form>
+  )
+}
+
 function Account({ cloud, onExport }) {
-  const [view, setView] = useState('main') // main | signout | delete
+  const [view, setView] = useState('main') // main | signout | password | delete
   const [error, setError] = useState('')
   const { sync, user } = cloud
   const look = syncLook(cloud)
@@ -87,11 +126,13 @@ function Account({ cloud, onExport }) {
           {sync.choice
             ? <button type="button" className={primaryBtn} onClick={cloud.reopenChoice}>Elegir qué datos usar</button>
             : <button type="button" className={plainBtn} disabled={sync.phase === 'syncing'} onClick={cloud.syncNow}>Sincronizar ahora</button>}
+          <button type="button" className={plainBtn} onClick={() => { setError(''); setView('password') }}>Cambiar contraseña</button>
           <button type="button" className={plainBtn} onClick={() => { setError(''); setView('signout') }}>Cerrar sesión</button>
           <button type="button" className="ml-auto text-xs text-danger hover:underline" onClick={() => setView('delete')}>Borrar mis datos de la nube</button>
         </div>
       )}
       {view === 'signout' && <SignOut cloud={cloud} onExport={onExport} onDone={(r) => { setView('main'); if (r?.error) setError(r.error) }} />}
+      {view === 'password' && <ChangePassword cloud={cloud} onDone={() => setView('main')} />}
       {view === 'delete' && <DeleteCloud cloud={cloud} onDone={() => setView('main')} />}
     </div>
   )
@@ -159,9 +200,10 @@ function TimeFormat() {
 }
 
 export default function SettingsModal({ cloud, profile, moneyIn, onExport, onClose }) {
+  const [starting, setStarting] = useState(false)
   return (
     <div data-cloud>
-      <Modal title="Ajustes" onClose={onClose}>
+      <Modal title="Ajustes" onClose={onClose} behind={starting}>
         <section className="space-y-3">
           <h3 className="text-sm font-medium">Cuenta y sincronización</h3>
           {!cloud.available ? <p className="text-sm muted">La sincronización no está disponible en esta instalación. Tus datos viven solo en este navegador.</p>
@@ -181,7 +223,13 @@ export default function SettingsModal({ cloud, profile, moneyIn, onExport, onClo
         <TimeFormat />
         <Backups cloud={cloud} />
         <LegacyFinance />
+        <section className="space-y-3 border-t border-slate-200 pt-4 dark:border-ink-700">
+          <h3 className="text-sm font-medium">Empezar de 0</h3>
+          <p className="text-xs muted">Borra todo tu historial y vuelve al nivel 1. Tu perfil, tus insignias y tus socios se conservan.</p>
+          <button type="button" className={dangerBtn} onClick={() => setStarting(true)}>Empezar de 0…</button>
+        </section>
       </Modal>
+      {starting && <StartOverModal cloud={cloud} onBackup={onExport} onClose={(done) => { setStarting(false); if (done === true) onClose() }} />}
     </div>
   )
 }

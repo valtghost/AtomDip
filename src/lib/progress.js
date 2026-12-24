@@ -2,6 +2,8 @@
 //   - lo TERMINADO (días anteriores a hoy): se calcula una vez y se reutiliza mientras no cambie. pastOf() devuelve el mismo objeto
 //     si solo cambió hoy, así que useMemo no lo repite.
 //   - lo de HOY: una suma. Se ve en el nivel al momento y se deshace al desmarcar; solo se guarda cuando acaba el día.
+import { earnedSince, financeSince, habitsSince, moneySince } from './epoch.js'
+import { consolidate } from './profile.js'
 import { BADGES, focusBadges, habitBadges, moneyBadges, solidGoals } from './badges.js'
 import { closingXp, dayXp, levelOf, MAX_DAY_XP, MIN_ACTIVITIES, rankOf } from './level.js'
 import { REWARD } from './goals.js'
@@ -68,6 +70,20 @@ export function earnedOf(...parts) {
   }
 }
 
+// Todo lo ganado con lo que hay en un documento ({ habits, finance, stats, investments, profile… }), sin pasar por la pantalla. goals: ya
+// resueltas con Finanzas (resolveGoals). -> el perfil con ello
+export function profileOf(doc, goals, today) {
+  const { profile, finance, investments, stats } = doc
+  const day = profile.reset?.day || ''
+  const { habits, completions, archive = [], slips = {}, purged } = doc.habits
+  const past = (m) => Object.fromEntries(Object.entries(m).filter(([k]) => k < today))
+  const old = [...finance.incomes, ...finance.extras, ...finance.expenses].some((m) => m.date < day)
+  const history = habitHistory(habitsSince({ habits, completions: past(completions), archive, slips: past(slips), purged, stats: financeSince(stats, day, old), today }, day))
+  const money = moneyHistory(moneySince({ finance, investments, goals, stats, today }, day))
+  const focus = { badges: focusBadges({ timers: profile.focus, today }) }
+  return consolidate(profile, earnedSince(earnedOf(history, money, focus), day))
+}
+
 // XP de hoy por lo marcado hasta ahora. streak: la racha global al terminar ayer. failed: hoy hubo una recaída o un exceso.
 export function todayXp({ habits, completions, today, streak, failed = false }) {
   const due = scheduledOn(habits, [], fromKey(today), today)
@@ -76,7 +92,7 @@ export function todayXp({ habits, completions, today, streak, failed = false }) 
 }
 
 // Nivel con todo: lo guardado y ganado (profile, ya consolidado) y lo de hoy. Lo que tenga fecha futura (un reloj que estuvo
-// adelantado) no cuenta, y el mes en curso no puede pasar de lo posible hasta hoy.
+// adelantado) no cuenta; las insignias conservadas al empezar de 0 (reset.kept), tampoco; y el mes en curso no puede pasar de lo posible hasta hoy.
 export function totalXp(profile, live, today) {
   const now = today.slice(0, 7)
   const parts = { days: live, closings: 0, goals: 0, badges: 0 }
@@ -86,7 +102,7 @@ export function totalXp(profile, live, today) {
     parts.closings += x.c || 0
   }
   parts.goals = REWARD * Object.values(profile.goals).filter((on) => on < today).length
-  for (const b of BADGES) if (profile.badges[b.id] < today) parts.badges += b.xp
+  for (const b of BADGES) if (profile.badges[b.id] < today && !profile.reset?.kept.includes(b.id)) parts.badges += b.xp
   const level = levelOf(parts.days + parts.closings + parts.goals + parts.badges)
   return { ...level, rank: rankOf(level.level), parts }
 }

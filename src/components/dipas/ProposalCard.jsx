@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import { CalendarClock, CalendarPlus, ChartNoAxesColumn, Check, Clock, FolderPlus, ListPlus, Pencil, PencilLine, Receipt, Trash2, Wallet, X } from 'lucide-react'
+import { CalendarClock, CalendarPlus, ChartNoAxesColumn, Check, Clock, FolderPlus, ListPlus, Pencil, PencilLine, Receipt, Target, Trash2, Wallet, X } from 'lucide-react'
 import { colorOf, fmtOnceLong, freqLabel } from '../../lib/habits.js'
 import { blockOf, centsToInput, formatMoney, parseAmount } from '../../lib/finance.js'
 import { toKey } from '../../lib/dates.js'
@@ -31,6 +31,7 @@ const NAME_FIELD = { events: 'title', habits: 'name', rename: 'newName', folders
 //  - folders: carpetas con sus subtareas, cada una con su casilla. timer: temporizador de una actividad.
 //  - stats: cerrar o recalcular un mes, o cambiar el día de cierre.
 //  - investment: terminar una inversión, con el resultado calculado.
+//  - goal: meta nueva, con tipo, monto o hábitos y fecha límite.
 //  - debt: abono a una deuda, con cuotas, saldo y próxima fecha antes y después.
 //  - finance: ingreso fijo nuevo o cambiado, y préstamo con su recordatorio (elementos independientes).
 // Lo que se edita en la tarjeta (casillas, nombres, monto) se guarda en el mensaje con onEdit, así una
@@ -71,7 +72,7 @@ export default function ProposalCard({ msg, onResolve, onEdit, preview, finance 
   }
 
   const shown = items
-  const Icon = kind === 'events' ? CalendarPlus : kind === 'habits' ? ListPlus : kind === 'rename' ? PencilLine : kind === 'move' ? CalendarClock : destructive ? Trash2 : kind === 'expense' ? Receipt : kind === 'folders' ? FolderPlus : kind === 'timer' ? Clock : kind === 'stats' ? ChartNoAxesColumn : Wallet
+  const Icon = kind === 'events' ? CalendarPlus : kind === 'habits' ? ListPlus : kind === 'rename' ? PencilLine : kind === 'move' ? CalendarClock : destructive ? Trash2 : kind === 'expense' ? Receipt : kind === 'folders' ? FolderPlus : kind === 'timer' ? Clock : kind === 'stats' ? ChartNoAxesColumn : kind === 'goal' ? Target : Wallet
   const title = {
     events: batch ? `Agendar ${items.length} actividades` : 'Agendar',
     habits: `Agregar a Hábitos${batch ? ` (${items.length})` : ''}`,
@@ -84,6 +85,7 @@ export default function ProposalCard({ msg, onResolve, onEdit, preview, finance 
     expense: 'Registrar gasto',
     investment: 'Terminar inversión',
     debt: 'Registrar abono a una deuda',
+    goal: 'Crear meta',
     delete_fixed: batch ? `Eliminar ${items.length} gastos fijos` : 'Eliminar gasto fijo',
     finance: financeTitle(items),
     stats: items[0]?.type === 'day' ? 'Cambiar día de cierre' : `${items[0]?.recalc ? 'Recalcular' : 'Cerrar'} ${items[0]?.month ? monthName(items[0].month) : ''}${items[0]?.scope ? ' · Finanzas' : ''}`,
@@ -106,6 +108,8 @@ export default function ProposalCard({ msg, onResolve, onEdit, preview, finance 
           onChange={(patch) => { setError(''); setItems((list) => [{ ...list[0], ...patch }, ...list.slice(1)]) }} />
       ) : kind === 'investment' ? (
         <InvestmentBody item={items[0]} preview={pending && preview ? preview(items[0], 'investment') : null} pending={pending} />
+      ) : kind === 'goal' ? (
+        <GoalBody item={items[0]} preview={pending && preview ? preview(items[0], 'goal') : null} />
       ) : kind === 'debt' ? (
         <DebtBody item={items[0]} preview={pending && preview ? preview(items[0], 'debt') : null} />
       ) : kind === 'stats' ? (
@@ -418,6 +422,25 @@ function IncomeBody({ item, pending, editing, setEditing, preview, onChange }) {
 }
 
 const amber = 'text-warn'
+
+function GoalBody({ item: i, preview: p }) {
+  const rows = [
+    ['Tipo', i.type === 'saving' ? 'Ahorro' : 'Objetivo con hábitos'],
+    i.type === 'saving' ? ['Monto', formatMoney(i.amount, i.currency)] : [i.habits.length === 1 ? 'Hábito' : 'Hábitos', i.habits.map((h) => h.name).join(', ')],
+    ...(i.tag ? [['Solo con la etiqueta', i.tag]] : []),
+    ['Fecha límite', `${fmtOnceLong(i.targetDate)}${p ? ` · ${p.days === 1 ? 'queda 1 día' : `quedan ${p.days} días`}` : ''}`],
+  ]
+  return (
+    <div className="space-y-1.5 px-1">
+      <p className="break-words text-base font-semibold">{i.title}</p>
+      <dl className="space-y-0.5 rounded-lg bg-slate-100 px-2.5 py-2 text-xs tabular-nums dark:bg-ink-800">
+        {rows.map(([l, v]) => <div key={l} className="flex justify-between gap-3"><dt className="shrink-0 muted">{l}</dt><dd className="min-w-0 break-words text-right">{v}</dd></div>)}
+      </dl>
+      {p?.error && <p className={`text-xs ${amber}`}>{p.error}</p>}
+      {p && <p className="text-xs muted">{p.rule}</p>}
+    </div>
+  )
+}
 
 function DebtBody({ item, preview: p }) {
   return (

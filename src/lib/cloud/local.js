@@ -15,7 +15,7 @@ import { validateInvestments } from '../investments.js'
 import { validateDebts } from '../debts.js'
 import { cleanName, validateProfile } from '../profile.js'
 import { signupHandle } from '../social/username.js'
-import { PRICES_KEY } from '../prices.js'
+import { loadPrices, PRICES_KEY, savePrices } from '../prices.js'
 import { validateGoals } from '../goals.js'
 import { validateNotes } from '../notes.js'
 import { validateYears } from '../years.js'
@@ -27,6 +27,13 @@ export const RELOAD_EVENT = 'atomdip:reload' // los hooks de estado vuelven a le
 const MAX_BACKUPS = 3 // por cuenta
 
 const fail = (kind) => Object.assign(new Error(kind), { kind })
+
+// Datos dañados que se apartaron al leerlos.
+function dropDamaged(store) {
+  const damaged = []
+  for (let i = 0; i < store.length; i++) if (/^atomdip:.*:corrupt-\d+$/.test(store.key(i))) damaged.push(store.key(i))
+  damaged.forEach((k) => store.removeItem(k))
+}
 
 export function createLocal(store = globalThis.localStorage, announce = () => globalThis.window?.dispatchEvent(new Event(RELOAD_EVENT))) {
   const json = (key) => { const raw = store.getItem(key); return raw ? JSON.parse(raw) : null }
@@ -60,7 +67,7 @@ export function createLocal(store = globalThis.localStorage, announce = () => gl
       announce()
     },
 
-    // { owner, version, prints, processed, stamps, purged, empty, at, sending: [{ version, prints, processed, stamps, purged, empty }] }
+    // { owner, version, prints, processed, stamps, purged, epoch, empty, at, sending: [{ version, prints, processed, stamps, purged, epoch, empty }] }
     // schema: formato con el que se calcularon las huellas (sin él, el de las versiones con categorías).
     meta: () => {
       const m = soft(META_KEY)
@@ -88,6 +95,7 @@ export function createLocal(store = globalThis.localStorage, announce = () => gl
       const mine = all.filter((b) => b.owner === owner).slice(0, MAX_BACKUPS - 1)
       const entry = { id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, at: Date.now(), owner, reason, summary: summarize(doc), doc }
       try { setBackups([entry, ...mine, ...all.filter((b) => b.owner !== owner)]) } catch { throw fail('backup') }
+      return entry.id
     },
     forgetLegacy: () => forgetLegacy(store),
     removeBackup: (id) => setBackups(backups().filter((b) => b.id !== id)),
@@ -98,9 +106,16 @@ export function createLocal(store = globalThis.localStorage, announce = () => gl
       setBackups(backups().filter((b) => b.owner !== owner))
       for (const k of [META_KEY, SUSPECT_KEY, PRICES_KEY]) store.removeItem(k)
       forgetLegacy(store)
-      const damaged = []
-      for (let i = 0; i < store.length; i++) if (/^atomdip:.*:corrupt-\d+$/.test(store.key(i))) damaged.push(store.key(i))
-      damaged.forEach((k) => store.removeItem(k))
+      dropDamaged(store)
+    },
+    // Tras «Empezar de 0»: lo auxiliar que aún guarda historial. Se quedan los ajustes (precios activados y su clave, tema, claves de IA).
+    // keep: id de una copia que sí se conserva.
+    startOver(owner, keep = '') {
+      setBackups(backups().filter((b) => b.owner !== owner || b.id === keep))
+      store.removeItem(SUSPECT_KEY)
+      forgetLegacy(store)
+      dropDamaged(store)
+      if (store.getItem(PRICES_KEY)) savePrices({ ...loadPrices(store), quotes: {}, rates: {} }, store)
     },
   }
 }
