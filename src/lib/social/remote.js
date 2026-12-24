@@ -1,7 +1,7 @@
 // Parte social en Supabase: la ficha propia (public_profiles), las funciones con las que se ve la de otros y las imágenes (bucket
 // «perfiles»). Nunca toca user_data. De otra persona solo se piden find_profile y my_partners, y todo pasa por readCard.
 import { classify } from '../cloud/remote.js'
-import { isFileName, isMediaPath, readCard } from './card.js'
+import { baseStats, isFileName, isMediaPath, readCard, sameStats } from './card.js'
 import { bytesOf, safeMedia } from './media.js'
 import { isUsername } from './username.js'
 
@@ -37,13 +37,21 @@ export function createSocial(client) {
     const old = stored(await files().list(folder, { limit: 100 })).map((f) => f.name).filter((n) => !keep.includes(n))
     if (old.length) stored(await files().remove(old.map((n) => `${folder}/${n}`)))
   }
+  // Escribe con las insignias de `stats`. Si el SQL aún no conoce las nuevas, el CHECK (23514) rechaza la fila entera: se repite sin ellas y la
+  // ficha vuelve con `partial`, para no insistir (useSocial). Al volver a ejecutar schema.sql se publican en la siguiente sesión.
+  const withBadges = async (stats, write) => {
+    const res = await write(stats)
+    const base = baseStats(stats)
+    if (res.error?.code !== '23514' || sameStats(base, stats)) return own(check(res))
+    return { ...own(check(await write(base))), partial: true }
+  }
   return {
     // Mi ficha { username, level, streak, badges, avatar, banner (nombres de archivo), folder }, o null si no soy visible.
     mine: async (uid) => own(check(await table().select(COLS).eq('user_id', uid).maybeSingle())),
     available: async (name) => check(await client.rpc('username_available', named(name))) === true,
-    create: async (uid, name, stats) => own(check(await table().insert({ user_id: uid, username: named(name).p_username, ...stats }).select(COLS).single())),
+    create: async (uid, name, stats) => withBadges(stats, (s) => table().insert({ user_id: uid, username: named(name).p_username, ...s }).select(COLS).single()),
     rename: async (uid, name) => own(check(await table().update({ username: named(name).p_username }).eq('user_id', uid).select(COLS).single())),
-    saveStats: async (uid, { level, streak, badges }) => own(check(await table().update({ level, streak, badges }).eq('user_id', uid).select(COLS).single())),
+    saveStats: async (uid, { level, streak, badges }) => withBadges({ level, streak, badges }, (s) => table().update(s).eq('user_id', uid).select(COLS).single()),
     // Sube la imagen (null = quitarla), la muestra y borra la anterior. me: mi ficha.
     async setMedia(uid, me, kind, name, blob) {
       const showing = [me.avatar, me.banner].filter(Boolean)

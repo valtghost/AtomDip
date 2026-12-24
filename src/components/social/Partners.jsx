@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Search, UserMinus, UserPlus } from 'lucide-react'
 import ProfileFrame from '../ProfileFrame.jsx'
+import { BadgeBar } from '../Showcase.jsx'
 import PublicProfile from './PublicProfile.jsx'
 import Modal, { Field, fieldCls } from '../finance/Modal.jsx'
 import { dangerBtn, linkBtn, plainBtn, primaryBtn } from '../cloud/status.js'
@@ -54,7 +55,7 @@ export default function Partners({ social }) {
             <li key={p.username} className="flex items-center gap-2 py-2">
               <button type="button" className="flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-lg text-left" onClick={() => setOpen(p)}>
                 <Avatar card={p} download={social.download} />
-                <span className="min-w-0"><span className="block truncate text-sm font-medium">@{p.username}</span><span className="block text-xs muted">Nivel {p.level} · racha de {p.streak}</span></span>
+                <span className="min-w-0"><span className="block truncate text-sm font-medium">@{p.username}</span><span className="block text-xs muted">Nivel {p.level} · racha de {p.streak}</span>{p.badges.length > 0 && <span className="mt-1 block"><BadgeBar ids={p.badges} max={3} plain /></span>}</span>
               </button>
               <button type="button" className="icon-btn shrink-0 hover:!text-danger" aria-label={`Eliminar a @${p.username} de tus socios`} title="Eliminar socio" onClick={() => setAsking(p.username)}><UserMinus size={16} /></button>
             </li>

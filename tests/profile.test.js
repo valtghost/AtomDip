@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { dayXp, levelOf, MAX_DAY_XP, RANKS, rankOf, tierOf, TIERS, xpForLevel } from '../src/lib/level.js'
-import { BADGE_IDS, BADGES, focusBadges, focusRun, habitBadges, isGym, isReading, moneyBadges } from '../src/lib/badges.js'
+import { BADGE_IDS, BADGES, BASE_IDS, focusBadges, focusRun, habitBadges, isGym, isReading, moneyBadges } from '../src/lib/badges.js'
 import { addTimerDays, consolidate, defaultProfile, isPhoto, MAX_PHOTO_CHARS, mergeProfile, setPhoto, validateProfile } from '../src/lib/profile.js'
 import { badgeList, earnedOf, habitHistory, habitStreaks, liveBadges, moneyHistory, pastOf, todayXp, totalXp } from '../src/lib/progress.js'
 import { controlStreak } from '../src/lib/financeStats.js'
@@ -46,12 +46,13 @@ test('marcos: los siete rangos en sus límites', () => {
   assert.equal(RANKS.length, 7)
 })
 
-test('emblema: los cinco tramos en sus límites, con nombre y lo que falta', () => {
-  const at = { 0: 0, 1: 1, 6: 1, 7: 2, 29: 2, 30: 3, 89: 3, 90: 4, 179: 4, 180: 5, 5000: 5 }
+test('emblema: los cuatro tramos en sus límites, con nombre y lo que falta', () => {
+  const at = { 0: 0, 1: 1, 6: 1, 7: 2, 29: 2, 30: 3, 179: 3, 180: 4, 5000: 4 }
   for (const [n, id] of Object.entries(at)) assert.equal(tierOf(Number(n)).id, id, n)
-  assert.deepEqual(tierOf(25).next, { name: 'Índigo', days: 5 })
+  assert.deepEqual(tierOf(25).next, { name: 'Élite', days: 5 })
   assert.equal(tierOf(200).next, null)
-  assert.equal(new Set(TIERS.map((t) => t.name)).size, 5)
+  assert.deepEqual(TIERS.map((t) => t.name), ['Inicio', 'Constancia', 'Élite', 'Leyenda'])
+  assert.deepEqual([tierOf(1).grow, tierOf(7).grow, tierOf(180).grow], [0, 0, 1])
 })
 
 test('XP de un día: por la parte cumplida, así que más hábitos no dan más', () => {
@@ -187,6 +188,45 @@ test('Inversor frío y Año de hierro', () => {
   const year = (pct, n = 12) => ({ closings: Object.fromEntries(Array.from({ length: n }, (_, i) => [`2025-${String(i + 1).padStart(2, '0')}`, { pct, done: 1, total: 30 }])) })
   const iron = (st) => habitBadges(ctx(validateData({ habits: [] }), TODAY, st)).iron.on
   assert.deepEqual([iron(year(80)), iron(year(79)), iron(year(100, 11))], ['2025-12-31', '', ''])
+})
+
+test('constancia: racha global de 7, 30 y 100, volver tras perderla y el mismo hábito 60 veces; hoy no cuenta', () => {
+  const got = (d, today = TODAY) => habitBadges(ctx(d, today))
+  const agua = [{ id: 'a', name: 'Agua' }]
+  const h = got(data(agua, '2026-09-01', TODAY))
+  assert.deepEqual([h.spark.on, h.tide.on, h.century.on, h.rooted.on, h.comeback.on], ['2026-09-07', '2026-09-30', '2026-12-09', '2026-10-30', ''])
+  assert.equal(got(data(agua, '2026-12-15', TODAY)).spark.on, '') // la séptima es hoy
+  const back = got(data(agua, '2026-11-01', TODAY, { skip: ['2026-11-20'] }))
+  assert.deepEqual([back.comeback.on, back.tide.on], ['2026-12-04', '2026-12-20'])
+  assert.equal(got(data(agua, '2026-11-01', TODAY, { skip: ['2026-11-05'] })).comeback.on, '') // perdió 4, no 7
+  const slip = got(data([...agua, { id: 'h', name: 'Sin fumar', habitKind: 'quit_strict' }], '2026-12-01', TODAY, { slips: { '2026-12-05': { h: 1 } } }))
+  assert.equal(slip.spark.on, '2026-12-12') // la recaída rompe la racha global, como en la XP
+})
+
+test('Vida en equilibrio y Página nueva', () => {
+  const three = [{ id: 'l', name: 'Leer' }, { id: 'm', name: 'Meditar' }, { id: 'y', name: 'Yoga' }]
+  assert.equal(habitBadges(ctx(data(three, '2026-11-01', TODAY))).balance.on, '2026-11-30')
+  assert.deepEqual([habitBadges(ctx(data(three.slice(1), '2026-11-01', TODAY))).balance.on, habitBadges(ctx(data(three.slice(1), '2026-11-01', TODAY))).balance.value], ['', 2])
+  const quit = (from) => habitBadges(ctx(data([{ id: 'h', name: 'Sin fumar', habitKind: 'quit_strict' }], from, TODAY))).freedom.on
+  assert.deepEqual([quit('2026-09-22'), quit('2026-09-23')], ['2026-12-20', ''])
+})
+
+test('Cuentas claras: solo lo anotado a mano el mismo día; poner gastos viejos o automáticos no suma', () => {
+  const at = (d) => new Date(`${d}T20:00:00`).getTime()
+  const list = days('2026-11-01', '2026-11-30')
+  const see = (more) => moneyBadges({ finance: money(list.map((d) => [d, 100, 'needs', more(d)])), investments: { items: [] }, goals: defaultGoals(), stats: stats(), today: TODAY }).ledger
+  assert.equal(see((d) => ({ createdAt: at(d) })).on, '2026-11-30')
+  assert.deepEqual([see(() => ({ createdAt: at('2026-12-20') })).value, see((d) => ({ createdAt: at(d), ruleId: 'r', occurrence: d })).value], [0, 0])
+})
+
+test('Nido propio: una meta de ahorro a tiempo, creada al menos 7 días antes; las de hábitos no cuentan', () => {
+  const goal = (createdAt, on, type = 'saving') => ({ items: [{ id: 'x', type, title: 'x', createdAt, targetDate: '2026-12-31', state: 'done', on, met: on }] })
+  const see = (goals) => moneyBadges({ finance: money([]), investments: { items: [] }, goals, stats: stats(), today: TODAY }).nest.on
+  assert.deepEqual([see(goal('2026-12-01', '2026-12-10')), see(goal('2026-12-05', '2026-12-10')), see(goal('2026-12-01', '2026-12-10', 'habits'))], ['2026-12-10', '', ''])
+})
+
+test('las insignias que ya admitía el SQL publicado siguen siendo las primeras 23', () => {
+  assert.deepEqual(BASE_IDS, ['economist', 'reader', 'gym', 'investor', 'unbreakable', 'architect', 'sniper', 'iron', 'swim', 'tennis', 'football', 'golf', 'climb', 'fronton', 'basket', 'volley', 'athletics', 'cycling', 'martial', 'art', 'photo', 'cooking', 'class'])
 })
 
 test('todas las insignias tienen requisito, avance y texto aunque no haya datos', () => {

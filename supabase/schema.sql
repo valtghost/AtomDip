@@ -106,9 +106,12 @@ alter table public.public_profiles
   add constraint public_profiles_username_check check (length(username) <= 20 and username ~ '^[a-z0-9](_?[a-z0-9]){2,19}$'),
   add constraint public_profiles_numbers_check check (level between 1 and 999 and streak between 0 and 36500),
   add constraint public_profiles_badges_check check (
-    cardinality(badges) <= 23 and array_position(badges, null) is null and badges <@ array[
+    cardinality(badges) <= 47 and array_position(badges, null) is null and badges <@ array[
       'economist', 'reader', 'gym', 'investor', 'unbreakable', 'architect', 'sniper', 'iron', 'swim', 'tennis', 'football', 'golf',
-      'climb', 'fronton', 'basket', 'volley', 'athletics', 'cycling', 'martial', 'art', 'photo', 'cooking', 'class']::text[]),
+      'climb', 'fronton', 'basket', 'volley', 'athletics', 'cycling', 'martial', 'art', 'photo', 'cooking', 'class',
+      'pingpong', 'yoga', 'dance', 'hike', 'skate', 'language', 'code', 'writing', 'study', 'music',
+      'meditate', 'hydrate', 'sleep', 'rooted', 'balance', 'spark', 'tide', 'century', 'comeback', 'freedom',
+      'deep', 'nest', 'ledger', 'auditor']::text[]),
   add constraint public_profiles_media_check check (
     (avatar is null or avatar ~ '^[0-9a-f]{32}\.(webp|jpg|gif)$') and (banner is null or banner ~ '^[0-9a-f]{32}\.(webp|jpg|gif)$'));
 

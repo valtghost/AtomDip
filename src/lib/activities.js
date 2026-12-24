@@ -30,6 +30,20 @@ const TABLE = [
   ['reader', 'lectura', '', /\b(?:re)?(?:leer|leo|lee|leyendo)\b|\blecturas?\b|\blibros?\b|\bnovelas?\b|\bkindle\b|\bread(?:ing)?\b|\bpaginas\b/, /correo|e-?mails?\b|mensajes?|whatsapp|notificacion|chats?\b|paginas web|contable/],
   ['gym', 'gym o entrenamiento', '', /\bgym\b|\bgi[mn]n?asio\b|\bentren\w*|\bpesas\b|\bmancuernas?\b|\bmusculacion\b|\bhipertrofia\b|\bcrossfit\b|\bcalistenia\b|\bworkout\b|\bejercicios?\b|\bejercitar\w*|\b(?:leg|push|pull) ?day\b/, /perr[oa]|mascota|ingles|idioma|matematic|gramatic|fisica|respira|mental|escritura/],
   ['class', 'clases', 'clases, asistencia, ir a la universidad', /\bclases?\b|\basistencia\b|\b(?:ir|asistir|voy) a(?:l| la) (?:u|uni|universidad|facultad|colegio|cole|instituto|academia)\b|\buniversidad\b|\bcolegio\b/, /\b(?:dar|doy|dictar|dicto|prepar\w*|planific\w*|corregir)\b|primera clase|medica|social|tecnica|yoga|pilates|baile|danza|zumba|funcional|manejo|\bhijos?\b|\bhijas?\b|ninos/],
+  // Añadidas después, SIEMPRE AL FINAL: lo que ya contaba para una de arriba sigue contando para ella, así que ningún ciclo pasado da dos insignias.
+  ['pingpong', 'tenis de mesa', 'ping pong, tenis de mesa', /\bping ?-?pong\b|\btenis de mesa\b/],
+  ['yoga', 'yoga, pilates o movilidad', 'yoga, pilates, estiramientos', /\byoga\b|\bpilates\b|\bestiramientos?\b|\bestirar(?:me)?\b/, /presupuesto|dinero|sueldo/],
+  ['dance', 'baile', 'bailar, danza, zumba', /\bbail(?:ar|e|o)\b|\bdanza\b|\bzumba\b|\bballet\b|\bmarinera\b/],
+  ['hike', 'caminata', 'caminar, senderismo, trekking', /\bcaminar\b|\bcaminatas?\b|\bsenderismo\b|\btrekking\b|\bhiking\b/],
+  ['skate', 'patinaje o tabla', 'patinar, skate, surf', /\bpatin(?:ar|aje)\b|\bskate(?:board(?:ing)?)?\b|\bsurf(?:ear)?\b|\bbodyboard\b/, /\bweb\b|internet/],
+  ['language', 'idiomas', 'inglés, idiomas, duolingo', /\bidiomas?\b|\bduolingo\b|\b(?:ingles|frances|aleman|italiano|portugues|japones|coreano|chino|mandarin|quechua|ruso)\b/, /comida|restaurante|barrio|series?\b|peliculas?|musica|\bpan\b|corte|jugo/],
+  ['code', 'programación', 'programar, código, leetcode', /\bprogramar\b|\bprogramacion\b|\bcodear\b|\bcoding\b|\bleetcode\b|\bpython\b|\bjavascript\b|\b(?:escribir|practicar) codigo\b/, /citas?\b|reunion|alarmas?|lavadora|riego|pagos?\b|semana|\bdia\b|correos?|publicacion|vacaciones/],
+  ['music', 'música', 'guitarra, piano, canto', /\b(?:guitarra|piano|violin|ukelele|flauta|saxofon|solfeo|canto|cantar)\b|\b(?:practicar|estudiar) musica\b|\btocar (?:la )?bateria\b/, /escuch|afinador|cumpleanos/],
+  ['writing', 'escritura', 'escribir, journaling, redacción', /\bescrib(?:ir|o|iendo)\b|\bescritura\b|\bjournal(?:ing)?\b|\bredact(?:ar|o)\b|\bredaccion\b/, /correos?|e-?mails?\b|mensajes?|whatsapp|chats?\b|codigo|\ba (?:mi|mis|mama|papa)\b/],
+  ['study', 'estudio', 'estudiar, repasar apuntes, tesis', /\bestudi(?:ar|ando)\b|\bestudio de\b|\brepas(?:ar|o)\b|\bapuntes\b|\btesis\b/, /mercado|gastos|presupuesto|cuentas|grabacion|foto/],
+  ['meditate', 'meditación', 'meditar, mindfulness, respiración', /\bmedita(?:r|cion)\b|\bmindfulness\b|\brespiracion(?:es)?\b|\brespirar\b/],
+  ['hydrate', 'hidratación', 'tomar agua, 2 litros de agua', /\b(?:tomar|beber|tomo|bebo)\b.*\bagua\b|\bhidratarme\b|\bhidratacion\b|\bvasos? de agua\b|\blitros? de agua\b/, /plantas?|piel|crema|\bpago\b/],
+  ['sleep', 'descanso', 'dormir 8 horas, acostarme temprano', /\bdormir\b|\bacostarme\b|\bmadrugar\b|\blevantarme\b|\bdespertarme\b/, /perr[oa]|mascota|\bbebe\b|\bhij[oa]s?\b|siesta/],
 ]
 const INFO = Object.fromEntries(TABLE.map(([id, word, like]) => [id, { word, like }]))
 export const wordOf = (id) => INFO[id].word
@@ -42,4 +56,5 @@ export function activityOf(text) {
   if (!t.trim() || ERRAND.test(t)) return ''
   return TABLE.find(([, , , yes, no]) => yes.test(t) && !no?.test(t))?.[0] || ''
 }
-export const minTimes = (id) => (id === 'reader' || id === 'gym' ? MIN_TIMES : MIN_WEEKLY)
+const OFTEN = new Set(['reader', 'gym', 'language', 'code', 'writing', 'study', 'meditate', 'hydrate', 'sleep']) // lo que se hace varias veces por semana
+export const minTimes = (id) => (OFTEN.has(id) ? MIN_TIMES : MIN_WEEKLY)

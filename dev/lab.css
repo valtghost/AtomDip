@@ -26,6 +26,7 @@
 .dark .lab-chip { border-color: rgb(var(--ink-600)); }
 .lab-chip[aria-pressed="true"] { border-color: rgb(var(--accent-text)); background: rgb(var(--accent) / .12); color: rgb(var(--accent-text)); font-weight: 500; }
 .lab-sub { margin-bottom: .375rem; }
+.lab-near { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
 .lab-mini { display: flex; align-items: center; gap: .5rem; }
 
 @media (min-width: 640px) { .lab-open { bottom: 1.5rem; } }

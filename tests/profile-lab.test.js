@@ -44,7 +44,7 @@ test('una sola entrada, con import.meta.env.DEV; la app y las reglas reales no l
 })
 
 test('no toca datos: ni almacenamiento, ni red, ni nube, ni estado de la app; tampoco se activa por URL', () => {
-  const allowed = new Set(['ProfileFrame.jsx', 'ProfileParts.jsx', 'social/Hero.jsx', 'cloud/status.js', 'badges.js', 'dates.js', 'level.js', 'periods.js'])
+  const allowed = new Set(['ProfileFrame.jsx', 'ProfileParts.jsx', 'Showcase.jsx', 'social/Hero.jsx', 'cloud/status.js', 'badges.js', 'dates.js', 'level.js', 'periods.js'])
   for (const [f, t] of lab) {
     assert.doesNotMatch(t, /localStorage|sessionStorage|indexedDB|fetch\(|supabase|location\b|URLSearchParams|import\.meta\.env|document\.cookie|<select/i, f)
     for (const [, from] of t.matchAll(/from '\.\.\/src\/(?:components|lib)\/([^']+)'/g)) assert.ok(allowed.has(from), `${f}: ${from}`)

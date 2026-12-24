@@ -3,9 +3,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
-import { BADGE_IDS } from '../src/lib/badges.js'
+import { BADGE_IDS, BASE_IDS } from '../src/lib/badges.js'
 import { TITLE_HINT } from '../src/lib/goals.js'
-import { readCard, sameStats, statsForCard } from '../src/lib/social/card.js'
+import { baseStats, readCard, sameStats, statsForCard } from '../src/lib/social/card.js'
 import { cleanGif, fileNameOf, gifBlob, imageSize, isGif, MAX_FILE, MAX_GIF, safeMedia } from '../src/lib/social/media.js'
 import { chooseMedia } from '../src/lib/social/own.js'
 import { createSocial, kindOf } from '../src/lib/social/remote.js'
@@ -71,6 +71,7 @@ test('lo que se publica: nivel, racha e insignias ya ganadas, sin fechas ni las 
 test('la vista de otra persona no recibe insignias bloqueadas ni progreso, y lo social no llega a Dipas', () => {
   const view = src('src/components/social/PublicProfile.jsx')
   assert.doesNotMatch(view, /badgeList|liveBadges|won=\{|useStore|finance|habits/)
+  assert.doesNotMatch(src('src/components/Showcase.jsx'), /badgeList|liveBadges|\.how|\.text\b|pct|Lock|useStore/)
   const walk = (dir) => readdirSync(dir, { recursive: true }).map(String).filter((f) => f.endsWith('.js')).map((f) => readFileSync(new URL(f.replaceAll('\\', '/'), dir), 'utf8')).join('\n')
   assert.doesNotMatch(walk(new URL('../src/lib/dipas/', import.meta.url)), /social\/|find_profile|my_partners|public_profiles/)
   assert.doesNotMatch(walk(new URL('../src/lib/social/', import.meta.url)).replace(/\/\/.*$/gm, ''), /['"]user_data['"]/)
@@ -119,6 +120,30 @@ test('errores: ocupado, reservado, falta el SQL o el bucket, y sin red', () => {
   assert.equal(k({ code: 'P0001', message: 'atomdip_username_limit' }), 'limit')
   assert.deepEqual([k({ code: 'PGRST205' }, 404), k({ code: 'PGRST202' }, 404), k({ message: 'Bucket not found' })], ['setup', 'setup', 'setup'])
   assert.deepEqual([k({ code: 'PGRST116' }, 406), k({ message: 'Failed to fetch' }, 0)], ['gone', 'network'])
+})
+
+test('SQL sin volver a ejecutar: se publica sin las insignias nuevas y no se insiste; con el SQL nuevo, enteras', async () => {
+  const db = (known) => {
+    const sent = []
+    const answer = (row) => { sent.push(row); return row.badges.every((b) => known.includes(b)) ? { data: { username: 'ana', media_id: FOLDER, avatar: null, banner: null, ...row }, error: null, status: 200 } : { data: null, error: { code: '23514', message: 'public_profiles_badges_check' }, status: 400 } }
+    const end = (row) => ({ select: () => ({ single: async () => answer(row) }) })
+    return { sent, api: createSocial({ from: () => ({ insert: (row) => end(row), update: (row) => ({ eq: () => end(row) }) }) }) }
+  }
+  const stats = { level: 9, streak: 40, badges: ['gym', 'tide', 'music'] }
+  for (const call of [(api) => api.saveStats('u', stats), (api) => api.create('u', 'ana', stats)]) {
+    const old = db(BASE_IDS)
+    const card = await call(old.api)
+    assert.deepEqual([card.level, card.streak, card.badges, card.partial, old.sent.length], [9, 40, ['gym'], true, 2])
+    assert.ok(sameStats(card, baseStats(stats))) // useSocial compara así: no vuelve a escribir
+    const fresh = db(BADGE_IDS)
+    const full = await call(fresh.api)
+    assert.deepEqual([full.badges.length, full.partial, fresh.sent.length], [3, undefined, 1])
+  }
+  // Otro rechazo del CHECK no se disfraza, ni se repite sin motivo.
+  const bad = db([])
+  await assert.rejects(bad.api.saveStats('u', { ...stats, badges: ['gym'] }), { kind: 'size' })
+  assert.equal(bad.sent.length, 1)
+  assert.match(src('src/lib/social/useSocial.js'), /sameStats\(me, me\.partial \? baseStats\(mine\) : mine\)/)
 })
 
 test('borrar los datos de la nube sin la parte social instalada no falla; sin red, sí', async () => {

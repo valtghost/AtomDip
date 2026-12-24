@@ -518,42 +518,44 @@
 .bar-fill { height: 100%; transform-origin: left center; transition: transform var(--dur) var(--ease); }
 .tick { transition: opacity var(--dur) var(--ease); }
 
-/* --- perfil: emblemas de racha (StreakEmblem.jsx) y marcos (ProfileFrame.jsx) ---
-   Tonos de cada tramo y rango. En oscuro, los del encargo; en claro, variantes con contraste sobre blanco; sin neón, mates y sin halo.
-   core: relleno obsidiana · edge: filo de élite · rank-hi: brillo. */
+/* --- perfil: emblemas de racha (StreakEmblem.jsx) y escudos (ProfileFrame.jsx) ---
+   Tonos de cada tramo y rango. En oscuro, vivos; en claro, variantes con contraste sobre blanco; sin neón, mates y sin halo.
+   -hi: núcleo del fuego o brillo del escudo · rank-core: relleno oscuro. */
 :root {
-  --tier-1: 71 85 105; --tier-2: 12 107 133; --tier-3: 126 34 206; --tier-4: 133 88 0; --tier-5: 190 18 60;
-  --tier-core: 23 28 42; --tier-edge: 71 85 105;
+  --tier-1: 71 85 105;  --tier-1-hi: 175 54 10;
+  --tier-2: 12 107 133; --tier-2-hi: 8 84 104;
+  --tier-3: 126 34 206; --tier-3-hi: 12 107 133;
+  --tier-4: 190 18 60;  --tier-4-hi: 158 98 0;
   --rank-1: 100 113 132; --rank-1-hi: 71 85 105;
-  --rank-2: 154 91 46;   --rank-2-hi: 114 62 26;
-  --rank-3: 107 122 143; --rank-3-hi: 62 77 99;
-  --rank-4: 158 106 0;   --rank-4-hi: 112 73 0;
-  --rank-5: 13 124 148;  --rank-5-hi: 8 84 104;
-  --rank-6: 5 128 88;    --rank-6-hi: 3 88 60;
-  --rank-7: 190 18 60;   --rank-7-hi: 76 29 149;
+  --rank-2: 62 122 40;   --rank-2-hi: 40 88 24;
+  --rank-3: 40 110 180;  --rank-3-hi: 20 74 130;
+  --rank-4: 166 98 0;    --rank-4-hi: 118 66 0;
+  --rank-5: 118 72 200;  --rank-5-hi: 78 38 150;
+  --rank-6: 8 126 116;   --rank-6-hi: 126 34 206;
+  --rank-7: 190 18 90;   --rank-7-hi: 150 92 0;
   --rank-core: 15 20 32;
 }
 .dark {
-  --tier-1: 148 163 184; /* #94A3B8 */
-  --tier-2: 0 240 255;   /* #00F0FF */
-  --tier-3: 157 78 221;  /* #9D4EDD */
-  --tier-4: 255 184 0;   /* #FFB800 */
-  --tier-5: 255 46 99;   /* #FF2E63 */
-  --tier-core: 10 10 16; --tier-edge: 240 244 255; /* #F0F4FF */
+  --tier-1: 148 163 184; /* #94A3B8 */ --tier-1-hi: 255 184 0;
+  --tier-2: 0 240 255;   /* #00F0FF */ --tier-2-hi: 214 250 255;
+  --tier-3: 157 78 221;  /* #9D4EDD */ --tier-3-hi: 0 240 255;
+  --tier-4: 255 46 99;   /* #FF2E63 */ --tier-4-hi: 255 184 0;
   --rank-1: 125 138 158; --rank-1-hi: 176 188 205;
-  --rank-2: 190 120 70;  --rank-2-hi: 235 178 132;
-  --rank-3: 170 184 204; --rank-3-hi: 236 241 248;
-  --rank-4: 230 165 30;  --rank-4-hi: 255 222 130;
-  --rank-5: 70 200 220;  --rank-5-hi: 205 245 252;
-  --rank-6: 24 178 122;  --rank-6-hi: 150 240 200;
-  --rank-7: 255 46 99;   --rank-7-hi: 240 244 255;
+  --rank-2: 110 184 78;  --rank-2-hi: 196 240 160;
+  --rank-3: 84 160 236;  --rank-3-hi: 206 230 255;
+  --rank-4: 240 160 40;  --rank-4-hi: 255 224 150;
+  --rank-5: 158 116 246; --rank-5-hi: 224 208 255;
+  --rank-6: 30 208 180;  --rank-6-hi: 200 150 255;
+  --rank-7: 255 60 140;  --rank-7-hi: 255 206 92;
 }
-.dark[data-neon="off"] { --tier-2: 104 178 190; --tier-3: 150 116 188; --tier-4: 208 160 76; --tier-5: 200 84 100; --rank-4: 208 160 76; --rank-5: 110 170 184; --rank-6: 74 158 122; --rank-7: 200 84 100; }
-.tier[data-tier="1"] { --tier: var(--tier-1); }
-.tier[data-tier="2"] { --tier: var(--tier-2); }
-.tier[data-tier="3"] { --tier: var(--tier-3); }
-.tier[data-tier="4"] { --tier: var(--tier-4); }
-.tier[data-tier="5"] { --tier: var(--tier-5); }
+.dark[data-neon="off"] {
+  --tier-1-hi: 208 160 76; --tier-2: 104 178 190; --tier-2-hi: 206 226 230; --tier-3: 150 116 188; --tier-3-hi: 132 186 196; --tier-4: 200 84 100; --tier-4-hi: 216 176 100;
+  --rank-2: 116 156 98; --rank-3: 108 150 194; --rank-4: 204 156 84; --rank-5: 148 126 196; --rank-6: 90 168 154; --rank-6-hi: 190 168 220; --rank-7: 200 96 134; --rank-7-hi: 222 190 124;
+}
+.tier[data-tier="1"] { --tier: var(--tier-1); --tier-hi: var(--tier-1-hi); }
+.tier[data-tier="2"] { --tier: var(--tier-2); --tier-hi: var(--tier-2-hi); }
+.tier[data-tier="3"] { --tier: var(--tier-3); --tier-hi: var(--tier-3-hi); }
+.tier[data-tier="4"] { --tier: var(--tier-4); --tier-hi: var(--tier-4-hi); }
 .rank[data-rank="1"] { --rank: var(--rank-1); --rank-hi: var(--rank-1-hi); }
 .rank[data-rank="2"] { --rank: var(--rank-2); --rank-hi: var(--rank-2-hi); }
 .rank[data-rank="3"] { --rank: var(--rank-3); --rank-hi: var(--rank-3-hi); }
@@ -561,9 +563,40 @@
 .rank[data-rank="5"] { --rank: var(--rank-5); --rank-hi: var(--rank-5-hi); }
 .rank[data-rank="6"] { --rank: var(--rank-6); --rank-hi: var(--rank-6-hi); }
 .rank[data-rank="7"] { --rank: var(--rank-7); --rank-hi: var(--rank-7-hi); }
-@keyframes tierPulse { 0%, 100% { opacity: .35; transform: scale(.94); } 50% { opacity: .8; transform: scale(1.04); } }
-.tier-pulse { position: absolute; inset: -18%; border-radius: 9999px; pointer-events: none; background: radial-gradient(circle, rgb(var(--tier) / .3), rgb(var(--tier) / 0) 68%); animation: tierPulse 2.8s ease-in-out infinite; }
-:root[data-neon="off"] .tier-pulse { display: none; }
+
+/* Movimiento continuo: solo dentro de [data-live] (lib/stage.js: a la vista, sin modal encima, pestaña visible y dentro del presupuesto). Sin
+   data-live o con movimiento reducido queda el dibujo completo y quieto. Como mucho 3 animaciones por emblema y 1 por escudo; cada tipo se mueve
+   a su manera y cada tramo, un poco más rápido. Las capas existen solo mientras se anima: no hace falta will-change. */
+.fx { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; transform-origin: 50% 88%; }
+.tier-halo { position: absolute; inset: -14%; border-radius: 9999px; pointer-events: none; opacity: .75; background: radial-gradient(circle, rgb(var(--tier) / .3), rgb(var(--tier) / 0) 68%); }
+:root[data-neon="off"] .tier-halo { display: none; }
+.tier { --beat: 3s; }
+.tier[data-tier="2"] { --beat: 2.6s; }
+.tier[data-tier="3"] { --beat: 2.2s; }
+.tier[data-tier="4"] { --beat: 1.8s; }
+@keyframes fireOut { 0%, 100% { transform: none; } 30% { transform: scale(.96, 1.05) skewX(-2deg); } 65% { transform: scale(1.03, .97) skewX(2deg); } }
+@keyframes fireCore { 0%, 100% { transform: none; opacity: 1; } 50% { transform: scale(.9, 1.1); opacity: .8; } }
+@keyframes ringOut { 0%, 100% { transform: rotate(-5deg); } 50% { transform: rotate(6deg) scale(1.03); } }
+@keyframes ringCore { 0%, 100% { transform: none; } 50% { transform: scale(1.12); } }
+@keyframes dropOut { 0%, 100% { transform: none; } 50% { transform: translate3d(0, -2.5%, 0) scale(.98, 1.02); } }
+@keyframes dropCore { 0%, 100% { transform: rotate(-6deg); } 50% { transform: rotate(6deg); } }
+@keyframes gemOut { 0%, 60%, 100% { transform: none; opacity: 1; } 72% { transform: scale(1.04); opacity: .82; } 84% { transform: scale(.99); opacity: 1; } }
+@keyframes gemCore { 0%, 45%, 100% { opacity: 1; } 65% { opacity: .5; } }
+@keyframes sparkRise { 0% { transform: translate3d(0, 8%, 0); opacity: 0; } 40% { opacity: 1; } 100% { transform: translate3d(0, -10%, 0); opacity: 0; } }
+.tier[data-live] .fx-out { animation: fireOut var(--beat) ease-in-out infinite; }
+.tier[data-live] .fx-core { animation: fireCore calc(var(--beat) * .7) ease-in-out infinite; }
+.tier[data-live] .fx-spark { animation: sparkRise calc(var(--beat) * 1.2) ease-out infinite; }
+.tier[data-kind="habit"] .fx { transform-origin: 50% 52%; }
+.tier[data-kind="habit"][data-live] .fx-out { animation-name: ringOut; }
+.tier[data-kind="habit"][data-live] .fx-core { animation-name: ringCore; }
+.tier[data-kind="clean"][data-live] .fx-out { animation-name: dropOut; animation-duration: calc(var(--beat) * 1.4); }
+.tier[data-kind="clean"][data-live] .fx-core { animation-name: dropCore; animation-duration: calc(var(--beat) * 1.4); }
+.tier[data-kind="money"] .fx { transform-origin: 50% 50%; }
+.tier[data-kind="money"][data-live] .fx-out { animation-name: gemOut; }
+.tier[data-kind="money"][data-live] .fx-core { animation-name: gemCore; animation-duration: var(--beat); }
+@keyframes wingBeat { 0%, 100% { transform: none; } 50% { transform: scale(1.035) translate3d(0, -1%, 0); } }
+.rank-wings { transform-origin: 50% 60%; }
+.rank[data-live] .rank-wings { animation: wingBeat 4.5s ease-in-out infinite; }
 
 /* Banner del perfil. Sin imagen: degradado del tema (rejilla de luces suaves; sin neón, solo el tono). */
 .profile-banner { position: relative; aspect-ratio: 3 / 1; width: 100%; max-height: 16rem; min-height: 7.5rem; overflow: hidden; border-radius: .95rem .95rem 0 0;
@@ -734,6 +767,6 @@
   .hold-btn[data-hold="done"] .hold-fill { transform: none; opacity: 1; transition: opacity var(--hold-dur) var(--hold-ease); }
   .hold-leaving { animation: none; opacity: 0; }
   .hold-pill > .hold-layers, .xsearch-frame { transition: opacity .01ms; }
-  .fade-up, .tier-pulse { animation: none; }
+  .fade-up, .finance-focus > :first-child::after, .tier[data-live] .fx, .rank[data-live] .rank-wings { animation: none !important; }
   .transition-transform { transition: none; }
 }

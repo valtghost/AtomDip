@@ -5,6 +5,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import tailwind from '../tailwind.config.js'
 import { slideFrames } from '../src/components/slide.js'
+import { budget, MAX_LIVE } from '../src/lib/stage.js'
 
 const ALLOWED = new Set(['opacity', 'transform', 'translate', 'none'])
 const root = new URL('../src/', import.meta.url)
@@ -53,10 +54,43 @@ test('barras: con scaleX, nunca cambiando el ancho', () => {
   assert.match(files.find(([f]) => f === 'components/Fill.jsx')[1], /scaleX\(/)
 })
 
-test('movimiento reducido: sin pulso ni entradas; el pulso no toca el SVG y sin neón no se ve', () => {
+test('animaciones sin fin: solo dentro de [data-live], con fotogramas que existen, y pocas capas por elemento', () => {
+  const names = new Set([...css.matchAll(/@keyframes ([\w-]+)/g)].map((m) => m[1]))
+  const rules = [...css.matchAll(/([^{}]+)\{([^{}]*\banimation(?:-name)?:[^{}]*)\}/g)].map(([, sel, body]) => [sel.trim(), body])
+  assert.ok(rules.length >= 12)
+  for (const [sel, body] of rules) {
+    for (const [, prop, v] of body.matchAll(/\banimation(-name)?:\s*([^;}]+)/g)) {
+      const name = prop ? v.trim() : v.trim().split(/\s/)[0]
+      if (name !== 'none') assert.ok(names.has(name), `${sel}: ${name}`)
+      if (/infinite/.test(v)) assert.match(sel, /\[data-live\]/, sel)
+    }
+  }
+  // Lo que se anima en un emblema: fx-out, fx-core y fx-spark; en un escudo, solo las alas. Nada dentro de un SVG.
+  const live = new Set(rules.filter(([s]) => /\[data-live\]/.test(s) && !/\.fx,/.test(s)).map(([s]) => s.split(' ').at(-1)))
+  assert.deepEqual([...live].sort(), ['.fx-core', '.fx-out', '.fx-spark', '.rank-wings'])
+  for (const [, t] of files) assert.doesNotMatch(t, /<(?:animate|animateTransform|animateMotion)\b/)
+  assert.doesNotMatch(css, /filter:\s*drop-shadow/)
+})
+
+test('presupuesto: solo lo que se ve, con la pestaña visible y sin modal encima; seis a la vez y las imágenes aparte', () => {
+  const on = (x = {}) => ({ seen: true, covered: false, free: false, ...x })
+  assert.deepEqual(budget([on(), on({ seen: false }), on({ covered: true })], false), [true, false, false])
+  assert.deepEqual(budget([on(), on({ free: true })], true), [false, false])
+  const many = budget([...Array.from({ length: 9 }, () => on()), on({ free: true })], false)
+  assert.deepEqual([many.filter(Boolean).length, many.at(-1), many[MAX_LIVE]], [MAX_LIVE + 1, true, false])
+})
+
+test('GIF: fuera de vista, su primer fotograma; en listas, siempre', () => {
+  const get = (f) => files.find(([n]) => n === f)[1]
+  assert.match(get('components/social/images.js'), /return gif && \(reduced \|\| still\) \? frame : full/)
+  for (const f of ['components/ProfileView.jsx', 'components/social/PublicProfile.jsx']) assert.equal(get(f).match(/useImage\(.*, !onStage\)/g).length, 2, f)
+  assert.match(get('components/social/Partners.jsx'), /useImage\(useRemote\(card\.avatar, download\), true\)/)
+})
+
+test('movimiento reducido: sin fuego, alas ni entradas; sin neón, sin halo', () => {
   const reduced = css.slice(css.indexOf('prefers-reduced-motion: reduce'))
-  assert.match(reduced, /\.fade-up, \.tier-pulse \{ animation: none; \}/)
-  assert.match(css, /:root\[data-neon="off"\] \.tier-pulse \{ display: none; \}/)
+  assert.match(reduced, /\.fade-up, \.finance-focus > :first-child::after, \.tier\[data-live\] \.fx, \.rank\[data-live\] \.rank-wings \{ animation: none !important; \}/)
+  assert.match(css, /:root\[data-neon="off"\] \.tier-halo \{ display: none; \}/)
 })
 
 const lum = (c) => c.map((x) => x / 255).map((x) => (x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4)).reduce((s, x, i) => s + x * [0.2126, 0.7152, 0.0722][i], 0)
@@ -67,9 +101,10 @@ test('emblemas y marcos: los tonos pedidos en oscuro y al menos 3:1 sobre la tar
   const dark = vars(/\n\.dark \{([^}]*--tier-1:[^}]*)\}/g)
   const matte = { ...dark, ...vars(/\n\.dark\[data-neon="off"\] \{([^}]*--tier-2:[^}]*)\}/g) }
   const hex = (c) => `#${c.map((n) => n.toString(16).padStart(2, '0')).join('')}`.toUpperCase()
-  assert.deepEqual([1, 2, 3, 4, 5].map((n) => hex(dark[`tier-${n}`])), ['#94A3B8', '#00F0FF', '#9D4EDD', '#FFB800', '#FF2E63'])
+  assert.deepEqual([1, 2, 3, 4].map((n) => hex(dark[`tier-${n}`])), ['#94A3B8', '#00F0FF', '#9D4EDD', '#FF2E63'])
+  assert.equal(hex(dark['tier-4-hi']), '#FFB800')
   for (const [mode, set, bgs] of [['claro', light, [[255, 255, 255]]], ['oscuro', dark, [[15, 20, 32], [29, 16, 48], [27, 19, 22]]], ['mate', matte, [[18, 24, 22], [27, 19, 22], [29, 34, 43]]]]) {
-    assert.equal(Object.keys(set).length, 19, mode)
+    assert.equal(Object.keys(set).length, 22, mode)
     for (const [k, c] of Object.entries(set)) for (const bg of bgs) assert.ok(ratio(c, bg) >= 3, `${mode} ${k} ${ratio(c, bg).toFixed(2)}`)
   }
 })

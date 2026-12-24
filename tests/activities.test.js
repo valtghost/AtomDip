@@ -26,15 +26,18 @@ test('cada nombre va a su actividad', () => {
     martial: ['Karate', 'Clase de judo', 'Muay thai', 'Boxeo'],
     art: ['Pintar', 'Dibujar 20 min', 'Clase de acuarela'], photo: ['Fotografía', 'Salir a tomar fotos'],
     cooking: ['Cocinar', 'Clase de cocina', 'Preparar el almuerzo'],
-    class: ['Ir a clases', 'Asistencia a clase', 'Clase de matemáticas', 'Ir a la universidad'],
-    gym: ['Gym', 'Entrenar piernas', 'Crossfit'], reader: ['Leer', 'Leer sobre cocina', 'Lectura 20 páginas'],
+    class: ['Ir a clases', 'Clase de inglés', 'Clase de guitarra', 'Asistencia a clase', 'Clase de matemáticas', 'Ir a la universidad'],
+    gym: ['Gym', 'Entrenar piernas', 'Crossfit'],
+    pingpong: ['Ping pong', 'Tenis de mesa'], yoga: ['Clase de yoga', 'Pilates'], dance: ['Bailar', 'Zumba'], hike: ['Caminar 30 min', 'Senderismo'], skate: ['Patinar', 'Skate'],
+    language: ['Inglés 20 min', 'Ejercicios de inglés', 'Duolingo'], code: ['Programar', 'Practicar código'], writing: ['Escribir 200 palabras', 'Journaling'], study: ['Estudiar', 'Repasar apuntes'],
+    music: ['Tocar guitarra', 'Piano'], meditate: ['Meditar', 'Respiración'], hydrate: ['Tomar agua', '2 litros de agua'], sleep: ['Dormir 8 horas', 'Acostarme temprano'], reader: ['Leer', 'Leer sobre cocina', 'Lectura 20 páginas'],
   }
   for (const [id, names] of Object.entries(cases)) for (const n of names) assert.equal(activityOf(n), id, n)
   assert.deepEqual(Object.keys(cases).sort(), [...ACTIVITY_IDS].sort())
 })
 
 test('lo que solo se parece no cuenta', () => {
-  for (const n of ['Ver fútbol', 'Pagar el gym', 'Lavar los tenis', 'Llevar a Leo a natación', 'Comprar pintura', 'Pintarme las uñas', 'Pintar la pared', 'Ordenar la cocina', 'Correr backup', 'Tests: correr la app', 'Escalar el negocio', 'Preparar la clase', 'Dictar clases', 'Clase de yoga', 'Foto de carné', 'Leer correos', 'Fifa', 'Meditar', 'Tomar agua', '', null]) assert.equal(activityOf(n), '', String(n))
+  for (const n of ['Ver fútbol', 'Pagar el gym', 'Lavar los tenis', 'Llevar a Leo a natación', 'Comprar pintura', 'Pintarme las uñas', 'Pintar la pared', 'Ordenar la cocina', 'Correr backup', 'Tests: correr la app', 'Escalar el negocio', 'Preparar la clase', 'Dictar clases', 'Foto de perfil', 'Foto de carné', 'Leer correos', 'Fifa', 'Agua', 'Regar con agua las plantas', 'Comida china', 'Programar cita médica', 'Escribir a mamá', 'Escuchar piano', 'Dormir al bebé', 'Estudio de mercado', '', null]) assert.equal(activityOf(n), '', String(n))
 })
 
 test('una vez por semana basta si no se falta; faltar una no llega al 85 %', () => {
@@ -63,7 +66,9 @@ test('catálogo: todas con categoría, requisito e icono, y las nuevas valen poc
     assert.match(icons, new RegExp(`^\\s+${b.id}: <`, 'm'), `icono de ${b.id}`)
   }
   for (const n of ['Gym bro', 'Nadador constante', 'Tenista de fondo', 'Cancha maestra', 'Precisión en green', 'Muro firme', 'Reflejo de frontón', 'Lector habitual', 'Trazo vivo', 'Mirada de autor', 'Fogón constante', 'Aula al día', 'Economista disciplinado', 'Inversor frío', 'Inquebrantable', 'Arquitecto del tiempo', 'Francotirador de metas', 'Año de hierro']) assert.ok(BADGES.some((b) => b.name === n), n)
-  const added = BADGES.filter((b) => b.xp === 50)
-  assert.equal(added.length, 15)
-  assert.ok(added.reduce((a, b) => a + b.xp, 0) <= 750)
+  const added = BADGES.slice(8)
+  assert.equal(added.length, 39)
+  assert.ok(added.every((b) => b.xp === 50 || b.xp === 0))
+  // Las que cuentan algo que ya da XP (rachas, días limpios, metas, ciclos) no suman otra vez.
+  assert.deepEqual(BADGES.filter((b) => !b.xp).map((b) => b.id), ['rooted', 'balance', 'spark', 'tide', 'century', 'comeback', 'freedom', 'deep', 'nest'])
 })

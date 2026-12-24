@@ -6,20 +6,36 @@ const query = '(prefers-reduced-motion: reduce)'
 const subscribe = (fn) => { const m = window.matchMedia(query); m.addEventListener('change', fn); return () => m.removeEventListener('change', fn) }
 const useReducedMotion = () => useSyncExternalStore(subscribe, () => window.matchMedia(query).matches, () => true)
 
-// Blob ya comprobado -> dirección blob: para <img>. Un GIF queda en su primer fotograma si se prefiere menos movimiento o con `still`.
-export function useImage(blob, still = false) {
-  const reduced = useReducedMotion()
-  const [src, setSrc] = useState('')
+function useUrl(blob) {
+  const [url, setUrl] = useState('')
   useEffect(() => {
     if (!blob) return
-    let url = ''
+    const u = URL.createObjectURL(blob)
+    setUrl(u)
+    return () => { setUrl(''); URL.revokeObjectURL(u) }
+  }, [blob])
+  return blob ? url : ''
+}
+
+// Primer fotograma de cada GIF, calculado una vez mientras el GIF siga en memoria. null: no se pudo.
+const stills = new WeakMap()
+const stillFor = (blob) => { if (!stills.has(blob)) stills.set(blob, stillOf(blob).catch(() => null)); return stills.get(blob) }
+
+// Blob ya comprobado -> dirección blob: para <img>. Un GIF no se puede pausar: con `still` (fuera de vista, tapado o en una lista) o si se prefiere
+// menos movimiento, se muestra su primer fotograma. Tener la dirección lista no lo decodifica: eso solo pasa con lo que está en un <img>.
+export function useImage(blob, still = false) {
+  const reduced = useReducedMotion()
+  const gif = blob?.type === 'image/gif'
+  const [first, setFirst] = useState({ of: null, blob: null })
+  useEffect(() => {
+    if (!gif) return
     let on = true
-    const show = (b) => { if (on && b) setSrc(url = URL.createObjectURL(b)) }
-    if (blob.type === 'image/gif' && (reduced || still)) stillOf(blob).then(show, () => {})
-    else show(blob)
-    return () => { on = false; setSrc(''); if (url) URL.revokeObjectURL(url) }
-  }, [blob, reduced, still])
-  return blob ? src : ''
+    stillFor(blob).then((b) => { if (on) setFirst({ of: blob, blob: b }) })
+    return () => { on = false }
+  }, [blob, gif])
+  const full = useUrl(blob)
+  const frame = useUrl(gif && first.of === blob ? first.blob : null)
+  return gif && (reduced || still) ? frame : full
 }
 
 const cache = new Map() // ruta -> promesa de un Blob o null; solo en memoria

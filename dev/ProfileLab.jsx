@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { FlaskConical, RotateCcw } from 'lucide-react'
 import ProfileFrame from '../src/components/ProfileFrame.jsx'
 import { Badges, Frames, LevelInfo, Streaks, XpInfo } from '../src/components/ProfileParts.jsx'
+import { BadgeBar, StreakChip } from '../src/components/Showcase.jsx'
 import Hero from '../src/components/social/Hero.jsx'
 import { plainBtn, primaryBtn } from '../src/components/cloud/status.js'
 import { BADGE_IDS, BADGES, CATEGORIES } from '../src/lib/badges.js'
@@ -98,12 +99,13 @@ function Lab({ app, onRestore }) {
           <Hero level={level.level}>
             <div className="space-y-3">
               <p className="text-xl font-semibold">Perfil de ejemplo</p>
+              <div className="lab-near"><StreakChip days={streaks.global} /><BadgeBar ids={badges} /></div>
               <LevelInfo level={level} small />
-              <p className="lab-mini text-xs muted"><ProfileFrame level={level.level} size={34} />Así se ve en la cabecera de la app.</p>
+              <p className="lab-mini text-xs muted"><ProfileFrame level={level.level} size={34} /><ProfileFrame level={level.level} size={44} />Así se ve en la cabecera de la app y en la lista de socios.</p>
             </div>
           </Hero>
           <XpInfo level={level} />
-          <Streaks cards={STREAKS.map(([id, name]) => ({ name, n: streaks[id], best: streaks[id], note: NOTE }))} rows={[]} />
+          <Streaks cards={STREAKS.map(([id, name]) => ({ kind: id, name, n: streaks[id], best: streaks[id], note: NOTE }))} rows={[]} />
           <Badges badges={list} />
           <Frames level={level} />
         </section>

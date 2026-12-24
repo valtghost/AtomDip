@@ -176,11 +176,12 @@ El 31 de diciembre el resumen **se abre solo, una vez** (espera a que cierres el
 Se abre con tu foto, en la cabecera. **Necesita una cuenta**: sin sesión muestra *Crear cuenta / Iniciar sesión*, y lo que ya ganaste en este navegador aparece al entrar. Con la sesión guardada se abre también sin conexión. En una instalación sin Supabase no se puede exigir cuenta: el perfil es local. Todo sale de tu historial, incluido el que ya tenías: no hay nada que activar.
 
 - **Nombre**: cómo quieres que te llame Dipas. Es opcional; se pide al crear la cuenta o en la primera configuración y se cambia aquí o en *Ajustes*. Dipas lo usa solo de vez en cuando (un saludo, una despedida, un tropiezo, una corrección firme), nunca dos veces en sus últimas 6 respuestas. Va en tus respaldos, en tu cuenta y, en esos mensajes, al proveedor de IA que uses; nunca en búsquedas web.
-- **Nivel y marco**: ganas XP por la parte del día que cumples (hasta 20, tengas 1 hábito o 15), por tu racha, por días limpios, por cerrar bien el mes, por metas a tiempo y por insignias. El marco cambia en los niveles 5, 10, 20, 35, 50 y 75. *De dónde sale tu XP* muestra el detalle.
-- **Rachas**: Global, De hábito, Limpia y Financiera, cada una con un emblema que cambia a los 7, 30, 90 y 180 días. La financiera se pausa si pasas 7 días sin anotar nada: no registrar no cuenta como control.
-- **Insignias**: 23, en tres grupos (finanzas y constancia, deportes, hobbys y estudio), con sus requisitos y tu avance. Las de deportes, hobbys y estudio se reconocen por el nombre del hábito, y cada uno cuenta para una sola, la más concreta: «clase de tenis» es tenis. Se ganan solas y no se pierden al eliminar un hábito o borrar un año. *Arquitecto del tiempo* cuenta desde esta versión, porque antes no se guardaban los temporizadores terminados.
+- **Nivel y escudo**: ganas XP por la parte del día que cumples (hasta 20, tengas 1 hábito o 15), por tu racha, por días limpios, por cerrar bien el mes, por metas a tiempo y por insignias. El escudo evoluciona con el nivel: Germen, Brote (5), Pluma (10), Vuelo (20), Órbita (35), Aurora (50) y Cenit (75). *De dónde sale tu XP* muestra el detalle.
+- **Rachas**: Global, De hábito, Limpia y Financiera, cada una con su propio fuego (hoguera, aro, gota y cristal), que crece por tramos: Inicio, Constancia (7 días), Élite (30) y Leyenda (180). La financiera se pausa si pasas 7 días sin anotar nada: no registrar no cuenta como control.
+- **Insignias**: 47, en seis grupos (constancia, hábitos y bienestar, finanzas, estudios, deportes y hobbys), con sus requisitos y tu avance. Las de actividades se reconocen por el nombre del hábito, y cada uno cuenta para una sola, la más concreta: «clase de tenis» es tenis. Las que cuentan algo que ya da XP (rachas, días limpios, metas de ahorro) no suman XP otra vez, y las de anotar movimientos solo valen el mismo día: poner gastos de fechas pasadas no cuenta. Se ganan solas y no se pierden al eliminar un hábito o borrar un año. *Arquitecto del tiempo* cuenta desde esta versión, porque antes no se guardaban los temporizadores terminados.
+- **Junto a tu nombre**: tu racha en curso y tus insignias desbloqueadas en pequeño (seis y *+N*, que las abre todas).
 - **Avatar**: PNG, JPG, WebP o GIF (hasta 2 MB). La foto fija se recorta al centro y se reduce a 256 × 256 en tu dispositivo, sin datos de ubicación; va en tus respaldos y, con sesión, en tu cuenta. De un GIF se guarda así su primer fotograma, y la animación va aparte.
-- **Banner**: estático (se ajusta a 1200 × 400, sin EXIF) o GIF (hasta 3 MB); sin archivo, un degradado del tema. Con *movimiento reducido* en el sistema, los GIF muestran su primer fotograma. Un GIF de más de 1 MB avisa de que pesa.
+- **Banner**: estático (se ajusta a 1200 × 400, sin EXIF) o GIF (hasta 3 MB); sin archivo, un degradado del tema. Los GIF solo se mueven mientras se ven: fuera de la pantalla, tapados por una ventana, con la pestaña oculta o con *movimiento reducido* en el sistema muestran su primer fotograma. Un GIF de más de 1 MB avisa de que pesa.
 - **Dónde quedan el GIF y el banner**: solo en este navegador (IndexedDB); no van en los respaldos. Si creas tu perfil público, se copian en tu cuenta. De los GIF se quitan comentarios, XMP y datos sobrantes; quedan los fotogramas, los tiempos y la paleta, tal cual (lo que se vea en la imagen, se ve).
 
 ### Perfil público y socios
@@ -188,7 +189,7 @@ Se abre con tu foto, en la cabecera. **Necesita una cuenta**: sin sesión muestr
 Hay dos nombres distintos: el **nombre para Dipas** (privado, lo cambias cuando quieras) y el **@username** (único en toda la plataforma), con el que te buscan y abren tu perfil. Hace falta una cuenta.
 
 - **Al crear la cuenta** eliges tu @username. Se reserva la primera vez que entras (con tus datos ya sincronizados), y eso crea tu perfil público; si ya está ocupado, *Perfil* te deja elegir otro. No se comprueba antes porque obligaría a que cualquiera sin sesión pudiera preguntar qué nombres existen. Las cuentas anteriores lo eligen en *Perfil*, cuando quieran.
-- **Nadie te ve hasta que existe tu @username.** Desde entonces, cualquiera con sesión que escriba ese nombre exacto ve solo: @username, avatar, banner, nivel con su marco, racha global e insignias desbloqueadas. Nunca tu correo, tu nombre para Dipas, las insignias que te faltan, hábitos, notas, inversiones, deudas ni presupuestos. No existe una lista de perfiles.
+- **Nadie te ve hasta que existe tu @username.** Desde entonces, cualquiera con sesión que escriba ese nombre exacto ve solo: @username, avatar, banner, nivel con su escudo, racha global e insignias desbloqueadas. Nunca tu correo, tu nombre para Dipas, las insignias que te faltan, hábitos, notas, inversiones, deudas ni presupuestos. No existe una lista de perfiles.
 - **@username**: de 3 a 20 letras minúsculas sin tilde, números o `_`. Al cambiarlo o borrarlo, el anterior queda reservado para ti 90 días, para que nadie se haga pasar por ti; con tres nombres reservados hay que volver a uno de ellos o esperar.
 - **Socios**: es *seguir*, no una amistad: agregas a alguien sin pedirle permiso ni avisarle, y no le muestra nada tuyo. Tu lista (hasta 100) solo la ves tú. Si cambia de nombre, sigue en tu lista con el nuevo; si borra su perfil, desaparece.
 - **Dejar de ser visible**: borra de la nube la ficha y las imágenes, y te quita de las listas de otros. Quien ya guardó una imagen puede conservarla, y su navegador puede tenerla en caché hasta una hora. Si vuelves con otro @username, quienes te seguían no te siguen.
@@ -482,7 +483,7 @@ El modo claro usa variantes más oscuras porque el neón no se lee sobre blanco.
 
 ## Animaciones
 
-Solo se animan `opacity`, `transform` y `translate`, que el navegador compone sin recolocar ni repintar; los cambios de color son inmediatos y las barras de progreso usan `scaleX`. Duran 160–220 ms, salvo mantener para eliminar, el pulso de las rachas largas y el resalte de una fila de Finanzas. `tests/motion.test.js` lo comprueba en el CSS y en las clases. Todo se ajusta en las variables de `:root` de la sección *Animaciones* de `src/index.css`:
+Solo se animan `opacity`, `transform` y `translate`, que el navegador compone sin recolocar ni repintar; los cambios de color son inmediatos y las barras de progreso usan `scaleX`. Duran 160–220 ms, salvo mantener para eliminar, el fuego de las rachas, las alas del escudo y el resalte de una fila de Finanzas. `tests/motion.test.js` lo comprueba en las transiciones, los `@keyframes`, las clases y las animaciones por código. Todo se ajusta en las variables de `:root` de la sección *Animaciones* de `src/index.css`:
 
 | Animación | Qué hace | Variables |
 | --- | --- | --- |
@@ -490,13 +491,19 @@ Solo se animan `opacity`, `transform` y `translate`, que el navegador compone si
 | **Shared element** | Al editar un hábito, su título viaja de la fila al campo *Nombre* del modal (y vuelve al cerrar); el botón *Nuevo hábito* viaja a la cabecera del modal. Usa la View Transitions API; sin soporte se abre sin animar. | `--dur`, `--ease` |
 | **Magnification** | Efecto lupa tipo dock en la barra de pestañas de escritorio: la pestaña más cercana al cursor crece más y sus vecinas menos. Solo con ratón. | `--mag-max` (crecimiento máximo, `0.2` = +20 %), `--mag-sigma` (ancho de la campana en px), `--mag-dur` (suavizado) |
 | **Foco en la lista** | Al pasar el cursor o enfocar con teclado un hábito de la lista, los demás se atenúan. Solo con 2+ hábitos y en dispositivos con hover. | `--focus-opacity` |
-| **Pulso de racha** | Halo tenue detrás del emblema desde 90 días. Sin neón o con movimiento reducido no aparece. | `.tier-pulse` |
+| **Fuego de racha** | Cada tipo de racha se mueve a su manera, algo más rápido en cada tramo. Desde Élite, un halo tenue y quieto (sin neón, no). | `--beat` |
+| **Alas del escudo** | Respiran en la cabecera del perfil, desde Pluma. | `wingBeat` |
+
+Las dos últimas no acaban nunca, así que tienen presupuesto (`src/lib/stage.js`): solo se mueve lo que está a la vista, sin una ventana encima y con la pestaña visible; seis elementos a la vez y tres capas cada uno como mucho. Cada capa es un `<svg>` entero que solo cambia `transform` y `opacity`; no hay `will-change` porque el navegador crea y suelta la capa con la animación.
+
+| Animación | Qué hace | Variables |
+| --- | --- | --- |
 | **Mantener para eliminar** | Todas las papeleras (hábitos, ingresos y gastos fijos, movimientos y el botón *Eliminar* de los modales) se confirman manteniéndolas pulsadas: un relleno magenta tenue avanza de izquierda a derecha; si sueltas antes, se vacía hacia atrás; al completarse se pone roja, dice «Eliminado» y la fila sale. En las listas, la papelera conserva su tamaño y una píldora superpuesta se despliega hacia la izquierda (no mueve nada). Ratón, táctil (sin menú de long-press; arrastrar el dedo fuera cancela) y teclado (mantener Espacio/Enter). Un toque corto muestra «Mantén pulsado para eliminar». Con lector de pantalla (clic sin pulsación) se pide confirmación. Sustituye a los avisos `confirm`. | `--hold-dur` (1,5 s), `--hold-ease` (llenado), `--hold-release` (vaciado), `--hold-done-pause` (cuánto se ve «Eliminado»), `--hold-exit-dur` (salida de la fila) |
 | **Imán** | Las celdas del calendario (mes y semana), *Nuevo hábito*, *Gasto*, *Ingreso extra* y el control *Resumen/Historial* se acercan un poco al cursor cuando está a menos de 150 px, y su texto/icono algo más. Al alejarse vuelven con suavidad. Solo con ratón; un único listener global con `requestAnimationFrame`, sin re-render. Se marca con `data-magnet` (`data-magnet="group"` + `data-magnet-inner` en controles segmentados). | `--magnet-radius` (px), `--magnet-pull`, `--magnet-pull-inner`, `--magnet-strength` (factor por zona; el calendario usa `.6`), `--magnet-dur`, `--magnet-return` |
 | **Pastilla deslizante** | En todas las pestañas y controles segmentados (barra de escritorio, *Mes/Semana*, *Resumen/Historial*, *Diario/Días específicos*) el fondo activo es una pastilla compartida que se desliza: el borde delantero va primero y el trasero le alcanza después, así se estira y vuelve a su tamaño. Se recoloca sola al redimensionar (ResizeObserver). La barra inferior del móvil no tiene pastilla (marca la pestaña con color), así que no cambia. | `SLIDE` en `SlidingPill.jsx` |
 | **Búsqueda expandible** | En *Finanzas › Historial*, junto a *Movimientos*: una lupa que al pulsarla (o con `Ctrl K` / `⌘K` en Mac, solo con el historial abierto) se desenrolla hacia la izquierda hasta un campo ancho con «Buscar movimientos» y el atajo a la derecha. Escape lo vacía y lo pliega; al perder el foco vacío, se pliega. | `--search-dur` |
 
-Con `prefers-reduced-motion: reduce` las transiciones son casi instantáneas, la lupa y el imán se desactivan, la pastilla cambia sin estirarse y el shared element se omite. Mantener para eliminar sigue pidiendo 1,5 s (es la confirmación), pero el relleno aparece por opacidad en lugar de deslizarse. Los paneles de pestaña que salen llevan `inert` y `aria-hidden`.
+Con `prefers-reduced-motion: reduce` el fuego y los escudos se ven completos y quietos, las transiciones son casi instantáneas, la lupa y el imán se desactivan, la pastilla cambia sin estirarse y el shared element se omite. Mantener para eliminar sigue pidiendo 1,5 s (es la confirmación), pero el relleno aparece por opacidad en lugar de deslizarse. Los paneles de pestaña que salen llevan `inert` y `aria-hidden`.
 
 ## Diseño responsivo
 
@@ -548,7 +555,7 @@ Todo se guarda en `localStorage` del navegador y del dispositivo que uses. Si ad
 ### Activarla (una vez)
 
 1. Crea una cuenta y un proyecto en [supabase.com/dashboard](https://supabase.com/dashboard) (el plan gratuito sirve).
-2. **SQL Editor** › pega **todo** el contenido de [`supabase/schema.sql`](supabase/schema.sql) › **Run**. Se puede repetir sin perder datos. Crea también el perfil público, los socios y el bucket privado `perfiles` con sus límites y políticas: no hay que crear nada a mano en Storage. Si aparece el aviso «Storage no está disponible o es antiguo», el resto queda listo, pero no se podrán publicar imágenes.
+2. **SQL Editor** › pega **todo** el contenido de [`supabase/schema.sql`](supabase/schema.sql) › **Run**. Se puede repetir sin perder datos. **Vuelve a ejecutarlo al actualizar** si el perfil público no muestra las insignias del segundo catálogo: mientras tanto se publica igual, sin ellas. Crea también el perfil público, los socios y el bucket privado `perfiles` con sus límites y políticas: no hay que crear nada a mano en Storage. Si aparece el aviso «Storage no está disponible o es antiguo», el resto queda listo, pero no se podrán publicar imágenes.
 3. **Authentication › URL Configuration**:
    - *Site URL*: `https://valtghost.github.io/AtomDip/`
    - *Redirect URLs*: `https://valtghost.github.io/AtomDip/` y, para desarrollo, `http://localhost:5173/`
@@ -564,7 +571,7 @@ Para desarrollo, copia `.env.example` como `.env.local` (git lo ignora) y comple
 
 **Plan gratuito**: un proyecto con poca actividad durante unos 7 días se pausa; se reactiva desde el panel ([detalles](https://supabase.com/docs/guides/platform/free-project-pausing)). Mientras tanto la app sigue con los datos del navegador y los cambios quedan pendientes.
 
-**Al cambiar el formato de los datos**, sube `SCHEMA` en `src/lib/cloud/document.js`: así una app antigua deja de sincronizar en vez de borrar campos que no conoce. Ahora es la 17 (la marca de *Empezar de 0*; la 16, ahorro o inversión en los gastos, con su meta o inversión; la 15, precio al comprar en las inversiones; la 14, deudas; la 13 trajo el nombre y más insignias; la 12 trajo el perfil; la 11, las inversiones; la 10, metas, notas y diario, resúmenes y archivado anual, otras monedas y suscripciones; la 9 trajo los mensajes de Dipas dictados o con foto; la 8 trajo el modo claro y familias de temas; la 7 trajo la apariencia; la 6 trajo la hora en hábitos, carpetas y subtareas; la 5 trajo los hábitos a dejar o moderar y los cierres de Finanzas; la 4 trajo las versiones pasadas de los hábitos; la 3 trajo estadísticas y la 2, bloques y etiquetas); los documentos anteriores se convierten al leerlos y **no hace falta volver a ejecutar el SQL** por ello. Un dispositivo con la app antigua abierta avisará de que hay que recargarla.
+**Al cambiar el formato de los datos**, sube `SCHEMA` en `src/lib/cloud/document.js`: así una app antigua deja de sincronizar en vez de borrar campos que no conoce. Ahora es la 17 (la marca de *Empezar de 0* y las insignias del segundo catálogo; la 16, ahorro o inversión en los gastos, con su meta o inversión; la 15, precio al comprar en las inversiones; la 14, deudas; la 13 trajo el nombre y más insignias; la 12 trajo el perfil; la 11, las inversiones; la 10, metas, notas y diario, resúmenes y archivado anual, otras monedas y suscripciones; la 9 trajo los mensajes de Dipas dictados o con foto; la 8 trajo el modo claro y familias de temas; la 7 trajo la apariencia; la 6 trajo la hora en hábitos, carpetas y subtareas; la 5 trajo los hábitos a dejar o moderar y los cierres de Finanzas; la 4 trajo las versiones pasadas de los hábitos; la 3 trajo estadísticas y la 2, bloques y etiquetas); los documentos anteriores se convierten al leerlos y **no hace falta volver a ejecutar el SQL** por ello. Un dispositivo con la app antigua abierta avisará de que hay que recargarla.
 
 ## Correr en local
 
@@ -584,7 +591,7 @@ npm run preview    # sirve dist/ en http://localhost:4173
 
 ### Modo prueba del perfil (solo desarrollo)
 
-Para ver marcos, rachas, XP e insignias sin tener que ganarlos: `npm run dev` y botón **Modo prueba**, abajo a la izquierda en cualquier pestaña. No hace falta cuenta.
+Para ver escudos, rachas, XP e insignias sin tener que ganarlos: `npm run dev` y botón **Modo prueba**, abajo a la izquierda en cualquier pestaña. No hace falta cuenta.
 
 - **Presets** de nivel 1, 15, 40 y 75; nivel, avance y XP; las cuatro rachas, con deslizador o número; e insignias, todas, ninguna o las que elijas.
 - **Restaurar estado real** (o Escape) lo cierra y descarta lo elegido; recargar, también.
@@ -639,7 +646,7 @@ AtomDip/
 │   │   ├── HoldToDeleteButton.jsx # Botón "mantener para eliminar"
 │   │   ├── ExpandingSearch.jsx    # Búsqueda expandible (Historial de Finanzas)
 │   │   ├── TodayView.jsx          # Vista "Hoy"
-│   │   ├── ProfileView.jsx        # Vista "Perfil" (ProfileParts: lo que solo pinta, común con el modo prueba; ProfileFrame, StreakEmblem y BadgeMedal: marcos, emblemas y medallas en SVG)
+│   │   ├── ProfileView.jsx        # Vista "Perfil" (ProfileParts: lo que solo pinta, común con el modo prueba; ProfileFrame, StreakEmblem y BadgeMedal: escudos, fuego de las rachas y medallas en SVG; Showcase: insignias y racha junto al nombre)
 │   │   ├── Select.jsx, FilePicker.jsx, NameField.jsx  # Selector propio (no uses <select>), elegir archivo y nombre del usuario
 │   │   ├── HabitManager.jsx       # Hábitos: selección múltiple
 │   │   ├── StatsView.jsx          # Vista "Estadísticas" (Hábitos y Finanzas: nota, racha, frases, cierre mensual)
@@ -676,6 +683,7 @@ AtomDip/
 │       │                          # titles.js (títulos), tasks.js (separar tareas), habit.js, rename.js, move.js, edit.js (diálogo), context.js (lo último mencionado), amend.js (corregir la tarjeta pendiente)
 │       ├── goals.js               # Metas: reglas, puntos, constancia y unión (useGoals.js: estado; goalLinks.js: avance y avisos de sus hábitos)
 │       ├── level.js, badges.js, activities.js, progress.js  # Perfil: curva de XP y tramos, insignias y cálculo desde el historial
+│       ├── stage.js               # Qué animación continua o GIF puede moverse ahora
 │       ├── profile.js, photo.js   # Lo ganado y la foto: validación, unión y recorte (useProfile.js: estado)
 │       ├── reset.js, epoch.js     # Empezar de 0: qué se borra y se conserva; marca de corte
 │       ├── selection.js           # Selección múltiple de hábitos

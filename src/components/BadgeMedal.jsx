@@ -26,11 +26,42 @@ const ICON = {
   photo: <><path d="M18 25 H25 L28 21 H36 L39 25 H46 V43 H18 Z" /><circle cx="32" cy="34" r="6" /><path d="M42 29 H43" /></>,
   cooking: <><path d="M21 30 H43 V40 C43 43 41 45 38 45 H26 C23 45 21 43 21 40 Z M17 33 H21 M43 33 H47" /><path d="M27 26 C25 23 29 21.5 27 18 M32 26 C30 23 34 21.5 32 18 M37 26 C35 23 39 21.5 37 18" /></>,
   class: <><path d="M16 28 L32 20 L48 28 L32 36 Z" /><path d="M23 32 V40 C26 44 38 44 41 40 V32 M48 28 V39" /></>,
+  pingpong: <><path d="M22 36 C17 31 17 23 22 19.5 C27 16 34 17 38 21.5 C42 26 41 32 38 36 L33.5 34 L28 40 Z" /><path d="M31 37 L38 45" strokeWidth="4" /><circle cx="44" cy="40" r="2.5" /></>,
+  yoga: <><circle cx="32" cy="20" r="3.5" /><path d="M32 25 V35 M32 27 L21 36 M32 27 L43 36" /><path d="M32 35 C25 36 20 39 18 43 H46 C44 39 39 36 32 35 Z" /></>,
+  dance: <><circle cx="35" cy="19" r="3" /><path d="M34 24 L31 34 L38 39 L36 47 M31 34 L25 40 L18 41 M34 25 L43 22 L46 16 M34 26 L25 27 L21 22" /></>,
+  hike: <><circle cx="33" cy="19" r="3" /><path d="M32 24 L30 34 L36 39 L38 47 M30 34 L27 41 L22 47 M32 25 L38 31 L42 31" /><path d="M43 28 V47" /><path d="M29 24 C25 24 24 28 24 32 L29 33" /></>,
+  skate: <><path d="M17 30 C19 34 22 35 25 35 H39 C42 35 45 34 47 30" /><circle cx="26" cy="40" r="3" /><circle cx="38" cy="40" r="3" /><path d="M28 28 L36 21 M36 21 H31 M36 21 V26" /></>,
+  language: <><path d="M17 20 H36 V33 H26 L21 38 V33 H17 Z" /><path d="M40 27 H47 V40 H43 V45 L38 40 H30 V37" /><path d="M22 25 H31 M22 28.5 H28" /></>,
+  code: <><path d="M25 23 L16 32 L25 41 M39 23 L48 32 L39 41" /><path d="M35 19 L29 45" /></>,
+  writing: <><path d="M45 18 C33 19 24 28 22 41 C35 40 44 31 45 18 Z" /><path d="M36 27 L18 46" /><path d="M28 46 H44" /></>,
+  study: <><path d="M23 39 C19 36 18 31 19 27 C21 21 26 18 32 18 C38 18 43 21 45 27 C46 31 45 36 41 39 V43 H23 Z" /><path d="M32 43 V31 M32 31 L27 27 M32 31 L37 27" /><path d="M27 47 H37" /></>,
+  music: <><path d="M27 41 V22 L43 18 V37" /><ellipse cx="23.5" cy="41" rx="4" ry="3.2" /><ellipse cx="39.5" cy="37" rx="4" ry="3.2" /><path d="M27 27 L43 23" /></>,
+  meditate: <><path d="M32 22 C37 27 37 35 32 41 C27 35 27 27 32 22 Z" /><path d="M32 41 C25 41 19 36 18 28 C24 28 29 32 32 41 C35 32 40 28 46 28 C45 36 39 41 32 41 Z" /><path d="M24 46 H40" /></>,
+  hydrate: <><path d="M21 19 H43 L40 46 H24 Z" /><path d="M22.5 30 Q27 27 32 30 T41.5 30" /></>,
+  sleep: <><path d="M40 37 A14 14 0 1 1 28 18 A11.5 11.5 0 0 0 40 37 Z" /><path d="M37 19 H45 L37 28 H45" /></>,
+  rooted: <><path d="M32 17 V34" /><path d="M32 25 C26 25 22 22 21 17 C27 17 31 20 32 25 C33 20 37 17 43 17 C42 22 38 25 32 25 Z" /><path d="M18 34 H46" /><path d="M32 34 V47 M32 37 L24 44 M32 37 L40 44 M28 41 V46 M36 41 V46" /></>,
+  balance: <><path d="M32 18 V45 M24 45 H40 M19 24 H45" /><path d="M19 24 L14.5 35 H23.5 Z M45 24 L40.5 35 H49.5 Z" /></>,
+  spark: <><path d="M34 16 L22 34 H31 L29 48 L42 29 H33 Z" /></>,
+  tide: <><path d="M16 38 C20 38 21 24 31 21 C39 19 44 24 43 30 C41 27 36 27 35 31 C34 36 40 38 48 38" /><path d="M17 45 Q20.75 41.5 24.5 45 T32 45 T39.5 45 T47 45" /></>,
+  century: <><path d="M19 24 L23 21 V42" /><ellipse cx="32" cy="31.5" rx="4.5" ry="10.5" /><ellipse cx="43.5" cy="31.5" rx="4.5" ry="10.5" /><path d="M19 47 H47" /></>,
+  comeback: <><path d="M21 25 A14 14 0 1 1 18 34" /><path d="M20 16 L21 25 L30 25" /><path d="M32 40 V29 M27.5 33 L32 28.5 L36.5 33" /></>,
+  freedom: <><path d="M32 30 C27 22 20 20 15 22 C17 29 23 34 31 34 M32 30 C37 22 44 20 49 22 C47 29 41 34 33 34" /><path d="M32 30 V38 L27 46 M32 38 L37 46" /></>,
+  deep: <><path d="M15 32 C20 24 26 21 32 21 C38 21 44 24 49 32 C44 40 38 43 32 43 C26 43 20 40 15 32 Z" /><circle cx="32" cy="32" r="6" /><path d="M32 29 V32 L34.5 33.5" /></>,
+  nest: <><path d="M16 34 H48 C47 41 41 46 32 46 C23 46 17 41 16 34 Z" /><path d="M21 38 L43 42 M43 38 L21 42" strokeWidth="1.4" /><ellipse cx="27" cy="28" rx="4.5" ry="6" /><ellipse cx="37" cy="28" rx="4.5" ry="6" /></>,
+  ledger: <><path d="M21 18 H43 V46 H21 Z M26 18 V46" /><path d="M31 26 H38 M31 31 H38" /><path d="M31 38 L33.5 40.5 L38.5 35.5" /></>,
+  auditor: <><path d="M18 41 V23 L32 19 L46 23 V41 L32 45 Z M32 19 V45" /><path d="M22 28 L28 26.5 M22 33 L28 31.5 M36 26.5 L42 28 M36 31.5 L42 33" /></>,
 }
+// Solo el símbolo, para la barra junto al nombre (Showcase.jsx).
+export const BadgeIcon = ({ id }) => (
+  <span aria-hidden="true" className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-accent/10 text-accent">
+    <svg viewBox="12 12 40 40" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">{ICON[id]}</svg>
+  </span>
+)
+
 export default function BadgeMedal({ id, won, size = 56 }) {
   return (
     <span aria-hidden="true" className={`relative inline-block shrink-0 ${won ? 'text-accent' : 'text-slate-500 dark:text-slate-400'}`} style={{ width: `${size / 16}rem`, height: `${size / 16}rem` }}>
-      <svg viewBox="0 0 64 64" className={`block h-full w-full ${won ? 'fade-up' : ''}`} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <svg viewBox="0 0 64 64" className="block h-full w-full" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
         <path d="M32 3 L56 14 V38 L32 61 L8 38 V14 Z" fill="currentColor" fillOpacity={won ? 0.12 : 0.04} strokeOpacity={won ? 1 : 0.45} strokeDasharray={won ? undefined : '5 4'} />
         {won && <path d="M32 8.5 L51 17 V36 L32 54 L13 36 V17 Z" strokeWidth="1" strokeOpacity=".45" />}
         <g opacity={won ? 1 : 0.6}>{ICON[id]}</g>

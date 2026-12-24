@@ -1,54 +1,78 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { UserRound } from 'lucide-react'
 import { rankOf } from '../lib/level.js'
+import { useLive } from '../lib/stage.js'
 
-// Foto (o silueta) dentro del marco de su rango. Dibujo propio y geométrico: cada rango añade una pieza al anterior. Colores en
-// --rank-* (index.css): tono principal y brillo. `level` 0 u omitido: sin número (la cabecera lo dice en su etiqueta).
-const at = (r, deg) => { const a = (deg - 90) * (Math.PI / 180); return [60 + r * Math.cos(a), 60 + r * Math.sin(a)] }
-const pts = (list) => list.map(([r, d]) => at(r, d).map((v) => v.toFixed(2)).join(',')).join(' ')
-const ring = (n, r, turn = 0) => pts(Array.from({ length: n }, (_, i) => [r, (i / n) * 360 + turn]))
+// Foto (o silueta) dentro del escudo de su rango. Dibujo propio: una semilla que germina, echa plumas y despega; cada rango añade piezas al
+// anterior. Dos SVG: lo de atrás (alas, órbita, rayos) y lo de delante (aro, cresta, nivel). Colores en --rank-* (index.css).
+//   level 0 u omitido: sin número · alive: las alas respiran cuando se ve (lib/stage.js); solo en la cabecera del perfil
+// Por debajo de SMALL px se quitan nervaduras y filos: quedan la silueta y el color.
+const SMALL = 56
+const FLIP = 'matrix(-1 0 0 1 120 0)'
 const main = (a = 1) => `rgb(var(--rank) / ${a})`
 const hi = (a = 1) => `rgb(var(--rank-hi) / ${a})`
+const Pair = ({ children }) => <>{children}<g transform={FLIP}>{children}</g></>
 
-// Placa en el ángulo deg: un rombo alargado hacia fuera.
-const Spike = ({ deg, from = 46, to = 57, w = 6, fill = main() }) => <polygon points={pts([[to, deg], [(from + to) / 2, deg + w], [from, deg], [(from + to) / 2, deg - w]])} fill={fill} stroke={hi(0.8)} strokeWidth=".6" />
-// Ala angular a un lado (s: 1 derecha, -1 izquierda).
-const Wing = ({ s, r = 58, a = 0.85, low = 128 }) => <polygon points={pts([[47, s * 62], [r, s * 70], [r - 3, s * 92], [r, s * (low - 14)], [47, s * low], [50, s * 96]])} fill={main(a)} stroke={hi(0.7)} strokeWidth=".7" />
+// Plumas del lado derecho, de arriba abajo: [contorno, nervadura]
+const FEATHER = {
+  top: ['M88 30 C100 27 110 16 115 3 C119 21 115 38 101 50 Z', 'M97 38 C106 31 112 21 114.5 9'],
+  mid: ['M99 46 C108 42 114.5 33 118 22 C120.5 39 116 54 104 63 Z', 'M105 53 C111 47 115.5 38 117.5 29'],
+  low: ['M103 60 C110 57 115 51 118.5 43 C119.5 58 114 71 102 77 Z', 'M106 68 C111 64 115.5 57 117.5 50'],
+  leaf: ['M97 82 C105 79 112 81 118 87 C111 96 100 98 89 94 Z', 'M95 88 C102 86 109 86 114 87.5'],
+  tail: ['M88 92 C95 95 101 102 103 113 C92 113 82 108 77 99 Z', 'M85 97 C91 100 96 105 99 110'],
+}
+const Feather = ({ id, a, fine, light }) => <><path d={FEATHER[id][0]} fill={light ? hi(a) : main(a)} stroke={fine ? hi(0.85) : 'none'} strokeWidth="1" />{fine && <path d={FEATHER[id][1]} stroke={light ? main(0.8) : hi(0.7)} strokeWidth="1" />}</>
 
-const LAYERS = [
-  // 1 Hierro: aro octogonal fino
-  () => <><polygon points={ring(8, 49, 22.5)} stroke={main()} strokeWidth="1.6" /><polygon points={ring(8, 45.5, 22.5)} stroke={hi(0.3)} strokeWidth=".8" /></>,
-  // 2 Bronce: remates en los cuatro ejes
-  () => [0, 90, 270].map((d) => <Spike key={d} deg={d} from={46} to={55} w={7} />),
-  // 3 Plata: segundo aro y muescas
-  () => <><polygon points={ring(8, 53, 0)} stroke={main(0.7)} strokeWidth="1.4" />{[45, 135, 225, 315].map((d) => <Spike key={d} deg={d} from={48} to={55} w={3} fill={hi(0.9)} />)}</>,
-  // 4 Oro: alas
-  () => <><Wing s={1} /><Wing s={-1} /></>,
-  // 5 Platino: corona de tres puntas
-  () => <><Spike deg={0} from={46} to={60} w={8} fill={hi(0.85)} /><Spike deg={24} from={47} to={58} w={5} /><Spike deg={-24} from={47} to={58} w={5} /></>,
-  // 6 Esmeralda: facetas en el aro
-  () => Array.from({ length: 16 }, (_, i) => <polygon key={i} points={pts([[43.5, i * 22.5], [48.5, i * 22.5 + 11.25], [43.5, i * 22.5 + 22.5]])} fill={i % 2 ? main(0.75) : hi(0.55)} />),
-  // 7 Maestro: aro obsidiana con filo claro y puntas inferiores
-  () => <><polygon points={ring(16, 47)} stroke="rgb(var(--rank-core))" strokeWidth="6" /><polygon points={ring(16, 50.5)} stroke={hi()} strokeWidth="1.2" /><polygon points={ring(16, 43.5)} stroke={main()} strokeWidth="1.2" />{[150, 210].map((d) => <Spike key={d} deg={d} from={47} to={60} w={5} />)}</>,
-]
+// Aro con forma de semilla: más grueso abajo, donde acaba en punta. El hueco deja ver la foto.
+const SEED = 'M60 9.5 C88 9.5 109 32 109 59 C109 84 87 101 60 114 C33 101 11 84 11 59 C11 32 32 9.5 60 9.5 Z M60 17 A43 43 0 1 0 60 103 A43 43 0 1 0 60 17 Z'
+const CREST = 'M60 18 C52.5 13.5 52 6 60 0.5 C68 6 67.5 13.5 60 18 Z'
+const SPROUT = 'M67 15 C68.5 7 75 2.5 84 2.5 C83 11 77.5 17.5 70 18.5 Z'
 
-export default function ProfileFrame({ level, photo, size = 120, showLevel = false }) {
-  const rank = rankOf(level)
+function Back({ id, fine }) {
+  return (
+    <>
+      {id >= 7 && <g stroke={hi(0.9)} strokeWidth="2">{[-58, -42, -26, 26, 42, 58].map((d) => <path key={d} d="M60 12 L60 -3" transform={`rotate(${d} 60 60)`} />)}</g>}
+      {id >= 4 && <Pair><Feather id="top" a={0.75} fine={fine} light={id === 6} /></Pair>}
+      {id >= 3 && <Pair><Feather id="mid" a={0.85} fine={fine} /></Pair>}
+      {id >= 4 && <Pair><Feather id="low" a={0.95} fine={fine} light={id === 6} /></Pair>}
+      {id >= 2 && <Pair><Feather id="leaf" a={0.9} fine={fine} /></Pair>}
+      {id >= 6 && <Pair><Feather id="tail" a={0.85} fine={fine} light={id === 7} /></Pair>}
+      {id === 5 && <ellipse cx="60" cy="58" rx="59" ry="17" transform="rotate(-24 60 58)" stroke={hi()} strokeWidth={fine ? 2 : 3} />}
+    </>
+  )
+}
+
+function Front({ id, fine }) {
+  return (
+    <>
+      <path d={SEED} fillRule="evenodd" fill={id === 7 ? 'rgb(var(--rank-core))' : main()} stroke={id === 7 ? main() : hi(fine ? 0.7 : 0)} strokeWidth={id === 7 ? 2 : 1} />
+      {fine && id >= 3 && <Pair><path d="M66 108 C84 100 98 88 103.5 73" stroke={hi(0.85)} strokeWidth="1.4" /></Pair>}
+      {id >= 6 && <Pair><path d={SPROUT} fill={id === 7 ? hi() : main()} stroke={fine ? hi(0.85) : 'none'} strokeWidth="1" /></Pair>}
+      {id >= 2 && <path d={CREST} fill={hi()} stroke={main()} strokeWidth="1.2" />}
+      {id === 5 && <><circle cx="112" cy="34" r="5" fill={hi()} /><circle cx="8" cy="82" r="4" fill={main()} stroke={hi()} strokeWidth="1.2" /></>}
+    </>
+  )
+}
+
+export default function ProfileFrame({ level, photo, size = 120, showLevel = false, alive = false }) {
+  const ref = useRef(null)
+  const { id } = rankOf(level)
+  const fine = size >= SMALL
   const [broken, setBroken] = useState('') // una foto que no se puede leer deja la silueta, no el icono roto del navegador
   const show = photo && photo !== broken
-  // De menos a más: el Maestro sustituye las facetas; las alas quedan debajo del aro.
-  const order = [4, 1, 3, 2, 5, 6, 7].filter((n) => n <= rank.id && !(n === 6 && rank.id === 7))
+  useLive(ref, alive && id >= 3)
   return (
-    <span aria-hidden="true" data-rank={rank.id} className="rank relative inline-block shrink-0" style={{ width: `${size / 16}rem`, height: `${size / 16}rem` }}>
-      <span className="absolute inset-[15%] flex items-center justify-center overflow-hidden rounded-full bg-slate-100 text-slate-500 dark:bg-ink-800 dark:text-slate-400">
-        {show ? <img src={photo} alt="" className="h-full w-full object-cover" draggable="false" onError={() => setBroken(photo)} /> : <UserRound className="!h-1/2 !w-1/2" strokeWidth={1.5} />}
+    <span ref={ref} aria-hidden="true" data-rank={id} className="rank relative inline-block shrink-0" style={{ width: `${size / 16}rem`, height: `${size / 16}rem` }}>
+      <svg viewBox="0 0 120 120" className="rank-wings absolute inset-0 h-full w-full overflow-visible" fill="none" strokeLinejoin="round" strokeLinecap="round"><Back id={id} fine={fine} /></svg>
+      <span className="absolute inset-[14%] flex items-center justify-center overflow-hidden rounded-full bg-slate-100 text-slate-500 dark:bg-ink-800 dark:text-slate-400">
+        {show ? <img src={photo} alt="" decoding="async" className="h-full w-full object-cover" draggable="false" onError={() => setBroken(photo)} /> : <UserRound className="!h-1/2 !w-1/2" strokeWidth={1.5} />}
       </span>
-      <svg viewBox="0 0 120 120" className="relative block h-full w-full" fill="none" strokeLinejoin="round">
-        {order.map((n) => <g key={n}>{LAYERS[n - 1]()}</g>)}
+      <svg viewBox="0 0 120 120" className="relative block h-full w-full" fill="none" strokeLinejoin="round" strokeLinecap="round">
+        <Front id={id} fine={fine} />
         {showLevel && (
           <g>
-            <path d="M42 101 L48 93 H72 L78 101 L72 116 H48 Z" fill="rgb(var(--rank-core))" stroke={main()} strokeWidth="2" />
-            <text x="60" y="110" textAnchor="middle" fontSize="15" fontWeight="600" fill="#F0F4FF">{level}</text>
+            <path d="M60 88 C70 88 80 92 84 99 C80 110 71 116 60 119 C49 116 40 110 36 99 C40 92 50 88 60 88 Z" fill="rgb(var(--rank-core))" stroke={main()} strokeWidth="2" />
+            <text x="60" y="108" textAnchor="middle" fontSize="15" fontWeight="600" fill="#F0F4FF">{level}</text>
           </g>
         )}
       </svg>

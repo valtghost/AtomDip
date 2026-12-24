@@ -6,10 +6,12 @@ import MediaTools from './social/MediaTools.jsx'
 import Partners from './social/Partners.jsx'
 import Username from './social/Username.jsx'
 import { useImage } from './social/images.js'
+import { BadgeBar, StreakChip } from './Showcase.jsx'
 import { plainBtn } from './cloud/status.js'
 import { controlStreak, EVIDENCE_DAYS } from '../lib/financeStats.js'
 import { badgeList, habitStreaks, liveBadges } from '../lib/progress.js'
 import { CLEAN_NOTE } from '../lib/quit.js'
+import { useOnStage } from '../lib/stage.js'
 
 const PHOTO_NOTE = 'La foto (de un GIF, su primer fotograma) se reduce en este dispositivo y va en tus respaldos.'
 const PHOTO_CLOUD = ' También se copia en tu cuenta: quien administra la base de datos podría verla. No se envía a Dipas ni a ninguna IA.'
@@ -30,8 +32,9 @@ export default function ProfileView({ profile, stats, habits, completions, archi
   const { today } = metrics
   const { level, view } = profile
   const [msg, setMsg] = useState(null) // { tone, text }
-  const gif = useImage(social.gif)
-  const banner = useImage(social.banner)
+  const [stage, onStage] = useOnStage()
+  const gif = useImage(social.gif, !onStage)
+  const banner = useImage(social.banner, !onStage)
   const streaks = useMemo(() => habitStreaks({ habits, completions, archive, purged, today }), [habits, completions, archive, purged, today])
   const money = useMemo(() => controlStreak(finance, closings, today), [finance, closings, today])
   const live = useMemo(() => liveBadges({ habits, completions, archive, slips, purged, stats: closings, today, finance, investments, goals, timers: view.focus }), [habits, completions, archive, slips, purged, closings, today, finance, investments, goals, view.focus])
@@ -39,22 +42,24 @@ export default function ProfileView({ profile, stats, habits, completions, archi
   const top = streaks[0]
   const slippedToday = !!slips[today] && metrics.quits.some((q) => q.today > 0 && (q.kind === 'quit_strict' || q.over > 0))
   const cards = [
-    { name: 'Global', n: metrics.streak, best: metrics.best, note: 'Días con todo lo programado cumplido. Los días libres no la rompen.' },
-    { name: 'De hábito', n: top?.days || 0, best: streaks.reduce((a, s) => Math.max(a, s.best), 0), note: top ? `La más larga ahora: ${top.name}. Cuenta las veces que tocaba.` : 'Veces seguidas que cumples un mismo hábito cuando toca.' },
-    { name: 'Limpia', n: slippedToday ? 0 : profile.clean.current, best: profile.clean.best, note: profile.clean.active ? `Días sin recaídas y dentro de tus límites. ${CLEAN_NOTE}` : 'Días sin recaídas y dentro del límite. Empieza al crear un hábito a dejar o moderar.' },
-    { name: 'Financiera', n: money.current, best: money.best, note: `Días dentro de lo asignado a Necesidades y Gustos, sin gastar más de lo que entró. Se pausa si pasas ${EVIDENCE_DAYS} días sin anotar nada.` },
+    { kind: 'global', name: 'Global', n: metrics.streak, best: metrics.best, note: 'Días con todo lo programado cumplido. Los días libres no la rompen.' },
+    { kind: 'habit', name: 'De hábito', n: top?.days || 0, best: streaks.reduce((a, s) => Math.max(a, s.best), 0), note: top ? `La más larga ahora: ${top.name}. Cuenta las veces que tocaba.` : 'Veces seguidas que cumples un mismo hábito cuando toca.' },
+    { kind: 'clean', name: 'Limpia', n: slippedToday ? 0 : profile.clean.current, best: profile.clean.best, note: profile.clean.active ? `Días sin recaídas y dentro de tus límites. ${CLEAN_NOTE}` : 'Días sin recaídas y dentro del límite. Empieza al crear un hábito a dejar o moderar.' },
+    { kind: 'money', name: 'Financiera', n: money.current, best: money.best, note: `Días dentro de lo asignado a Necesidades y Gustos, sin gastar más de lo que entró. Se pausa si pasas ${EVIDENCE_DAYS} días sin anotar nada.` },
   ]
+  const running = cards[0].n > 0 ? cards[0] : cards.reduce((a, x) => (x.n > a.n ? x : a)) // junto al nombre: la global (la que ven otros) o, sin ella, la más larga
   return (
     <section className="space-y-6">
       <h1 className="page-title">Perfil</h1>
       {social.status === 'none' && <p className="text-xs muted">Esta instalación no tiene cuentas: tu perfil vive solo en este navegador.</p>}
 
-      <Hero level={level.level} photo={gif || profile.photo} banner={banner}
+      <Hero stage={stage} level={level.level} photo={gif || profile.photo} banner={banner}
         tools={<MediaTools social={social} has={{ avatar: !!profile.photo, banner: !!social.banner }} signedIn={signedIn} onMessage={setMsg} />}>
         <div className="space-y-3">
           <div>
             <NameField title name={profile.name} onSave={profile.saveName} />
             {social.me && <p className="break-all text-sm muted">@{social.me.username}</p>}
+            <div className="mt-2 flex flex-wrap items-center gap-2"><StreakChip kind={running.kind} days={running.n} /><BadgeBar ids={badges.filter((b) => b.on).map((b) => b.id)} /></div>
           </div>
           <LevelInfo level={level} small={!!profile.name} />
           {msg && <p role={msg.tone === 'error' ? 'alert' : 'status'} className={`text-sm ${{ ok: 'text-ok', warn: 'text-warn', error: 'text-danger' }[msg.tone]}`}>{msg.text}</p>}

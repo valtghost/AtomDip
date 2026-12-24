@@ -9,7 +9,7 @@
 //            + 3 si hay hábitos a dejar o moderar y el día terminó limpio (uno o diez: 3)
 //   mes:     cierre de Hábitos 150 (85 % o más) o 75 (70 % o más); el de Finanzas, 100 o 50
 //   metas:   los 100 puntos que ya daba cumplirla a tiempo; 3 al mes como mucho y con 7 días o más desde que se creó
-//   insignias: 250 cada una; Año de hierro, 500
+//   insignias: lo que diga cada una en badges.js (500, 250, 50 o 0: las que cuentan algo que ya da XP no suman otra vez)
 export const DAY_XP = 20
 export const CLEAN_XP = 3
 export const STREAK_XP = [[180, 8], [90, 6], [30, 4], [7, 2]]
@@ -34,9 +34,10 @@ export function levelOf(total) {
 }
 
 // Rango según el nivel. `id` da los colores (--rank-* en index.css) y el dibujo del marco (ProfileFrame.jsx).
+// Nombres propios de AtomDip: algo que germina, echa plumas y despega. No usar metales ni piedras: son los rangos de otros juegos.
 export const RANKS = [
-  { id: 1, min: 1, name: 'Hierro / Acero' }, { id: 2, min: 5, name: 'Bronce / Cobre' }, { id: 3, min: 10, name: 'Plata / Titanio' },
-  { id: 4, min: 20, name: 'Oro / Ámbar' }, { id: 5, min: 35, name: 'Platino / Cian' }, { id: 6, min: 50, name: 'Esmeralda / Jade' }, { id: 7, min: 75, name: 'Maestro / Obsidiana Neón' },
+  { id: 1, min: 1, name: 'Germen' }, { id: 2, min: 5, name: 'Brote' }, { id: 3, min: 10, name: 'Pluma' },
+  { id: 4, min: 20, name: 'Vuelo' }, { id: 5, min: 35, name: 'Órbita' }, { id: 6, min: 50, name: 'Aurora' }, { id: 7, min: 75, name: 'Cenit' },
 ]
 export const rankOf = (level) => RANKS.findLast((r) => level >= r.min) || RANKS[0]
 
@@ -53,12 +54,12 @@ export const closingXp = (kind, pct) => CLOSING_XP[kind].find(([min]) => pct >= 
 // `id` da el color (--tier-* en index.css) y el dibujo del emblema (StreakEmblem.jsx). Los nombres se muestran siempre: el tramo no
 // depende solo del color.
 export const TIERS = [
-  { id: 1, min: 1, name: 'Acero' }, { id: 2, min: 7, name: 'Cian' }, { id: 3, min: 30, name: 'Índigo' }, { id: 4, min: 90, name: 'Oro' }, { id: 5, min: 180, name: 'Élite' },
+  { id: 1, min: 1, name: 'Inicio' }, { id: 2, min: 7, name: 'Constancia' }, { id: 3, min: 30, name: 'Élite' }, { id: 4, min: 180, name: 'Leyenda' },
 ]
-// -> { id, name, min } (id 0: sin racha) + next: { name, days: los que faltan } o null
+// -> { id, name, min } (id 0: sin racha) + next: { name, days: los que faltan } o null + grow: cuánto se avanzó dentro del tramo (0 a 1)
 export function tierOf(days) {
   const n = Math.max(0, Math.floor(days) || 0)
   const tier = TIERS.findLast((t) => n >= t.min) || { id: 0, min: 0, name: 'Sin racha' }
   const next = TIERS[tier.id]
-  return { ...tier, next: next ? { name: next.name, days: next.min - n } : null }
+  return { ...tier, next: next ? { name: next.name, days: next.min - n } : null, grow: next ? (n - tier.min) / (next.min - tier.min) : 1 }
 }

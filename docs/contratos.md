@@ -270,17 +270,27 @@ Lo que tenga fecha futura no cuenta. Consecuencia: si se corrige un día pasado 
 | Cierre de Hábitos | 150 (≥ 85 %) o 75 (≥ 70 %), con 15 actividades o 15 días de un hábito a dejar |
 | Cierre de Finanzas | 100 (≥ 85 %) o 50 (≥ 70 %) |
 | Meta a tiempo | los mismos 100 puntos, sin sumarse aparte; 7 días o más desde que se creó y 3 al mes |
-| Insignia | 250; Año de hierro, 500; las 15 de actividad añadidas en la 13, 50 (750 en total: valen también por lo ya hecho) |
+| Insignia | 250; Año de hierro, 500; las 28 de actividad y las 2 de anotar movimientos, 50 (valen también por lo ya hecho); las 9 que cuentan algo que ya da XP, 0 |
 
 **Rachas.** Global: la de Estadísticas (los días libres no rompen). De hábito (`habitRuns`): veces seguidas que tocaba. Limpia (`cleanStreak`): días
 terminados sin recaída y dentro del límite. Financiera (`controlStreak`): días en que el ciclo sigue dentro de Necesidades y Gustos sin
-gastar más de lo que entró; exige ingresos en el ciclo y un movimiento a mano en los últimos 7 días, y si no, **queda en pausa**. Tramos: 1, 7, 30, 90 y
-180 días. Las de un año borrado siguen en la marca (`purged.runs`, `clean`, `run`).
+gastar más de lo que entró; exige ingresos en el ciclo y un movimiento a mano en los últimos 7 días, y si no, **queda en pausa**. Tramos (`TIERS`): Inicio 1, Constancia 7,
+Élite 30 y Leyenda 180; los extras de XP siguen en 7, 30, 90 y 180. Las de un año borrado siguen en la marca (`purged.runs`, `clean`, `run`).
 
 **Insignias.** «1 mes» es un ciclo de cierre completo y terminado. Lectura y gym: el hábito, carpeta o subtarea existió todo el ciclo con ese nombre, 8 veces
-programadas o más y 85 %. Las demás actividades (`activities.js`) suelen ser semanales: bastan 4 veces programadas, que al 85 % son todas. Cada nombre
+programadas o más y 85 % (igual lo demás que se hace a diario, `minTimes`). Las semanales (`activities.js`): bastan 4 veces programadas, que al 85 % son todas. Cada nombre
 da **una sola** actividad, la primera de la tabla que encaje (de concreta a genérica); encargos («pagar el gym») y ocio pasivo («ver fútbol») no cuentan. Economista: 50/30/20 literal, con gastos a mano en 8 días. Arquitecto: 14 días seguidos con un temporizador
 de 10 minutos o más que llegó a cero; se registra **desde esta versión**, porque antes no se guardaba. Todas se conceden al día siguiente.
+
+**Segundo catálogo** (24 más; reglas para añadir otras):
+- **Nada falseable hacia atrás**: solo cuenta lo que se marca el mismo día (hábitos, recaídas, temporizadores), metas con `createdAt` inmutable, o movimientos a mano con `createdAt` del
+  mismo día que `date` (`notedDays`). Un cierre de Finanzas o un gasto con fecha pasada no sirven.
+- **Sin XP doble**: si lo que cuenta ya da XP (racha, día limpio, meta, varios hábitos en un ciclo), vale 0.
+- **Actividades nuevas, al final de la tabla**: lo que ya encajaba en una anterior («clase de guitarra» es aula) no cambia, y así ningún ciclo pasado da dos.
+- **Al final de `BADGES`**: `BASE_IDS` son las 23 primeras, las que admite una base de datos sin el SQL nuevo. Icono en `BadgeMedal.jsx` y `CHECK` en `schema.sql`.
+- Pasan por `habitsSince`, `moneySince` y `earnedSince` como las demás (sección 17).
+
+**Rangos** (`RANKS`): Germen, Brote, Pluma, Vuelo, Órbita, Aurora, Cenit. Nombres y dibujos propios; no usar escalas de metales y gemas, que son las de otros juegos.
 
 **Nombre** (`name? { text, at }`, `text: ''` = se quitó; gana el último cambio). Opcional, una línea de hasta 40 caracteres (`cleanName`). Al crear la cuenta
 viaja en `user_metadata.name` y se aplica en el primer inicio; por sí solo no provoca preguntas al sincronizar, y el de otra cuenta no se hereda.
@@ -296,7 +306,9 @@ con el navegador libre. Los hábitos siguen guardándose en el momento: aplazarl
 
 **Selección múltiple** (`selection.js`, `HabitManager.jsx`): `deleteHabits(ids)` aplica `applyDelete` a cada uno en una sola escritura.
 
-**Movimiento.** Solo `opacity`, `transform` y `translate`; lo vigila `tests/motion.test.js`.
+**Movimiento.** Solo `opacity`, `transform` y `translate`, también en los `@keyframes`; lo vigila `tests/motion.test.js`. Toda animación sin fin va dentro de `[data-live]`, que pone `stage.js`:
+a la vista, sin `[data-overlay]` encima, pestaña visible y seis a la vez (`MAX_LIVE`), con tres capas como mucho. Se anima el `<svg>` entero, nunca una parte de dentro. Un GIF pasa por
+`useImage(blob, !visible)` con `useOnStage`: fuera de escena, su primer fotograma.
 
 ## 13. Deudas (`debts.js`, `useDebts.js`, `dipas/debting.js`)
 
@@ -329,7 +341,8 @@ hay dos cifras que puedan contradecirse y sincronizar dos veces no duplica nada.
 
 - **Datos**: `public_profiles` (`username`, `level`, `streak`, `badges`, `avatar`, `banner`, `media_id`) y `partners` (`owner`, `partner`). `CHECK` de formato,
   rango y catálogo; `UNIQUE` sobre `username`, que solo admite minúsculas. **Al añadir una insignia** hay que añadirla al `CHECK` y volver a ejecutar el SQL (lo
-  vigila `tests/social.test.js`).
+  vigila `tests/social.test.js`). Sin ejecutarlo, el `CHECK` responde 23514 y `withBadges` (`remote.js`) publica nivel, racha y las `BASE_IDS`; la ficha queda `partial` y no se
+  insiste hasta la próxima sesión.
 - **Quién lee qué**: por tabla, cada quien solo su ficha; `partners`, nadie (contiene `user_id`). De otros, solo por `find_profile(nombre exacto)` y `my_partners()`,
   `security definer` con `search_path` vacío, que devuelven seis columnas. `anon`, nada. Lo interno vive en `atomdip_private`, que la API no publica.
 - **Nombre**: al cambiarlo o borrar la ficha, el anterior pasa a `username_holds` 90 días. Tres reservas como mucho. Un candado por nombre evita que otro lo tome

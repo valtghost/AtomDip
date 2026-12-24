@@ -5,7 +5,7 @@ import Fill from './Fill.jsx'
 import ProfileFrame from './ProfileFrame.jsx'
 import StreakEmblem from './StreakEmblem.jsx'
 import { fmtOnce } from '../lib/habits.js'
-import { CATEGORIES } from '../lib/badges.js'
+import { BADGES, CATEGORIES } from '../lib/badges.js'
 import { CLOSING_XP, CLEAN_XP, DAY_XP, GOAL_DAYS, GOALS_PER_MONTH, RANKS, STREAK_XP, tierOf } from '../lib/level.js'
 import { REWARD } from '../lib/goals.js'
 
@@ -31,7 +31,7 @@ export function LevelInfo({ level, small }) {
   )
 }
 
-// cards: las cuatro rachas { name, n, best, note }. rows: la de cada hábito (habitStreaks).
+// cards: las cuatro rachas { kind, name, n, best, note }. rows: la de cada hábito (habitStreaks).
 export function Streaks({ cards, rows }) {
   return (
     <section className="space-y-3">
@@ -50,7 +50,7 @@ export function Badges({ badges }) {
         <h2 className="section-title">Insignias</h2>
         <span className="text-xs tabular-nums muted">{badges.filter((b) => b.on).length} de {badges.length}</span>
       </div>
-      <p className="text-xs muted">Se ganan solas con lo que ya hiciste y no se pierden. Un «ciclo» es un mes completo según tu día de cierre. Cada hábito cuenta para una sola insignia, la más concreta: «clase de tenis» es tenis.</p>
+      <p className="text-xs muted">Se ganan solas con lo que ya hiciste y no se pierden. Un «ciclo» es un mes completo según tu día de cierre. Cada hábito cuenta para una sola insignia de actividad, la más concreta: «clase de tenis» es tenis.</p>
       {CATEGORIES.map(([cat, title]) => {
         const list = badges.filter((b) => b.cat === cat)
         return (
@@ -67,7 +67,7 @@ export function Badges({ badges }) {
 export function Frames({ level }) {
   return (
     <section className="space-y-3">
-      <h2 className="section-title">Marcos</h2>
+      <h2 className="section-title">Escudos</h2>
       <ul className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7">
         {RANKS.map((r) => {
           const on = level.level >= r.min
@@ -97,6 +97,8 @@ function Drawer({ title, children }) {
   )
 }
 
+const worth = (xp) => BADGES.filter((b) => b.xp === xp)
+const BADGE_XP = `Año de hierro, +500; ${worth(250).map((b) => b.name).join(', ')}, +250 cada una; las de actividades y las de anotar movimientos, +50. Las que cuentan algo que ya da XP (rachas, días limpios, metas de ahorro) no suman otra vez.`
 const pair = (k) => CLOSING_XP[k].map(([min, xp]) => `+${xp} desde ${min} %`).join(' o ')
 export function XpInfo({ level }) {
   const { parts } = level
@@ -104,7 +106,7 @@ export function XpInfo({ level }) {
     ['Días', parts.days, `Hasta ${DAY_XP} por día según la parte cumplida de lo programado: crear más hábitos no da más. Con el día completo, tu racha global suma de +${STREAK_XP.at(-1)[1]} a +${STREAK_XP[0][1]}; un día limpio, +${CLEAN_XP}.`],
     ['Meses cerrados', parts.closings, `Hábitos: ${pair('habits')}. Finanzas: ${pair('finance')}.`],
     ['Metas a tiempo', parts.goals, `Los ${REWARD} puntos de cada meta, sin sumarse aparte. Hasta ${GOALS_PER_MONTH} al mes, cumplidas ${GOAL_DAYS} días o más después de crearlas.`],
-    ['Insignias', parts.badges, '+250 cada una; Año de hierro, +500; las de deportes, hobbys y estudio (salvo Gym bro y Lector habitual), +50.'],
+    ['Insignias', parts.badges, BADGE_XP],
   ]
   return (
     <Drawer title="De dónde sale tu XP">
@@ -121,11 +123,11 @@ export function XpInfo({ level }) {
   )
 }
 
-function StreakCard({ name, n, best, note }) {
+function StreakCard({ kind, name, n, best, note }) {
   const t = tierOf(n)
   return (
     <li className="card flex gap-4 px-4 py-4">
-      <StreakEmblem days={n} size={68} />
+      <StreakEmblem kind={kind} days={n} size={68} />
       <div className="min-w-0 flex-1">
         <h3 className="text-sm muted">{name}</h3>
         <p className="text-lg font-semibold tabular-nums">{days(n)}</p>
@@ -142,7 +144,7 @@ function HabitStreaks({ rows }) {
       <ul className="space-y-2.5">
         {rows.map((r) => (
           <li key={r.id} className="flex items-center gap-3 text-sm">
-            <StreakEmblem days={r.days} size={32} still />
+            <StreakEmblem kind="habit" days={r.days} size={32} still />
             <span className="min-w-0 flex-1 truncate">{r.name}</span>
             <span className="shrink-0 text-right text-xs tabular-nums"><span className="font-medium">{r.days}</span><span className="muted"> · {tierOf(r.days).name} · máx. {r.best}</span></span>
           </li>
