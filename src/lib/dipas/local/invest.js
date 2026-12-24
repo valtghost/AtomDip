@@ -80,9 +80,10 @@ function next(p) {
   if (!p.id) return ask(p, 'choice')
   if (p.amount == null) return ask(p, 'amount')
   const date = p.date ? { date: p.date } : {}
+  const meta = p.picked ? { picked: p.id } : {}
   return p.op === 'close'
-    ? tool('propose_close_investment', { id: p.id, sale_amount: p.amount / 100, ...date }, {}, 'Revisa las cuentas en la tarjeta y confirma para terminarla.')
-    : tool('propose_investment_return', { id: p.id, amount: p.amount / 100, ...date }, {}, 'Revisa la tarjeta: se registra como ingreso extra vinculado a esa inversión.')
+    ? tool('propose_close_investment', { id: p.id, sale_amount: p.amount / 100, ...date }, meta, 'Revisa las cuentas en la tarjeta y confirma para terminarla.')
+    : tool('propose_investment_return', { id: p.id, amount: p.amount / 100, ...date }, meta, 'Revisa la tarjeta: se registra como ingreso extra vinculado a esa inversión.')
 }
 
 export function handleInvest(r, env) {
@@ -100,10 +101,9 @@ export function handleInvest(r, env) {
 // Respuesta a la pregunta pendiente, o null.
 export function fillInvest(p, body, c, env) {
   if (p.need === 'choice') {
-    const alive = p.options.filter((o) => (env.investments || []).some((i) => i.id === o.id))
-    const hits = matchInvestments(body, alive)
-    const r = hits.length === 1 ? { picked: hits } : chooseOptions(alive, body, c)
-    return r?.picked?.length === 1 ? next({ ...p, id: r.picked[0].id, name: r.picked[0].name }) : null
+    const hits = matchInvestments(body, p.options) // la lista tal como se mostró: el número no se corre si una ya no está
+    const one = hits.length === 1 ? hits : chooseOptions(p.options, body, c)?.picked
+    return one?.length === 1 && (env.investments || []).some((x) => x.id === one[0].id) ? next({ ...p, id: one[0].id, name: one[0].name, picked: true }) : null
   }
   if (p.op === 'close' && /^(?:0|cero|nada|no\s+recibi\s+nada)$/.test(c)) return next({ ...p, amount: 0 })
   const amounts = incomeAmounts(digitize(body), fromKey(env.today))

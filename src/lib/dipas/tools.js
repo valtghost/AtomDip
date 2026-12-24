@@ -1264,7 +1264,7 @@ function currencyGuard(name, { turnText = '', userText = '', finance }) {
 }
 
 // ---------- Ejecutor ----------
-// ctx: { getRecentIncome() (opcional: ver recentIncome en spending.js), getTurnText() (opcional: mensaje del usuario de este turno), getUserText() (opcional: últimos mensajes del usuario, para respetar títulos entre comillas), getHabits(), getArchive() (opcional), getCompletions(), isDone(id, date), getFinance(), getInvestments(), getDebts() y quoteOf(inv) (opcionales), getToday(), getStats(): { habits, completions, archive, slips, finance, today, stats } } — se leen en cada llamada (datos actuales).
+// ctx: { getRecentIncome() (opcional: ver recentIncome en spending.js), getTurnText() (opcional: mensaje del usuario de este turno), getUserText() (opcional: últimos mensajes del usuario, para respetar títulos entre comillas), getHabits(), getArchive() (opcional), getCompletions(), isDone(id, date), getFinance(), getInvestments(), getDebts() y quoteOf(inv) (opcionales), getPicked() (opcional: id que el usuario eligió de una lista de Local en este turno), getToday(), getStats(): { habits, completions, archive, slips, finance, today, stats } } — se leen en cada llamada (datos actuales).
 // Devuelve { type: 'result', content, isError } o { type: 'proposal', proposal }.
 export function createToolRunner(ctx) {
   const err = (message) => ({ type: 'result', content: { error: message }, isError: true })
@@ -1282,9 +1282,9 @@ export function createToolRunner(ctx) {
       if (flow) return err(flow)
       const spend = spendGuard(name, input, { turnText: ctx.getTurnText?.(), userText: ctx.getUserText?.(), today, finance: ctx.getFinance() })
       if (spend) return err(spend)
-      const invest = investGuard(name, input, { turnText: ctx.getTurnText?.(), userText: ctx.getUserText?.(), today, investments: investments() })
+      const invest = investGuard(name, input, { turnText: ctx.getTurnText?.(), userText: ctx.getUserText?.(), today, investments: investments(), picked: ctx.getPicked?.() })
       if (invest) return err(invest)
-      const debt = debtGuard(name, input, { turnText: ctx.getTurnText?.(), userText: ctx.getUserText?.(), today, debts: debts(), finance: ctx.getFinance() })
+      const debt = debtGuard(name, input, { turnText: ctx.getTurnText?.(), userText: ctx.getUserText?.(), today, debts: debts(), finance: ctx.getFinance(), picked: ctx.getPicked?.() })
       if (debt) return err(debt)
       const money = currencyGuard(name, { turnText: ctx.getTurnText?.(), userText: ctx.getUserText?.(), finance: ctx.getFinance() })
       if (money) return err(money)

@@ -110,17 +110,15 @@ export function paymentOps(proposal, debts, finance, today) {
 }
 
 // Salvaguarda en código frente a los modelos: la deuda y el monto los dice el usuario, y un abono no entra como un gasto suelto.
-export function debtGuard(name, input, { turnText = '', userText = '', today, debts = NONE, finance }) {
+export function debtGuard(name, input, { turnText = '', userText = '', today, debts = NONE, finance, picked = '' }) {
   if (name !== 'propose_expense' && name !== 'propose_debt_payment') return ''
   const active = activeDebts(debts, finance, today).map((x) => x.debt)
   if (name === 'propose_expense') return parseDebt(turnText, fromKey(today), active)?.op === 'pay' ? 'Es un abono a una deuda: usa propose_debt_payment con su id (get_debts).' : ''
   const recent = `${userText}\n${turnText}`.split('\n').slice(-6).join(' ; ')
-  if (active.length > 1) {
+  // picked: id que el usuario eligió de la lista numerada de Local (ver investGuard).
+  if (active.length > 1 && !(picked && picked === input?.id)) {
     // Lo último que nombró manda. Si nombró varias a la vez, no se elige.
-    let named = `${userText}\n${turnText}`.split('\n').slice(-6).reverse().map((l) => matchNames(l, active)).find((l) => l.length) || []
-    // «2» responde a la lista numerada que mostró Local, en este mismo orden.
-    const n = /^\s*(?:(?:la|el|opci[oó]n)\s+)?(\d{1,2})\s*$/i.exec(turnText)
-    if (n && named.length !== 1) named = [(named.length ? named : active)[n[1] - 1]].filter(Boolean)
+    const named = `${userText}\n${turnText}`.split('\n').slice(-6).reverse().map((l) => matchNames(l, active)).find((l) => l.length) || []
     if (named.length !== 1 || named[0].id !== input?.id) return `Hay varias deudas activas (${active.slice(0, 10).map((d) => d.name).join('; ')}): pregunta a cuál, no elijas tú.`
   }
   const bare = withoutNames(recent, active)

@@ -95,8 +95,9 @@ export function closeOps(proposal, investments, finance, today) {
 }
 
 const TOOLS = new Set(['propose_investment_return', 'propose_close_investment'])
+// picked: id que el usuario eligió de la lista numerada de Local. Un número suelto ante un modelo no vale: no se sabe qué lista vio.
 // Salvaguarda en código frente a los modelos: el monto y la inversión los dice el usuario, y un retorno no entra como un ingreso suelto.
-export function investGuard(name, input, { turnText = '', userText = '', today, investments = NONE }) {
+export function investGuard(name, input, { turnText = '', userText = '', today, investments = NONE, picked = '' }) {
   const active = investments.items.filter((i) => i.status === 'active')
   if (name === 'propose_extra_income') {
     const told = active.length ? parseInvest(turnText, fromKey(today), active) : null
@@ -104,7 +105,7 @@ export function investGuard(name, input, { turnText = '', userText = '', today, 
   }
   if (!TOOLS.has(name)) return ''
   const recent = `${userText}\n${turnText}`.split('\n').slice(-6).join(' ; ')
-  if (active.length > 1 && !matchInvestments(recent, active).some((i) => i.id === input?.id)) return `Hay varias inversiones activas (${active.slice(0, 10).map((i) => i.name).join('; ')}): pregunta cuál, no elijas tú.`
+  if (active.length > 1 && !(picked && picked === input?.id) && !matchInvestments(recent, active).some((i) => i.id === input?.id)) return `Hay varias inversiones activas (${active.slice(0, 10).map((i) => i.name).join('; ')}): pregunta cuál, no elijas tú.`
   const amount = name === 'propose_close_investment' ? input?.sale_amount : input?.amount
   if (amount == null) return ''
   if (Number(amount) === 0) return /\b(?:0|cero|nada|perdi(?:o|do)?)\b/i.test(recent.normalize('NFD').replace(/[\u0300-\u036f]/g, '')) ? '' : 'El usuario no dijo que no cobró nada: pregúntale cuánto recibió al venderla.'

@@ -125,3 +125,11 @@ test('historial: la tarjeta se guarda y se resume; datos dañados se descartan',
   assert.match(summarizeProposal({ ...proposal, status: 'pending' }), /abono.*Laptop/)
   assert.match(formatProposalResult({ abono: { deuda: 'Laptop', monto: 'S/ 100.00', resumen: 'Te faltan S/ 1,100.00' } }), /Listo: registré el abono/)
 })
+
+test('varias: el número elige la deuda aunque el monto llegue después; para un modelo no basta', () => {
+  const p = say(two, 'aboné a mi deuda', '2', '50').proposal.items[0]
+  assert.deepEqual([p.id, p.amount], ['d2', 5000])
+  assert.match(run(two, 'aboné 100 a mi deuda\n2', 'propose_debt_payment', { id: 'd2', amount: 100 }).content.error, /varias deudas/)
+  const byModel = runner([], 'aboné 100 a mi deuda\n2', finance, '2', inv, two)('propose_debt_payment', { id: 'd2', amount: 100 })
+  assert.match(byModel.content.error, /varias deudas/)
+})

@@ -62,7 +62,7 @@ const ask = (p, need) => { const q = { ...p, kind: 'debt', need }; return { ask:
 function next(p) {
   if (!p.id) return ask(p, 'choice')
   if (p.amount == null && (!p.pay || p.multiple)) return ask(p, 'amount')
-  return tool('propose_debt_payment', { id: p.id, ...(p.amount != null ? { amount: p.amount / 100 } : { pay: p.pay }), ...(p.date ? { date: p.date } : {}) }, {}, 'Revisa qué cambia en la tarjeta y confirma para registrar el abono.')
+  return tool('propose_debt_payment', { id: p.id, ...(p.amount != null ? { amount: p.amount / 100 } : { pay: p.pay }), ...(p.date ? { date: p.date } : {}) }, p.picked ? { picked: p.id } : {}, 'Revisa qué cambia en la tarjeta y confirma para registrar el abono.')
 }
 
 export function handleDebt(r, env) {
@@ -79,10 +79,9 @@ export function handleDebt(r, env) {
 // Respuesta a la pregunta pendiente, o null.
 export function fillDebt(p, body, c, env) {
   if (p.need === 'choice') {
-    const alive = p.options.filter((o) => (env.debts || []).some((d) => d.id === o.id))
-    const hits = matchNames(body, alive)
-    const r = hits.length === 1 ? { picked: hits } : chooseOptions(alive, body, c)
-    return r?.picked?.length === 1 ? next({ ...p, id: r.picked[0].id, name: r.picked[0].name }) : null
+    const hits = matchNames(body, p.options) // la lista tal como se mostró: el número no se corre si una ya no está
+    const one = hits.length === 1 ? hits : chooseOptions(p.options, body, c)?.picked
+    return one?.length === 1 && (env.debts || []).some((x) => x.id === one[0].id) ? next({ ...p, id: one[0].id, name: one[0].name, picked: true }) : null
   }
   if (/^(?:(?:solo\s+)?(?:la|una|mi)\s+)?cuota$/.test(c)) return next({ ...p, pay: 'installment', multiple: false })
   if (/^(?:todo|toda|todo\s+lo\s+que\s+falta|completa|completo)$/.test(c)) return next({ ...p, pay: 'all', multiple: false })

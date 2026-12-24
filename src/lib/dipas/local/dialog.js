@@ -250,7 +250,9 @@ export function converse(rawText, env, core) {
   let pending = prev.pending && turn - prev.pending.turn <= PENDING_TTL ? prev.pending : null
   const save = (p) => { holder.state = { turn, pending: p } }
   const ask = (p, text) => { save({ ...p, turn: p.turn ?? turn, tries: p.tries || 0 }); return reply(text) }
-  const done = (out) => { save(null); return out }
+  // Lo que el usuario eligió de una lista que mostró Local («2»). Lo leen investGuard y debtGuard, y solo vale en este turno.
+  holder.picked = ''
+  const done = (out) => { save(null); holder.picked = out?.toolCalls?.[0]?.meta?.picked || ''; return out }
 
   const text = String(rawText || '').normalize('NFC').trim()
   if (!text) { save(pending); return reply('Dime qué necesitas.') }

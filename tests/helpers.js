@@ -14,7 +14,8 @@ export const weekly = (...days) => ({ type: 'weekly', days })
 export const daily = { type: 'daily' }
 export const finance = { currency: 'PEN', extras: [], incomes: [], expenses: [], tags: [], fixedIncomes: [], fixedExpenses: [], period: 'monthly' }
 
-export const runner = (habits, userText = '', fin = finance, turnText = userText, investments = { items: [] }, debts = { items: [] }) => createToolRunner({
+export const runner = (habits, userText = '', fin = finance, turnText = userText, investments = { items: [] }, debts = { items: [] }, picked = '') => createToolRunner({
+  getPicked: () => picked,
   getDebts: () => debts,
   getInvestments: () => investments,
   getHabits: () => habits, getCompletions: () => ({}), isDone: () => false, getFinance: () => fin, getToday: () => TODAY, getUserText: () => userText, getTurnText: () => turnText,
@@ -33,7 +34,7 @@ export function chat(habits = [], messages = [], fin = finance, investments = { 
       if (out.text) log.push({ role: 'assistant', text: out.text })
       let proposal
       if (call && /^(?:propose|rename)_/.test(call.name)) {
-        const r = runner(habits, log.filter((m) => m.role === 'user').map((m) => m.text).join('\n'), fin, text, investments, debts)(call.name, call.input)
+        const r = runner(habits, log.filter((m) => m.role === 'user').map((m) => m.text).join('\n'), fin, text, investments, debts, dialog.picked)(call.name, call.input)
         if (r.type !== 'proposal') throw new Error(`Rechazado: ${r.content.error}`)
         proposal = r.proposal
         log.push({ role: 'proposal', id: 'p', status: 'pending', ...proposal })

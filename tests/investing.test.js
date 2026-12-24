@@ -106,3 +106,20 @@ test('historial: las tarjetas guardadas conservan el vínculo y las dañadas se 
   assert.equal(back(card('income', { ...inc, investmentId: '<x>' })).investmentId, undefined)
   assert.match(summarizeProposal(card('investment', close)), /Oro/)
 })
+
+test('varias: responder con el número de la lista que mostró Local elige esa, también si después falta el monto', () => {
+  const pick = (...texts) => { const c = chat([], [], finance, two); let r; for (const t of texts) r = c.say(t); return r.proposal?.items[0] }
+  assert.deepEqual(['1', '2', 'la 2', 'la segunda'].map((t) => pick('mi inversión me generó 20', t)?.investmentId), ['oro', 'taller', 'taller', 'taller'])
+  const later = pick('mi inversión me dio un retorno', '2', '35')
+  assert.deepEqual([later?.investmentId, later?.amount], ['taller', 3500])
+  const sold = pick('termina mi inversión', '2', '150')
+  assert.deepEqual([sold?.id, sold?.proceeds], ['taller', 15000])
+})
+
+test('varias: un número suelto no autoriza a un modelo, ni sirve la elección para otra inversión', () => {
+  const said = 'mi inversión me generó 20\n2'
+  const run = (id, picked) => runner([], said, finance, '2', two, undefined, picked)('propose_investment_return', { id, amount: 20 })
+  for (const id of ['oro', 'taller']) assert.match(run(id).content.error, /varias inversiones/)
+  assert.equal(run('taller', 'taller').type, 'proposal')
+  assert.match(run('oro', 'taller').content.error, /varias inversiones/)
+})

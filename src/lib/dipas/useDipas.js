@@ -156,6 +156,7 @@ export function useDipas(store) {
     getToday: () => toKey(new Date()),
     getStats: () => storeRef.current.stats.current(),
     getTurnText: () => turnTextRef.current,
+    getPicked: () => dialogRef.current.picked,
     getRecentIncome: () => recentIncome(messagesRef.current, storeRef.current.finance),
     // Para respetar los títulos que el usuario puso entre comillas (los demás no pueden ser órdenes).
     getUserText: () => messagesRef.current.filter((m) => m.role === 'user').slice(-10).map((m) => m.text).join('\n'),
@@ -209,6 +210,7 @@ export function useDipas(store) {
     setBusy(true)
     const { provider, userText, userMsgId } = job
     turnTextRef.current = userText
+    dialogRef.current.picked = '' // una elección hecha en Local nunca llega a un modelo
     let sawText = false // el usuario ya vio texto de este turno
     let fallback = null
     const adapter = adapterFor(provider)
