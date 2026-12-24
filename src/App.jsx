@@ -26,6 +26,8 @@ import TodayView from './components/TodayView.jsx'
 import CalendarView from './components/CalendarView.jsx'
 import HabitManager from './components/HabitManager.jsx'
 import ProfileView from './components/ProfileView.jsx'
+import ProfileGate from './components/ProfileGate.jsx'
+import { profileAccess } from './lib/cloud/auth.js'
 import ProfileFrame from './components/ProfileFrame.jsx'
 import HabitModal from './components/HabitModal.jsx'
 import FolderModal, { NewFolderButton } from './components/FolderModal.jsx'
@@ -105,6 +107,9 @@ export default function App() {
   const theme = useLook() // apariencia (Ajustes): claro u oscuro, familia y tema
   const cloud = useCloud({ data: [theme, habits, completions, slips, fin.finance, dipas.streaming ? null : dipas.messages, dipas.models, dipas.auto, dipas.provider, stats.stats, goals.goals, notes.notes, years, invest.investments, debts.debts, profile.profile], dipas, clearTimers: timers.clearAll })
   const look = syncLook(cloud)
+  const access = profileAccess(cloud) // el Perfil pide cuenta; el resto de la app, no
+  const inside = access === 'open' || access === 'local'
+  const moneyIn = hasMoney(fin.finance) ? fin.finance.currency : ''
   const due = [[stats.metrics.due, 'Hábitos'], [stats.money.due, 'Finanzas']].filter(([d]) => d).map(([d, l]) => `${monthName(d.month)} en ${l}`).join(' y ')
   const exportAll = () => exportData({ finance: fin.finance, stats: stats.stats, goals: goals.goals, notes: notes.notes, years, investments: invest.investments, debts: debts.debts, profile: profile.view })
   const [settingsOpen, setSettingsOpen] = useState(false)
@@ -150,7 +155,7 @@ export default function App() {
   }, [autoYear, blocked, openYear])
   // Primera configuración: la moneda principal. Con sesión, se espera a que llegue lo de la cuenta.
   const [currencyLater, setCurrencyLater] = useState(false)
-  const askCurrency = !currencyLater && tab !== 'finance' && needsBaseCurrency(fin.finance) && (!cloud.user || cloud.sync.phase === 'synced')
+  const askCurrency = !currencyLater && tab !== 'finance' && !(tab === 'profile' && !inside) && needsBaseCurrency(fin.finance) && (!cloud.user || cloud.sync.phase === 'synced')
 
   // magnification: efecto lupa en la barra de pestañas de escritorio.
   useMagnification(navRef)
@@ -287,10 +292,11 @@ export default function App() {
             {id === 'today' && <TodayView habits={habits} slips={slips} quitRows={stats.metrics.quits} onSlip={slip} isDone={isDone} onToggle={toggle} timers={timers} onNewFolder={newFolder}
               goalAlert={goalAlerts(stats.current())[0]} onOpenGoals={openGoals} finance={fin.finance} onOpenFinance={() => setTab('finance')} notes={notes} onOpenNotes={openNotes} />}
             {id === 'calendar' && <CalendarView purgedTo={purged?.to} yearArchive={yearArchive} habits={habits} archive={archive} slips={slips} quitRows={stats.metrics.quits} onSlip={slip} isDone={isDone} onToggle={toggle} timers={timers} finance={fin.finance} debts={debts.debts} onOpenFinance={openInFinance} />}
-            {id === 'finance' && <FinanceView fin={fin} invest={invest} debts={debts} yearArchive={yearArchive} focus={financeFocus} onFocused={clearFinanceFocus} />}
+            {id === 'finance' && <FinanceView fin={fin} invest={invest} debts={debts} goalsApi={goals} goals={stats.goals} yearArchive={yearArchive} focus={financeFocus} onFocused={clearFinanceFocus} />}
             {id === 'stats' && <StatsView stats={stats} onAsk={askDipas} onGoals={openGoals} request={yearRequest} onRequestShown={yearShown}
               year={{ actions: cloud.year, api: yearApi, purged: { habits: purged, finance: fin.finance.purged }, years, signedIn: !!cloud.user, hasBackups: cloud.backups.length > 0, onOpenSettings: () => setSettingsOpen(true) }} />}
-            {id === 'profile' && <ProfileView profile={profile} stats={stats} habits={habits} completions={completions} archive={archive} slips={slips} purged={purged} finance={fin.finance} investments={invest.investments} signedIn={!!cloud.user} social={social} />}
+            {id === 'profile' && !inside && <ProfileGate access={access} cloud={cloud} profile={profile} moneyIn={moneyIn} />}
+            {id === 'profile' && inside && <ProfileView profile={profile} stats={stats} habits={habits} completions={completions} archive={archive} slips={slips} purged={purged} finance={fin.finance} investments={invest.investments} signedIn={!!cloud.user} social={social} />}
             {id === 'habits' && (
               <section className="space-y-5">
                 <div className="flex min-h-9 items-center justify-between gap-3">
@@ -325,7 +331,7 @@ export default function App() {
       {modal?.folder && <FolderModal folder={modal.habit} onSave={saveHabit} onClose={closeModal} />}
       {modal && !modal.folder && <HabitModal habit={modal.habit} check={saveError} onSave={saveHabit} onClose={closeModal} />}
 
-      {settingsOpen && !cloud.recovery && (!cloud.sync.choice || cloud.sync.choice.dismissed) && <SettingsModal cloud={cloud} profile={profile} moneyIn={hasMoney(fin.finance) ? fin.finance.currency : ''} onExport={exportAll} onClose={() => setSettingsOpen(false)} />}
+      {settingsOpen && !cloud.recovery && (!cloud.sync.choice || cloud.sync.choice.dismissed) && <SettingsModal cloud={cloud} profile={profile} moneyIn={moneyIn} onExport={exportAll} onClose={() => setSettingsOpen(false)} />}
       {cloud.recovery ? <RecoveryModal cloud={cloud} /> : cloud.sync.choice && !cloud.sync.choice.dismissed && <ChoiceModal key={cloud.sync.choice.kind} cloud={cloud} onExport={exportAll} />}
     </div>
   )

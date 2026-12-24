@@ -7,7 +7,7 @@ import { cleanTag, mergeTags, tagKey } from './tags.js'
 import { DEFAULT_SPLIT, allocate, normalizeSplit, splitOf } from './budgetSplit.js'
 import { effectiveDay, incomeRule, isDay, monthlyAmount, nextKey, projectedBetween, expenseRule, splitAmount } from './recurrence.js'
 import { isValidCurrency, MAX_CENTS, normalizeFx, validateRates } from './fx.js'
-import { cleanMark, isLink } from './marks.js'
+import { cleanMark, isLink, savingLink } from './marks.js'
 
 export const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 export { isValidCurrency, MAX_CENTS } from './fx.js'
@@ -473,7 +473,9 @@ export function validateFinance(data, today = toKey(new Date())) {
   }
   const expenses = (data.expenses || []).map((x) => {
     const m = normalizeMovement(x, currency)
-    return m && { ...m, ...place(x), ...(isLink(x.debtId) ? { debtId: x.debtId } : {}) }
+    if (!m) return m
+    const at = place(x)
+    return { ...m, ...at, ...(isLink(x.debtId) ? { debtId: x.debtId } : {}), ...savingLink({ ...x, ...at }) }
   }).filter(unique)
   const extras = (data.extras || []).map((x) => {
     const m = normalizeMovement(x, currency)

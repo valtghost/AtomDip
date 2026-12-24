@@ -14,6 +14,7 @@ import { cleanName, mergeProfile } from '../profile.js'
 import { createYearActions } from '../yearActions.js'
 import { createSocial } from '../social/remote.js'
 import { clearMedia } from '../social/store.js'
+import { normalizeUsername, signupHandle } from '../social/username.js'
 
 const FOCUS_EVERY = 10000 // al volver a la pestaña, como mucho una consulta cada 10 s
 const link = CLOUD && typeof location !== 'undefined' ? readAuthLink(location.href) : null
@@ -26,7 +27,9 @@ const formOpen = () => !!document.querySelector('[data-overlay]:not([data-cloud]
 // Cuenta y sincronización. `data`: valores cuyo cambio indica que hay algo que subir.
 // dipas: { busy, stop }. clearTimers: descarta las cuentas en curso.
 export function useCloud({ data, dipas, clearTimers }) {
-  const [user, setUser] = useState(null) // { id, email }
+  // La sesión guardada se lee ya en el primer render: así el Perfil no enseña el formulario un instante a quien ya entró.
+  const [user, setUser] = useState(() => (CLOUD ? createLocal().sessionUser() : null)) // { id, email }
+  const [entering, setEntering] = useState(!!link && !link.error) // vuelve de un enlace del correo que aún no se leyó
   const [sync, setSync] = useState({ phase: 'off', choice: null, error: '', at: 0 })
   const [recovery, setRecovery] = useState(false)
   const [notice, setNotice] = useState(null) // { tone, text }
@@ -57,6 +60,7 @@ export function useCloud({ data, dipas, clearTimers }) {
       else engine.setUser(u.id)
     }
     const onAuth = (event, session) => {
+      setEntering(false)
       // Primer aviso: el SDK ya leyó el enlace. Se quitan de la dirección sus restos (errores, # vacío).
       if (event === 'INITIAL_SESSION' && link) history.replaceState(history.state, '', appUrl(location.href))
       if (event === 'SIGNED_OUT') {
@@ -101,7 +105,7 @@ export function useCloud({ data, dipas, clearTimers }) {
         if (!link) return
         if (link.error) setNotice({ tone: 'error', text: authError({ code: link.error, status: 400 }) })
         else if (link.type === 'signup') setNotice({ tone: 'ok', text: 'Correo confirmado: ya iniciaste sesión.' })
-      }).catch(() => setSync((s) => ({ ...s, phase: 'pending', error: 'network' })))
+      }).catch(() => { setEntering(false); setSync((s) => ({ ...s, phase: 'pending', error: 'network' })) })
     }
     start()
     let last = Date.now()
@@ -149,10 +153,21 @@ export function useCloud({ data, dipas, clearTimers }) {
   const signIn = useCallback((email, password) => auth((a) => a.signInWithPassword({ email, password })), [auth])
   // currency: moneda principal, obligatoria. Viaja en los datos del usuario porque el correo se puede confirmar en otro
   // navegador; se aplica al entrar por primera vez si no hay montos ni en la nube ni aquí (engine.js).
-  const signUp = useCallback(async (email, password, currency, name = '') => {
+  // username: el @ con el que se creará su perfil público al entrar (takeUsername). Aquí no se comprueba si está libre: habría que dejar
+  // que cualquiera sin sesión preguntara qué nombres existen.
+  const signUp = useCallback(async (email, password, currency, name = '', username = '') => {
     if (!isValidCurrency(currency)) return { ok: false, error: 'Elige tu moneda principal.' }
-    const r = await auth((a) => a.signUp({ email, password, options: { emailRedirectTo: appUrl(location.href), data: { currency, ...(cleanName(name) ? { name: cleanName(name) } : {}) } } }))
+    const r = await auth((a) => a.signUp({ email, password, options: { emailRedirectTo: appUrl(location.href), data: { currency, ...(cleanName(name) ? { name: cleanName(name) } : {}), ...(username ? { username: normalizeUsername(username) } : {}) } } }))
     return r.ok ? { ok: true, confirm: !r.data.session } : r
+  }, [auth])
+  // Entrega, una sola vez por cuenta, el @username pedido al crearla. Se lee del servidor (la sesión guardada en otro dispositivo puede
+  // ser vieja) y se quita ANTES de usarlo: si después se deja de ser visible, nada lo vuelve a publicar. -> { ok, name }
+  const takeUsername = useCallback(async () => {
+    const r = await auth((a) => a.getUser())
+    const name = r.ok ? signupHandle(r.data.user) : ''
+    if (!name) return { ok: r.ok, name: '' }
+    const cleared = await auth((a) => a.updateUser({ data: { username: null } }))
+    return cleared.ok ? { ok: true, name } : { ok: false, name: '' }
   }, [auth])
   const resend = useCallback((email) => auth((a) => a.resend({ type: 'signup', email, options: { emailRedirectTo: appUrl(location.href) } })), [auth])
   const resetPassword = useCallback((email) => auth((a) => a.resetPasswordForEmail(email, { redirectTo: appUrl(location.href) })), [auth])
@@ -214,6 +229,7 @@ export function useCloud({ data, dipas, clearTimers }) {
       const client = await core.ensure()
       const { id } = live.current.user
       core.engine.setUser(null)
+      if (core.local.signupUsername() && !(await takeUsername()).ok) throw new Error('username') // que no se publique solo al volver
       await createSocial(client).wipe(id) // perfil público, sus imágenes y la lista de socios
       await lock(async () => {
         await createRemote(client).remove(id)
@@ -226,7 +242,7 @@ export function useCloud({ data, dipas, clearTimers }) {
       if (live.current.user) core.engine?.setUser(live.current.user.id)
       return { ok: false, error: 'No se pudieron borrar los datos de la nube. Revisa tu conexión y prueba de nuevo.' }
     }
-  }, [core, leave])
+  }, [core, leave, takeUsername])
 
   const resolve = useCallback(async (pick, opts) => {
     const foreign = core.engine.state.choice?.kind === 'foreign'
@@ -265,7 +281,9 @@ export function useCloud({ data, dipas, clearTimers }) {
 
   return {
     available: !!CLOUD,
-    user, sync, recovery, notice, backups,
+    user, sync, recovery, notice, backups, entering,
+    known: useMemo(() => !!core?.local.meta()?.owner, [core, user]), // eslint-disable-line react-hooks/exhaustive-deps -- en este navegador ya entró una cuenta
+    askedUsername: () => core?.local.signupUsername() || '', takeUsername,
     clearNotice: useCallback(() => setNotice(null), []),
     signIn, signUp, resend, resetPassword, setPassword,
     prepareSignOut, signOut, deleteCloud,

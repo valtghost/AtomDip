@@ -15,7 +15,8 @@ export default function Username({ social }) {
   const close = () => { setView(''); setError('') }
   const hide = async () => { setBusy(true); const r = await social.hide(); setBusy(false); if (r.ok) close(); else setError(`No se quitó: ${r.error}`) }
 
-  if (!me) return <div className="card px-4 py-4"><Form social={social} /></div>
+  const { claim } = social
+  if (!me) return <div className="card px-4 py-4">{claim?.busy ? <p role="status" className="text-sm muted">Creando tu @username…</p> : <Form key={claim?.name || ''} social={social} start={claim?.name} failed={claim?.error} />}</div>
   return (
     <div className="card space-y-3 px-4 py-4">
       {view === 'edit' ? <Form social={social} current={me.username} onDone={close} /> : (
@@ -41,9 +42,10 @@ export default function Username({ social }) {
   )
 }
 
-function Form({ social, current = '', onDone }) {
-  const [text, setText] = useState(current)
-  const [error, setError] = useState('')
+// start y failed: el que se pidió al crear la cuenta y por qué no se pudo usar.
+function Form({ social, current = '', start = '', failed = '', onDone }) {
+  const [text, setText] = useState(current || start)
+  const [error, setError] = useState(failed)
   const [busy, setBusy] = useState(false)
   const [free, setFree] = useState(null) // { name, ok }
   const name = normalizeUsername(text)

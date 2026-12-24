@@ -9,6 +9,8 @@
 //   'habits': la marca el usuario, solo con fecha de hoy. Lo que hicieron sus hábitos se muestra al lado (goalLinks.js).
 //   'saving': se cumple sola el día en que lo registrado en Ahorro / Inversión desde que se creó (de su etiqueta, si
 //             tiene) llega al monto. Nadie la marca a mano: la calcula resolveGoals con los datos de Finanzas.
+//             Qué cuenta (countsFor): lo vinculado a una meta, solo para esa; lo no vinculado, para todas, como siempre; y lo
+//             marcado como Inversión, solo para la que pide justo su etiqueta.
 //
 // PUNTOS. A tiempo (el día límite incluido): +100 al perfil. Tarde: 0. No suben la nota del mes: una meta no tapa hábitos
 // sin hacer. Sí suben el puntaje de constancia (constancy).
@@ -146,19 +148,23 @@ export function removeGoal(goals, id, today) {
 
 // ---------- Metas de ahorro ----------
 
-// Lo apartado en Ahorro / Inversión: [{ date, tag, amount }]. Pagar una deuda no es ahorrar. Incluye lo que resume un año borrado (purge.js).
+// Lo apartado en Ahorro / Inversión: [{ date, tag, amount, subtype?, goalId? }]. Pagar una deuda no es ahorrar. Incluye lo que resume un año borrado (purge.js).
 export function savingsOf(finance) {
   const past = []
   for (let m = finance.purged; m; m = m.prev) past.push(...(m.saved || []))
   return [...past, ...finance.expenses.filter((e) => e.block === 'savings' && !e.debtId)]
 }
 
+// ¿Este movimiento suma a esta meta? Un vínculo manda sobre la etiqueta: así un ahorro nunca cuenta en dos metas.
+const countsFor = (g, key) => (e) => (e.goalId ? e.goalId === g.id : key ? tagKey(e.tag) === key : e.subtype !== 'investment')
+
 // -> { saved, reached: 'YYYY-MM-DD' en que se llegó al monto o '' }
 export function savingProgress(g, finance, today) {
   const key = tagKey(g.saving.tag)
   let saved = 0
   let reached = ''
-  const list = savingsOf(finance).filter((e) => e.date >= g.createdAt && e.date <= today && (!key || tagKey(e.tag) === key)).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0))
+  const mine = countsFor(g, key)
+  const list = savingsOf(finance).filter((e) => e.date >= g.createdAt && e.date <= today && mine(e)).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0))
   for (const e of list) {
     saved += e.amount
     if (!reached && saved >= g.saving.amount) reached = e.date
@@ -175,6 +181,13 @@ export function resolveGoals(goals, finance, today) {
     const { reached } = savingProgress(g, finance, today)
     return { ...g, state: reached ? 'done' : 'open', on: reached }
   }) }
+}
+
+// Metas de ahorro ya cumplidas que dejarían de estarlo al guardar este gasto (un cambio de meta, de monto…): sus títulos.
+export function goalsUndone(goals, finance, expense, today) {
+  const saving = { items: goals.items.filter((g) => g.type === 'saving') }
+  const after = resolveGoals(saving, { ...finance, expenses: [...finance.expenses.filter((x) => x.id !== expense.id), expense] }, today).items
+  return resolveGoals(saving, finance, today).items.filter((g, i) => g.state === 'done' && after[i].state !== 'done').map((g) => g.title)
 }
 
 // ---------- Cálculo ----------

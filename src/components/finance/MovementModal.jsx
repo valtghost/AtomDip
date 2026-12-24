@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Trash2 } from 'lucide-react'
 import HoldToDeleteButton from '../HoldToDeleteButton.jsx'
 import { BlockPicker, TagField } from './ExpenseFields.jsx'
@@ -7,11 +7,18 @@ import { DATE_RE } from '../../lib/finance.js'
 import { MoneyFields, useMoneyInput } from './MoneyFields.jsx'
 import ReturnLink from './ReturnLink.jsx'
 import DebtLink from './DebtLink.jsx'
+import SavingLink from './SavingLink.jsx'
+import { goalsUndone } from '../../lib/goals.js'
+import { savingLink } from '../../lib/marks.js'
+import { purchaseId } from '../../lib/investments.js'
+import { toKey } from '../../lib/dates.js'
 
 // Crear / editar un gasto (kind="expense"), un ingreso extra (kind="extra") o editar un abono de
 // ingreso fijo ya registrado (kind="income"). Editar un movimiento automático no lo duplica:
 // conserva su ruleId y su fecha de ocurrencia.
-export default function MovementModal({ kind, item, defaultDate, finance, investments = [], debts = [], linkTo, onSave, onDelete, onClose }) {
+// goals: metas ya resueltas. addForms: { goal, investment }, cada uno (props) => modal de alta; se abre encima y este queda
+// montado debajo, con lo que ya se había escrito.
+export default function MovementModal({ kind, item, defaultDate, finance, investments = [], debts = [], goals = [], addForms = {}, linkTo, onSave, onDelete, onClose }) {
   const isExpense = kind === 'expense'
   const isIncome = kind === 'income'
   const money = useMoneyInput(item, finance, item)
@@ -30,13 +37,25 @@ export default function MovementModal({ kind, item, defaultDate, finance, invest
   const [description, setDescription] = useState(item?.description || '')
   const [block, setBlock] = useState(item?.block || '')
   const [tag, setTag] = useState(item?.tag || '')
+  // Ahorro o Inversión, dentro de ese bloque. La compra que creó una inversión ya dice cuál es: no se cambia desde aquí.
+  const [saving, setSaving] = useState({ subtype: item?.subtype || '', goalId: item?.goalId || '', investmentId: isExpense ? item?.investmentId || '' : '' })
+  const purchaseOf = isExpense && item ? investments.find((x) => purchaseId(x.id) === item.id) : undefined
+  const asksSaving = isExpense && block === 'savings' && !isPayment && !purchaseOf
+  const [adding, setAdding] = useState('') // '' | 'goal' | 'investment'
+  const savingBox = useRef(null)
+  const doneAdding = () => { setAdding(''); requestAnimationFrame(() => savingBox.current?.focus({ preventScroll: true })) }
   const [errors, setErrors] = useState({})
+
+  // Editar un ahorro puede dejar sin cumplir una meta que ya lo estaba: se avisa antes.
+  const undone = isExpense && item && money.baseCents > 0 && DATE_RE.test(date)
+    ? goalsUndone({ items: goals }, finance, { id: item.id, date, amount: money.baseCents, block, tag, ...(paymentOf ? { debtId: paymentOf.id } : {}), ...(asksSaving ? savingLink({ block, ...saving }) : purchaseOf ? savingLink({ ...item, block }) : {}) }, toKey(new Date())) : []
 
   const submit = (e) => {
     e.preventDefault()
     const errs = money.errors('250 o 250.50')
     if (!DATE_RE.test(date)) errs.date = 'Elige una fecha válida.'
     if (isExpense && !block) errs.block = 'Elige a qué bloque pertenece.'
+    if (asksSaving && !saving.subtype && (!item || item.block !== 'savings')) errs.subtype = 'Elige si es ahorro o inversión.'
     if (isReturn && !locked && !returnOf) errs.investment = 'Elige la inversión.'
     if (isPayment && !paymentOf) errs.debt = 'Elige la deuda.'
     if (kind === 'extra' && !description.trim() && !returnOf) errs.description = 'Describe de dónde viene este ingreso.'
@@ -50,6 +69,7 @@ export default function MovementModal({ kind, item, defaultDate, finance, invest
       ...(paymentOf ? { debtId: paymentOf.id } : owed ? { debtId: null } : {}),
       ...(returnOf ? { investmentId: returnOf.id } : linked && !locked ? { investmentId: null } : {}),
       ...(isExpense ? { block, tag } : {}),
+      ...(asksSaving ? { subtype: saving.subtype || null, goalId: saving.goalId || null, investmentId: saving.investmentId || null } : {}),
     })
     if (!r.ok) return setErrors({ form: r.error })
     onClose()
@@ -59,7 +79,9 @@ export default function MovementModal({ kind, item, defaultDate, finance, invest
   const title = isIncome ? 'Abono de ingreso fijo' : isExpense ? (item ? 'Editar gasto' : 'Nuevo gasto') : (item ? 'Editar ingreso extra' : 'Nuevo ingreso extra')
 
   return (
+    <>
     <Modal
+      behind={!!adding}
       title={title}
       onClose={onClose}
       onSubmit={submit}
@@ -98,6 +120,11 @@ export default function MovementModal({ kind, item, defaultDate, finance, invest
       )}
 
       {isExpense && <BlockPicker value={block} onChange={(b) => { setBlock(b); setErrors((x) => ({ ...x, block: '' })) }} error={errors.block} />}
+      {asksSaving && (
+        <SavingLink box={savingBox} value={saving} linked={item} date={date} goals={goals} investments={investments} expenses={finance.expenses} error={errors.subtype}
+          onChange={(x) => { setSaving((s) => ({ ...s, ...x })); clear('subtype') }} onAdd={setAdding} />
+      )}
+      {purchaseOf && block === 'savings' && <p className="text-xs muted">Es la compra de «{purchaseOf.name}». Para corregir su costo, edita la inversión: este gasto se corrige con ella.</p>}
       {isExpense && <TagField finance={finance} block={block} value={tag} onChange={setTag} />}
 
       <Field label="Fecha" error={errors.date}>
@@ -112,7 +139,13 @@ export default function MovementModal({ kind, item, defaultDate, finance, invest
             onChange={(e) => { setDescription(e.target.value); setErrors((x) => ({ ...x, description: '' })) }} />
         </Field>
       )}
+      {undone.length > 0 && <p className="text-xs text-warn" role="status">Al guardar, {undone.map((t) => `«${t}»`).join(' y ')} dejaría{undone.length > 1 ? 'n' : ''} de estar cumplida{undone.length > 1 ? 's' : ''}.</p>}
       {errors.form && <p className="text-sm text-danger" role="alert">{errors.form}</p>}
     </Modal>
+    {adding && addForms[adding]?.({
+      money: money.baseCents > 0 ? { amount: money.baseCents, ...(money.foreign ? { fx: { amount: money.cents, currency: money.currency, rate: money.rateValue } } : {}) } : undefined, date,
+      onCreated: (id) => setSaving((s) => ({ ...s, [adding === 'goal' ? 'goalId' : 'investmentId']: id })), onClose: doneAdding,
+    })}
+    </>
   )
 }

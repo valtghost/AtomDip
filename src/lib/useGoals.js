@@ -10,7 +10,12 @@ const today = () => toKey(new Date())
 export function useGoals() {
   const [goals, update, status] = useSection(GOALS_KEY, validateGoals)
   const actions = useMemo(() => ({
-    create: (draft, habits) => update((s) => createGoal(s, draft, { habits, today: today() })), // draft: ver goalError
+    // draft: ver goalError. -> { ok, id?, error? }
+    create: (draft, habits = []) => {
+      let id
+      const r = update((s) => { const next = createGoal(s, draft, { habits, today: today() }); id = next.items.find((g) => !s.items.some((x) => x.id === g.id))?.id; return next })
+      return r.ok ? { ...r, id } : r
+    },
     complete: (id) => update((s) => settleGoal(s, id, 'done', today())),
     abandon: (id) => update((s) => settleGoal(s, id, 'dropped', today())),
     reopen: (id) => update((s) => reopenGoal(s, id, today())),

@@ -1,21 +1,28 @@
-import { createContext, useEffect, useId } from 'react'
+import { createContext, useEffect, useId, useRef } from 'react'
 import { X } from 'lucide-react'
 import PillGroup from '../SlidingPill.jsx'
 
 // Contenedor de modal con el mismo estilo que HabitModal (hoja inferior en móvil).
-// Si se pasa onSubmit, el contenido es un <form>.
-export default function Modal({ title, onClose, onSubmit, children, footer }) {
+// Si se pasa onSubmit, el contenido es un <form>. Con un modal encima de otro (van uno tras otro en el DOM, nunca anidados),
+// Escape cierra solo el de arriba; el de abajo lleva `behind` y no recibe foco ni clics.
+export default function Modal({ title, onClose, onSubmit, children, footer, behind = false }) {
   const titleId = useId()
+  const box = useRef(null)
 
   useEffect(() => {
-    const onKey = (e) => e.key === 'Escape' && onClose()
+    const onKey = (e) => {
+      if (e.key !== 'Escape' || e.defaultPrevented) return
+      if ([...document.querySelectorAll('[data-overlay]:not([data-dipas-overlay])')].at(-1) !== box.current) return
+      e.preventDefault()
+      onClose()
+    }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [onClose])
 
   const Tag = onSubmit ? 'form' : 'div'
   return (
-    <div data-overlay className="fixed inset-0 z-50 !m-0 flex items-end justify-center bg-black/50 p-0 backdrop-blur-sm sm:items-center sm:p-4" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div ref={box} data-overlay inert={behind} className="fixed inset-0 z-50 !m-0 flex items-end justify-center bg-black/50 p-0 backdrop-blur-sm sm:items-center sm:p-4" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <Tag
         role="dialog"
         aria-modal="true"

@@ -4,6 +4,7 @@ import { fieldCls, Segmented } from '../finance/Modal.jsx'
 import { CURRENCIES } from '../../lib/finance.js'
 import Select from '../Select.jsx'
 import { NAME_LABEL, NameInput } from '../NameField.jsx'
+import { MAX_USERNAME } from '../../lib/social/username.js'
 import PasswordField from './PasswordField.jsx'
 import { linkBtn, primaryBtn } from './status.js'
 
@@ -11,12 +12,14 @@ const SUBMIT = { signin: 'Iniciar sesión', signup: 'Crear cuenta', reset: 'Envi
 
 // Iniciar sesión, crear cuenta y recuperar contraseña. Las contraseñas solo viven en este formulario.
 // moneyIn: moneda de los montos que ya hay en este navegador ('' si no hay): la cuenta nueva usa esa misma.
-export default function AuthForm({ cloud, moneyIn = '', name = '', onName }) {
-  const [mode, setMode] = useState('signin')
+// start: 'signin' | 'signup', con qué se abre.
+export default function AuthForm({ cloud, moneyIn = '', name = '', onName, start = 'signin' }) {
+  const [mode, setMode] = useState(start)
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [repeat, setRepeat] = useState('')
   const [alias, setAlias] = useState(name)
+  const [username, setUsername] = useState('')
   const [currency, setCurrency] = useState(moneyIn)
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState(null) // { tone, text, resend }
@@ -30,7 +33,7 @@ export default function AuthForm({ cloud, moneyIn = '', name = '', onName }) {
   const submit = (e) => {
     e.preventDefault()
     if (busy) return
-    const bad = checkCredentials({ email, password, repeat, currency }, mode)
+    const bad = checkCredentials({ email, password, repeat, currency, username }, mode)
     if (bad) return setMsg({ tone: 'error', text: bad })
     const to = email.trim()
     act(async () => {
@@ -38,7 +41,7 @@ export default function AuthForm({ cloud, moneyIn = '', name = '', onName }) {
         const r = await cloud.resetPassword(to)
         return r.ok ? { tone: 'ok', text: 'Si ese correo tiene una cuenta, te llegará un enlace para elegir otra contraseña. Mira también en spam.' } : { tone: 'error', text: r.error }
       }
-      const r = mode === 'signup' ? await cloud.signUp(to, password, currency, alias) : await cloud.signIn(to, password)
+      const r = mode === 'signup' ? await cloud.signUp(to, password, currency, alias, username) : await cloud.signIn(to, password)
       if (r.ok && mode === 'signup' && alias.trim()) onName?.(alias) // si aquí ya había otro, vale el recién escrito
       if (!r.ok) return { tone: 'error', text: r.error, resend: r.code === 'email_not_confirmed' }
       setPassword('')
@@ -64,13 +67,19 @@ export default function AuthForm({ cloud, moneyIn = '', name = '', onName }) {
       {mode === 'signup' && (
         <>
           <PasswordField label="Repite la contraseña" value={repeat} onChange={setRepeat} autoComplete="new-password" />
+          <label className="block space-y-1.5">
+            <span className="text-xs muted">Tu @username (único)</span>
+            <input className={fieldCls} value={username} maxLength={40} autoCapitalize="off" autoComplete="off" spellCheck={false} placeholder="@usuario" onChange={(e) => setUsername(e.target.value)} />
+            <span className="block text-xs muted">De 3 a {MAX_USERNAME}: letras minúsculas sin tilde, números y _. Se reserva al entrar por primera vez; si ya está ocupado, eliges otro.</span>
+            <span className="block text-xs muted">Es público: quien tenga sesión y lo escriba exacto verá <strong className="font-medium text-slate-700 dark:text-slate-300">solo</strong> tu @username, avatar, banner, nivel, racha global e insignias desbloqueadas. Puedes dejar de ser visible en Perfil cuando quieras.</span>
+          </label>
           <label className="block space-y-1.5"><span className="text-xs muted">{NAME_LABEL}</span><NameInput value={alias} onChange={setAlias} /></label>
           <label className="block space-y-1.5">
             <span className="text-xs muted">Moneda principal</span>
             <Select label="Moneda principal" value={currency} disabled={!!moneyIn} onChange={setCurrency} options={[['', 'Elige una…'], ...[...new Set([...CURRENCIES, moneyIn].filter(Boolean))].map((c) => [c, c])]} />
             <span className="block text-xs muted">{moneyIn ? `Tus montos de este navegador están en ${moneyIn}: tu cuenta usará esa.` : 'Tus totales de Finanzas se verán en ella. Después podrás registrar operaciones en otras.'}</span>
           </label>
-          <p className="text-xs muted"><strong className="font-medium text-slate-700 dark:text-slate-300">Privacidad.</strong> Tu nombre, hábitos, metas, finanzas, notas, diario y conversaciones con Dipas se guardarán, sin cifrar, en la base de datos (Supabase) del autor de AtomDip. Otros usuarios no pueden verlos (solo si más adelante creas un perfil público, verán lo que se indica allí), pero quien administra el proyecto sí. Tus claves de IA no se suben nunca. Puedes borrar tus datos de la nube cuando quieras.</p>
+          <p className="text-xs muted"><strong className="font-medium text-slate-700 dark:text-slate-300">Privacidad.</strong> Tu nombre, hábitos, metas, finanzas, notas, diario y conversaciones con Dipas se guardarán, sin cifrar, en la base de datos (Supabase) del autor de AtomDip. Otros usuarios no pueden verlos (solo lo indicado en tu @username), pero quien administra el proyecto sí. Tus claves de IA no se suben nunca. Puedes borrar tus datos de la nube cuando quieras.</p>
         </>
       )}
       {msg && (

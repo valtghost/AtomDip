@@ -18,6 +18,8 @@ import RatesModal from './finance/RatesModal.jsx'
 import PendingRates from './finance/PendingRates.jsx'
 import { CurrencyBreakdown } from './finance/MoneyFields.jsx'
 import Investments from './finance/Investments.jsx'
+import { NewInvestmentModal } from './finance/InvestmentModals.jsx'
+import { NewGoalModal } from './GoalsView.jsx'
 import Menu, { MenuChoice, MenuItem, MenuLine } from './Menu.jsx'
 import { byDateDesc, fixedPlan, formatMoney, inPeriod, periodLabel, periodOf, periodSummary, shiftPeriod } from '../lib/finance.js'
 import { fromKey, toKey } from '../lib/dates.js'
@@ -61,7 +63,8 @@ function Projection({ summary, money }) {
 
 // `focus` ({ id, date, debt? }): movimiento, regla o deuda abierto desde el Calendario. Se muestra el periodo de esa
 // fecha, se lleva la fila a la vista y se resalta un momento; `onFocused` avisa de que ya se atendió.
-export default function FinanceView({ fin, invest, debts: debtsApi, yearArchive, focus, onFocused }) {
+// goalsApi: useGoals, para crear una meta desde un gasto. goals: las metas ya resueltas (useStats).
+export default function FinanceView({ fin, invest, debts: debtsApi, goalsApi, goals, yearArchive, focus, onFocused }) {
   const { finance } = fin
   const today = useToday()
   const [anchor, setAnchor] = useState(() => (focus ? fromKey(focus.date) : null)) // null = periodo actual
@@ -272,7 +275,7 @@ export default function FinanceView({ fin, invest, debts: debtsApi, yearArchive,
 
             <div className="space-y-3">
               <h2 className="section-title">Gastos del periodo</h2>
-              <MovementList rows={expenseRows} currency={finance.currency} investments={investments} debts={debts.items} onEdit={openEdit} onDelete={askDelete} empty={allArchived ? 'Archivado.' : 'Aún sin gastos en este periodo. Anotar cada uno es el primer paso para decidir a dónde va tu dinero.'} />
+              <MovementList rows={expenseRows} currency={finance.currency} investments={investments} debts={debts.items} goals={goals.items} onEdit={openEdit} onDelete={askDelete} empty={allArchived ? 'Archivado.' : 'Aún sin gastos en este periodo. Anotar cada uno es el primer paso para decidir a dónde va tu dinero.'} />
               <CurrencyBreakdown title="Gastos" list={summary.expenses} base={finance.currency} />
             </div>
 
@@ -284,7 +287,7 @@ export default function FinanceView({ fin, invest, debts: debtsApi, yearArchive,
           </div>
         </div>
       ) : (
-        <FinanceHistory finance={shown} hiddenTo={shown === finance ? archivedTo : yearArchive.hiddenTo('finance')} period={period} today={today} investments={investments} debts={debts.items} onEdit={openEdit} onDelete={askDelete} />
+        <FinanceHistory finance={shown} hiddenTo={shown === finance ? archivedTo : yearArchive.hiddenTo('finance')} period={period} today={today} investments={investments} debts={debts.items} goals={goals.items} onEdit={openEdit} onDelete={askDelete} />
       )}
 
       {['expense', 'extra', 'income'].includes(modal?.type) && (
@@ -295,6 +298,11 @@ export default function FinanceView({ fin, invest, debts: debtsApi, yearArchive,
           finance={finance}
           investments={investments}
           debts={debts.items}
+          goals={goals.items}
+          addForms={{
+            goal: ({ onCreated, onClose }) => <NewGoalModal api={goalsApi} currency={finance.currency} today={todayKey} onCreated={onCreated} onClose={onClose} />,
+            investment: (props) => <NewInvestmentModal {...props} api={invest} finance={finance} today={todayKey} />,
+          }}
           linkTo={modal.linkTo}
           onSave={{ expense: fin.saveExpense, extra: fin.saveExtra, income: fin.saveIncomeMovement }[modal.type]}
           onDelete={deleteFns[modal.type]}

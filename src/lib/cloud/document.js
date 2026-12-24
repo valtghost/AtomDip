@@ -42,7 +42,9 @@ import { defaultProfile, validateProfile } from '../profile.js'
 // 14: deudas (debts), gastos que son un abono (debtId), su resumen en la marca de un año borrado (payments) y lo pagado en deudas en cierres
 //     y resúmenes anuales
 // 15: precio por unidad al comprar en las inversiones (buyUnitPrice)
-export const SCHEMA = 15
+// 16: en los gastos de Ahorro / Inversión, si fue ahorro o inversión (subtype) y a qué meta (goalId) o inversión (investmentId)
+//     se vincula; también en la marca de un año borrado (saved)
+export const SCHEMA = 16
 export const MAX_BYTES = 3_000_000
 export const SECTIONS = ['habits', 'finance', 'dipas', 'stats', 'look', 'goals', 'notes', 'years', 'investments', 'debts', 'profile']
 export const SECTION_LABEL = { habits: 'Hábitos', finance: 'Finanzas', dipas: 'Dipas', stats: 'Estadísticas', look: 'Apariencia', goals: 'Metas', notes: 'Notas y diario', years: 'Resúmenes anuales', investments: 'Inversiones', debts: 'Deudas', profile: 'Perfil' }
@@ -109,7 +111,7 @@ function financeView(f, processed) {
   const after = (m) => Object.hasOwn(processed, m.ruleId) && m.occurrence > processed[m.ruleId]
   const untouched = (m) => {
     const r = rules.get(m.ruleId)
-    return r && !m.debtId && m.date === m.occurrence && m.amount === r.amounts[0] && m.description === (r.src.name || 'Ingreso fijo') && stable(m.fx || null) === stable(r.src.fx ? { ...r.src.fx, est: true } : null) && ['block', 'tag', 'categoryId'].every((k) => (m[k] ?? r.src[k]) === r.src[k])
+    return r && !m.debtId && !m.subtype && m.date === m.occurrence && m.amount === r.amounts[0] && m.description === (r.src.name || 'Ingreso fijo') && stable(m.fx || null) === stable(r.src.fx ? { ...r.src.fx, est: true } : null) && ['block', 'tag', 'categoryId'].every((k) => (m[k] ?? r.src[k]) === r.src[k])
   }
   const view = (list) => list.filter((m) => !m.ruleId || !after(m) || !untouched(m))
     .map((m) => { if (!m.ruleId) return stable(m); const { id: _i, createdAt: _c, ...rest } = m; return stable(rest) }).sort()

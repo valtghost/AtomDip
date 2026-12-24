@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Check, RotateCcw } from 'lucide-react'
 import HoldToDeleteButton from './HoldToDeleteButton.jsx'
-import { Field, Segmented, fieldCls } from './finance/Modal.jsx'
+import Modal, { Field, ModalFooter, Segmented, fieldCls } from './finance/Modal.jsx'
 import { linkBtn, plainBtn, primaryBtn } from './cloud/status.js'
 import { canRemove, canReopen, goalError, linkable, MAX_TITLE, PENALTY, REWARD, TITLE_HINT } from '../lib/goals.js'
 import { CONSTANCY_RULE, goalAlerts, goalProgress, profile } from '../lib/goalLinks.js'
@@ -12,8 +12,9 @@ import { useToday } from '../lib/useToday.js'
 const day = (k) => fromKey(k).toLocaleDateString('es', { day: 'numeric', month: 'short', year: 'numeric' })
 const SHOWN = 10
 
-function NewGoal({ goals, habits, currency, today, onCreate }) {
-  const empty = { title: '', type: 'habits', habitIds: [], amount: '', tag: '', targetDate: '' }
+// Lo común del alta de una meta, en la página o en un modal. type: con qué empieza. onDone(id): ya creada.
+function useNewGoal({ type, goals, habits, today, onCreate, onDone }) {
+  const empty = { title: '', type, habitIds: [], amount: '', tag: '', targetDate: '' }
   const [d, setD] = useState(empty)
   const [error, setError] = useState('')
   const change = (patch) => { setD({ ...d, ...patch }); setError('') }
@@ -25,16 +26,42 @@ function NewGoal({ goals, habits, currency, today, onCreate }) {
     const r = onCreate(draft, habits)
     if (!r.ok) return setError(r.error)
     setD(empty)
+    onDone?.(r.id)
   }
+  return { d, change, submit, error }
+}
+
+function NewGoal({ goals, habits, currency, today, onCreate }) {
+  const form = useNewGoal({ type: 'habits', goals, habits, today, onCreate })
+  return (
+    <form onSubmit={form.submit} noValidate className="card space-y-3 px-4 py-4">
+      <h2 className="section-title">Nueva meta</h2>
+      <GoalFields {...form} habits={habits} currency={currency} today={today} />
+      <button type="submit" className={primaryBtn}>Crear meta</button>
+    </form>
+  )
+}
+
+// Nueva meta de ahorro, abierta desde un gasto. api: useGoals. onCreated(id).
+const NO_HABITS = []
+export function NewGoalModal({ api, currency, today, onCreated, onClose }) {
+  const form = useNewGoal({ type: 'saving', goals: api.goals, habits: NO_HABITS, today, onCreate: api.create, onDone: (id) => { onCreated?.(id); onClose() } })
+  return (
+    <Modal title="Nueva meta de ahorro" onClose={onClose} onSubmit={form.submit} footer={<ModalFooter onClose={onClose} submitLabel="Crear meta" />}>
+      <GoalFields {...form} onlySaving habits={NO_HABITS} currency={currency} today={today} />
+    </Modal>
+  )
+}
+
+function GoalFields({ d, change, error, onlySaving = false, habits, currency, today }) {
   const toggle = (id) => change({ habitIds: d.habitIds.includes(id) ? d.habitIds.filter((x) => x !== id) : [...d.habitIds, id] })
   const options = linkable(habits)
   return (
-    <form onSubmit={submit} noValidate className="card space-y-3 px-4 py-4">
-      <h2 className="section-title">Nueva meta</h2>
+    <>
       <Field label="Qué quieres lograr">
-        <input className={fieldCls} value={d.title} maxLength={MAX_TITLE} placeholder={TITLE_HINT[d.type]} onChange={(e) => change({ title: e.target.value })} />
+        <input autoFocus={onlySaving} className={fieldCls} value={d.title} maxLength={MAX_TITLE} placeholder={TITLE_HINT[d.type]} onChange={(e) => change({ title: e.target.value })} />
       </Field>
-      <Segmented label="Depende de" options={[['habits', 'Hábitos'], ['saving', 'Ahorro']]} value={d.type} onChange={(type) => change({ type })} />
+      {!onlySaving && <Segmented label="Depende de" options={[['habits', 'Hábitos'], ['saving', 'Ahorro']]} value={d.type} onChange={(type) => change({ type })} />}
       {d.type === 'habits' ? (
         <fieldset className="max-h-48 space-y-1 overflow-y-auto">
           <legend className="mb-1 text-xs muted">Hábitos que la sostienen</legend>
@@ -46,10 +73,10 @@ function NewGoal({ goals, habits, currency, today, onCreate }) {
         </fieldset>
       ) : (
         <>
-          <Field label={`Cuánto ahorrar (${currency})`} hint="Se cumple sola con lo que registres en Ahorro / Inversión desde hoy.">
+          <Field label={`Cuánto ahorrar (${currency})`} hint="Se cumple sola con lo que registres en Ahorro / Inversión desde hoy. Lo marcado como Inversión o vinculado a otra meta no suma.">
             <input inputMode="decimal" className={`${fieldCls} tabular-nums`} value={d.amount} placeholder="0.00" onChange={(e) => change({ amount: e.target.value })} />
           </Field>
-          <Field label="Solo con esta etiqueta (opcional)">
+          <Field label="Solo con esta etiqueta (opcional)" hint={onlySaving ? 'Lo que vincules a esta meta suma igual, con cualquier etiqueta.' : ''}>
             <input className={fieldCls} value={d.tag} maxLength={40} onChange={(e) => change({ tag: e.target.value })} />
           </Field>
         </>
@@ -59,8 +86,7 @@ function NewGoal({ goals, habits, currency, today, onCreate }) {
       </Field>
       <p className="text-xs muted">Al crearla ya no se puede cambiar ni posponer. A tiempo: +{REWARD} puntos. Si vence sin cumplirse: −{PENALTY} en la nota de ese mes. Solo hoy se puede eliminar.</p>
       {error && <p className="text-sm text-danger" role="alert">{error}</p>}
-      <button type="submit" className={primaryBtn}>Crear meta</button>
-    </form>
+    </>
   )
 }
 

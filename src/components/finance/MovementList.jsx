@@ -9,23 +9,25 @@ import { settlementId } from '../../lib/investments.js'
 
 // Lista de movimientos. Cada elemento: { kind: 'expense'|'extra'|'income', item }.
 // Los generados por una regla recurrente (item.ruleId) llevan la etiqueta "Automático".
-export default function MovementList({ rows, currency, investments = [], debts = [], onEdit, onDelete, empty }) {
+export default function MovementList({ rows, currency, investments = [], debts = [], goals = [], onEdit, onDelete, empty }) {
   if (!rows.length) return <div className="empty">{empty}</div>
   return (
     <ul className="rows">
-      {rows.map(({ kind, item }, i) => <Row key={`${kind}-${item.id}`} kind={kind} item={item} index={i} currency={currency} investment={item.investmentId && investments.find((x) => x.id === item.investmentId)} debt={item.debtId && debts.find((x) => x.id === item.debtId)} onEdit={onEdit} onDelete={onDelete} />)}
+      {rows.map(({ kind, item }, i) => <Row key={`${kind}-${item.id}`} kind={kind} item={item} index={i} currency={currency} investment={item.investmentId && investments.find((x) => x.id === item.investmentId)} debt={item.debtId && debts.find((x) => x.id === item.debtId)} goal={item.goalId && goals.find((x) => x.id === item.goalId)} onEdit={onEdit} onDelete={onDelete} />)}
     </ul>
   )
 }
 
 // Tocar la fila la edita; «⋯» abre debajo Editar y Eliminar.
-function Row({ kind, item, index, currency, investment, debt, onEdit, onDelete }) {
+function Row({ kind, item, index, currency, investment, debt, goal, onEdit, onDelete }) {
   const isIncome = kind === 'income'
   const isExtra = kind === 'extra' || isIncome
   const kindLabel = isIncome ? 'Ingreso fijo' : 'Ingreso extra'
   const title = isExtra ? item.description || kindLabel : expenseTitle(item)
   const link = investment && `${item.id === settlementId(investment.id) ? 'Venta' : 'Retorno'} de «${investment.name}»`
-  const meta = [...(isExtra ? [link || kindLabel] : [blockOf(item.block).label, debt ? `Abono a «${debt.name}»` : item.description && item.tag]), fmtShort(fromKey(item.date))].filter(Boolean).join(' · ')
+  // En Ahorro / Inversión, con subtipo se dice cuál de los dos fue y para qué; el punto de color es el del bloque.
+  const block = item.subtype === 'investment' ? `Inversión${investment ? ` en «${investment.name}»` : ''}` : item.subtype === 'savings' ? `Ahorro${goal ? ` para «${goal.title}»` : ''}` : blockOf(item.block).label
+  const meta = [...(isExtra ? [link || kindLabel] : [block, debt ? `Abono a «${debt.name}»` : item.description && item.tag]), fmtShort(fromKey(item.date))].filter(Boolean).join(' · ')
   const menu = useRowMenu(title)
   return (
     <li data-fin-id={item.id} className="fade-up" style={{ animationDelay: `${Math.min(index, 10) * 25}ms` }}>

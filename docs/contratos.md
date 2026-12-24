@@ -8,7 +8,7 @@ Fuente de verdad para Metas, Resumen anual, Monedas, Pagos recurrentes, Notas, D
 | Clave de localStorage | Sección en la nube | Validador | Contenido |
 |---|---|---|---|
 | `atomdip:v1` | `habits` | `validateData` | `purged` |
-| `atomdip:finance:v2` | `finance` | `validateFinance` | `fx` en movimientos y reglas, `sub` en gastos fijos, `currencySet`, `rates`, `purged`, `investmentId` en ingresos extra, `debtId` en gastos |
+| `atomdip:finance:v2` | `finance` | `validateFinance` | `fx` en movimientos y reglas, `sub` en gastos fijos, `currencySet`, `rates`, `purged`, `investmentId` en ingresos extra, `debtId` en gastos, y en los de `savings`, `subtype`, `goalId` e `investmentId` (sección 15) |
 | `atomdip:stats:v1` | `stats` | `validateStats` | `goals` y `advice` dentro de cada cierre |
 | `atomdip:goals:v1` | `goals` | `validateGoals` | metas |
 | `atomdip:notes:v1` | `notes` | `validateNotes` | notas (con `tags`) y diario |
@@ -17,8 +17,8 @@ Fuente de verdad para Metas, Resumen anual, Monedas, Pagos recurrentes, Notas, D
 | `atomdip:debts:v1` | `debts` | `validateDebts` | deudas, sin sus abonos (sección 13) |
 | `atomdip:profile:v1` | `profile` | `validateProfile` | foto, nombre y lo ya ganado: `badges`, `xp`, `goals`, `focus` (sección 12) |
 
-- `SCHEMA` = 15. **No hay que volver a ejecutar `supabase/schema.sql`**: guarda un solo `jsonb` y no cambia. Una app
-  antigua se detiene al ver la 15 y la tabla le impide sobrescribirla.
+- `SCHEMA` = 16. **No hay que volver a ejecutar `supabase/schema.sql`**: guarda un solo `jsonb` y no cambia. Una app
+  antigua se detiene al ver la 16 y la tabla le impide sobrescribirla.
 - Todo campo nuevo es opcional y solo se escribe si tiene contenido. Lo publicado antes se lee igual, sin convertir montos,
   y no cuenta como cambio al sincronizar.
 - Unión: Metas, Notas y diario, Años, Inversiones, Deudas, Perfil y Estadísticas se unen solos. Hábitos, Finanzas y Dipas preguntan si cambiaron en
@@ -155,8 +155,8 @@ baseCurrency, displayCurrency, manual?, status: active|closed, closedAt, finalSe
 - **50/30/20**: un retorno cuenta en la base del presupuesto, como todo ingreso extra. Hay que decirlo en pantalla: hasta
   recuperar el costo es capital que vuelve, no ganancia.
 - **Compra**: no crea un gasto. `create(draft, { expense: true })` lo registra en Ahorro / Inversión, etiqueta «Inversión», con id fijo
-  `buy.<id>`. Ofrecerlo sin marcar: si la compra ya está en Gastos, se contaría dos veces. Cuenta para metas de ahorro como
-  cualquier otro de ese bloque. `edit` corrige ese gasto a la vez.
+  `buy.<id>`. Ofrecerlo sin marcar: si la compra ya está en Gastos, se contaría dos veces. Nace como Inversión: suma a una meta
+  de ahorro solo si pide esa etiqueta (sección 15). `edit` corrige ese gasto a la vez.
 - **Corregir**: costo, fecha, cantidad, símbolo y moneda, solo activa y nunca con una compra posterior a un retorno. Terminada: solo
   nombre y moneda de consulta.
 - **Terminar**: resultado = retornos + venta − costo, en moneda principal, congelado en `finalSettlement { cost, returned, proceeds,
@@ -323,7 +323,7 @@ hay dos cifras que puedan contradecirse y sincronizar dos veces no duplica nada.
 
 ## 14. Perfil público, socios e imágenes (`lib/social/`, `components/social/`, `supabase/schema.sql`)
 
-**Fuera del documento sincronizado**: no hay campos nuevos, así que `SCHEMA` sigue en 15. `user_data` y sus políticas no cambian.
+**Fuera del documento sincronizado**: no hay campos nuevos, así que no subió `SCHEMA`. `user_data` y sus políticas no cambian.
 
 - **Datos**: `public_profiles` (`username`, `level`, `streak`, `badges`, `avatar`, `banner`, `media_id`) y `partners` (`owner`, `partner`). `CHECK` de formato,
   rango y catálogo; `UNIQUE` sobre `username`, que solo admite minúsculas. **Al añadir una insignia** hay que añadirla al `CHECK` y volver a ejecutar el SQL (lo
@@ -339,9 +339,28 @@ hay dos cifras que puedan contradecirse y sincronizar dos veces no duplica nada.
 - **Propias** (`store.js`, IndexedDB): `file` es el nombre en la cuenta y `pending`, que falta publicarla. `chooseMedia` decide cuál se ve. La foto fija de 256 × 256 sigue en
   `profile.photo`; un GIF solo vale mientras la foto fija sea la que se guardó con él. Importar un respaldo o cambiar la foto sin elegirla en Perfil no republica el avatar.
 - **Qué se publica**: solo al crear el @username y, después, al cambiar imágenes o cuando nivel, racha global o insignias cambian con la cuenta ya sincronizada.
-- **Peticiones**: ninguna hasta abrir Perfil, salvo que esta cuenta ya tenga perfil público (`atomdip:social`).
+- **Peticiones**: ninguna hasta abrir Perfil, salvo que esta cuenta ya tenga perfil público (`atomdip:social`) o un @username pedido al crearla.
+- **Perfil con cuenta** (`profileAccess`, `ProfileGate`): sin sesión, el formulario; con ella, aunque no haya red, el perfil; con datos de otra cuenta por decidir, la pregunta; sin
+  Supabase en la compilación, el perfil local. La sesión guardada se lee en el primer render.
+- **@username del alta**: va en `user_metadata` (solo lo ve su dueño) porque el correo se puede confirmar en otro dispositivo. `takeUsername` lo lee del servidor y lo **borra antes**
+  de crear la ficha: se usa una vez como mucho, y dejar de ser visible o borrar la nube lo descarta. Se crea solo con la sincronización al día. Si falla, el formulario
+  lo ofrece otra vez y nada más se bloquea. Sin comprobación previa: `anon` sigue sin acceso.
 - **No de fiar**: todo lo de terceros pasa por `readCard`; React lo escapa; nunca llega a Dipas.
 - **Bloquear**: no se hizo. Sin mensajes ni avisos aportaría poco, y se esquiva con otra cuenta; dejar de ser visible y volver con otro nombre corta a todos.
 
 **Calendario**: desde `lg`, la rejilla y el panel del día tienen altura máxima y desplazamiento propio, que continúa en la página; debajo, todo va en la página, y la semana se
 desliza a los lados en pantallas estrechas.
+
+## 15. Ahorro o inversión en un gasto (`savingLink` en `lib/marks.js`, `components/finance/SavingLink.jsx`)
+
+**Un solo bloque**: `subtype` no crea otro. Todo total (presupuesto, Estadísticas, cierres, resumen anual) sigue sumando por `block`.
+
+- **Campos**, solo en gastos de `savings` que no son un abono (`debtId`): `subtype: 'savings' | 'investment'`; `goalId` solo con `savings`; `investmentId` solo con `investment`. Al
+  cambiar de bloque o de subtipo, el vínculo que sobra se quita. Lo que no trae subtipo se queda sin él: ni la lectura ni la migración lo adivinan.
+- **`investmentId` en un gasto no es un retorno**: `returnsOf` solo mira ingresos extra. Tampoco cambia costo, cantidad ni resultado; el formulario lo dice, y avisa si la
+  compra de esa inversión ya está como gasto. El gasto `buy.<id>` nace clasificado y su vínculo no se cambia desde el formulario.
+- **Metas** (`countsFor`): con `goalId`, solo esa, con cualquier etiqueta y desde el día en que se creó; sin él, la regla de siempre; `investment`, solo la meta que pide su etiqueta.
+  Una meta cumplida solo cambia si el usuario edita un gasto, y se avisa antes (`goalsUndone`). Al borrar un año, `saved` guarda `subtype` y `goalId`.
+- **Vínculo a algo eliminado**: se conserva y se muestra como eliminado; no suma a otra meta.
+- **Automáticos y Dipas**: sin subtipo. Clasificar un automático cuenta como edición al sincronizar.
+- **Altas desde el gasto**: el modal se abre encima (`behind` deja inerte el de abajo) y vuelve con lo creado ya elegido. Escape cierra solo el de arriba.

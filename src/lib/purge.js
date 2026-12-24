@@ -174,14 +174,14 @@ export function purgeYear(doc, { year, today, file, confirm, now = Date.now() })
   return { ...doc, habits: trimHabits(h, markH), finance: trimFinance(f, markF), stats: { ...stats, best: Math.max(stats.best, best) }, years: { ...doc.years, summaries } }
 }
 
-// Lo apartado en Ahorro que se va a borrar y cuenta para alguna meta de ahorro, sumado por día y etiqueta.
+// Lo apartado en Ahorro que se va a borrar y cuenta para alguna meta de ahorro, sumado por día, etiqueta y vínculo.
 function savedFor(goals, f, to) {
   const from = minKey(goals.items.filter((g) => g.type === 'saving').map((g) => g.createdAt))
   const by = new Map()
   if (from) for (const e of savingsOf({ ...f, purged: undefined })) {
     if (e.date < from || e.date > to) continue
-    const k = `${e.date}|${tagKey(e.tag)}`
-    by.set(k, { date: e.date, tag: e.tag, amount: (by.get(k)?.amount || 0) + e.amount })
+    const k = `${e.date}|${e.subtype || ''}|${e.goalId || ''}|${tagKey(e.tag)}`
+    by.set(k, { date: e.date, tag: e.tag, amount: (by.get(k)?.amount || 0) + e.amount, ...(e.subtype ? { subtype: e.subtype } : {}), ...(e.goalId ? { goalId: e.goalId } : {}) })
   }
   return [...by.values()]
 }

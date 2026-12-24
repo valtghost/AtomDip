@@ -14,6 +14,7 @@ import { DEBTS_KEY, GOALS_KEY, INVESTMENTS_KEY, NOTES_KEY, PROFILE_KEY, YEARS_KE
 import { validateInvestments } from '../investments.js'
 import { validateDebts } from '../debts.js'
 import { cleanName, validateProfile } from '../profile.js'
+import { signupHandle } from '../social/username.js'
 import { PRICES_KEY } from '../prices.js'
 import { validateGoals } from '../goals.js'
 import { validateNotes } from '../notes.js'
@@ -73,6 +74,8 @@ export function createLocal(store = globalThis.localStorage, announce = () => gl
     signupCurrency: () => { const c = soft(AUTH_KEY)?.user?.user_metadata?.currency; return isValidCurrency(c) ? c : '' },
     // Cómo quiere que lo llamen, escrito al crear la cuenta, o ''.
     signupName: () => cleanName(soft(AUTH_KEY)?.user?.user_metadata?.name),
+    // El @username pedido al crear la cuenta y aún sin usar, o ''.
+    signupUsername: () => signupHandle(soft(AUTH_KEY)?.user),
     suspect: () => !!store.getItem(SUSPECT_KEY),
     clearSuspect: () => store.removeItem(SUSPECT_KEY),
 

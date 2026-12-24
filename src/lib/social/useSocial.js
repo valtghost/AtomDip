@@ -47,7 +47,12 @@ export function useSocial({ cloud, profile, stats, open }) {
   }, [cloud.client])
   const patch = useCallback((change) => setState((s) => (s.uid === live.current.uid ? { ...s, ...change } : s)), [])
 
-  const wanted = !!uid && (open || flag() === uid)
+  // El @username pedido al crear la cuenta: se intenta una vez por sesión, en cuanto los datos de aquí ya son los de la cuenta.
+  // claim: null | { uid, busy } | { uid, name, error } (no se pudo: Username lo ofrece otra vez, sin bloquear nada)
+  const [claimed, setClaim] = useState(null)
+  const claim = claimed?.uid === uid ? claimed : null
+  const asking = !!uid && !claim && !!cloud.askedUsername?.()
+  const wanted = !!uid && (open || asking || flag() === uid)
   const load = useCallback(async () => {
     const id = live.current.uid
     const r = await run(async (api) => { const card = await api.mine(id); return { me: card, partners: live.current.open ? await api.partners() : [] } })
@@ -159,8 +164,26 @@ export function useSocial({ cloud, profile, stats, open }) {
     } catch {}
     return r
   })
+  const { takeUsername } = cloud
+  live.current.create = create // tras las esperas de abajo vale la de ese momento, con las imágenes ya leídas
+  useEffect(() => {
+    if (!asking || !synced || current.status !== 'ready') return
+    if (me) { setClaim({ uid }); takeUsername(); return } // ya tiene perfil público: el pedido se descarta
+    setClaim({ uid, busy: true })
+    ;(async () => {
+      const { ok, name } = await takeUsername()
+      if (!name || live.current.uid !== uid) return setClaim(ok ? { uid } : { uid, error: '' })
+      const r = await live.current.create(name)
+      if (r.ok) return setClaim({ uid })
+      const mineNow = await run((api, id) => api.mine(id)) // quizá lo creó otra pestaña
+      if (mineNow.ok && mineNow.data) { patch({ me: mineNow.data }); return setClaim({ uid }) }
+      setClaim({ uid, name, error: r.kind === 'taken' || r.kind === 'reserved' ? `@${name} ya no está disponible. Tu cuenta está creada: elige otro.` : `No se pudo crear @${name}. ${r.error} Prueba otra vez.` })
+    })()
+  }, [asking, synced, current.status, me, uid]) // eslint-disable-line react-hooks/exhaustive-deps
   const rename = async (name) => { const r = await run((api, id) => api.rename(id, name)); if (r.ok) patch({ me: r.data }); return r }
   const hide = async () => {
+    // Un @username pedido y sin usar volvería a publicar el perfil: antes se descarta.
+    if (cloud.askedUsername?.() && !(await cloud.takeUsername()).ok) return { ok: false, error: socialError({ kind: 'network' }) }
     const r = await run((api, id) => api.hide(id, me))
     if (r.ok) {
       setFlag('')
@@ -178,7 +201,7 @@ export function useSocial({ cloud, profile, stats, open }) {
   const drop = (name) => run(async (api) => { await api.remove(name); await refresh(api) })
 
   return {
-    status: !cloud.available ? 'none' : !uid ? 'guest' : current.status, me, partners: current.partners,
+    status: !cloud.available ? 'none' : !uid ? 'guest' : current.status, me, claim, partners: current.partners,
     card: me && { ...me, avatar: me.avatar && `${me.folder}/${me.avatar}`, banner: me.banner && `${me.folder}/${me.banner}` },
     gif: avatar === 'local' ? recs.avatar.blob : null, banner: banner === 'local' ? recs.banner.blob : null,
     mediaError, pick, remove, reload: load, create, rename, hide, add, drop,

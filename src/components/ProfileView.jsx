@@ -28,12 +28,12 @@ const MEDIA_LOCAL = 'El GIF y el banner se quedan solo en este navegador y no va
 const MEDIA_PUBLIC = 'Avatar y banner son públicos: los ve quien abra tu perfil. El GIF y el banner no van en los respaldos.'
 const SOCIAL_NOTE = {
   none: 'Los socios y el perfil público necesitan una cuenta, y esta instalación no tiene cuentas. Tu avatar y tu banner funcionan igual, solo en este navegador.',
-  guest: 'Para tener un @username y agregar socios, inicia sesión en Más opciones › Ajustes. Sin sesión, tu avatar y tu banner se guardan solo en este navegador y nadie más los ve.',
   loading: 'Cargando…',
   setup: 'Falta configurar esta parte: quien administra AtomDip debe volver a ejecutar supabase/schema.sql. Todo lo demás funciona igual.',
   error: 'No se pudo cargar esta parte. Revisa tu conexión.',
 }
 
+// Solo con sesión, o en una instalación sin cuentas (profileAccess en lib/cloud/auth.js); si no, ProfileGate.
 // Perfil: banner, foto con el marco de su rango, nivel, rachas e insignias. Aquí solo se elige la foto: lo demás sale del historial.
 export default function ProfileView({ profile, stats, habits, completions, archive, slips, purged, finance, investments, signedIn, social }) {
   const { metrics, stats: closings, goals } = stats
@@ -57,6 +57,7 @@ export default function ProfileView({ profile, stats, habits, completions, archi
   return (
     <section className="space-y-6">
       <h1 className="page-title">Perfil</h1>
+      {social.status === 'none' && <p className="text-xs muted">Esta instalación no tiene cuentas: tu perfil vive solo en este navegador.</p>}
 
       <Hero level={level.level} photo={gif || profile.photo} banner={banner}
         tools={<MediaTools social={social} has={{ avatar: !!profile.photo, banner: !!social.banner }} signedIn={signedIn} onMessage={setMsg} />}>
@@ -81,11 +82,18 @@ export default function ProfileView({ profile, stats, habits, completions, archi
         </div>
       </Hero>
 
+      {social.status === 'ready' && (
+        <section className="space-y-3">
+          <h2 className="section-title">Tu @username</h2>
+          <Username social={social} />
+        </section>
+      )}
+
       <section className="space-y-3">
         <h2 className="section-title">Socios</h2>
         {SOCIAL_NOTE[social.status] ? (
           <div className="card space-y-2 px-4 py-4 text-sm"><p>{SOCIAL_NOTE[social.status]}</p>{social.status === 'error' && <button type="button" className={plainBtn} onClick={social.reload}>Reintentar</button>}</div>
-        ) : <><Username social={social} /><Partners social={social} /></>}
+        ) : <Partners social={social} />}
       </section>
 
       <XpInfo level={level} />

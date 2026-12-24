@@ -168,7 +168,7 @@ export default function SettingsModal({ cloud, profile, moneyIn, onExport, onClo
             : cloud.user ? <Account cloud={cloud} onExport={onExport} />
               : (
                 <>
-                  <p className="text-sm muted">Opcional. Sin cuenta, todo sigue guardado solo en este navegador; con cuenta, también en la nube y en tus otros dispositivos.</p>
+                  <p className="text-sm muted">Opcional: solo el Perfil la necesita. Sin cuenta, todo sigue guardado solo en este navegador; con cuenta, también en la nube y en tus otros dispositivos.</p>
                   <AuthForm cloud={cloud} moneyIn={moneyIn} name={profile.name} onName={profile.saveName} />
                 </>
               )}

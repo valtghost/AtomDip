@@ -1,13 +1,25 @@
 // Cuenta: validación de los formularios, mensajes y regreso desde los enlaces del correo.
 // Los mensajes no dicen si un correo tiene cuenta o no.
 import { isValidCurrency } from '../fx.js'
+import { normalizeUsername, usernameError } from '../social/username.js'
 
 export const MIN_PASSWORD = 8
 
-export function checkCredentials({ email, password, repeat, currency }, mode) {
+// username: el @ elegido al crear la cuenta (solo se mira su forma: si está libre se sabe al entrar, ver takeUsername en useCloud.js).
+export function checkCredentials({ email, password, repeat, currency, username }, mode) {
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(email || '').trim())) return 'Escribe un correo válido.'
   if (mode === 'reset') return ''
-  return checkPassword(password, mode === 'signup' ? repeat : undefined, mode === 'signup') || (mode === 'signup' && !isValidCurrency(currency) ? 'Elige tu moneda principal.' : '')
+  return checkPassword(password, mode === 'signup' ? repeat : undefined, mode === 'signup') || (mode !== 'signup' ? ''
+    : (username !== undefined && usernameError(normalizeUsername(username))) || (!isValidCurrency(currency) ? 'Elige tu moneda principal.' : ''))
+}
+
+// Quién puede abrir el Perfil. 'open': hay sesión (también sin conexión o con el acceso por renovar: es la guardada en este navegador) ·
+// 'local': instalación sin cuentas, donde no se puede exigir una · 'loading': se está leyendo un enlace del correo · 'choice': lo que hay
+// aquí es de otra cuenta y falta decidir · 'locked': hay que crear cuenta o iniciar sesión.
+export function profileAccess({ available, user, entering, sync }) {
+  if (!available) return 'local'
+  if (!user) return entering ? 'loading' : 'locked'
+  return sync?.choice?.kind === 'foreign' ? 'choice' : 'open'
 }
 
 export function checkPassword(password, repeat, isNew = true) {

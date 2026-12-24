@@ -8,6 +8,7 @@ import { nameOf } from '../../lib/assets.js'
 import { unitsFor } from '../../lib/buying.js'
 import { FAIL_TEXT, PRICES_URL, TTL } from '../../lib/prices.js'
 import { useAsset, useBuyPrice, useBuyRate } from '../../lib/useBuying.js'
+import { usePrices } from '../../lib/usePrices.js'
 import AssetFound, { metalOf } from './AssetFound.jsx'
 import { PriceConsent, StockKey } from './PriceSetup.jsx'
 import { dayText, unitName } from './priceText.js'
@@ -24,10 +25,11 @@ const askFor = (kind) => (kind === 'nopast' ? 'No hay precio de ese día.' : FAI
 
 // Alta y edición. Terminada, o registrada con otra moneda principal: solo nombre y moneda de consulta.
 // El activo sale del nombre y el precio, del mercado en la fecha de compra (useBuying.js); con el monto, las unidades se estiman solas.
-export function InvestmentModal({ item, finance, today, api, prices, onClose, onNeedCurrency }) {
+// from: { money, date } del gasto que se está anotando (NewInvestmentModal): entonces no se ofrece registrarlo otra vez. onCreated(id).
+export function InvestmentModal({ item, from, finance, today, api, prices, onClose, onCreated, onNeedCurrency }) {
   const base = finance.currency
   const limited = !!item && (item.status === 'closed' || item.baseCurrency !== base)
-  const cost = !item ? undefined : item.buyCurrency === base ? { amount: item.costBasis } : { amount: costOf(item), fx: { amount: item.costBasis, currency: item.buyCurrency, rate: item.fxRateAtBuy } }
+  const cost = !item ? from?.money : item.buyCurrency === base ? { amount: item.costBasis } : { amount: costOf(item), fx: { amount: item.costBasis, currency: item.buyCurrency, rate: item.fxRateAtBuy } }
   const money = useMoneyInput(cost, finance)
   const [name, setName] = useState(item?.name || '')
   const [type, setType] = useState(item?.assetType || 'crypto')
@@ -36,7 +38,7 @@ export function InvestmentModal({ item, finance, today, api, prices, onClose, on
   const [unit, setUnit] = useState(item?.unit || 'oz')
   const [quantity, setQuantity] = useState(item?.quantity ? scaledText(item.quantity) : null) // null: la que se estima
   const [paid, setPaid] = useState('') // precio pagado por unidad, si no hay uno en línea
-  const [buyDate, setBuyDate] = useState(item?.buyDate || today)
+  const [buyDate, setBuyDate] = useState(item?.buyDate || (from?.date && from.date <= today ? from.date : today))
   const [display, setDisplay] = useState(item?.displayCurrency || base)
   const [expense, setExpense] = useState(false)
   const [errors, setErrors] = useState({})
@@ -108,6 +110,7 @@ export function InvestmentModal({ item, finance, today, api, prices, onClose, on
     }
     if (r.need === 'currency') return onNeedCurrency()
     if (!r.ok) return setErrors({ form: r.error })
+    if (!item) onCreated?.(r.id)
     onClose()
   }
   const changeType = (t) => { setType(t); setPicked(null); setTyping(false); clear('form') }
@@ -177,18 +180,25 @@ export function InvestmentModal({ item, finance, today, api, prices, onClose, on
       </Field>
       {!item && (
         <>
-          <label className="flex cursor-pointer items-start gap-2.5 text-sm">
+          {from ? <p className="text-xs muted">El gasto es el que estabas anotando: al guardar vuelves a él, con esta inversión elegida.</p> : <label className="flex cursor-pointer items-start gap-2.5 text-sm">
             <input type="checkbox" className="mt-0.5 check" checked={expense} onChange={(e) => setExpense(e.target.checked)} />
             <span>Registrar también como gasto de Ahorro / Inversión
               <span className="block text-xs muted">No lo marques si ya anotaste ese gasto: se contaría dos veces.</span>
             </span>
-          </label>
+          </label>}
           {!market && <p className="text-xs muted">¿Sabes cuánto vale hoy? Es opcional: guárdala y usa «Precio a mano».</p>}
         </>
       )}
       {errors.form && <p className="text-sm text-danger" role="alert">{errors.form}</p>}
     </Modal>
   )
+}
+
+// Alta desde el formulario de un gasto. Los precios se consultan solo mientras está abierta, y solo el del activo que se escribe.
+const NONE = []
+export function NewInvestmentModal({ money, date, ...props }) {
+  const prices = usePrices(NONE, props.finance)
+  return <InvestmentModal {...props} from={{ money, date }} prices={prices} onNeedCurrency={props.onClose} />
 }
 
 // Valor actual, opcional y aparte del alta: cuánto vale hoy, no cuánto costó.

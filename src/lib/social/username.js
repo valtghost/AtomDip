@@ -14,6 +14,9 @@ export const normalizeUsername = (raw) => String(raw ?? '').trim().replace(/^@/,
 export const isUsername = (name) => typeof name === 'string' && name.length <= MAX_USERNAME && FORMAT.test(name)
 const reserved = (name) => { const s = name.replaceAll('_', ''); return s.includes('atomdip') || RESERVED.includes(s) }
 
+// El elegido al crear la cuenta: viaja en los datos del usuario de Supabase, que solo ve él. '' si no hay o no vale.
+export const signupHandle = (user) => { const name = normalizeUsername(user?.user_metadata?.username); return usernameError(name) ? '' : name }
+
 // Motivo por el que no sirve, o ''. name: ya normalizado.
 export function usernameError(name) {
   if (!name) return 'Escribe un nombre de usuario.'

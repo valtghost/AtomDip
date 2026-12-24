@@ -18,7 +18,7 @@ export function createInvestmentActions({ fin, read, update, today = () => toKey
 
   // La compra como gasto de Ahorro / Inversión, en la moneda en la que se hizo.
   const purchase = (inv) => ({
-    id: purchaseId(inv.id), date: inv.buyDate, description: `Compra: ${inv.name}`, block: 'savings', tag: 'Inversión', amount: costOf(inv),
+    id: purchaseId(inv.id), date: inv.buyDate, description: `Compra: ${inv.name}`, block: 'savings', tag: 'Inversión', subtype: 'investment', investmentId: inv.id, amount: costOf(inv),
     fx: inv.buyCurrency === inv.baseCurrency ? null : { amount: inv.costBasis, currency: inv.buyCurrency, rate: inv.fxRateAtBuy },
   })
   const expenseOf = (id) => fin().finance.expenses.find((x) => x.id === purchaseId(id))

@@ -37,7 +37,7 @@ export default function FirstCurrency({ onSave, name, onName, onLater }) {
             <input className={`${fieldCls} uppercase`} maxLength={3} autoComplete="off" value={other} onChange={(e) => { setOther(e.target.value); setError('') }} />
           </Field>
         )}
-        {!name && <div className="sm:col-span-2"><Field label={NAME_LABEL} hint="Podrás cambiarlo en Perfil."><NameInput value={alias} onChange={(v) => { setAlias(v); setError('') }} /></Field></div>}
+        {!name && <div className="sm:col-span-2"><Field label={NAME_LABEL} hint="Podrás cambiarlo en Ajustes."><NameInput value={alias} onChange={(v) => { setAlias(v); setError('') }} /></Field></div>}
       </div>
       {error && <p className="text-sm text-danger" role="alert">{error}</p>}
       <div className="flex flex-wrap items-center gap-4">
