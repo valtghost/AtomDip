@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { CalendarDays, ChartNoAxesColumn, Download, EllipsisVertical, ListChecks, Moon, Plus, Settings, Sun, SunMedium, Upload, Wallet, X } from 'lucide-react'
 import { useStore } from './lib/useStore.js'
 import { useFinance } from './lib/useFinance.js'
@@ -19,6 +19,8 @@ import DipasPanel from './components/dipas/DipasPanel.jsx'
 import { useDipas } from './lib/dipas/useDipas.js'
 import { NO_HABITS } from './lib/habits.js'
 import { isFolder } from './lib/folders.js'
+import { paintLook } from './lib/look.js'
+import { useLook } from './lib/useLook.js'
 import { useTimers } from './lib/useTimers.js'
 import { useCloud } from './lib/cloud/useCloud.js'
 import SettingsModal from './components/cloud/SettingsModal.jsx'
@@ -59,7 +61,8 @@ export default function App() {
   // Hábitos, Calendario y Finanzas se actualizan solos). Todo pasa por Confirmar / Cancelar.
   const dipas = useDipas({ habits, archive, completions, isDone, saveHabits, deleteHabit, finance: fin.finance, saveExtra: fin.saveExtra, saveExpense: fin.saveExpense, deleteFixedExpense: fin.deleteFixedExpense, saveFixedIncome: fin.saveFixedIncome, startTimer: timers.start, stats })
   // Cuenta y copia en la nube (opcional). Los datos se guardan siempre antes en este navegador.
-  const cloud = useCloud({ data: [habits, completions, slips, fin.finance, dipas.streaming ? null : dipas.messages, dipas.models, dipas.auto, dipas.provider, stats.stats], dipas, clearTimers: timers.clearAll })
+  const theme = useLook() // tema de color y neón (Ajustes)
+  const cloud = useCloud({ data: [theme, habits, completions, slips, fin.finance, dipas.streaming ? null : dipas.messages, dipas.models, dipas.auto, dipas.provider, stats.stats], dipas, clearTimers: timers.clearAll })
   const look = syncLook(cloud)
   const due = [[stats.metrics.due, 'Hábitos'], [stats.money.due, 'Finanzas']].filter(([d]) => d).map(([d, l]) => `${monthName(d.month)} en ${l}`).join(' y ')
   const exportAll = () => exportData({ finance: fin.finance, stats: stats.stats })
@@ -103,8 +106,8 @@ export default function App() {
   }, [])
   const [dark, setDark] = useState(() => document.documentElement.classList.contains('dark'))
 
+  useLayoutEffect(() => paintLook(theme, dark), [theme, dark])
   useEffect(() => {
-    document.documentElement.classList.toggle('dark', dark)
     try { localStorage.setItem('atomdip:theme', dark ? 'dark' : 'light') } catch {}
   }, [dark])
 
@@ -175,7 +178,7 @@ export default function App() {
             icon={<><EllipsisVertical size={18} />{look && <span aria-hidden="true" className={`absolute right-1.5 top-1.5 h-2 w-2 rounded-full ${look.dot}`} />}</>}>
             {(close) => (
               <>
-                <MenuItem icon={dark ? <Sun size={16} /> : <Moon size={16} />} onClick={() => { setDark((d) => !d); close() }}>{dark ? 'Tema claro' : 'Tema oscuro'}</MenuItem>
+                <MenuItem icon={dark ? <Sun size={16} /> : <Moon size={16} />} onClick={() => { setDark((d) => !d); close() }}>{dark ? 'Modo claro' : 'Modo oscuro'}</MenuItem>
                 <MenuItem icon={<Settings size={16} />} note={look?.label} onClick={() => { close(); setSettingsOpen(true) }}>Ajustes</MenuItem>
                 <MenuLine />
                 <MenuItem icon={<Download size={16} />} onClick={() => { exportAll(); close() }}>Exportar respaldo</MenuItem>

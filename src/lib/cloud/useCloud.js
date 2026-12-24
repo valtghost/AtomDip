@@ -175,7 +175,7 @@ export function useCloud({ data, dipas, clearTimers }) {
   // Intenta subir lo pendiente antes de preguntar cómo cerrar. -> { unsynced }
   const prepareSignOut = useCallback(async () => {
     await core.engine?.flush()
-    return { unsynced: core.engine ? core.engine.unsynced() : true }
+    return { unsynced: core.engine ? core.engine.unsynced({ lookToo: false }) : true }
   }, [core])
 
   // wipe: quita los datos de este navegador. wipeKeys: también las claves de IA.

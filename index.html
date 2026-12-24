@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="es" class="dark">
+<html lang="es" class="dark" data-theme="cyber-cyan" data-neon="on">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
@@ -16,9 +16,18 @@
     <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
     <link rel="manifest" href="./manifest.webmanifest" />
     <script>
+      // Antes del primer pintado, para que no parpadee. Igual que paintLook (src/lib/look.js).
       try {
-        var t = localStorage.getItem('atomdip:theme');
-        if (t === 'light') document.documentElement.classList.remove('dark');
+        var root = document.documentElement;
+        var bars = { 'cyber-cyan': '#07090F', 'violet-pulse': '#0C0714', 'synthwave': '#12081F', 'laser-green': '#0B0B0B' };
+        var light = localStorage.getItem('atomdip:theme') === 'light';
+        if (light) root.classList.remove('dark');
+        var look = null;
+        try { look = JSON.parse(localStorage.getItem('atomdip:look')); } catch (e) {}
+        var theme = look && look.at > 0 && Object.prototype.hasOwnProperty.call(bars, look.theme) ? look.theme : 'cyber-cyan';
+        root.setAttribute('data-theme', theme);
+        if (look && look.at > 0 && look.neon === false) root.setAttribute('data-neon', 'off');
+        document.querySelector('meta[name="theme-color"]').setAttribute('content', light ? '#F8FAFC' : bars[theme]);
       } catch (e) {}
     </script>
   </head>

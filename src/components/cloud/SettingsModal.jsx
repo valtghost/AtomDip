@@ -6,6 +6,7 @@ import { summaryText } from '../../lib/cloud/document.js'
 import { setTimeFormat, useTimeFormat } from '../../lib/useTime.js'
 import Modal, { Segmented } from '../finance/Modal.jsx'
 import HoldToDeleteButton from '../HoldToDeleteButton.jsx'
+import ThemeSettings from '../ThemeSettings.jsx'
 import AuthForm from './AuthForm.jsx'
 import { dangerBtn, linkBtn, plainBtn, primaryBtn, syncLook } from './status.js'
 
@@ -170,6 +171,7 @@ export default function SettingsModal({ cloud, onExport, onClose }) {
                 </>
               )}
         </section>
+        <ThemeSettings />
         <TimeFormat />
         <Backups cloud={cloud} />
         <LegacyFinance />

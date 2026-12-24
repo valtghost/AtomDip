@@ -6,6 +6,7 @@ import { validateFinance } from '../finance.js'
 import { DIPAS_KEY, emptyKeys, sanitizeDipas } from '../dipas/history.js'
 import { STATS_KEY } from '../useStats.js'
 import { validateStats } from '../stats.js'
+import { LOOK_KEY, readLook, validateLook } from '../look.js'
 import { buildDoc, isEmptyDoc, rebaseMeta, SCHEMA, summarize } from './document.js'
 import { SUSPECT_KEY } from './suspect.js'
 
@@ -26,7 +27,7 @@ export function createLocal(store = globalThis.localStorage, announce = () => gl
   return {
     // Lanza { kind: 'local' } si lo guardado no se puede leer: así nunca se sube algo a medias.
     read() {
-      try { return buildDoc({ habits: json(HABITS_KEY), finance: loadFinance(store), dipas: json(DIPAS_KEY), stats: json(STATS_KEY) }) } catch { throw fail('local') }
+      try { return buildDoc({ habits: json(HABITS_KEY), finance: loadFinance(store), dipas: json(DIPAS_KEY), stats: json(STATS_KEY), look: readLook(store) }) } catch { throw fail('local') }
     },
     // Todo o nada (se validan también las copias guardadas por versiones anteriores). Las claves de IA de este navegador se conservan, salvo wipeKeys.
     write(doc, { wipeKeys = false } = {}) {
@@ -35,6 +36,7 @@ export function createLocal(store = globalThis.localStorage, announce = () => gl
       const settings = { ...mine, provider: doc.dipas.provider, models: doc.dipas.models, ...(wipeKeys ? { keys: emptyKeys(), proxyOk: false } : {}) }
       const next = [[HABITS_KEY, doc.habits], [FINANCE_KEY, validateFinance(doc.finance)], [DIPAS_KEY, { settings, messages: doc.dipas.messages }]]
       if (doc.stats) next.push([STATS_KEY, validateStats(doc.stats)]) // una copia sin estadísticas no borra las de aquí
+      if (doc.look) next.push([LOOK_KEY, validateLook(doc.look)])
       const before = next.map(([k]) => [k, store.getItem(k)])
       try {
         for (const [k, v] of next) if (k === FINANCE_KEY) saveFinance(v, store); else store.setItem(k, JSON.stringify(v))
@@ -59,7 +61,8 @@ export function createLocal(store = globalThis.localStorage, announce = () => gl
 
     backups: (owner) => backups().filter((b) => b.owner === owner),
     // Antes de sobrescribir. Lanza { kind: 'backup' } si no cabe: entonces no se sobrescribe nada.
-    addBackup(owner, reason, doc) {
+    // Sin la apariencia: restaurar datos no cambia el tema.
+    addBackup(owner, reason, { look: _look, ...doc }) {
       if (isEmptyDoc(doc)) return
       const all = backups()
       const mine = all.filter((b) => b.owner === owner).slice(0, MAX_BACKUPS - 1)

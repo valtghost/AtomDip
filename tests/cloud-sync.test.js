@@ -324,3 +324,89 @@ test('dos pestañas: comparten ficha y no se pisan; si se cierra la sesión, la 
   assert.deepEqual(a.names(), [])
   assert.equal(a.map.has(META_KEY), false)
 })
+
+// ---------- Apariencia (tema y neón) ----------
+const look = (b, theme, at, neon = true) => b.put('atomdip:look', { theme, neon, at })
+const themeOf = (b) => b.local.read().look.theme
+const cloudTheme = (net, uid = 'ana') => net.rows.get(uid).data.look.theme
+
+test('apariencia: viaja entre dispositivos y nunca pregunta; gana la última elegida', async () => {
+  const { net, a } = await linked()
+  const b = browser(net)
+  await b.login('ana')
+  look(a, 'synthwave', 100)
+  await a.engine.sync()
+  await b.engine.sync()
+  assert.equal(themeOf(b), 'synthwave')
+  // Los dos lo cambian sin verse, y además uno cambia hábitos.
+  look(a, 'laser-green', 300, false)
+  await a.engine.sync()
+  look(b, 'violet-pulse', 200)
+  b.habits('Leer', 'Correr')
+  await b.engine.sync()
+  assert.deepEqual([b.engine.state.phase, themeOf(b), b.local.read().look.neon, cloudTheme(net)], ['synced', 'laser-green', false, 'laser-green'])
+  assert.deepEqual(net.names('ana'), ['Leer', 'Correr'])
+  look(b, 'cyber-cyan', 400)
+  await b.engine.sync()
+  await a.engine.sync()
+  assert.deepEqual([themeOf(a), a.names()], ['cyber-cyan', ['Leer', 'Correr']])
+  assert.equal(a.local.backups('ana').length + b.local.backups('ana').length, 0)
+})
+
+test('apariencia: por sí sola no es un dato que obligue a elegir al iniciar sesión', async () => {
+  const { net } = await linked()
+  const b = browser(net) // vacío, con un tema elegido
+  look(b, 'violet-pulse', 100)
+  await b.login('ana')
+  assert.deepEqual([b.engine.state.phase, b.names(), themeOf(b), cloudTheme(net)], ['synced', ['Leer'], 'violet-pulse', 'violet-pulse'])
+  const c = browser(net) // los mismos datos, tema sin elegir
+  c.habits('Leer')
+  c.map.set('atomdip:v1', b.map.get('atomdip:v1'))
+  await c.login('ana')
+  assert.deepEqual([c.engine.state.phase, themeOf(c)], ['synced', 'violet-pulse'])
+  const d = browser(net) // cuenta nueva sin nada más que el tema
+  look(d, 'synthwave', 5)
+  await d.login('eva')
+  assert.deepEqual([d.engine.state.phase, cloudTheme(net, 'eva')], ['synced', 'synthwave'])
+})
+
+test('apariencia: subir lo de aquí no pisa un tema más nuevo de la cuenta, y otra cuenta no hereda el tema', async () => {
+  const { net, a } = await linked()
+  look(a, 'synthwave', 100)
+  await a.engine.sync()
+  const b = browser(net)
+  b.habits('Nadar')
+  await b.login('ana')
+  assert.equal(b.kind(), 'first')
+  await b.engine.resolve('local')
+  assert.deepEqual([net.names('ana'), cloudTheme(net), themeOf(b)], [['Nadar'], 'synthwave', 'synthwave'])
+  b.logout()
+  await b.login('eva')
+  assert.deepEqual([b.kind(), b.engine.state.choice.unsynced], ['foreign', false])
+  await b.engine.resolve('cloud')
+  assert.deepEqual([themeOf(b), net.rows.has('eva')], ['cyber-cyan', false])
+})
+
+test('apariencia: una fila y una ficha de la versión 6 no cuentan como cambio; las copias no la guardan', async () => {
+  const { net, a } = await linked()
+  delete net.rows.get('ana').data.look
+  net.rows.get('ana').schema_version = 6
+  const meta = JSON.parse(a.map.get(META_KEY))
+  delete meta.prints.look
+  a.map.set(META_KEY, JSON.stringify({ ...meta, schema: 6 }))
+  const writes = net.writes
+  assert.equal(a.engine.unsynced(), false)
+  await a.engine.sync()
+  assert.deepEqual([a.engine.state.phase, net.writes], ['synced', writes])
+  look(a, 'laser-green', 100)
+  assert.deepEqual([a.engine.unsynced(), a.engine.unsynced({ lookToo: false })], [true, false])
+  a.local.addBackup('ana', 'local', a.local.read())
+  const [copy] = a.local.backups('ana')
+  assert.equal('look' in copy.doc, false)
+  a.local.write(copy.doc)
+  assert.equal(themeOf(a), 'laser-green')
+  await a.engine.sync()
+  assert.deepEqual([net.rows.get('ana').schema_version, cloudTheme(net)], [SCHEMA, 'laser-green'])
+  a.map.set('atomdip:look', '{roto') // un tema dañado no detiene la sincronización de los datos
+  assert.equal(themeOf(a), 'cyber-cyan')
+})

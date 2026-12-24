@@ -1,4 +1,4 @@
-// Los tonos viven en src/index.css (:root = claro, .dark = oscuro); aquí solo se les da nombre.
+// Los tonos viven en src/index.css (:root = claro, .dark = oscuro, [data-theme] = tema); aquí solo se les da nombre.
 const v = (name) => `rgb(var(--${name}) / <alpha-value>)`
 
 /** @type {import('tailwindcss').Config} */
@@ -20,6 +20,9 @@ export default {
         info: v('info'),
         dipas: v('dipas'), 'dipas-text': v('dipas-text'),
       },
+      // Como texto y como borde, el acento usa su variante: legible en pequeño (-text) y más suave sin neón (--edge).
+      textColor: { accent: v('accent-text'), ok: v('ok-text') },
+      borderColor: { accent: 'rgb(var(--accent) / calc(<alpha-value> * var(--edge)))' },
       boxShadow: { glow: 'var(--glow)', 'glow-strong': 'var(--glow-strong)', 'glow-danger': 'var(--glow-danger)' },
     },
   },

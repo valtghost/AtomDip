@@ -327,7 +327,27 @@ No pasa por el proxy de Gemini (hace falta tu propia clave), sin proxys de terce
 
 ## Colores
 
-Toda la paleta está al principio de `src/index.css` (`:root` = tema claro, `.dark` = tema oscuro) y `tailwind.config.js` le da nombre (`bg-accent`, `text-danger`…). Los componentes no llevan tonos sueltos.
+### Temas y Apariencia
+
+*Más opciones › Ajustes › Temas y Apariencia*. El tema se aplica al elegirlo, sin recargar:
+
+| Tema (`data-theme`) | Fondo / tarjeta / texto | Acento | Éxito | Alerta | Botón de Dipas |
+| --- | --- | --- | --- | --- | --- |
+| Ciber Cian (`cyber-cyan`, por defecto) | `#07090F` / `#0F1420` / `#F0F4FF` | `#00F0FF` | `#00FFC8` | `#FF2E63` | `#9D4EDD` → `#00F0FF` |
+| Pulso Violeta (`violet-pulse`) | `#0C0714` / `#160D26` / `#F3EEFF` | `#BC13FE` | `#00F0FF` | `#FF2E97` | `#BC13FE` → `#8E5DFF` |
+| Noche Synthwave (`synthwave`) | `#12081F` / `#1D1030` / `#F8F0FF` | `#FF6A00` | `#B620E0` | `#FF2E63` | `#FF6A00` → `#B620E0` |
+| Verde Láser (`laser-green`) | `#0B0B0B` / `#141714` / `#ECFDF5` | `#39FF14` | `#00FFC8` | `#FF5F1F` | `#39FF14` → `#00FFC8` |
+
+- **Efecto neón (glow)**: apagado (`data-neon="off"`) quita los resplandores y suaviza los bordes de acento un 25 %. Las sombras negras de relieve se quedan.
+- **Modo claro**: los fondos y el resplandor son del modo oscuro. En claro, cada tema cambia los acentos, con tonos más oscuros que se leen sobre blanco. Claro u oscuro se elige aparte, en *Más opciones*.
+- **Legibilidad**: donde el tono pedido no llega a 4,5:1 como texto pequeño se usa una variante solo para el texto: `#D36BFF` por `#BC13FE` y `#D883F5` por `#B620E0`. En Synthwave la marca de hecho es blanca, y el degradado de Dipas termina algo más allá del borde del botón.
+- **Dónde se guarda**: `atomdip:look` (`{ theme, neon, at }`). Con sesión viaja a tus otros dispositivos y gana la última elección, sin preguntar. No entra en los respaldos ni en las copias de seguridad: restaurar datos no cambia el tema. Un tema desconocido se ve como Ciber Cian.
+- No cambian con el tema: los colores de hábitos y carpetas, los iconos de la app ni el color de arranque del manifiesto.
+- **Añadir un tema**: `THEMES` en `src/lib/look.js`, sus bloques en `src/index.css` y su fondo en el script de `index.html`; `tests/theme.test.js` avisa si no coinciden o falta contraste. Sube `SCHEMA`: una app antigua no lo conocería.
+
+### Variables
+
+Toda la paleta está al principio de `src/index.css` (`:root` = modo claro, `.dark` = modo oscuro, `[data-theme]` = lo propio de cada tema) y `tailwind.config.js` le da nombre (`bg-accent`, `text-danger`…). Los componentes no llevan tonos sueltos. Con Ciber Cian:
 
 | Variable | Oscuro | Claro | Para qué |
 | --- | --- | --- | --- |
@@ -339,9 +359,9 @@ Toda la paleta está al principio de `src/index.css` (`:root` = tema claro, `.da
 | `--info` | `#3A86FF` | `#1D4ED8` | Sincronizando |
 | `--dipas` | `#9D4EDD` (texto: `#C08CF5`) | `#7E22CE` | Dipas; su botón va en degradado `#9D4EDD` → `#00F0FF` |
 
-El tema claro usa variantes más oscuras porque el neón no se lee sobre blanco. `tests/theme.test.js` comprueba el contraste AA (4,5:1) en los dos temas.
+El modo claro usa variantes más oscuras porque el neón no se lee sobre blanco. `tests/theme.test.js` comprueba el contraste AA (4,5:1) en los cuatro temas, en claro y oscuro.
 
-**Colores de hábitos y carpetas** (`--hue-*`): se guarda una clave, no el tono, así que los datos, respaldos y copias de antes siguen valiendo y se ven con el neón de su mismo matiz: `teal` cian (por defecto), `emerald` menta, `violet` violeta, `rose` magenta, `amber` ámbar, `orange` naranja, `sky` azul, `slate` acero. Una casilla hecha se pinta en menta; el color propio sigue en el aro pendiente, la lista de Hábitos y el Calendario.
+**Colores de hábitos y carpetas** (`--hue-*`): se guarda una clave, no el tono, así que los datos, respaldos y copias de antes siguen valiendo y se ven con el neón de su mismo matiz: `teal` cian (por defecto), `emerald` menta, `violet` violeta, `rose` magenta, `amber` ámbar, `orange` naranja, `sky` azul, `slate` acero. Una casilla hecha se pinta en el color de éxito del tema; el color propio sigue en el aro pendiente, la lista de Hábitos y el Calendario.
 
 ## Animaciones
 
@@ -385,9 +405,9 @@ Todo se guarda en `localStorage` del navegador y del dispositivo que uses. Si ad
 
 ## Cuenta y sincronización
 
-*Más opciones › Ajustes*, en la cabecera. El punto de color indica el estado: menta, sincronizado; azul, sincronizando; ámbar, pendiente o esperando tu respuesta; magenta, detenido (Ajustes dice por qué).
+*Más opciones › Ajustes*, en la cabecera. El punto de color indica el estado (tonos de Ciber Cian; el menú lo dice con texto): menta, sincronizado; azul, sincronizando; ámbar, pendiente o esperando tu respuesta; magenta, detenido (Ajustes dice por qué).
 
-- **Qué se sube**: hábitos, carpetas, completados, finanzas (con los porcentajes), recaídas y ocurrencias de los hábitos a dejar o moderar, estadísticas (cierres de Hábitos y de Finanzas, día de cierre y racha máxima), conversación de Dipas, motor y modelos elegidos. **Qué no**: claves de IA, la aceptación del Gemini compartido, la cuenta en curso de los temporizadores, el tema y la sesión. Es una lista blanca: `src/lib/cloud/document.js`.
+- **Qué se sube**: hábitos, carpetas, completados, finanzas (con los porcentajes), recaídas y ocurrencias de los hábitos a dejar o moderar, estadísticas (cierres de Hábitos y de Finanzas, día de cierre y racha máxima), conversación de Dipas, motor y modelos elegidos, tema y efecto neón. **Qué no**: claves de IA, la aceptación del Gemini compartido, la cuenta en curso de los temporizadores, el modo claro u oscuro y la sesión. Es una lista blanca: `src/lib/cloud/document.js`.
 - **Cuándo**: siempre se guarda antes en el navegador; a los 2,5 s se sube en segundo plano, y también al ocultar la pestaña. Se baja al abrir, al volver a la pestaña y al recuperar la conexión. Sin red, los cambios esperan y se reintentan.
 - **Primer inicio de sesión**: si hay datos en este navegador, pregunta entre *Subir datos de este navegador a mi cuenta* y *Cargar los datos de la nube*. Con *Ahora no* no cambia nada en ningún lado.
 - **Cambios en dos dispositivos**: si cambiaron secciones distintas (Hábitos, Finanzas, Dipas), se unen. Si cambió la misma, pregunta; los cierres mensuales se unen solos (si los dos cerraron el mismo mes, queda el recálculo más reciente o, si no hay, el primer cierre). Lo que se reemplaza queda en *Ajustes › Copias de seguridad* (las 3 últimas por cuenta, en ese navegador).
@@ -413,7 +433,7 @@ Para desarrollo, copia `.env.example` como `.env.local` (git lo ignora) y comple
 
 **Plan gratuito**: un proyecto con poca actividad durante unos 7 días se pausa; se reactiva desde el panel ([detalles](https://supabase.com/docs/guides/platform/free-project-pausing)). Mientras tanto la app sigue con los datos del navegador y los cambios quedan pendientes.
 
-**Al cambiar el formato de los datos**, sube `SCHEMA` en `src/lib/cloud/document.js`: así una app antigua deja de sincronizar en vez de borrar campos que no conoce. Ahora es la 6 (hora en hábitos, carpetas y subtareas; la 5 trajo los hábitos a dejar o moderar y los cierres de Finanzas; la 4 trajo las versiones pasadas de los hábitos; la 3 trajo estadísticas y la 2, bloques y etiquetas); los documentos anteriores se convierten al leerlos y **no hace falta volver a ejecutar el SQL**. Un dispositivo con la app antigua abierta avisará de que hay que recargarla.
+**Al cambiar el formato de los datos**, sube `SCHEMA` en `src/lib/cloud/document.js`: así una app antigua deja de sincronizar en vez de borrar campos que no conoce. Ahora es la 7 (tema y efecto neón; la 6 trajo la hora en hábitos, carpetas y subtareas; la 5 trajo los hábitos a dejar o moderar y los cierres de Finanzas; la 4 trajo las versiones pasadas de los hábitos; la 3 trajo estadísticas y la 2, bloques y etiquetas); los documentos anteriores se convierten al leerlos y **no hace falta volver a ejecutar el SQL**. Un dispositivo con la app antigua abierta avisará de que hay que recargarla.
 
 ## Correr en local
 
@@ -469,7 +489,7 @@ AtomDip/
 ├── src/
 │   ├── App.jsx                    # Layout, pestañas, tema, exportar/importar
 │   ├── main.jsx                   # Punto de entrada; registra el service worker en producción
-│   ├── index.css                  # Paleta (:root claro, .dark oscuro), estilos base y animaciones
+│   ├── index.css                  # Paleta (:root claro, .dark oscuro, [data-theme]), estilos base y animaciones
 │   ├── components/
 │   │   ├── CrossfadePanels.jsx    # Crossfade entre pestañas
 │   │   ├── SlidingPill.jsx        # Pastilla deslizante de pestañas y controles segmentados
@@ -489,6 +509,7 @@ AtomDip/
 │   │   ├── TimeField.jsx          # Hora opcional: campo y etiqueta editable de las tarjetas
 │   │   ├── DayTimeline.jsx        # Línea de tiempo de hoy en el Calendario
 │   │   ├── Menu.jsx               # Menús de controles secundarios y acciones de fila
+│   │   ├── ThemeSettings.jsx      # Ajustes › Temas y Apariencia
 │   │   ├── TimerPicker.jsx        # Selector de horas, minutos y segundos
 │   │   ├── HabitTimer.jsx         # Contador junto al hábito y avisos al terminar
 │   │   ├── cloud/                 # Ajustes, formulario de cuenta, elección de datos y contraseña nueva
@@ -503,6 +524,7 @@ AtomDip/
 │       │   └── local/             # Modo Local: text.js, dates.js, events.js, schedule.js, purchase.js, format.js, router.js, match.js (búsqueda difusa), delete.js (borrar), income.js (ingresos extra), spend.js (gastos), dropFixed.js (eliminar un gasto fijo), fixed.js (ingresos fijos), loan.js (préstamos), monthly.js (estadísticas), plan.js (planes de mejora), mark.js (pedidos de marcar o corregir un día), folder.js (carpetas), routine.js (rutinas), timer.js y duration.js (temporizadores),
 │       │                          # titles.js (títulos), tasks.js (separar tareas), habit.js, rename.js, move.js, edit.js (diálogo), context.js (lo último mencionado), amend.js (corregir la tarjeta pendiente)
 │       ├── useStore.js            # Estado, persistencia en localStorage, validación y respaldo
+│       ├── look.js                # Temas y efecto neón: lista, validación, unión y pintado (useLook.js: preferencia)
 │       ├── timeline.js            # Integridad temporal: cómo era cada hábito en un día pasado y textos de día cerrado
 │       ├── stats.js               # Estadísticas: periodos, porcentaje, racha, cierres, validación y unión (useStats.js: estado y guardado)
 │       ├── periods.js             # Periodos de cierre y tramos, comunes a Hábitos y Finanzas

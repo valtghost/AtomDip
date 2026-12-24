@@ -1,9 +1,10 @@
 // Documento que se sincroniza (lógica pura). Es una LISTA BLANCA: solo sale de aquí lo que se nombra
-// abajo, en cuatro secciones:
+// abajo, en cinco secciones:
 //   habits:  { habits, completions, archive?, slips? }   finance: Finanzas completas   dipas: { provider, models, messages }
+//   look: tema de color, efecto neón y cuándo se eligieron (gana lo último, sin preguntar)
 //   stats: día de cierre, cierres mensuales (de Hábitos y de Finanzas) y racha máxima (se unen solas, ver mergeStats)
 // Nunca salen: claves de IA, la aceptación del Gemini compartido (es por navegador), la cuenta en curso
-// de los temporizadores, el tema ni la sesión de Supabase.
+// de los temporizadores, el modo claro u oscuro ni la sesión de Supabase.
 //
 // SCHEMA: subirlo SIEMPRE que se añada o cambie un campo. Una app con un número menor deja de
 // sincronizar (no podría conservar lo que no conoce) hasta que se actualice.
@@ -15,14 +16,15 @@ import { allRules, nextKey, occurrenceKey, occurrencesBetween } from '../recurre
 import { isDefaultSplit } from '../budgetSplit.js'
 import { isFolder } from '../folders.js'
 import { defaultStats, validateStats } from '../stats.js'
+import { defaultLook, validateLook } from '../look.js'
 
 // 1: con categorías · 2: bloque + etiqueta (los documentos 1 se migran al leerlos) · 3: estadísticas · 4: versiones
 // pasadas de los hábitos (archive, since) · 5: hábitos a dejar o moderar (habitKind, slips) y cierres de Finanzas
-// 6: hora (time) en hábitos, carpetas y subtareas
-export const SCHEMA = 6
+// 6: hora (time) en hábitos, carpetas y subtareas · 7: apariencia (look)
+export const SCHEMA = 7
 export const MAX_BYTES = 3_000_000
-export const SECTIONS = ['habits', 'finance', 'dipas', 'stats']
-export const SECTION_LABEL = { habits: 'Hábitos', finance: 'Finanzas', dipas: 'Dipas', stats: 'Estadísticas' }
+export const SECTIONS = ['habits', 'finance', 'dipas', 'stats', 'look']
+export const SECTION_LABEL = { habits: 'Hábitos', finance: 'Finanzas', dipas: 'Dipas', stats: 'Estadísticas', look: 'Apariencia' }
 
 // Red de seguridad: una clave escrita en cualquier texto (p. ej. el nombre de un hábito) se oculta.
 function redact(x, secrets) {
@@ -32,21 +34,21 @@ function redact(x, secrets) {
   return x
 }
 
-// raw: { habits: { habits, completions }, finance, dipas: { settings, messages }, stats } (null = sin datos).
+// raw: { habits: { habits, completions }, finance, dipas: { settings, messages }, stats, look } (null = sin datos).
 // Pasa por la misma validación que un respaldo.
 export function buildDoc(raw) {
   const habits = validateData(raw.habits || { habits: [] })
   const finance = validateFinance(raw.finance || defaultFinance())
   const { settings, messages } = sanitizeDipas(raw.dipas || {})
   const secrets = Object.values(settings.keys).filter(Boolean)
-  return redact({ habits, finance, dipas: { provider: settings.provider, models: settings.models, messages }, stats: validateStats(raw.stats) }, secrets)
+  return redact({ habits, finance, dipas: { provider: settings.provider, models: settings.models, messages }, stats: validateStats(raw.stats), look: validateLook(raw.look) }, secrets)
 }
 
 export const toRow = (doc) => ({ app: 'atomdip', ...doc })
 
 // Última comprobación antes de subir: exactamente los campos de la lista blanca, válidos y sin claves.
 // Devuelve la fila o lanza Error.
-const SHAPE = { habits: ['habits', 'completions', 'archive', 'slips'], finance: Object.keys(defaultFinance()), dipas: ['provider', 'models', 'messages'], stats: [...Object.keys(defaultStats()), 'financeClosings'] }
+const SHAPE = { habits: ['habits', 'completions', 'archive', 'slips'], finance: Object.keys(defaultFinance()), dipas: ['provider', 'models', 'messages'], stats: [...Object.keys(defaultStats()), 'financeClosings'], look: Object.keys(defaultLook()) }
 const only = (x, keys) => x && typeof x === 'object' && !Array.isArray(x) && Object.keys(x).every((k) => keys.includes(k))
 export function checkedRow(doc) {
   const row = toRow(doc)
@@ -60,7 +62,7 @@ export function checkedRow(doc) {
 export function parseRow(data) {
   if (!data || typeof data !== 'object' || data.app !== 'atomdip' || !data.habits || !data.finance || !data.dipas) throw new Error('Los datos de la nube no tienen el formato de AtomDip.')
   const { provider, models, messages } = data.dipas
-  return buildDoc({ habits: data.habits, finance: data.finance, dipas: { settings: { v: 3, provider, models }, messages }, stats: data.stats })
+  return buildDoc({ habits: data.habits, finance: data.finance, dipas: { settings: { v: 3, provider, models }, messages }, stats: data.stats, look: data.look })
 }
 
 export const emptyDoc = () => buildDoc({})
@@ -114,14 +116,15 @@ function financeView(f, processed) {
 }
 
 export function fingerprint(doc, processed = processedOf(doc)) {
-  return { habits: hash(stable(doc.habits)), finance: hash(stable(financeView(doc.finance, processed))), dipas: hash(stable(doc.dipas)), stats: hash(stable(doc.stats)) }
+  return { habits: hash(stable(doc.habits)), finance: hash(stable(financeView(doc.finance, processed))), dipas: hash(stable(doc.dipas)), stats: hash(stable(doc.stats)), look: hash(stable(doc.look)) }
 }
 
 // Secciones que cambiaron respecto a una versión común { prints, processed }.
 export function changedSections(doc, base) {
   const now = fingerprint(doc, base.processed)
-  // Una versión común anterior a las estadísticas no las tenía: es lo mismo que tenerlas vacías.
-  return SECTIONS.filter((s) => now[s] !== (base.prints[s] ?? (s === 'stats' ? hash(stable(defaultStats())) : undefined)))
+  // Una versión común anterior a las estadísticas (o a la apariencia) no las tenía: es lo mismo que tenerlas sin tocar.
+  const untouched = { stats: defaultStats, look: defaultLook }
+  return SECTIONS.filter((s) => now[s] !== (base.prints[s] ?? (untouched[s] ? hash(stable(untouched[s]())) : undefined)))
 }
 
 // Ficha escrita por una versión con categorías: si las finanzas antiguas (raw) no habían cambiado desde esa
@@ -155,7 +158,7 @@ export function summarize(doc) {
   }
 }
 
-// Sin nada que el usuario haya creado (los ajustes de Dipas por sí solos no cuentan). MXN era la moneda
+// Sin nada que el usuario haya creado (los ajustes de Dipas y la apariencia por sí solos no cuentan). MXN era la moneda
 // inicial de las versiones anteriores.
 export function isEmptyDoc(doc) {
   const f = doc.finance

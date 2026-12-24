@@ -4,9 +4,11 @@
 
 /* ==========================================================================
    Paleta. Ajusta los colores aquí (canales RGB sueltos, para poder darles opacidad).
-   :root = tema claro (acentos oscurecidos: el neón no se lee sobre blanco) · .dark = tema oscuro.
+   :root = modo claro (acentos oscurecidos: el neón no se lee sobre blanco) · .dark = modo oscuro, los dos con
+   el tema Ciber Cian. Los otros temas (lib/look.js) cambian solo lo suyo con [data-theme], más abajo.
    accent: acción, pestaña activa, progreso · ok: hecho y positivo · danger: recaída, exceso, borrar
    warn: avisos y gastos del calendario · info: sincronizando · dipas: asistente
+   -text: el mismo color, legible como texto pequeño · --edge: intensidad de los bordes de acento
    --hue-*: los 8 colores de hábitos y carpetas (claves de lib/habits.js); -text: legible en pequeño.
    ========================================================================== */
 :root {
@@ -29,6 +31,12 @@
   --info: 29 78 216;        /* #1D4ED8 */
   --dipas: 126 34 206;      /* #7E22CE */
   --dipas-text: 126 34 206;
+  --accent-text: var(--accent);
+  --ok-text: var(--ok);
+  --dipas-from: 157 78 221; /* botón de Dipas, igual en claro y oscuro: #9D4EDD → #00F0FF */
+  --dipas-to: 0 240 255;
+  --dipas-end: 100%;
+  --edge: 1;
   --glow: 0 0 #0000;
   --glow-strong: 0 0 #0000;
   --glow-danger: 0 0 #0000;
@@ -67,6 +75,96 @@
   --hue-orange: 255 107 0;
   --hue-sky: 58 134 255;     --hue-sky-text: 107 164 255;
   --hue-slate: 148 163 184;
+}
+
+/* ---------- Temas: primero sus acentos en claro, luego la paleta oscura ---------- */
+:root[data-theme="violet-pulse"] {
+  --accent: 138 18 190;     /* #8A12BE */
+  --accent-hover: 112 14 156;
+  --ok: 12 107 133;         /* #0C6B85 */
+  --danger: 184 15 91;      /* #B80F5B */
+  --danger-hover: 150 12 74;
+  --dipas: 109 40 217;      /* #6D28D9 */
+  --dipas-text: var(--dipas);
+  --dipas-from: 188 19 254; /* #BC13FE → #8E5DFF */
+  --dipas-to: 142 93 255;
+}
+:root[data-theme="synthwave"] {
+  --accent: 168 67 0;       /* #A84300 */
+  --accent-hover: 138 55 0;
+  --ok: 138 22 171;         /* #8A16AB */
+  --dipas: 168 67 0;
+  --dipas-text: var(--dipas);
+  --dipas-from: 255 106 0;  /* #FF6A00 → #B620E0 */
+  --dipas-to: 182 32 224;
+  --dipas-end: 122%;        /* el violeta puro queda justo fuera: el texto oscuro no llega a 4,5:1 encima */
+}
+:root[data-theme="laser-green"] {
+  --accent: 23 107 11;      /* #176B0B */
+  --accent-hover: 17 84 8;
+  --ok: 10 106 93;          /* #0A6A5D */
+  --danger: 173 56 5;       /* #AD3805 */
+  --danger-hover: 140 45 4;
+  --dipas: 23 107 11;
+  --dipas-text: var(--dipas);
+  --dipas-from: 57 255 20;  /* #39FF14 → #00FFC8 */
+  --dipas-to: 0 255 200;
+}
+.dark[data-theme="violet-pulse"] {
+  --ink-950: 12 7 20;       /* #0C0714 */
+  --ink-900: 22 13 38;      /* #160D26 */
+  --ink-800: 31 20 52;
+  --ink-700: 48 33 76;
+  --ink-600: 72 52 108;
+  --frost: 243 238 255;     /* #F3EEFF */
+  --accent: 188 19 254;     /* #BC13FE */
+  --accent-text: 211 107 255; /* #D36BFF: el puro se queda en 4,2:1 sobre las tarjetas */
+  --accent-hover: 204 77 255;
+  --on-accent: 0 0 0;       /* negro puro: 4,66:1 (con #07090F, 4,42) */
+  --ok: 0 240 255;          /* #00F0FF */
+  --danger: 255 46 151;     /* #FF2E97 */
+  --danger-hover: 255 92 174;
+  --dipas: 188 19 254;
+  --dipas-text: 211 107 255;
+}
+.dark[data-theme="synthwave"] {
+  --ink-950: 18 8 31;       /* #12081F */
+  --ink-900: 29 16 48;      /* #1D1030 */
+  --ink-800: 39 24 62;
+  --ink-700: 56 37 86;
+  --ink-600: 82 58 118;
+  --frost: 248 240 255;     /* #F8F0FF */
+  --accent: 255 106 0;      /* #FF6A00 */
+  --accent-hover: 255 143 64;
+  --ok: 182 32 224;         /* #B620E0 */
+  --ok-text: 216 131 245;   /* #D883F5: el puro se queda en 3,7:1 sobre las tarjetas */
+  --on-ok: 255 255 255;     /* sobre este violeta se lee mejor el blanco (4,9:1) que el negro (4,3:1) */
+  --dipas: 255 106 0;
+  --dipas-text: 255 106 0;
+}
+.dark[data-theme="laser-green"] {
+  --ink-950: 11 11 11;      /* #0B0B0B */
+  --ink-900: 20 23 20;      /* #141714 */
+  --ink-800: 28 33 28;
+  --ink-700: 42 50 42;
+  --ink-600: 63 75 63;
+  --frost: 236 253 245;     /* #ECFDF5 */
+  --accent: 57 255 20;      /* #39FF14 */
+  --accent-hover: 122 255 97;
+  --ok: 0 255 200;          /* #00FFC8 */
+  --danger: 255 95 31;      /* #FF5F1F */
+  --danger-hover: 255 128 77;
+  --dipas: 57 255 20;
+  --dipas-text: 57 255 20;
+}
+
+/* Sin efecto neón: ningún resplandor y bordes de acento más suaves. Las sombras negras (relieve) se quedan. */
+:root[data-neon="off"] {
+  --glow: 0 0 #0000;
+  --glow-strong: 0 0 #0000;
+  --glow-danger: 0 0 #0000;
+  --no-glow: 0 0 #0000;     /* anula los resplandores en línea (color elegido en HabitFields) */
+  --edge: .75;
 }
 
 /* ==========================================================================
@@ -122,9 +220,9 @@
   .btn-danger:enabled:hover { @apply bg-danger-hover shadow-glow-danger; }
   .btn-primary:focus-visible, .btn-danger:focus-visible, .dipas-fab:focus-visible { @apply ring-2 ring-slate-800 ring-offset-2 ring-offset-white dark:ring-frost dark:ring-offset-ink-950; }
   /* fondo de la pestaña o segmento activo (SlidingPill); el texto activo va en text-accent */
-  .pill-on { @apply bg-accent/10 ring-1 ring-inset ring-accent/40; }
-  /* botón flotante de Dipas: mismo degradado en ambos temas, con texto oscuro */
-  .dipas-fab { color: #07090F; background: linear-gradient(100deg, #9D4EDD, #00F0FF); box-shadow: var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000), 0 4px 14px rgb(0 0 0 / .3); }
+  .pill-on { @apply bg-accent/10 ring-1 ring-inset; --tw-ring-color: rgb(var(--accent) / calc(.4 * var(--edge))); }
+  /* botón flotante de Dipas: mismo degradado en claro y oscuro, con texto negro */
+  .dipas-fab { color: #000; background: linear-gradient(100deg, rgb(var(--dipas-from)), rgb(var(--dipas-to)) var(--dipas-end)); box-shadow: var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000), 0 4px 14px rgb(0 0 0 / .3); }
   .dark .dipas-fab:hover { @apply shadow-glow-strong; }
   .icon-btn { @apply inline-flex h-9 w-9 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-ink-700 dark:hover:text-frost; }
 }

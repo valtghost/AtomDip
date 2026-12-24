@@ -60,7 +60,7 @@ export function ColorField({ value, onChange }) {
         {Object.keys(COLORS).map((k) => (
           <button type="button" key={k} onClick={() => onChange(k)} aria-label={COLOR_LABELS[k]} title={COLOR_LABELS[k]} aria-pressed={value === k}
             className={`h-7 w-7 rounded-full ring-offset-2 ring-offset-white dark:ring-offset-ink-900 ${value === k ? 'ring-2 ring-slate-700 dark:ring-frost' : ''}`}
-            style={{ backgroundColor: colorOf(k), ...(value === k ? { '--tw-shadow': `0 0 12px 3px ${colorOf(k, 0.45)}` } : {}) }} />
+            style={{ backgroundColor: colorOf(k), ...(value === k ? { '--tw-shadow': `var(--no-glow, 0 0 12px 3px ${colorOf(k, 0.45)})` } : {}) }} />
         ))}
       </div>
     </div>

@@ -5,6 +5,7 @@
 //   (huella por sección). Con ella se sabe quién cambió: solo local -> subir; solo la nube -> bajar;
 //   secciones distintas -> unir; la misma sección en ambos -> preguntar (Estadísticas no:
 //   los cierres de los dos lados se unen).
+// - La apariencia va aparte: siempre queda la última elegida, y nunca provoca una pregunta, un aviso ni una copia.
 // - Toda escritura en la nube exige que siga en la versión conocida. Sin ficha (primer inicio de sesión)
 //   no se sube nada sin haber descargado antes, y si hay datos en los dos lados se pregunta.
 // - Cada versión la genera quien escribe y se apunta en `sending` antes de enviarla: si la respuesta se
@@ -14,6 +15,7 @@
 // los dos lados · 'foreign' los datos locales son de otra cuenta · 'gone' los datos de la nube se borraron ·
 // 'emptied' lo local quedó vacío o dañado y la nube tiene datos.
 import { baseOf, changedSections, differing, emptyDoc, isEmptyDoc, parseRow, SCHEMA, SECTIONS, summarize } from './document.js'
+import { mergeLook, sameLook } from '../look.js'
 import { mergeStats } from '../stats.js'
 
 export const DEBOUNCE = 2500
@@ -63,10 +65,12 @@ export function createEngine({ remote, local, lock = (fn) => fn(), canApply = ()
   const ask = (kind, doc, row, cloud, extra = {}) => {
     const version = row?.version ?? null
     const same = state.choice?.kind === kind && state.choice.version === version
-    set({ phase: 'choice', error: '', choice: { kind, version, local: summarize(doc), cloud: summarize(cloud), cloudEmpty: isEmptyDoc(cloud), cloudAt: row?.updated_at || null, sections: SECTIONS, dismissed: same && state.choice.dismissed, ...extra } })
+    set({ phase: 'choice', error: '', choice: { kind, version, local: summarize(doc), cloud: summarize(cloud), cloudEmpty: isEmptyDoc(cloud), cloudAt: row?.updated_at || null, sections: dataOnly(SECTIONS), dismissed: same && state.choice.dismissed, ...extra } })
     return 'choice'
   }
 
+  // Secciones con datos del usuario (todas menos la apariencia).
+  const dataOnly = (sections) => sections.filter((s) => s !== 'look')
   const merge = (sections, a, b) => Object.fromEntries(SECTIONS.map((s) => [s, sections.includes(s) ? a[s] : b[s]]))
 
   // Un intento. -> 'done' | 'choice' | 'again' | 'blocked' | 'stop'
@@ -78,7 +82,7 @@ export function createEngine({ remote, local, lock = (fn) => fn(), canApply = ()
     let emptied = false
     if (linked && !decision) {
       const dirty = changedSections(doc, meta)
-      emptied = dirty.length > 0 && ((isEmptyDoc(doc) && !meta.empty) || local.suspect())
+      emptied = dataOnly(dirty).length > 0 && ((isEmptyDoc(doc) && !meta.empty) || local.suspect())
       if (!dirty.length) {
         local.clearSuspect()
         const head = await remote.head(uid)
@@ -104,8 +108,6 @@ export function createEngine({ remote, local, lock = (fn) => fn(), canApply = ()
         return 'again'
       }
     }
-    const same = !differing(doc, cloud).length
-    if (row && same) { adoptDoc(uid, version, cloud); return 'done' }
 
     const pick = decision && decision.version === version ? decision.pick : null
     const load = (target, opts) => {
@@ -113,56 +115,72 @@ export function createEngine({ remote, local, lock = (fn) => fn(), canApply = ()
       local.write(target, opts)
       return true
     }
+    // La apariencia que queda. Con datos de otra cuenta aquí, la de esta: la de la otra no se le pasa.
+    const look = meta && !linked ? cloud.look : mergeLook(doc.look, cloud.look)
+    const best = { ...cloud, look }
+    // Lo local ya es lo de la nube, salvo quizá la apariencia: si la de aquí es más nueva, la próxima vuelta la sube.
+    const settled = () => { adoptDoc(uid, version, cloud); return sameLook(look, cloud.look) ? 'done' : 'again' }
+    const pushLocal = async (prev) => {
+      const next = { ...doc, look }
+      if (!sameLook(look, doc.look) && !load(next)) return 'blocked'
+      return (await push(uid, next, prev)) ? 'done' : 'again'
+    }
+
+    if (row && !dataOnly(differing(doc, cloud)).length) {
+      if (!sameLook(look, doc.look) && !load({ ...doc, look })) return 'blocked'
+      return settled()
+    }
 
     if (!linked) {
       const foreign = !!meta && !isEmptyDoc(doc)
       if (foreign) {
-        const unsynced = !!meta.sending?.length || changedSections(doc, meta).length > 0
+        const unsynced = !!meta.sending?.length || dataOnly(changedSections(doc, meta)).length > 0
         if (pick !== 'cloud') return ask('foreign', doc, row, cloud, { unsynced })
         if (!canApply()) return 'blocked'
         if (unsynced) local.addBackup(meta.owner, 'account', doc)
-        local.write(cloud, { wipeKeys: !!decision.wipeKeys })
+        local.write(best, { wipeKeys: !!decision.wipeKeys })
         local.forgetLegacy() // la copia anterior era de la otra cuenta
-        adoptDoc(uid, version, cloud)
-        return 'done'
+        return settled()
       }
       if (isEmptyDoc(doc)) {
-        if (isEmptyDoc(cloud)) { adoptDoc(uid, version, doc); return 'done' }
-        if (!load(cloud)) return 'blocked'
-        adoptDoc(uid, version, cloud)
-        return 'done'
+        if (isEmptyDoc(cloud)) {
+          if (!sameLook(look, cloud.look)) return pushLocal(version) // solo se eligió un tema
+          if (!sameLook(look, doc.look) && !load({ ...doc, look })) return 'blocked'
+          adoptDoc(uid, version, { ...doc, look })
+          return 'done'
+        }
+        if (!load(best)) return 'blocked'
+        return settled()
       }
       if (!pick || (pick === 'cloud' && isEmptyDoc(cloud))) return ask('first', doc, row, cloud)
       if (pick === 'cloud') {
         if (!canApply()) return 'blocked'
         local.addBackup(uid, 'local', doc)
-        load(cloud)
-        adoptDoc(uid, version, cloud)
-        return 'done'
+        load(best)
+        return settled()
       }
       local.addBackup(uid, 'cloud', cloud)
-      return (await push(uid, doc, version)) ? 'done' : 'again'
+      return pushLocal(version)
     }
 
     if (!row && meta.version !== null) {
       if (pick !== 'local') return ask('gone', doc, row, cloud)
-      return (await push(uid, doc, null)) ? 'done' : 'again'
+      return pushLocal(null)
     }
 
-    const dirty = changedSections(doc, meta)
+    const dirty = dataOnly(changedSections(doc, meta))
     const theirs = changedSections(cloud, meta)
     const differ = differing(doc, cloud)
     if (!pick && dirty.length && ((isEmptyDoc(doc) && !meta.empty) || local.suspect())) return ask('emptied', doc, row, cloud)
     if (state.choice?.kind === 'emptied' && pick) {
       if (pick === 'local') {
         local.addBackup(uid, 'cloud', cloud)
-        return (await push(uid, doc, version)) ? 'done' : 'again'
+        return pushLocal(version)
       }
       if (!canApply()) return 'blocked'
       local.addBackup(uid, 'local', doc)
-      load(cloud)
-      adoptDoc(uid, version, cloud)
-      return 'done'
+      load(best)
+      return settled()
     }
     const clash = dirty.filter((s) => theirs.includes(s) && differ.includes(s))
     const both = clash.filter((s) => s !== 'stats')
@@ -172,9 +190,9 @@ export function createEngine({ remote, local, lock = (fn) => fn(), canApply = ()
     else if (isEmptyDoc(cloud)) local.addBackup(uid, 'local', doc)
     // Secciones que se quedan como están aquí; el resto viene de la nube.
     const keep = dirty.filter((s) => !both.includes(s) || pick === 'local')
-    load({ ...merge(keep, doc, cloud), ...(clash.includes('stats') ? { stats: mergeStats(doc.stats, cloud.stats) } : {}) })
-    adoptDoc(uid, version, cloud)
-    return keep.length ? 'again' : 'done'
+    load({ ...merge(keep, doc, cloud), ...(clash.includes('stats') ? { stats: mergeStats(doc.stats, cloud.stats) } : {}), look })
+    const r = settled()
+    return keep.length ? 'again' : r
   }
 
   async function pass(uid, decision) {
@@ -256,13 +274,14 @@ export function createEngine({ remote, local, lock = (fn) => fn(), canApply = ()
     },
     dismiss() { if (state.choice) set({ choice: { ...state.choice, dismissed: true } }) },
     reopen() { if (state.choice) set({ choice: { ...state.choice, dismissed: false } }) },
-    // ¿Hay algo aquí que la nube no tenga?
-    unsynced() {
+    // ¿Hay algo aquí que la nube no tenga? lookToo: false = solo datos (avisar por un tema sin subir sería ruido).
+    unsynced({ lookToo = true } = {}) {
       const meta = local.meta()
       let doc
       try { doc = local.read() } catch { return true }
       if (!meta || meta.owner !== user) return !isEmptyDoc(doc)
-      return changedSections(doc, meta).length > 0
+      const changed = changedSections(doc, meta)
+      return (lookToo ? changed : dataOnly(changed)).length > 0
     },
   }
 }
