@@ -3,7 +3,7 @@
 //
 // Lo de otra persona no es de fiar: lo declara su propio navegador. Aquí se descarta lo que no tenga el formato o no esté en el catálogo, pero
 // un nivel o una insignia inventados con formato válido no se pueden detectar.
-import { BADGE_IDS, BASE_IDS } from '../badges.js'
+import { BADGE_IDS } from '../badges.js'
 import { MAX_LEVEL } from '../level.js'
 import { isUsername } from './username.js'
 
@@ -27,6 +27,6 @@ export function readCard(row) {
 // Lo que se publica de este perfil. level: totalXp · streak: la racha global · badges: { id: fecha } (sin las fechas; las de hoy aún se
 // pueden deshacer).
 export const statsForCard = ({ level, streak, badges, today }) => ({ level: int(level.level, 1, MAX_LEVEL), streak: int(streak, 0, MAX_STREAK), badges: BADGE_IDS.filter((id) => badges[id] < today) })
-// Lo mismo sin las insignias que una base de datos con el schema.sql anterior rechazaría (remote.js).
-export const baseStats = (s) => ({ ...s, badges: s.badges.filter((id) => BASE_IDS.includes(id)) })
+// Lo mismo solo con las insignias que admite una base de datos con un schema.sql anterior (remote.js). ids: uno de SQL_TIERS.
+export const trimStats = (s, ids) => ({ ...s, badges: s.badges.filter((id) => ids.includes(id)) })
 export const sameStats = (a, b) => a.level === b.level && a.streak === b.streak && a.badges.join() === b.badges.join()

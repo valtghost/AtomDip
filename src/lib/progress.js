@@ -2,9 +2,9 @@
 //   - lo TERMINADO (días anteriores a hoy): se calcula una vez y se reutiliza mientras no cambie. pastOf() devuelve el mismo objeto
 //     si solo cambió hoy, así que useMemo no lo repite.
 //   - lo de HOY: una suma. Se ve en el nivel al momento y se deshace al desmarcar; solo se guarda cuando acaba el día.
-import { earnedSince, financeSince, habitsSince, moneySince } from './epoch.js'
+import { earnedSince, financeSince, foodSince, habitsSince, moneySince } from './epoch.js'
 import { consolidate } from './profile.js'
-import { BADGES, focusBadges, habitBadges, moneyBadges, solidGoals } from './badges.js'
+import { BADGES, focusBadges, foodBadges, habitBadges, moneyBadges, solidGoals } from './badges.js'
 import { closingXp, dayXp, levelOf, MAX_DAY_XP, MIN_ACTIVITIES, rankOf } from './level.js'
 import { REWARD } from './goals.js'
 import { cleanStreak, failedDays } from './quit.js'
@@ -70,7 +70,7 @@ export function earnedOf(...parts) {
   }
 }
 
-// Todo lo ganado con lo que hay en un documento ({ habits, finance, stats, investments, profile… }), sin pasar por la pantalla. goals: ya
+// Todo lo ganado con lo que hay en un documento ({ habits, finance, stats, investments, food, profile… }), sin pasar por la pantalla. goals: ya
 // resueltas con Finanzas (resolveGoals). -> el perfil con ello
 export function profileOf(doc, goals, today) {
   const { profile, finance, investments, stats } = doc
@@ -81,7 +81,8 @@ export function profileOf(doc, goals, today) {
   const history = habitHistory(habitsSince({ habits, completions: past(completions), archive, slips: past(slips), purged, stats: financeSince(stats, day, old), today }, day))
   const money = moneyHistory(moneySince({ finance, investments, goals, stats, today }, day))
   const focus = { badges: focusBadges({ timers: profile.focus, today }) }
-  return consolidate(profile, earnedSince(earnedOf(history, money, focus), day))
+  const eaten = { badges: foodBadges({ food: foodSince(doc.food, day), today }) }
+  return consolidate(profile, earnedSince(earnedOf(history, money, focus, eaten), day))
 }
 
 // XP de hoy por lo marcado hasta ahora. streak: la racha global al terminar ayer. failed: hoy hubo una recaída o un exceso.
@@ -115,7 +116,7 @@ export function badgeList(profile, live, today) {
     return { ...b, on, value: p.value, goal: p.goal, text: p.text, pct: on ? 100 : Math.min(99, Math.floor((p.value / p.goal) * 100)) }
   }).sort((a, b) => !!b.on - !!a.on || (a.on && b.on ? (a.on < b.on ? -1 : 1) : b.pct - a.pct))
 }
-export const liveBadges = (x) => ({ ...habitBadges(x), ...moneyBadges(x), ...focusBadges(x) })
+export const liveBadges = (x) => ({ ...habitBadges(x), ...moneyBadges(x), ...focusBadges(x), ...foodBadges(x) })
 
 // Rachas de cada hábito para el perfil, la más larga primero.
 export function habitStreaks({ habits, completions, archive, purged, today }) {

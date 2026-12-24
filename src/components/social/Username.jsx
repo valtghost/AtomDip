@@ -76,7 +76,7 @@ function Form({ social, current = '', start = '', failed = '', onDone }) {
       {current ? <p className="text-sm muted">{tr('Al cambiarlo, quienes te agregaron seguirán viéndote con el nombre nuevo. El anterior queda reservado para ti 90 días y no lleva a tu perfil.')}</p> : (
         <div className="space-y-1.5 text-sm">
           <p>{trx('Ahora nadie puede encontrarte. Al crear tu @username, cualquier persona con sesión en AtomDip que lo escriba verá <1>solo</1>: tu @username, avatar, banner, nivel, racha global e insignias desbloqueadas (con su nombre: alguna, como «Inversor frío» o «Inquebrantable», dice algo de ti).', { 1: (c) => <strong className="font-semibold">{c}</strong> })}</p>
-          <p className="muted">{tr('Nunca verán tu correo, el nombre que usa Dipas, tus hábitos, notas, inversiones, deudas ni presupuestos. Puedes dejar de ser visible cuando quieras.')}</p>
+          <p className="muted">{tr('Nunca verán tu correo, el nombre que usa Dipas, tus hábitos, notas, peso, comidas, inversiones, deudas ni presupuestos. Puedes dejar de ser visible cuando quieras.')}</p>
         </div>
       )}
       <Field label={tr('@username')} error={error || (known === false ? tr('Ese nombre no está disponible.') : '')} hint={known ? tr('Disponible.') : tr('De 3 a {maxUsername}: letras minúsculas sin tilde, números y _. Mejor si no es tu nombre completo.', { maxUsername: MAX_USERNAME })}>

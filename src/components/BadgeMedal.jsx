@@ -50,6 +50,7 @@ const ICON = {
   nest: <><path d="M16 34 H48 C47 41 41 46 32 46 C23 46 17 41 16 34 Z" /><path d="M21 38 L43 42 M43 38 L21 42" strokeWidth="1.4" /><ellipse cx="27" cy="28" rx="4.5" ry="6" /><ellipse cx="37" cy="28" rx="4.5" ry="6" /></>,
   ledger: <><path d="M21 18 H43 V46 H21 Z M26 18 V46" /><path d="M31 26 H38 M31 31 H38" /><path d="M31 38 L33.5 40.5 L38.5 35.5" /></>,
   auditor: <><path d="M18 41 V23 L32 19 L46 23 V41 L32 45 Z M32 19 V45" /><path d="M22 28 L28 26.5 M22 33 L28 31.5 M36 26.5 L42 28 M36 31.5 L42 33" /></>,
+  nourish: <><path d="M32 24 C27 20 19 22 19 31 C19 39 25 46 29 46 C31 46 31 45 32 45 C33 45 33 46 35 46 C39 46 45 39 45 31 C45 22 37 20 32 24 Z" /><path d="M32 24 C32 20 34 17 38 16" /><path d="M26 34 L30.5 38.5 L38.5 30.5" /></>,
 }
 // Solo el símbolo, para la barra junto al nombre (Showcase.jsx).
 export const BadgeIcon = ({ id }) => (

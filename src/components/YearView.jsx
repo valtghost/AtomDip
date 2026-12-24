@@ -128,7 +128,7 @@ function Purge({ year, status, actions, signedIn, onDone }) {
         <p className="font-medium text-danger">{tr('Se borra para siempre de la app:')}</p>
         <p className="muted">{tr('Hasta el {habits} en Hábitos: {marks} marcas, {slips} recaídas u ocurrencias, {events} eventos de un día y {versions} versiones antiguas de hábitos. Hasta el {finance} en Finanzas: {movements} movimientos.', { habits: day(status.cut.habits), marks: c.marks, slips: c.slips, events: c.events, versions: c.versions, finance: day(status.cut.finance), movements: c.movements })}</p>
         <p className="font-medium">{tr('Se conserva:')}</p>
-        <p className="muted">{tr('Hábitos, gastos e ingresos fijos, suscripciones, etiquetas, cierres mensuales, resúmenes, rachas, metas, notas, diario y la conversación de Dipas. Las copias de seguridad de este navegador (Ajustes) pueden seguir teniendo el detalle.')}</p>
+        <p className="muted">{tr('Hábitos, gastos e ingresos fijos, suscripciones, etiquetas, cierres mensuales, resúmenes, rachas, metas, notas, diario, alimentación y la conversación de Dipas. Las copias de seguridad de este navegador (Ajustes) pueden seguir teniendo el detalle.')}</p>
         <p className="text-warn">{signedIn ? tr('Cierra las otras pestañas de AtomDip antes de seguir. Con tu cuenta, hace falta estar sincronizado.') : tr('Cierra las otras pestañas de AtomDip antes de seguir.')}</p>
       </div>
       <FilePicker label={tr('1. Elige desde tu disco el archivo atomdip-anual-{year}.json', { year })} file={file} accept="application/json,.json" onPick={(f) => { setFile(f); setError('') }} />
@@ -255,7 +255,7 @@ export default function YearView({ actions, api, purged, years, stats, signedIn,
             <h2 className="section-title">{tr('Guardar el año')}</h2>
             {v.downloadable ? (
               <>
-                <p className="text-xs muted">{tr('Un respaldo completo que también se puede importar. Incluye tus notas y diario sin cifrar: guárdalo en un lugar privado.')}</p>
+                <p className="text-xs muted">{tr('Un respaldo completo que también se puede importar. Incluye tus notas, tu diario y tu alimentación sin cifrar: guárdalo en un lugar privado.')}</p>
                 <button type="button" className={`${primaryBtn} inline-flex items-center gap-1.5`} onClick={download}><Download size={16} aria-hidden="true" />{tr('Descargar {year}', { year })}</button>
                 <p className="text-xs muted">{tr('O solo el resumen, para imprimir o guardar como PDF. Sin notas ni diario.')}</p>
                 <button type="button" className={plainBtn} onClick={print}>{tr('Descargar resumen')}</button>

@@ -15,8 +15,8 @@ const TEXT = {
 }
 const chip = 'inline-flex h-7 items-center justify-center rounded-lg text-xs font-medium tabular-nums'
 
-// ids: las desbloqueadas. plain: «+N» sin botón, para ir dentro de otro botón.
-export function BadgeBar({ ids, max = 6, plain = false }) {
+// ids: las desbloqueadas. onOpen(id): abre su detalle. plain: «+N» sin botón, para ir dentro de otro botón.
+export function BadgeBar({ ids, max = 6, plain = false, onOpen }) {
   const [all, setAll] = useState(false)
   const list = showcase(ids)
   if (!list.length) return null
@@ -26,7 +26,11 @@ export function BadgeBar({ ids, max = 6, plain = false }) {
   if (plain) return <span role="img" aria-label={`${TEXT.badges}: ${list.length}`} className="flex gap-1">{icons}{rest > 0 && <span className={more}>+{rest}</span>}</span>
   return (
     <ul aria-label={TEXT.badges} className="flex flex-wrap gap-1">
-      {(all ? list : list.slice(0, max)).map((b) => <li key={b.id} title={b.name} className="flex"><BadgeIcon id={b.id} /><span className="sr-only">{b.name}</span></li>)}
+      {(all ? list : list.slice(0, max)).map((b) => (
+        <li key={b.id} className="flex">
+          {onOpen ? <button type="button" aria-haspopup="dialog" aria-label={b.name} title={b.name} onClick={() => onOpen(b.id)} className="hover:opacity-80 flex min-h-7 min-w-7 rounded-lg"><BadgeIcon id={b.id} /></button> : <span title={b.name} className="flex"><BadgeIcon id={b.id} /><span className="sr-only">{b.name}</span></span>}
+        </li>
+      ))}
       {rest > 0 && <li className="flex"><button type="button" aria-expanded={all} aria-label={all ? TEXT.less : TEXT.more(rest)} className={`${more} hover:bg-slate-200 dark:hover:bg-ink-700`} onClick={() => setAll(!all)}>{all ? '−' : `+${rest}`}</button></li>}
     </ul>
   )

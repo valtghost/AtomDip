@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react'
-import { focusBadges, MIN_FOCUS } from './badges.js'
-import { earnedSince, epochOf, financeSince, habitsSince, healReset, moneySince } from './epoch.js'
+import { focusBadges, foodBadges, MIN_FOCUS } from './badges.js'
+import { earnedSince, epochOf, financeSince, foodSince, habitsSince, healReset, moneySince } from './epoch.js'
 import { addTimerDays, consolidate, importProfile, nameOf, setName, setPhoto, validateProfile } from './profile.js'
 import { earnedOf, habitHistory, moneyHistory, pastOf, todayXp, totalXp } from './progress.js'
 import { PROFILE_KEY, useSection } from './section.js'
@@ -9,7 +9,7 @@ const SAVE_AFTER = 800 // ms: deja terminar de leer lo que cambió otra pestaña
 
 // Nivel, insignias y foto. stats: lo que devuelve useStats (metas resueltas incluidas).
 //   view: el perfil con todo lo ganado hasta ayer (se ve aunque aún no se haya guardado) · level: totalXp
-export function useProfile({ habits, completions, archive, slips, purged, stats: { stats, goals, metrics }, finance, investments }) {
+export function useProfile({ habits, completions, archive, slips, purged, stats: { stats, goals, metrics }, finance, investments, food }) {
   const { today } = metrics
   const [profile, update, status] = useSection(PROFILE_KEY, validateProfile)
   const past = useRef(null)
@@ -22,7 +22,8 @@ export function useProfile({ habits, completions, archive, slips, purged, stats:
   const history = useMemo(() => habitHistory(habitsSince({ habits, completions: done, archive, slips: slipped, purged, stats: financeSince(stats, day, oldMoney), today }, day)), [habits, done, archive, slipped, purged, stats, today, day, oldMoney])
   const money = useMemo(() => moneyHistory(moneySince({ finance, investments, goals, stats, today }, day)), [finance, investments, goals, stats, today, day])
   const focus = useMemo(() => ({ badges: focusBadges({ timers: profile.focus, today }) }), [profile.focus, today])
-  const earned = useMemo(() => earnedSince(earnedOf(history, money, focus), day), [history, money, focus, day])
+  const eaten = useMemo(() => ({ badges: foodBadges({ food: foodSince(food, day), today }) }), [food, today, day])
+  const earned = useMemo(() => earnedSince(earnedOf(history, money, focus, eaten), day), [history, money, focus, eaten, day])
   const view = useMemo(() => consolidate(profile, earned), [profile, earned])
   const live = todayXp({ habits, completions, today, streak: history.streak, failed: slips[today] ? metrics.streak === 0 : false })
   const level = useMemo(() => totalXp(view, live, today), [view, live, today])

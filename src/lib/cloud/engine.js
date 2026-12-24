@@ -4,7 +4,7 @@
 // - La ficha `meta` recuerda de qué cuenta son los datos locales y cuál fue la última versión común
 //   (huella por sección). Con ella se sabe quién cambió: solo local -> subir; solo la nube -> bajar;
 //   secciones distintas -> unir; la misma sección en ambos -> preguntar (Estadísticas no:
-//   los cierres de los dos lados se unen; tampoco Metas, Notas y diario, Resúmenes anuales, Inversiones, Deudas ni Perfil).
+//   los cierres de los dos lados se unen; tampoco Metas, Notas y diario, Resúmenes anuales, Inversiones, Deudas, Perfil ni Alimentación).
 // - Si solo uno de los dos lados borró un año, antes de comparar se ajusta lo local (reconcilePurge, en purge.js).
 // - «Empezar de 0» sube la época del perfil (epoch.js) y manda la mayor, sin preguntar: lo de una época anterior no se une ni se sube.
 //   Con la cuenta ya enlazada; al entrar por primera vez, la época que vale es la de la cuenta.
@@ -27,6 +27,7 @@ import { mergeGoals } from '../goals.js'
 import { mergeInvestments } from '../investments.js'
 import { mergeDebts } from '../debts.js'
 import { mergeNotes } from '../notes.js'
+import { mergeFood } from '../food.js'
 import { importProfile, mergeProfile } from '../profile.js'
 import { epochOf } from '../epoch.js'
 import { mergeYears } from '../years.js'
@@ -42,6 +43,7 @@ const UNION = {
   investments: (a, b, base) => mergeInvestments(a, b, base?.investments),
   debts: (a, b, base) => mergeDebts(a, b, base?.debts),
   profile: mergeProfile,
+  food: (a, b, base) => mergeFood(a, b, base?.food),
 }
 const RETRY = [5000, 15000, 60000, 300000]
 const BLOCKED_RETRY = 3000

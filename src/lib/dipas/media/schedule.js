@@ -48,7 +48,7 @@ export const SCHEDULE_TOOL = {
 }
 
 // Lo que dice el modelo que es la foto acaba en el chat: solo unas pocas palabras, sin enlaces ni signos.
-const what = (raw) => {
+export const what = (raw) => {
   const s = cleanText(raw, 60).replace(/[.!]+$/, '')
   return /^(?:un(?:a|os|as)?|an?) [\p{L}\d ,-]{2,40}$/iu.test(s) ? s.charAt(0).toLowerCase() + s.slice(1) : ''
 }

@@ -15,16 +15,17 @@ Fuente de verdad para Metas, Resumen anual, Monedas, Pagos recurrentes, Notas, D
 | `atomdip:years:v1` | `years` | `validateYears` | `summaries` (años borrados), `open` (años reabiertos), `seen` (avisos vistos) |
 | `atomdip:investments:v1` | `investments` | `validateInvestments` | inversiones, sin sus retornos |
 | `atomdip:debts:v1` | `debts` | `validateDebts` | deudas, sin sus abonos (sección 13) |
+| `atomdip:food:v1` | `food` | `validateFood` | peso, objetivo e insumos por día con su meta (sección 18) |
 | `atomdip:profile:v1` | `profile` | `validateProfile` | foto, nombre y lo ya ganado: `badges`, `xp`, `goals`, `focus` (sección 12) |
 
-- `SCHEMA` = 17. **No hay que volver a ejecutar `supabase/schema.sql`**: guarda un solo `jsonb` y no cambia. Una app
-  antigua se detiene al ver la 17 y la tabla le impide sobrescribirla.
+- `SCHEMA` = 18. **Por `SCHEMA` no hay que volver a ejecutar `supabase/schema.sql`**: guarda un solo `jsonb` y no cambia (por una
+  insignia nueva, sí: sección 14). Una app antigua se detiene al ver la 18 y la tabla le impide sobrescribirla.
 - Todo campo nuevo es opcional y solo se escribe si tiene contenido. Lo publicado antes se lee igual, sin convertir montos,
   y no cuenta como cambio al sincronizar.
-- Unión: Metas, Notas y diario, Años, Inversiones, Deudas, Perfil y Estadísticas se unen solos. Hábitos, Finanzas y Dipas preguntan si cambiaron en
+- Unión: Metas, Notas y diario, Años, Inversiones, Deudas, Alimentación, Perfil y Estadísticas se unen solos. Hábitos, Finanzas y Dipas preguntan si cambiaron en
   los dos lados.
 - Respaldo: todo menos claves de IA y conversaciones. Al importar, Hábitos y Finanzas se reemplazan (con aviso); Metas,
-  Notas, Diario, Años, Inversiones, Deudas y Perfil se unen. Nunca cambia la marca de corte (sección 17).
+  Notas, Diario, Años, Inversiones, Deudas, Alimentación y Perfil se unen. Nunca cambia la marca de corte (sección 17).
 
 ## 2. Metas (`goals.js`, `goalLinks.js`, `useGoals.js`)
 
@@ -207,7 +208,7 @@ baseCurrency, displayCurrency, manual?, status: active|closed, closedAt, finalSe
 `get_investments` (lee; 20 activas y 5 terminadas; precios ya guardados), `propose_investment_return` (tarjeta `income` con `investmentId`)
 y `propose_close_investment` (tarjeta `investment`). Nada se guarda sin confirmar y al confirmar se revalida. El código impide
 montos que el usuario no dijo, elegir entre varias y registrar el retorno como ingreso suelto. `NOTICE` 3: se vuelve a pedir la
-aceptación del Gemini compartido, porque ahora puede leer inversiones. `NOTICE` 4: otra vez, porque ahora puede recibir el nombre. `NOTICE` 5: deudas.
+aceptación del Gemini compartido, porque ahora puede leer inversiones. `NOTICE` 4: otra vez, porque ahora puede recibir el nombre. `NOTICE` 5: deudas. `NOTICE` 6: alimentación.
 
 ## 10. Fase de interfaz
 
@@ -270,7 +271,7 @@ Lo que tenga fecha futura no cuenta. Consecuencia: si se corrige un día pasado 
 | Cierre de Hábitos | 150 (≥ 85 %) o 75 (≥ 70 %), con 15 actividades o 15 días de un hábito a dejar |
 | Cierre de Finanzas | 100 (≥ 85 %) o 50 (≥ 70 %) |
 | Meta a tiempo | los mismos 100 puntos, sin sumarse aparte; 7 días o más desde que se creó y 3 al mes |
-| Insignia | 250; Año de hierro, 500; las 28 de actividad y las 2 de anotar movimientos, 50 (valen también por lo ya hecho); las 9 que cuentan algo que ya da XP, 0 |
+| Insignia | 250; Año de hierro, 500; las 28 de actividad, las 2 de anotar movimientos y Buen combustible, 50 (valen también por lo ya hecho); las 9 que cuentan algo que ya da XP, 0 |
 
 **Rachas.** Global: la de Estadísticas (los días libres no rompen). De hábito (`habitRuns`): veces seguidas que tocaba. Limpia (`cleanStreak`): días
 terminados sin recaída y dentro del límite. Financiera (`controlStreak`): días en que el ciclo sigue dentro de Necesidades y Gustos sin
@@ -341,7 +342,7 @@ hay dos cifras que puedan contradecirse y sincronizar dos veces no duplica nada.
 
 - **Datos**: `public_profiles` (`username`, `level`, `streak`, `badges`, `avatar`, `banner`, `media_id`) y `partners` (`owner`, `partner`). `CHECK` de formato,
   rango y catálogo; `UNIQUE` sobre `username`, que solo admite minúsculas. **Al añadir una insignia** hay que añadirla al `CHECK` y volver a ejecutar el SQL (lo
-  vigila `tests/social.test.js`). Sin ejecutarlo, el `CHECK` responde 23514 y `withBadges` (`remote.js`) publica nivel, racha y las `BASE_IDS`; la ficha queda `partial` y no se
+  vigila `tests/social.test.js`). Sin ejecutarlo, el `CHECK` responde 23514 y `remote.js` reintenta con el catálogo anterior (`SQL_TIERS`: 48, 47, 23); la ficha queda `partial` (los ids aceptados) y no se
   insiste hasta la próxima sesión.
 - **Quién lee qué**: por tabla, cada quien solo su ficha; `partners`, nadie (contiene `user_id`). De otros, solo por `find_profile(nombre exacto)` y `my_partners()`,
   `security definer` con `search_path` vacío, que devuelven seis columnas. `anon`, nada. Lo interno vive en `atomdip_private`, que la API no publica.
@@ -396,7 +397,7 @@ insignias anteriores, que ya no dan XP.
 
 - **Gana la época mayor, sin preguntar.** Un documento de una época menor nunca se sube ni se une: el dispositivo toma el de la nube y lo que no había subido queda como copia (`reset`). Notas y
   diario sí se unen, salvo que se borraran. Dos reinicios sin conexión con la misma `n` convergen (`mergeReset`).
-- **XP**: `habitsSince`, `moneySince` y `earnedSince` ignoran lo anterior a `day`. Todo cálculo nuevo de XP o de insignias debe pasar por ellas.
+- **XP**: `habitsSince`, `moneySince`, `foodSince` y `earnedSince` ignoran lo anterior a `day`. Todo cálculo nuevo de XP o de insignias debe pasar por ellas.
 - **Marca perdida**: `sync.meta.epoch` recuerda la última vista; si lo local tiene una menor, no se sube.
 - **Importar o restaurar** (`importProfile`): vuelven los datos, no la XP, y la época de aquí no cambia. **Invitado**: su reinicio no afecta a la cuenta en la que entra.
 - **Reloj adelantado**: `healReset` baja `day` a hoy. **App antigua**: se detiene por `SCHEMA`.
@@ -404,3 +405,23 @@ insignias anteriores, que ya no dan XP.
 - Las listas del diálogo son `ERASED` y `KEPT`: **toda sección nueva del documento** debe decidir ahí y en `startOver` si se borra.
 
 **Contraseñas** (`auth.js`): `passwordRules` es la única lista de requisitos y solo se aplica a contraseñas nuevas. `mailError` calla todo error que delate si la cuenta existe.
+
+## 18. Alimentación (`food.js`, `useFood.js`, `components/food/`, `dipas/feeding.js`, `dipas/media/meal.js`)
+
+**Seguridad primero**: son estimaciones para adultos sanos. Ningún cambio puede premiar comer menos, y `tests/food.test.js` lo vigila.
+
+- **Gasto**: Mifflin–St Jeor con talla y edad; sin ellas, las ecuaciones por peso de FAO/OMS/ONU 2001 (tabla 5.2). Sin sexo, el punto medio. Por el factor de
+  actividad `FACTOR` (1,4 a 2).
+- **Meta** (`targetOf`): `PLAN` limita el déficit a 15 % y 500 kcal y el superávit a 10 % y 300; `FLOOR`, el mínimo (1200 mujer, 1500 hombre o sin indicar). `null` con menos de 18 años
+  o con `plain` (solo registrar). `canCut` niega el déficit a menores y con IMC < 18,5.
+- **Rangos** (`LIMITS`): peso 30–300 kg, talla 120–230 cm, edad 10–110, hasta 5000 kcal y 500 g por insumo, 40 insumos al día. `null` no es 0: lo que falta queda vacío.
+- **Puntuación** (`scoreOf`): 60 por energía y 40 por proteína, y por debajo del margen `BAND` la proteína también se reduce: con el 60 % de la meta o menos, 0. Los textos (`scoreText`) no juzgan.
+- **Solo hoy**: `saveItem`, `addItems` y `removeItem` rechazan otro día. Cada día guarda su `target`; `setBase` solo toca el de hoy.
+- **Unión** (`mergeFood`): insumo a insumo, con las marcas de la última sincronización (`foodStamps`) para saber qué se borró. No depende del orden.
+- **Insignia** `nourish`: `goodDays` cuenta días terminados con `GOOD` (80) o más, no seguidos.
+- **Borrar un año** la conserva; **Empezar de 0** la borra. Va en el JSON anual y en los respaldos.
+- **Dipas** solo propone (`food`, `foodbase`). `foodGuard` comprueba contra lo que escribió el usuario que comió eso, la cantidad, el peso y el objetivo. Se valida al proponer, al leer la conversación
+  y al confirmar (`foodOps`); una tarjeta de otro día no se confirma.
+- **Foto** (`estimateMeal`): una imagen sin EXIF, la nota y una sola herramienta que no escribe (`leer_comida`). `readMeal` descarta lo que no es comida y deja vacío lo no creíble. Consentimiento propio
+  (`settings.foodOk`), por navegador. El proxy ya admite esa forma: no hay que desplegarlo.
+- **Privacidad**: nunca llega a `lib/social/`. `BadgeModal` sin `own` (perfil ajeno) no muestra avance ni fecha; en el propio, la fecha es la guardada en `badges`.

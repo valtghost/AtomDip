@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { dayXp, levelOf, MAX_DAY_XP, RANKS, rankOf, tierOf, TIERS, xpForLevel } from '../src/lib/level.js'
+import { defaultFood } from '../src/lib/food.js'
 import { BADGE_IDS, BADGES, BASE_IDS, focusBadges, focusRun, habitBadges, isGym, isReading, moneyBadges } from '../src/lib/badges.js'
 import { addTimerDays, consolidate, defaultProfile, isPhoto, MAX_PHOTO_CHARS, mergeProfile, setPhoto, validateProfile } from '../src/lib/profile.js'
 import { badgeList, earnedOf, habitHistory, habitStreaks, liveBadges, moneyHistory, pastOf, todayXp, totalXp } from '../src/lib/progress.js'
@@ -230,7 +231,7 @@ test('las insignias que ya admitía el SQL publicado siguen siendo las primeras 
 })
 
 test('todas las insignias tienen requisito, avance y texto aunque no haya datos', () => {
-  const x = { ...ctx(validateData({ habits: [] })), finance: validateFinance({ currency: 'PEN' }), investments: { items: [] }, goals: defaultGoals(), timers: [] }
+  const x = { ...ctx(validateData({ habits: [] })), finance: validateFinance({ currency: 'PEN' }), investments: { items: [] }, goals: defaultGoals(), food: defaultFood(), timers: [] }
   const list = badgeList(defaultProfile(), liveBadges(x), TODAY)
   assert.deepEqual(list.map((b) => b.id).sort(), [...BADGE_IDS].sort())
   for (const b of list) assert.ok(b.how && b.text && b.pct === 0 && !b.on && b.goal > 0, b.id)

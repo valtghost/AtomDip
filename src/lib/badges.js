@@ -22,6 +22,7 @@ import { addDays, fromKey, toKey, weekdayIndex } from './dates.js'
 import { allocate, DEFAULT_SPLIT } from './budgetSplit.js'
 import { own } from './financeStats.js'
 import { fallsOn } from './habits.js'
+import { GOOD, goodDays } from './food.js'
 import { isFolder } from './folders.js'
 import { outcomeOf as goalOutcome } from './goals.js'
 import { costOf, returnsOf } from './investments.js'
@@ -48,6 +49,7 @@ export const FREE_DAYS = 90
 export const DEEP_DAYS = 30
 export const BALANCE_ACTS = 3
 export const NOTED_DAYS = { ledger: 30, auditor: 120 }
+export const NOURISH_DAYS = 20
 
 export const CATEGORIES = opts([['steady', m('Constancia')], ['habit', m('Hábitos y bienestar')], ['money', m('Finanzas')], ['study', m('Estudios')], ['sport', m('Deportes')], ['hobby', m('Hobbys')]])
 const activity = (cat, id, name) => ({
@@ -108,9 +110,13 @@ export const BADGES = [
   { id: 'nest', cat: 'money', get name() { return tr('Nido propio') }, xp: 0, get how() { return tr('Una meta de ahorro cumplida a tiempo, al menos {days} días después de crearla.', { days: GOAL_DAYS }) } },
   { id: 'ledger', cat: 'money', get name() { return tr('Cuentas claras') }, xp: 50, get how() { return tr('{days} días distintos con un movimiento anotado a mano ese mismo día. Los de fechas pasadas no cuentan.', { days: NOTED_DAYS.ledger }) } },
   { id: 'auditor', cat: 'money', get name() { return tr('Libro mayor') }, xp: 50, get how() { return tr('{days} días distintos con un movimiento anotado a mano ese mismo día. Los de fechas pasadas no cuentan.', { days: NOTED_DAYS.auditor }) } },
+  // Tercer catálogo (SQL_TIERS).
+  { id: 'nourish', cat: 'habit', get name() { return tr('Buen combustible') }, xp: 50, get how() { return tr('{days} días distintos, sin que tengan que ser seguidos, con {good} puntos o más en Alimentación: energía cerca de tu meta y proteína suficiente. Quedarse muy por debajo no cuenta.', { days: NOURISH_DAYS, good: GOOD }) } },
 ]
 export const BADGE_IDS = BADGES.map((b) => b.id)
-export const BASE_IDS = BADGE_IDS.slice(0, 23) // las que admite una base de datos sin el schema.sql nuevo (social/remote.js)
+// Las que admite una base de datos según el último schema.sql que se ejecutó en ella, de más a menos (social/remote.js).
+export const BASE_IDS = BADGE_IDS.slice(0, 23)
+export const SQL_TIERS = [BADGE_IDS, BADGE_IDS.slice(0, 47), BASE_IDS]
 
 // Orden para enseñarlas en poco sitio: primero las que más valen; igual en el perfil propio que en el público.
 const RANKED = [...BADGES].sort((a, b) => b.xp - a.xp)
@@ -329,4 +335,10 @@ function iron({ stats, today }) {
 // Por partes, para recalcular solo lo que cambió: { id: { on, value, goal, text } }.
 export const habitBadges = (x) => ({ ...activities(x), ...steady(x), unbreakable: unbreakable(x), freedom: unbreakable(x, FREE_DAYS), iron: iron(x) })
 export const moneyBadges = (x) => ({ economist: economist(x), investor: investor(x), sniper: sniper(x), nest: nest(x), ...noted(x) })
+// Días DISTINTOS, no seguidos: descansar de registrar no quita nada, y un día muy por debajo de la meta no cuenta (food.js).
+export function foodBadges({ food, today }) {
+  const days = goodDays(food, today)
+  const value = Math.min(NOURISH_DAYS, days.length)
+  return { nourish: { on: days[NOURISH_DAYS - 1] || '', value, goal: NOURISH_DAYS, text: tr('{done} de {goal} días.', { done: value, goal: NOURISH_DAYS }) } }
+}
 export const focusBadges = (x) => ({ architect: focused(x, FOCUS_DAYS), deep: focused(x, DEEP_DAYS) })

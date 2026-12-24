@@ -5,7 +5,7 @@
 // Ajustes (versión 3):
 //   { v: 3, provider: null|'local'|'gemini'|'groq'|'anthropic',   // null = sin elección: automático (engine.js)
 //     proxyOk: true si aceptó el aviso de privacidad del Gemini compartido (proxy)
-//     audioOk, imageOk: true si aceptó el aviso antes de enviar voz o fotos (como proxyOk, solo en este navegador)
+//     audioOk, imageOk, foodOk: true si aceptó el aviso antes de enviar voz, fotos de horarios o fotos de comida (como proxyOk, solo en este navegador)
 //     keys:   { gemini, groq, anthropic },   // una clave por proveedor, solo en este navegador
 //     models: { gemini, groq, anthropic } }  // modelo elegido por proveedor (de la lista o personalizado)
 // Versión 2: `provider: 'local'` podía ser el valor por defecto o una elección, sin distinguirlos. Otro
@@ -24,6 +24,7 @@
 //   | 'income' (items: { amount en centavos, description, date, currency, loan, investmentId + investment: es un retorno de esa inversión })
 //   | 'debt' (abono a una deuda; items: { type: 'payment', id, name, amount en centavos de `currency`, date, rate? })
 //   | 'goal' (meta nueva; items: { title, type: 'saving' | 'habits', targetDate, amount en centavos de `currency`, tag? | habits: [{ id, name }] })
+//   | 'food' (insumos de hoy; items: { name, amount?, kcal, protein, carbs, fat, est, date }) | 'foodbase' (items: { type: 'base', weight?, goal?, prevWeight, prevGoal })
 //   | 'investment' (terminar una inversión; items: { type: 'close', id, name, proceeds en centavos, date, currency })
 //   | 'expense' (items: { amount en centavos, description, date, currency, block ('' = por elegir), tag, suggested })
 //   | 'delete_fixed' (gastos fijos; items: { id, name, amount, day, active, place, currency })
@@ -39,6 +40,7 @@ import { BLOCK_IDS, blockOf, DEFAULT_CURRENCY } from '../finance.js'
 import { isLink } from '../marks.js'
 import { isValidKey } from '../dates.js'
 import { MAX_LINKS, MAX_TITLE as MAX_GOAL_TITLE } from '../goals.js'
+import { goalName, itemError, LIMITS, PLAN } from '../food.js'
 import { isRate } from '../fx.js'
 import { cleanSources } from './providers/stream.js'
 import { padTime } from '../times.js'
@@ -60,8 +62,8 @@ const str = (x, max) => (typeof x === 'string' ? redactKeys(x).slice(0, max) : '
 export const emptyKeys = () => Object.fromEntries(AI_PROVIDERS.map((p) => [p, '']))
 export const defaultModels = () => Object.fromEntries(AI_PROVIDERS.map((p) => [p, defaultModel(p)]))
 // Versión del aviso del Gemini compartido. Si cambia lo que se envía, súbela: se vuelve a preguntar. 2: metas y diario. 3: inversiones. 4: el nombre. 5: deudas.
-export const NOTICE = 5
-export const defaultSettings = () => ({ v: 3, provider: null, notice: NOTICE, proxyOk: false, audioOk: false, imageOk: false, keys: emptyKeys(), models: defaultModels() })
+export const NOTICE = 6
+export const defaultSettings = () => ({ v: 3, provider: null, notice: NOTICE, proxyOk: false, audioOk: false, imageOk: false, foodOk: false, keys: emptyKeys(), models: defaultModels() })
 export const defaultDipas = () => ({ settings: defaultSettings(), messages: [] })
 
 // ---------- Claves ----------
@@ -100,7 +102,7 @@ export function sanitizeSettings(s, messages = []) {
       out.models[p] = m.ok ? m.value : defaultModel(p)
     }
     out.provider = isProvider(src.provider) ? src.provider : null
-    for (const k of ['proxyOk', 'audioOk', 'imageOk']) out[k] = src[k] === true
+    for (const k of ['proxyOk', 'audioOk', 'imageOk', 'foodOk']) out[k] = src[k] === true
     if (src.notice !== NOTICE) out.proxyOk = false
     if (src.v !== 3 && out.provider === 'local') {
       const triedOther = AI_PROVIDERS.some((p) => out.keys[p] || out.models[p] !== defaultModel(p)) || messages.some((m) => AI_PROVIDERS.includes(m.provider))
@@ -121,7 +123,7 @@ export function sanitizeSettings(s, messages = []) {
 
 // ---------- Validación de mensajes guardados ----------
 
-const KINDS = new Set(['events', 'habits', 'rename', 'move', 'delete', 'delete_fixed', 'income', 'expense', 'finance', 'folders', 'timer', 'stats', 'investment', 'debt', 'goal'])
+const KINDS = new Set(['events', 'habits', 'rename', 'move', 'delete', 'delete_fixed', 'income', 'expense', 'finance', 'folders', 'timer', 'stats', 'investment', 'debt', 'goal', 'food', 'foodbase'])
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 const MAX_CENTS = 100_000_000_000
 
@@ -147,6 +149,17 @@ function sanitizeItem(kind, i) {
     const item = { key: i.key.slice(0, 40), include: true, type: i.type }
     if (i.type === 'day') return isClosingDay(i.day) && isClosingDay(i.prevDay) ? { ...item, day: i.day, prevDay: i.prevDay } : null
     return i.type === 'close' && isMonth(i.month) && Number.isInteger(i.pct) && i.pct >= 0 && i.pct <= 100 ? { ...item, ...(i.scope === 'finance' ? { scope: 'finance' } : {}), month: i.month, recalc: i.recalc === true, pct: i.pct } : null
+  }
+  if (kind === 'food') {
+    const n = (x) => (typeof x === 'number' && Number.isFinite(x) ? x : null)
+    const item = { key: i.key.slice(0, 40), include: i.include !== false, name: str(i.name, 60).trim(), amount: str(i.amount, 40), kcal: n(i.kcal), protein: n(i.protein) || 0, carbs: n(i.carbs) || 0, fat: n(i.fat) || 0, est: i.est === true, date: i.date }
+    return isValidKey(i.date) && !itemError(item) ? item : null
+  }
+  if (kind === 'foodbase') {
+    const kg = (x) => typeof x === 'number' && x >= LIMITS.weight[0] && x <= LIMITS.weight[1]
+    const goal = (x) => typeof x === 'string' && Object.hasOwn(PLAN, x)
+    if (i.type !== 'base' || !kg(i.prevWeight) || !goal(i.prevGoal) || !(kg(i.weight) || goal(i.goal))) return null
+    return { key: i.key.slice(0, 40), include: true, type: 'base', prevWeight: i.prevWeight, prevGoal: i.prevGoal, ...(kg(i.weight) ? { weight: i.weight } : {}), ...(goal(i.goal) ? { goal: i.goal } : {}) }
   }
   if (kind === 'goal') {
     const title = str(i.title, MAX_GOAL_TITLE).trim()
@@ -291,7 +304,7 @@ export function sanitizeDipas(data) {
 const STATUS_TEXT = { pending: 'pendiente de confirmar', confirmed: 'confirmada por el usuario', cancelled: 'cancelada por el usuario' }
 
 const freqText = (f) => (f.type === 'daily' ? 'diario' : f.type === 'once' ? `evento ${f.date}` : `días ${f.days.join(',')}`)
-const VERB_TEXT = { events: 'agendar', habits: 'crear hábitos', rename: 'renombrar', move: 'mover', delete: 'eliminar', income: 'registrar ingreso adicional', expense: 'registrar gasto', delete_fixed: 'eliminar gasto fijo', finance: 'cambios en Finanzas o el Calendario', folders: 'crear carpetas', timer: 'poner temporizador', stats: 'Estadísticas', investment: 'terminar inversión', debt: 'registrar abono a una deuda', goal: 'crear meta' }
+const VERB_TEXT = { events: 'agendar', habits: 'crear hábitos', rename: 'renombrar', move: 'mover', delete: 'eliminar', income: 'registrar ingreso adicional', expense: 'registrar gasto', delete_fixed: 'eliminar gasto fijo', finance: 'cambios en Finanzas o el Calendario', folders: 'crear carpetas', timer: 'poner temporizador', stats: 'Estadísticas', investment: 'terminar inversión', debt: 'registrar abono a una deuda', goal: 'crear meta', food: 'registrar lo que comió', foodbase: 'actualizar Alimentación' }
 const amountText = (i) => `${(i.amount / 100).toFixed(2)} ${i.currency || ''}`
 const FINANCE_TEXT = {
   fixed: (i) => `ingreso fijo «${i.name}» ${i.id ? `día ${i.prevDay} → ${i.day}` : `nuevo, día ${i.day}`}, ${amountText(i)}`,
@@ -313,6 +326,10 @@ export function summarizeProposal(p) {
       ? p.items.map((i) => `${amountText(i)} · ${i.description} (${i.date})${i.investmentId ? ` [retorno de la inversión «${i.investment}»]` : ''}`).join('; ')
       : p.kind === 'goal'
       ? p.items.map((i) => `«${i.title}», ${i.type === 'saving' ? `ahorrar ${amountText(i)}` : `con ${i.habits.map((h) => h.name).join(', ')}`}, hasta el ${i.targetDate}`).join('; ')
+      : p.kind === 'food'
+      ? p.items.map((i) => `${i.name}${i.amount ? ` (${i.amount})` : ''}, ${i.kcal} kcal y ${i.protein} g de proteína (${i.date})${i.include ? '' : ' [desmarcado]'}`).join('; ')
+      : p.kind === 'foodbase'
+      ? p.items.map((i) => [i.weight != null && `peso ${i.prevWeight} → ${i.weight} kg`, i.goal && `objetivo ${goalName(i.prevGoal)} → ${goalName(i.goal)}`].filter(Boolean).join(', ')).join('; ')
       : p.kind === 'debt'
       ? p.items.map((i) => `${amountText(i)} a «${i.name}» (${i.date})`).join('; ')
       : p.kind === 'investment'

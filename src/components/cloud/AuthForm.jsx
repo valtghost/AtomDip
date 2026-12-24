@@ -83,7 +83,7 @@ export default function AuthForm({ cloud, moneyIn = '', name = '', onName, start
             <Select label={tr('Moneda principal')} value={currency} disabled={!!moneyIn} onChange={setCurrency} options={[['', tr('Elige una…')], ...[...new Set([...CURRENCIES, moneyIn].filter(Boolean))].map((c) => [c, c])]} />
             <span className="block text-xs muted">{moneyIn ? tr('Tus montos de este navegador están en {moneyIn}: tu cuenta usará esa.', { moneyIn }) : tr('Tus totales de Finanzas se verán en ella. Después podrás registrar operaciones en otras.')}</span>
           </label>
-          <p className="text-xs muted">{trx('<1>Privacidad.</1> Tu nombre, hábitos, metas, finanzas, notas, diario y conversaciones con Dipas se guardarán, sin cifrar, en la base de datos (Supabase) del autor de AtomDip. Otros usuarios no pueden verlos (solo lo indicado en tu @username), pero quien administra el proyecto sí. Tus claves de IA no se suben nunca. Puedes borrar tus datos de la nube cuando quieras.', { 1: (c) => <strong className="font-medium text-slate-700 dark:text-slate-300">{c}</strong> })}</p>
+          <p className="text-xs muted">{trx('<1>Privacidad.</1> Tu nombre, hábitos, metas, finanzas, notas, diario, alimentación (tu peso y tus comidas) y conversaciones con Dipas se guardarán, sin cifrar, en la base de datos (Supabase) del autor de AtomDip. Otros usuarios no pueden verlos (solo lo indicado en tu @username), pero quien administra el proyecto sí. Tus claves de IA no se suben nunca. Puedes borrar tus datos de la nube cuando quieras.', { 1: (c) => <strong className="font-medium text-slate-700 dark:text-slate-300">{c}</strong> })}</p>
         </>
       )}
       {msg && (

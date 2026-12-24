@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import { CalendarClock, CalendarPlus, ChartNoAxesColumn, Check, Clock, FolderPlus, ListPlus, Pencil, PencilLine, Receipt, Target, Trash2, Wallet, X } from 'lucide-react'
+import { CalendarClock, CalendarPlus, ChartNoAxesColumn, Check, Clock, FolderPlus, ListPlus, Pencil, PencilLine, Receipt, Target, Trash2, Utensils, Wallet, X } from 'lucide-react'
 import { colorOf, fmtOnceLong, freqLabel } from '../../lib/habits.js'
 import { blockOf, centsToInput, formatMoney, parseAmount } from '../../lib/finance.js'
 import { toKey } from '../../lib/dates.js'
@@ -14,7 +14,9 @@ import { BlockPicker, TagField } from '../finance/ExpenseFields.jsx'
 import { Segmented } from '../finance/Modal.jsx'
 import { DEBT_TYPES } from '../../lib/debts.js'
 import Outcome from '../finance/Outcome.jsx'
-import { tr, trn } from '../../lib/i18n.js'
+import { goalName, itemError, numOf } from '../../lib/food.js'
+import { grams, kcal, macrosText } from '../food/FoodParts.jsx'
+import { fmtDec, tr, trn } from '../../lib/i18n.js'
 
 const MAX_CONCEPT = 60
 const MAX_NAME = 60
@@ -32,6 +34,7 @@ const NAME_FIELD = { events: 'title', habits: 'name', rename: 'newName', folders
 //  - folders: carpetas con sus subtareas, cada una con su casilla. timer: temporizador de una actividad.
 //  - stats: cerrar o recalcular un mes, o cambiar el día de cierre.
 //  - investment: terminar una inversión, con el resultado calculado.
+//  - food: insumos de hoy, con cifras editables y cómo queda el día. foodbase: peso u objetivo, y la meta que resulta.
 //  - goal: meta nueva, con tipo, monto o hábitos y fecha límite.
 //  - debt: abono a una deuda, con cuotas, saldo y próxima fecha antes y después.
 //  - finance: ingreso fijo nuevo o cambiado, y préstamo con su recordatorio (elementos independientes).
@@ -73,7 +76,7 @@ export default function ProposalCard({ msg, onResolve, onEdit, preview, finance 
   }
 
   const shown = items
-  const Icon = kind === 'events' ? CalendarPlus : kind === 'habits' ? ListPlus : kind === 'rename' ? PencilLine : kind === 'move' ? CalendarClock : destructive ? Trash2 : kind === 'expense' ? Receipt : kind === 'folders' ? FolderPlus : kind === 'timer' ? Clock : kind === 'stats' ? ChartNoAxesColumn : kind === 'goal' ? Target : Wallet
+  const Icon = kind === 'events' ? CalendarPlus : kind === 'habits' ? ListPlus : kind === 'rename' ? PencilLine : kind === 'move' ? CalendarClock : destructive ? Trash2 : kind === 'expense' ? Receipt : kind === 'folders' ? FolderPlus : kind === 'timer' ? Clock : kind === 'stats' ? ChartNoAxesColumn : kind === 'goal' ? Target : kind === 'food' || kind === 'foodbase' ? Utensils : Wallet
   const title = {
     events: batch ? tr('Agendar {length} actividades', { length: items.length }) : tr('Agendar'),
     habits: tr('Agregar a Hábitos{x}', { x: batch ? ` (${items.length})` : '' }),
@@ -87,6 +90,8 @@ export default function ProposalCard({ msg, onResolve, onEdit, preview, finance 
     investment: tr('Terminar inversión'),
     debt: tr('Registrar abono a una deuda'),
     goal: tr('Crear meta'),
+    food: batch ? tr('Registrar {length} insumos', { length: items.length }) : tr('Registrar insumo'),
+    foodbase: tr('Actualizar Alimentación'),
     delete_fixed: batch ? tr('Eliminar {length} gastos fijos', { length: items.length }) : tr('Eliminar gasto fijo'),
     finance: financeTitle(items),
     stats: items[0]?.type === 'day' ? tr('Cambiar día de cierre') : (items[0]?.recalc ? items[0]?.scope ? tr('Recalcular {x} · Finanzas', { x: items[0]?.month ? monthName(items[0].month) : '' }) : tr('Recalcular {x}', { x: items[0]?.month ? monthName(items[0].month) : '' }) : items[0]?.scope ? tr('Cerrar {x} · Finanzas', { x: items[0]?.month ? monthName(items[0].month) : '' }) : tr('Cerrar {x}', { x: items[0]?.month ? monthName(items[0].month) : '' })),
@@ -109,6 +114,10 @@ export default function ProposalCard({ msg, onResolve, onEdit, preview, finance 
           onChange={(patch) => { setError(''); setItems((list) => [{ ...list[0], ...patch }, ...list.slice(1)]) }} />
       ) : kind === 'investment' ? (
         <InvestmentBody item={items[0]} preview={pending && preview ? preview(items[0], 'investment') : null} pending={pending} />
+      ) : kind === 'food' ? (
+        <FoodBody items={items} preview={pending && preview ? preview(items, 'food') : null} pending={pending} editing={editing} setEditing={setEditing} onToggle={toggle} onChange={(key, v) => patch(key, () => v)} />
+      ) : kind === 'foodbase' ? (
+        <FoodBaseBody item={items[0]} preview={pending && preview ? preview(items, 'foodbase') : null} />
       ) : kind === 'goal' ? (
         <GoalBody item={items[0]} preview={pending && preview ? preview(items[0], 'goal') : null} />
       ) : kind === 'debt' ? (
@@ -431,6 +440,84 @@ function GoalBody({ item: i, preview: p }) {
       </dl>
       {p?.error && <p className={`text-xs ${amber}`}>{p.error}</p>}
       {p && <p className="text-xs muted">{p.rule}</p>}
+    </div>
+  )
+}
+
+// p: foodCard (lib/dipas/feeding.js)
+function FoodBody({ items, preview: p, pending, editing, setEditing, onToggle, onChange }) {
+  return (
+    <div className="space-y-2 px-1">
+      <ul className="space-y-1.5">
+        {items.map((i) => editing === i.key && pending ? (
+          <li key={i.key}><FoodEditor item={i} onCancel={() => setEditing(false)} onApply={(v) => { onChange(i.key, v); setEditing(false) }} /></li>
+        ) : (
+          <li key={i.key} className="flex items-start gap-2">
+            <label className={`flex min-w-0 flex-1 items-start gap-2.5 ${pending && items.length > 1 ? 'cursor-pointer' : ''}`}>
+              {pending && items.length > 1 && <input type="checkbox" className="mt-0.5 check" checked={i.include} onChange={() => onToggle(i.key)} />}
+              <span className={`min-w-0 flex-1 ${i.include ? '' : 'line-through opacity-60'}`}>
+                <span className="block break-words font-medium">{i.name}{i.amount && <span className="font-normal muted"> · {i.amount}</span>}</span>
+                <span className="block text-xs tabular-nums muted">{macrosText(i)}</span>
+              </span>
+            </label>
+            {pending && <button type="button" onClick={() => setEditing(i.key)} className="icon-btn !h-8 !w-8 shrink-0" aria-label={tr('Corregir {name}', { name: i.name })} title={tr('Corregir')}><Pencil size={14} /></button>}
+          </li>
+        ))}
+      </ul>
+      {pending && items.some((i) => i.est && i.include) && <p className={`text-xs ${amber}`}>{tr('Las cifras son una estimación: corrígelas si las conoces.')}</p>}
+      {p?.error ? <p className={`text-xs ${amber}`}>{p.error}</p> : p && (
+        <p className="rounded-lg bg-slate-100 px-2.5 py-2 text-xs tabular-nums dark:bg-ink-800">
+          {tr('Hoy quedaría en {kcal} y {protein} de proteína.', { kcal: kcal(p.after.kcal), protein: grams(p.after.protein) })}
+          {p.left && ` ${p.left.protein > 0 ? tr('Te faltarían {left} de proteína.', { left: grams(p.left.protein) }) : tr('Llegarías a tu meta de proteína.')}`}
+        </p>
+      )}
+    </div>
+  )
+}
+
+const FOOD_NUMS = [['kcal', () => tr('Calorías (kcal)')], ['protein', () => tr('Proteínas (g)')], ['carbs', () => tr('Carbohidratos (g)')], ['fat', () => tr('Grasas (g)')]]
+function FoodEditor({ item, onApply, onCancel }) {
+  const [f, setF] = useState(() => ({ name: item.name, ...Object.fromEntries(FOOD_NUMS.map(([k]) => [k, fmtDec(item[k])])) }))
+  const [err, setErr] = useState('')
+  const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.value }))
+  const apply = () => {
+    const v = { name: f.name.replace(/\s+/g, ' ').trim(), ...Object.fromEntries(FOOD_NUMS.map(([k]) => [k, numOf(f[k])])) }
+    const bad = itemError(v)
+    if (bad) return setErr(bad)
+    onApply({ ...v, kcal: Math.round(v.kcal), protein: v.protein || 0, carbs: v.carbs || 0, fat: v.fat || 0 })
+  }
+  const input = 'mt-1 w-full rounded-lg border border-slate-300 bg-transparent px-2.5 py-1.5 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 dark:border-ink-600'
+  const enter = (e) => { if (e.key === 'Enter') { e.preventDefault(); apply() } }
+  return (
+    <div className="space-y-2">
+      <label className="block text-xs muted">{tr('Qué comiste')}<input autoFocus className={input} maxLength={MAX_NAME} value={f.name} onChange={set('name')} onKeyDown={enter} /></label>
+      <div className="grid grid-cols-2 gap-2">
+        {FOOD_NUMS.map(([k, label]) => <label key={k} className="block text-xs muted">{label()}<input className={`${input} tabular-nums`} inputMode="decimal" maxLength={6} value={f[k]} onChange={set(k)} onKeyDown={enter} /></label>)}
+      </div>
+      {err && <p className="text-xs text-danger" role="alert">{err}</p>}
+      <div className="flex justify-end gap-2">
+        <button type="button" className="rounded-lg px-2.5 py-1 text-xs muted hover:bg-slate-100 dark:hover:bg-ink-700" onClick={onCancel}>{tr('Descartar cambios')}</button>
+        <button type="button" className="rounded-lg border border-accent/50 px-2.5 py-1 text-xs font-medium hover:bg-accent/10" onClick={apply}>{tr('Aplicar')}</button>
+      </div>
+    </div>
+  )
+}
+
+function FoodBaseBody({ item: i, preview: p }) {
+  const kg = (n) => tr('{weight} kg', { weight: fmtDec(n) })
+  const rows = [
+    ...(i.weight != null ? [[tr('Peso'), `${kg(i.prevWeight)} → ${kg(i.weight)}`]] : []),
+    ...(i.goal ? [[tr('Objetivo'), `${goalName(i.prevGoal)} → ${goalName(i.goal)}`]] : []),
+    ...(p?.after ? [[tr('Meta diaria estimada'), `${p.before ? `${kcal(p.before.kcal)} → ` : ''}${kcal(p.after.kcal)}`], [tr('Proteínas al día'), `${p.before ? `${grams(p.before.protein)} → ` : ''}${grams(p.after.protein)}`]] : []),
+  ]
+  return (
+    <div className="space-y-1.5 px-1">
+      <dl className="space-y-0.5 rounded-lg bg-slate-100 px-2.5 py-2 text-xs tabular-nums dark:bg-ink-800">
+        {rows.map(([l, v]) => <div key={l} className="flex justify-between gap-3"><dt className="shrink-0 muted">{l}</dt><dd className="min-w-0 text-right">{v}</dd></div>)}
+      </dl>
+      {p?.error && <p className={`text-xs ${amber}`}>{p.error}</p>}
+      {p?.jump && <p className={`text-xs ${amber}`}>{tr('Cambia mucho respecto al último peso: comprueba que esté bien escrito.')}</p>}
+      {p && !p.error && <p className="text-xs muted">{tr('Cambia la meta de hoy en adelante. Los días pasados no cambian.')}</p>}
     </div>
   )
 }

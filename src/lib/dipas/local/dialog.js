@@ -29,6 +29,7 @@
 //    pregunta si agregar el dinero, agendar la devolución o ambas, y propone solo lo elegido).
 //  - Inversiones («mi inversión 'Oro' me generó 20», «termina mi inversión…», invest.js).
 //  - Deudas («¿cuánto debo?», «aboné 100 a la laptop», debt.js): saldo y abonos.
+//  - Alimentación («comí…, 650 kcal», «peso 72 kg», food.js).
 //  - Metas nuevas («quiero ahorrar 500 para el 30 de junio», goal.js).
 //  - Marcar o corregir un día («márcame leer de ayer», mark.js): no lo hace y lo dice.
 //  - Estadísticas («¿en qué me fue mal este mes?», «cierra el mes», monthly.js).
@@ -58,6 +59,7 @@ import { expensePrompt, expenseRetry, EXPENSE_LINES, fillExpense, handleExpense,
 import { dropFixedPrompt, fillDropFixed, handleDropFixed, parseDropFixed } from './dropFixed.js'
 import { fillInvest, handleInvest, INVEST_LINES, investPrompt, parseInvest } from './invest.js'
 import { DEBT_LINES, debtPrompt, fillDebt, handleDebt, parseDebt } from './debt.js'
+import { parseFood } from './food.js'
 import { fillGoal, GOAL_LINES, goalPrompt, handleGoal, parseGoal } from './goal.js'
 import { MARK_LINES, parseMark } from './mark.js'
 import { handlePlan, parsePlan } from './plan.js'
@@ -287,6 +289,8 @@ export function converse(rawText, env, core) {
   // «Márcame leer de ayer», «corrige lo de ayer»: Dipas no marca, y lo pasado no se reescribe.
   const mark = seguro && parseMark(body, day, env.habits || [])
   if (mark) return done(reply(mark === 'past' ? nameFirst(MARK_LINES.past, env.name) : MARK_LINES[mark]))
+  const food = seguro && parseFood(body)
+  if (food) return done(food)
   // Metas, antes que lo demás: «ahorrar 500 para junio» no es una compra ni un evento.
   const goal = seguro && parseGoal(body, env)
   if (goal) return out(handleGoal(goal, env))

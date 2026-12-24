@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { baseStats, sameStats, statsForCard } from './card.js'
+import { sameStats, statsForCard, trimStats } from './card.js'
 import { bannerBlob, bytesOf, fileNameOf, gifBlob, isGif, MAX_FILE, photoToBlob } from './media.js'
 import { chooseMedia } from './own.js'
 import { createSocial, socialError } from './remote.js'
@@ -72,7 +72,7 @@ export function useSocial({ cloud, profile, stats, open }) {
   // Nivel, racha e insignias al día, solo cuando lo de aquí ya coincide con la cuenta.
   const synced = cloud.sync.phase === 'synced'
   useEffect(() => {
-    if (!me || !synced || sameStats(me, me.partial ? baseStats(mine) : mine)) return // partial: el SQL de la cuenta no admite las insignias nuevas
+    if (!me || !synced || sameStats(me, me.partial ? trimStats(mine, me.partial) : mine)) return // partial: el SQL de la cuenta no admite las insignias nuevas
     const t = setTimeout(async () => { const r = await run((api, id) => api.saveStats(id, mine)); if (r.ok) patch({ me: r.data }) }, SAVE_AFTER)
     return () => clearTimeout(t)
   }, [me, mine, synced, tries, run, patch])

@@ -153,7 +153,7 @@ export function formatDebts(r, meta = {}) {
 }
 
 export function formatProposalResult(c) {
-  if (c?.estado === 'cancelado') return c.tipo === 'delete' || c.tipo === 'delete_fixed' ? 'De acuerdo, no borré nada.' : ['rename', 'move', 'stats', 'investment'].includes(c.tipo) ? 'De acuerdo, no cambié nada.' : 'De acuerdo, no guardé nada.'
+  if (c?.estado === 'cancelado') return c.tipo === 'delete' || c.tipo === 'delete_fixed' ? 'De acuerdo, no borré nada.' : ['rename', 'move', 'stats', 'investment', 'foodbase'].includes(c.tipo) ? 'De acuerdo, no cambié nada.' : 'De acuerdo, no guardé nada.'
   if (c?.deleted) {
     const parts = []
     if (c.deleted.length) parts.push(c.deleted.length === 1 ? `Listo: eliminé «${c.deleted[0].name}» desde hoy; lo que ya pasó se conserva.` : `Listo: eliminé ${c.deleted.length} elementos desde hoy; lo que ya pasó se conserva.`)
@@ -163,6 +163,7 @@ export function formatProposalResult(c) {
   if (c?.mes_cerrado) return `Listo: ${monthName(c.mes_cerrado.mes)} ${c.mes_cerrado.recalculado ? 'quedó recalculado' : 'quedó cerrado'} con ${c.mes_cerrado.porcentaje} %. ${c.mes_cerrado.rango}`
   if (c?.dia_de_cierre) return `Listo: tu mes cierra el ${c.dia_de_cierre}. El periodo en curso termina el ${dayText(c.periodo_en_curso.hasta)}; lo ya cerrado no cambia.`
   if (c?.inversion_terminada) return `Listo: «${c.inversion_terminada.nombre}» quedó terminada. ${c.inversion_terminada.resultado}.`
+  if (c?.alimentacion) return `Listo: ${c.alimentacion}`
   if (c?.meta_creada) return `Listo: creé la meta «${c.meta_creada.titulo}», hasta el ${dayText(c.meta_creada.fecha_limite)}. La ves en Hábitos › Metas.`
   if (c?.abono) return `Listo: registré el abono de ${c.abono.monto} a «${c.abono.deuda}». ${c.abono.resumen}.${c.abono.proximo_pago ? ` Próximo pago: el ${dayText(c.abono.proximo_pago)}.` : ''}`
   if (c?.gasto) return `Listo: registré ${c.gasto.amount_text} en ${c.gasto.block}${c.gasto.tag ? ` · ${c.gasto.tag}` : ''} por «${c.gasto.description}». Ya se refleja en Finanzas.`

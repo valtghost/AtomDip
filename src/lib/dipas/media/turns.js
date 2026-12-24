@@ -2,13 +2,15 @@
 // datos de la app y con una sola herramienta que no cambia nada.
 //  - Voz: solo se transcribe. El texto entra después en el chat como si se hubiera escrito, con sus mismas reglas y tarjetas.
 //  - Foto: se clasifica y, si es un horario, se lee; schedule.js decide qué se hace con eso.
+//  - Foto de comida (Hábitos › Alimentación): se estima y rellena un formulario editable; meal.js la valida.
 import { cleanText } from '../schemas.js'
 import { MAX_INPUT } from '../history.js'
-import { AUDIO_PROMPT, buildImagePrompt } from '../prompt.js'
+import { AUDIO_PROMPT, buildImagePrompt, buildMealPrompt } from '../prompt.js'
 import { call } from '../providers/gemini.js'
 import { DipasError } from '../providers/errors.js'
 import { AUDIO_TYPES, MediaError, SENT_IMAGE, toInline } from './files.js'
 import { SCHEDULE_TOOL } from './schedule.js'
+import { MEAL_TOOL, readMeal } from './meal.js'
 import { tr } from '../../i18n.js'
 
 export const VOICE_TOOL = {
@@ -43,6 +45,14 @@ export async function transcribe(opts, blob) {
 export async function readPhoto(opts, blob, caption = '', today = new Date()) {
   const note = cleanText(caption, 500)
   return ask(opts, { system: buildImagePrompt(today), tool: SCHEDULE_TOOL, text: note ? `Clasifica la imagen y, si es un horario, léelo. Nota del usuario: ${note}` : 'Clasifica la imagen y, si es un horario, léelo.', media: await toInline(blob, [SENT_IMAGE]) })
+}
+
+// note: lo que la persona añadió («medio plato»). Devuelve el borrador ya validado (meal.js) o lanza MediaError.
+export async function estimateMeal(opts, blob, note = '') {
+  const said = cleanText(note, 200)
+  const out = readMeal(await ask(opts, { system: buildMealPrompt(), tool: MEAL_TOOL, text: said ? `Mira la foto. Nota del usuario: ${said}` : 'Mira la foto.', media: await toInline(blob, [SENT_IMAGE]) }))
+  if (!out.ok) throw new MediaError(out.error)
+  return out.value
 }
 
 // Por qué falló, sin fingir que se leyó. No se pasa a Local: no puede oír ni ver.

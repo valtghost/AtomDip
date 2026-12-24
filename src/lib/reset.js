@@ -20,6 +20,7 @@ export const ERASED = [
   m('Hábitos, carpetas y eventos, con todo lo marcado en el calendario'),
   m('Movimientos, ingresos y gastos fijos, suscripciones y etiquetas'),
   m('Inversiones, deudas y metas'),
+  m('Alimentación: objetivo, peso, datos base e insumos'),
   m('Cierres mensuales, rachas y resúmenes anuales'),
   m('Conversaciones con Dipas, temporizadores en curso y las copias automáticas de este navegador'),
   m('Nivel y XP: vuelves al nivel 1'),

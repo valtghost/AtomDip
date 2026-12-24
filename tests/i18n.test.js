@@ -70,7 +70,7 @@ test('las traducciones no conservan palabras españolas', () => {
 
 // Excepciones, cada una con su motivo. Añadir una es una decisión: si el usuario lo ve, va con tr().
 const NOT_SHOWN = [
-  [/^src\/lib\/dipas\/(?:local\/|prompt|schemas|tools|history|monthly|debting|goaling|investing|spending|english|name|media\/)/, 'instrucciones y datos para el modelo, o modo Local (solo español)'],
+  [/^src\/lib\/dipas\/(?:local\/|prompt|schemas|tools|history|monthly|debting|goaling|feeding|investing|spending|english|name|media\/)/, 'instrucciones y datos para el modelo, o modo Local (solo español)'],
   [/^src\/lib\/dipas\/providers\/config\.js$|^src\/lib\/assets\.js$/, 'nombres propios (modelos y activos; los metales se traducen al mostrarlos)'],
   [/^src\/lib\/cloud\/config\.js$/, 'errores de instalación, para quien compila'],
 ]
@@ -78,8 +78,8 @@ const LITERALS = new Set([
   'Google', 'Gemini', 'Groq', 'Anthropic', 'Dipas', 'Claude', 'Coinbase', 'Twelve Data', 'Frankfurter', 'apikey 0', 'Bearer 0', 'HTTP 0', 'Español', 'English', // nombres propios y técnicos
   'Ctrl K', 'Meta+K', 'Enter', 'Aa', 'matrix(-1 0 0 1 120 0)', 'matrix(-1 0 0 1 64 0)', 'border-danger/40 bg-danger/5', 'border-dipas/50 bg-dipas/5', '0/time_series?symbol=0&interval=1day&start_date=0&end_date=0',
   // Valores guardados o que se comparan: no se traducen, se traduce al mostrarlos
-  'Ingreso fijo', 'Ingreso fijo 0', 'Deudas', 'extras', 'carpeta', 'evento', 'hábito', 'hábitos', 'ahorro', 'skate', 'VES', 'meta.0.0.0', '[clave oculta]', '0 (otra versión)', 'BORRAR 0', 'ingreso extra 0', 'ingreso fijo 0',
-  'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo', 'seguridad', 'usuario', 'perfil', 'socio', 'socios', // DAY_NAMES (modelo y Local) y nombres de usuario reservados
+  'Ingreso fijo', 'Ingreso fijo 0', 'Deudas', 'extras', 'carpeta', 'evento', 'hábito', 'hábitos', 'ahorro', 'skate', 'kcal', 'VES', 'meta.0.0.0', '[clave oculta]', '0 (otra versión)', 'BORRAR 0', 'ingreso extra 0', 'ingreso fijo 0',
+  'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo', 'seguridad', 'ayuda', 'usuario', 'perfil', 'socio', 'socios', // DAY_NAMES (modelo y Local) y nombres de usuario reservados
   'Renta / Servicios|sky|needs', 'Comida|teal|needs', 'Transporte|slate|needs', 'Antojos|rose|wants', 'Salidas|violet|wants', 'Ahorro|emerald|savings', 'Inversión|amber|savings', // categorías de una versión antigua
   'atomdip-finanzas-anteriores.json', 'atomdip-respaldo-0.json', // nombres de archivo
   'foto', 'confirmado', 'sin_cambios', 'finanzas', 'cancelado', 'El usuario canceló la propuesta; 0.', '[Nota de AtomDip: en este turno no hay búsqueda web.]', // para el modelo

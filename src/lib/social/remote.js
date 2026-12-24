@@ -1,7 +1,8 @@
 // Parte social en Supabase: la ficha propia (public_profiles), las funciones con las que se ve la de otros y las imágenes (bucket
 // «perfiles»). Nunca toca user_data. De otra persona solo se piden find_profile y my_partners, y todo pasa por readCard.
 import { classify } from '../cloud/remote.js'
-import { baseStats, isFileName, isMediaPath, readCard, sameStats } from './card.js'
+import { SQL_TIERS } from '../badges.js'
+import { isFileName, isMediaPath, readCard, sameStats, trimStats } from './card.js'
 import { bytesOf, safeMedia } from './media.js'
 import { isUsername } from './username.js'
 import { tr } from '../i18n.js'
@@ -38,13 +39,21 @@ export function createSocial(client) {
     const old = stored(await files().list(folder, { limit: 100 })).map((f) => f.name).filter((n) => !keep.includes(n))
     if (old.length) stored(await files().remove(old.map((n) => `${folder}/${n}`)))
   }
-  // Escribe con las insignias de `stats`. Si el SQL aún no conoce las nuevas, el CHECK (23514) rechaza la fila entera: se repite sin ellas y la
-  // ficha vuelve con `partial`, para no insistir (useSocial). Al volver a ejecutar schema.sql se publican en la siguiente sesión.
+  // Escribe con las insignias de `stats`. Si el SQL aún no conoce las nuevas, el CHECK (23514) rechaza la fila entera: se repite con las
+  // que admitía cada versión anterior (SQL_TIERS) y la ficha vuelve con `partial` (esas ids), para no insistir (useSocial). Al volver a ejecutar schema.sql se publican en la siguiente sesión.
   const withBadges = async (stats, write) => {
-    const res = await write(stats)
-    const base = baseStats(stats)
-    if (res.error?.code !== '23514' || sameStats(base, stats)) return own(check(res))
-    return { ...own(check(await write(base))), partial: true }
+    let res = await write(stats)
+    let sent = stats
+    let partial
+    for (const ids of SQL_TIERS.slice(1)) {
+      const less = trimStats(stats, ids)
+      if (res.error?.code !== '23514') break
+      if (sameStats(less, sent)) continue
+      res = await write(less)
+      sent = less
+      partial = ids
+    }
+    return { ...own(check(res)), ...(partial ? { partial } : {}) }
   }
   return {
     // Mi ficha { username, level, streak, badges, avatar, banner (nombres de archivo), folder }, o null si no soy visible.

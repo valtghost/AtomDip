@@ -3,9 +3,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
-import { BADGE_IDS, BASE_IDS } from '../src/lib/badges.js'
+import { BADGE_IDS, BASE_IDS, SQL_TIERS } from '../src/lib/badges.js'
 import { TITLE_HINT } from '../src/lib/goals.js'
-import { baseStats, readCard, sameStats, statsForCard } from '../src/lib/social/card.js'
+import { readCard, sameStats, statsForCard, trimStats } from '../src/lib/social/card.js'
 import { cleanGif, fileNameOf, gifBlob, imageSize, isGif, MAX_FILE, MAX_GIF, safeMedia } from '../src/lib/social/media.js'
 import { chooseMedia } from '../src/lib/social/own.js'
 import { createSocial, kindOf } from '../src/lib/social/remote.js'
@@ -129,21 +129,24 @@ test('SQL sin volver a ejecutar: se publica sin las insignias nuevas y no se ins
     const end = (row) => ({ select: () => ({ single: async () => answer(row) }) })
     return { sent, api: createSocial({ from: () => ({ insert: (row) => end(row), update: (row) => ({ eq: () => end(row) }) }) }) }
   }
-  const stats = { level: 9, streak: 40, badges: ['gym', 'tide', 'music'] }
+  const stats = { level: 9, streak: 40, badges: ['gym', 'music', 'nourish', 'tide'] }
   for (const call of [(api) => api.saveStats('u', stats), (api) => api.create('u', 'ana', stats)]) {
-    const old = db(BASE_IDS)
-    const card = await call(old.api)
-    assert.deepEqual([card.level, card.streak, card.badges, card.partial, old.sent.length], [9, 40, ['gym'], true, 2])
-    assert.ok(sameStats(card, baseStats(stats))) // useSocial compara así: no vuelve a escribir
+    // Cada versión anterior del SQL conserva todo lo que ya admitía: la de 47 insignias solo pierde la de alimentación.
+    for (const [known, badges, tries] of [[SQL_TIERS[1], ['gym', 'music', 'tide'], 2], [BASE_IDS, ['gym'], 3]]) {
+      const old = db(known)
+      const card = await call(old.api)
+      assert.deepEqual([card.level, card.streak, card.badges, old.sent.length], [9, 40, badges, tries])
+      assert.ok(sameStats(card, trimStats(stats, card.partial))) // useSocial compara así: no vuelve a escribir
+    }
     const fresh = db(BADGE_IDS)
     const full = await call(fresh.api)
-    assert.deepEqual([full.badges.length, full.partial, fresh.sent.length], [3, undefined, 1])
+    assert.deepEqual([full.badges.length, full.partial, fresh.sent.length], [4, undefined, 1])
   }
   // Otro rechazo del CHECK no se disfraza, ni se repite sin motivo.
   const bad = db([])
   await assert.rejects(bad.api.saveStats('u', { ...stats, badges: ['gym'] }), { kind: 'size' })
   assert.equal(bad.sent.length, 1)
-  assert.match(src('src/lib/social/useSocial.js'), /sameStats\(me, me\.partial \? baseStats\(mine\) : mine\)/)
+  assert.match(src('src/lib/social/useSocial.js'), /sameStats\(me, me\.partial \? trimStats\(mine, me\.partial\) : mine\)/)
 })
 
 test('borrar los datos de la nube sin la parte social instalada no falla; sin red, sí', async () => {

@@ -1,11 +1,12 @@
 // Herramientas de Dipas (lógica pura, sin React ni red).
 //
 // - Lectura (se ejecutan al momento): get_schedule, get_finance_snapshot, check_purchase, find_items,
-//   get_month_stats, get_improvement_plan, get_investments, get_debts (debting.js).
+//   get_month_stats, get_improvement_plan, get_investments, get_debts (debting.js), get_food_today (feeding.js).
 // - Escritura (SOLO PROPONEN): propose_events, propose_habits, rename_habit, propose_move,
 //   propose_delete, propose_folders, propose_timer, propose_extra_income, propose_expense,
 //   propose_delete_fixed_expense, propose_fixed_income, propose_loan, propose_month_closing,
-//   propose_closing_day, propose_investment_return y propose_close_investment (investing.js), propose_debt_payment (debting.js), propose_goal (goaling.js). Devuelven una "propuesta" que la UI muestra en una tarjeta con
+//   propose_closing_day, propose_investment_return y propose_close_investment (investing.js), propose_debt_payment (debting.js), propose_goal (goaling.js),
+//   propose_food y propose_food_profile (feeding.js). Devuelven una "propuesta" que la UI muestra en una tarjeta con
 //   Confirmar / Cancelar; nada se escribe ni se borra hasta que el usuario confirma.
 //   propose_delete solo puede borrar hábitos y eventos de un día (ids reales del store);
 //   rename_habit y propose_move solo cambian el nombre o la fecha/días (id, historial y color siguen);
@@ -44,7 +45,9 @@ import { assumedTime } from './local/schedule.js'
 import { cleanTag, MAX_TAG } from '../tags.js'
 import { linkError } from '../investments.js'
 import { debtError, DEFAULT_BLOCK } from '../debts.js'
+import { defaultFood } from '../food.js'
 import { buildGoalProposal, goalGuard, validateGoalInput } from './goaling.js'
+import { buildFoodProposal, FOOD_TOOLS, foodGuard, foodToday, validateFoodProfile, validateFoods } from './feeding.js'
 import { buildPaymentProposal, debtGuard, debtsBrief, debtsReport, validatePayment } from './debting.js'
 import { buildCloseProposal, investGuard, investmentsReport, validateClose, validateReturn } from './investing.js'
 import { buildClosingDayProposal, buildClosingProposal, financeReport, monthReport, planReport, StatsError } from './monthly.js'
@@ -481,6 +484,7 @@ export const TOOL_DEFS = [
       required: ['type', 'title', 'deadline'],
     },
   },
+  ...FOOD_TOOLS,
 ]
 
 // ---------- Utilidades ----------
@@ -1295,6 +1299,7 @@ export function createToolRunner(ctx) {
   const keep = (name) => quotedTexts(ctx.getUserText?.() || '').map(normName).includes(normName(name)) || ctx.getHabits().some((h) => normName(h.name) === normName(name))
   const investments = () => ctx.getInvestments?.() || { items: [] }
   const debts = () => ctx.getDebts?.() || { items: [] }
+  const food = () => ctx.getFood?.() || defaultFood()
   const brief = (finance, today) => { const debt = debtsBrief(debts(), finance, today, periodOf(finance.period, fromKey(today))); return debt ? { deudas: debt } : {} }
   const run = (name, input) => {
     const today = ctx.getToday()
@@ -1311,6 +1316,8 @@ export function createToolRunner(ctx) {
       if (debt) return err(debt)
       const goal = goalGuard(name, input, { turnText: ctx.getTurnText?.(), userText: ctx.getUserText?.(), today, finance: ctx.getFinance() })
       if (goal) return err(goal)
+      const eat = foodGuard(name, input, { turnText: ctx.getTurnText?.(), userText: ctx.getUserText?.() })
+      if (eat) return err(eat)
       const money = currencyGuard(name, { turnText: ctx.getTurnText?.(), userText: ctx.getUserText?.(), finance: ctx.getFinance() })
       if (money) return err(money)
       const closed = pastGuard(name, ctx.getTurnText?.(), fromKey(today))
@@ -1436,6 +1443,16 @@ export function createToolRunner(ctx) {
         case 'propose_goal': {
           const v = validateGoalInput(input, { goals: ctx.getGoals?.() || { items: [] }, habits: ctx.getHabits(), today, finance: ctx.getFinance() })
           return v.ok ? { type: 'proposal', proposal: buildGoalProposal(v.value, itemKey()) } : err(v.error)
+        }
+        case 'get_food_today':
+          return { type: 'result', content: foodToday(food(), today) }
+        case 'propose_food': {
+          const v = validateFoods(input, { today, text: `${ctx.getUserText?.() || ''}\n${ctx.getTurnText?.() || ''}` })
+          return v.ok ? { type: 'proposal', proposal: buildFoodProposal('food', v.value, itemKey) } : err(v.error)
+        }
+        case 'propose_food_profile': {
+          const v = validateFoodProfile(input, food())
+          return v.ok ? { type: 'proposal', proposal: buildFoodProposal('foodbase', [v.value], itemKey) } : err(v.error)
         }
         case 'propose_debt_payment': {
           const turn = ctx.getTurnText?.() || ''

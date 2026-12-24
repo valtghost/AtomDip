@@ -75,5 +75,11 @@ export function moneySince({ finance, investments, goals, stats, today }, day) {
 }
 export const financeSince = (stats, day, old) => (day ? closingsSince(stats, 'financeClosings', (c) => (old ? c.start > day : c.end >= day)) : stats)
 
+// Alimentación: los días de antes del corte (un respaldo viejo importado) no cuentan para su insignia; si los hay, tampoco el propio día del corte, que no se sabe de qué lado es.
+export function foodSince(food, day) {
+  const old = !!day && Object.keys(food.days).some((k) => k < day)
+  return old ? { ...food, days: Object.fromEntries(Object.entries(food.days).filter(([k]) => k > day)) } : food
+}
+
 // Ninguna insignia se gana con fecha anterior al corte.
 export const earnedSince = (earned, day) => (day ? { ...earned, badges: Object.fromEntries(Object.entries(earned.badges).filter(([, on]) => on >= day)) } : earned)

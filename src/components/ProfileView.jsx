@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import BadgeModal from './BadgeModal.jsx'
 import NameField from './NameField.jsx'
 import { Badges, Frames, LevelInfo, Streaks, XpInfo } from './ProfileParts.jsx'
 import Hero from './social/Hero.jsx'
@@ -9,6 +10,7 @@ import { useImage } from './social/images.js'
 import { BadgeBar, StreakChip } from './Showcase.jsx'
 import { plainBtn } from './cloud/status.js'
 import { controlStreak, EVIDENCE_DAYS } from '../lib/financeStats.js'
+import { foodSince } from '../lib/epoch.js'
 import { badgeList, habitStreaks, liveBadges } from '../lib/progress.js'
 import { CLEAN_NOTE } from '../lib/quit.js'
 import { useOnStage } from '../lib/stage.js'
@@ -28,7 +30,7 @@ const SOCIAL_NOTE = {
 
 // Solo con sesión, o en una instalación sin cuentas (profileAccess en lib/cloud/auth.js); si no, ProfileGate.
 // Perfil: banner, foto con el marco de su rango, nivel, rachas e insignias. Aquí solo se elige la foto: lo demás sale del historial.
-export default function ProfileView({ profile, stats, habits, completions, archive, slips, purged, finance, investments, signedIn, social }) {
+export default function ProfileView({ profile, stats, habits, completions, archive, slips, purged, finance, investments, food, signedIn, social }) {
   const { metrics, stats: closings, goals } = stats
   const { today } = metrics
   const { level, view } = profile
@@ -38,8 +40,9 @@ export default function ProfileView({ profile, stats, habits, completions, archi
   const banner = useImage(social.banner, !onStage)
   const streaks = useMemo(() => habitStreaks({ habits, completions, archive, purged, today }), [habits, completions, archive, purged, today, langOf()])
   const money = useMemo(() => controlStreak(finance, closings, today), [finance, closings, today, langOf()])
-  const live = useMemo(() => liveBadges({ habits, completions, archive, slips, purged, stats: closings, today, finance, investments, goals, timers: view.focus }), [habits, completions, archive, slips, purged, closings, today, finance, investments, goals, view.focus, langOf()])
+  const live = useMemo(() => liveBadges({ habits, completions, archive, slips, purged, stats: closings, today, finance, investments, goals, timers: view.focus, food: foodSince(food, view.reset?.day || '') }), [habits, completions, archive, slips, purged, closings, today, finance, investments, goals, view.focus, food, view.reset, langOf()])
   const badges = useMemo(() => badgeList(view, live, today), [view, live, today, langOf()])
+  const [badge, setBadge] = useState('') // insignia abierta desde la barra junto al nombre
   const top = streaks[0]
   const slippedToday = !!slips[today] && metrics.quits.some((q) => q.today > 0 && (q.kind === 'quit_strict' || q.over > 0))
   const cards = [
@@ -60,7 +63,7 @@ export default function ProfileView({ profile, stats, habits, completions, archi
           <div>
             <NameField title name={profile.name} onSave={profile.saveName} />
             {social.me && <p className="break-all text-sm muted">@{social.me.username}</p>}
-            <div className="mt-2 flex flex-wrap items-center gap-2"><StreakChip kind={running.kind} days={running.n} /><BadgeBar ids={badges.filter((b) => b.on).map((b) => b.id)} /></div>
+            <div className="mt-2 flex flex-wrap items-center gap-2"><StreakChip kind={running.kind} days={running.n} /><BadgeBar ids={badges.filter((b) => b.on).map((b) => b.id)} onOpen={setBadge} /></div>
           </div>
           <LevelInfo level={level} small={!!profile.name} />
           {msg && <p role={msg.tone === 'error' ? 'alert' : 'status'} className={`text-sm ${{ ok: 'text-ok', warn: 'text-warn', error: 'text-danger' }[msg.tone]}`}>{msg.text}</p>}
@@ -90,6 +93,7 @@ export default function ProfileView({ profile, stats, habits, completions, archi
       <Badges badges={badges} />
 
       <Frames level={level} />
+      {badge && <BadgeModal id={badge} own={badges.find((b) => b.id === badge)} onClose={() => setBadge('')} />}
     </section>
   )
 }

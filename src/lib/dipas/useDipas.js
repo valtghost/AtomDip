@@ -8,6 +8,8 @@ import { buildSystemPrompt, buildWebPrompt } from './prompt.js'
 import { createToolRunner, deleteFixedOps, deleteOps, expenseOps, financeOps, folderOps, incomeOps, incomePreview, moveOps, proposalOps, renameOps, timerOps, TOOL_DEFS } from './tools.js'
 import { paymentCard, paymentOps } from './debting.js'
 import { goalCard, goalOps, goalText } from './goaling.js'
+import { confirmedText, foodCard, foodOps, foodToday } from './feeding.js'
+import { goalName } from '../food.js'
 import { debtStatus, leftText } from '../debts.js'
 import { formatMoney } from '../finance.js'
 import { closeCardPreview, closeOps, returnPreview } from './investing.js'
@@ -32,10 +34,10 @@ import { lastMentioned } from './local/context.js'
 import { amendProposal } from './local/amend.js'
 import { prepareAudio } from './media/audio.js'
 import { readSchedule } from './media/schedule.js'
-import { mediaFailLine, readPhoto, transcribe } from './media/turns.js'
+import { estimateMeal, mediaFailLine, readPhoto, transcribe } from './media/turns.js'
 import { MediaError } from './media/files.js'
 import { markSuspect } from '../cloud/suspect.js'
-import { asIn, langOf, m, tr, trn, quoted } from '../i18n.js'
+import { asIn, fmtDec, langOf, m, tr, trn, quoted } from '../i18n.js'
 
 // Petición inequívoca de buscar en la web dentro del propio mensaje (además del botón Web).
 export const WEB_REQUEST = /\b(?:busca(?:me)?|buscar|investiga|consulta)\s+(?:en\s+)?(?:internet|la\s+web|google)\b|\b(?:en|de)\s+internet\b/
@@ -76,7 +78,7 @@ const newMsg = (role, fields) => ({ id: uid(), role, ts: Date.now(), ...fields }
 
 // Estado del chat, ajustes (proveedor, claves, modelos) y bucle de herramientas de Dipas.
 // store: { habits, archive, completions, isDone, saveHabits, deleteHabit, finance, saveExtra, saveExpense, deleteFixedExpense, saveFixedIncome, startTimer, stats: useStats(),
-// investments: useInvestments(), debts: useDebts(), goals: useGoals(), archivedYear: (sección, fecha) -> año archivado o 0, diary: recentDiary(notas, hoy), name: cómo quiere que lo llamen } (datos y acciones actuales de la
+// investments: useInvestments(), debts: useDebts(), goals: useGoals(), food: useFood(), archivedYear: (sección, fecha) -> año archivado o 0, diary: recentDiary(notas, hoy), name: cómo quiere que lo llamen } (datos y acciones actuales de la
 // app; las de Finanzas son las mismas que usan sus modales). Nunca recibe las notas, solo ese extracto del diario.
 export function useDipas(store) {
   const initial = useRef(null)
@@ -157,6 +159,7 @@ export function useDipas(store) {
     getInvestments: () => storeRef.current.investments?.investments,
     getDebts: () => storeRef.current.debts?.debts,
     getGoals: () => storeRef.current.goals?.goals,
+    getFood: () => storeRef.current.food?.food,
     quoteOf: (inv) => quoteFor(inv, loadPrices()), // lo ya guardado: Dipas no consulta precios
     getToday: () => toKey(new Date()),
     getStats: () => storeRef.current.stats.current(),
@@ -415,7 +418,8 @@ export function useDipas(store) {
     if (controllerRef.current) return { ok: false }
     if (!sup.ok) return { ok: false, error: sup.line }
     if (!ready) return { ok: false, error: tr('Primero guarda tu clave de Gemini en Ajustes.') }
-    if (needsNotice || !s[`${kind}Ok`]) return { ok: false, error: tr('Antes de enviar, acepta el aviso de privacidad.') }
+    // El aviso de la foto de comida dice por sí solo qué se envía y a quién: no exige aceptar antes el del chat.
+    if ((needsNotice && kind !== 'food') || !s[`${kind}Ok`]) return { ok: false, error: tr('Antes de enviar, acepta el aviso de privacidad.') }
     const controller = new AbortController()
     controllerRef.current = controller
     setBusy(true)
@@ -425,6 +429,7 @@ export function useDipas(store) {
     } catch (e) {
       if (controller.signal.aborted) return { ok: false }
       if (e instanceof MediaError) return { ok: false, error: e.message }
+      if (kind === 'food') return { ok: false, error: mediaFailLine(e, 'image', via) } // no es un mensaje del chat
       push(newMsg('notice', { tone: 'error', text: mediaFailLine(e, kind, via), provider }))
       return { ok: false }
     } finally {
@@ -459,6 +464,12 @@ export function useDipas(store) {
     return { ok: true }
   }, [mediaTurn, push])
 
+  // Foto de una comida o etiqueta, desde Alimentación: solo devuelve un borrador para revisar. No pasa por el chat ni se guarda.
+  const estimateFood = useCallback(async (blob, note = '') => {
+    if (looksLikeKey(String(note).trim())) return { ok: false, error: tr('Eso parece una clave API: no la envíes en el chat. Guárdala en Ajustes de Dipas.') }
+    return mediaTurn('food', (o) => estimateMeal(o, blob, note))
+  }, [mediaTurn])
+
   // «Reintentar en modo local»: SOLO al pulsar el botón; no cambia el proveedor elegido.
   const retryLocal = useCallback((noticeId) => {
     if (controllerRef.current) return { ok: false }
@@ -481,6 +492,7 @@ export function useDipas(store) {
     if (kind === 'stats') return statsPreview(storeRef.current.stats.current(), item)
     const finance = storeRef.current.finance
     const investments = storeRef.current.investments?.investments
+    if (kind === 'food' || kind === 'foodbase') return storeRef.current.food ? foodCard(item, kind, storeRef.current.food.food, toKey(new Date())) : null // item: todos los de la tarjeta
     if (kind === 'goal') return goalCard(item, { goals: storeRef.current.goals.goals, habits: storeRef.current.habits, today: toKey(new Date()), finance })
     if (kind === 'debt') return finance ? paymentCard(item, storeRef.current.debts?.debts, finance, toKey(new Date())) : null
     if (item?.type === 'debt') return null
@@ -593,6 +605,19 @@ export function useDipas(store) {
         resolvedRef.current.add(id)
         resultText = tr('Meta creada: «{title}», hasta el {targetDate}.', { title: draft.title, targetDate: fmtOnceLong(draft.targetDate) })
         content = { estado: 'confirmado', tipo: 'goal', meta_creada: { titulo: draft.title, detalle: goalText(proposal.items[0]), fecha_limite: draft.targetDate } }
+      } else if (msg.kind === 'food' || msg.kind === 'foodbase') {
+        // Mismas acciones que Hábitos › Alimentación.
+        const { food } = storeRef.current
+        const base = msg.kind === 'foodbase'
+        let ops
+        try { ops = foodOps({ kind: msg.kind, items: proposal.items }, food.food, today) } catch (e) { return { ok: false, error: e.message } }
+        const r = base ? food.setBase(ops) : food.addItems(today, ops)
+        if (!r.ok) return { ok: false, error: r.error }
+        resolvedRef.current.add(id)
+        resultText = base
+          ? [ops.weight != null && tr('Peso: {kg} kg.', { kg: fmtDec(ops.weight) }), ops.goal && tr('Objetivo: {goal}.', { goal: goalName(ops.goal) })].filter(Boolean).join(' ')
+          : trn(ops.length, 'Registrado en Alimentación: {names}.', 'Registrados en Alimentación: {names}.', { names: ops.map((i) => i.name).join(', ') })
+        content = { estado: 'confirmado', tipo: msg.kind, alimentacion: confirmedText(msg.kind, proposal.items), ...(base ? {} : { hoy: foodToday({ ...food.food, days: { ...food.food.days, [today]: { items: [...(food.food.days[today]?.items || []), ...ops] } } }, today) }) }
       } else if (msg.kind === 'debt') {
         // Misma acción que Deudas › Registrar abono: guarda un gasto y la deuda se recalcula.
         const { debts, finance } = storeRef.current
@@ -733,7 +758,7 @@ export function useDipas(store) {
   }, [])
   // Aceptó el aviso de privacidad del Gemini compartido (proxy).
   const acceptProxy = useCallback(() => setSettings((s) => ({ ...s, proxyOk: true })), [])
-  // Aceptó el aviso previo a enviar voz ('audio') o fotos ('image').
+  // Aceptó el aviso previo a enviar voz ('audio'), fotos de horarios ('image') o de comida ('food').
   const acceptMedia = useCallback((kind) => setSettings((s) => ({ ...s, [`${kind}Ok`]: true })), [])
   const setModel = useCallback((provider, model) => {
     const v = validateModel(provider, model)
@@ -750,7 +775,7 @@ export function useDipas(store) {
     providerInfo: PROVIDERS[engine.provider],
     web: webSupport(engine.provider, settings.models[engine.provider], engine.via),
     media: mediaSupport(engine.provider),
-    mediaOk: { audio: settings.audioOk, image: settings.imageOk },
+    mediaOk: { audio: settings.audioOk, image: settings.imageOk, food: settings.foodOk },
     streaming: messages.some((m) => m.streaming),
     ready: engine.ready,
     models: settings.models,
@@ -762,6 +787,7 @@ export function useDipas(store) {
     send,
     sendAudio,
     sendImage,
+    estimateFood,
     acceptMedia,
     retryLocal,
     stop,

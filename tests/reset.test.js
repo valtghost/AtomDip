@@ -10,6 +10,7 @@ import { defaultProfile, importProfile, mergeProfile, setName, setPhoto, validat
 import { profileOf, totalXp } from '../src/lib/progress.js'
 import { createGoal, defaultGoals, resolveGoals, settleGoal } from '../src/lib/goals.js'
 import { createInvestment, defaultInvestments } from '../src/lib/investments.js'
+import { addItems, defaultFood, setBase } from '../src/lib/food.js'
 import { createDebt, defaultDebts } from '../src/lib/debts.js'
 import { defaultNotes, saveEntry, saveNote } from '../src/lib/notes.js'
 import { defaultFinance, validateFinance } from '../src/lib/finance.js'
@@ -42,7 +43,8 @@ function rich() {
   const years = { summaries: {}, seen: { 2025: { summary: '2026-01-02' } } }
   let profile = validateProfile({ ...defaultProfile(), badges: { gym: '2026-05-31' }, xp: { '2026-04': { d: 500, c: 100 } }, focus: ['2026-12-01'] })
   profile = setName(setPhoto(profile, webp, 10), 'Quilla', 11)
-  return buildDoc({ habits, finance, goals, debts, investments, stats, notes, years, profile, look: { baseMode: 'dark', neonMode: 'off', themeId: 'nordic-steel', at: 9, baseAt: 9 }, dipas: { settings: { v: 3, provider: 'gemini' }, messages: [{ id: 'm', role: 'user', text: 'hola', ts: 1 }] } })
+  const food = addItems(setBase(defaultFood(), { goal: 'cut', weight: 70, activity: 'light' }, TODAY, 7), TODAY, [{ name: 'Ceviche', kcal: 250, protein: 30 }], TODAY, 8)
+  return buildDoc({ food, habits, finance, goals, debts, investments, stats, notes, years, profile, look: { baseMode: 'dark', neonMode: 'off', themeId: 'nordic-steel', at: 9, baseAt: 9 }, dipas: { settings: { v: 3, provider: 'gemini' }, messages: [{ id: 'm', role: 'user', text: 'hola', ts: 1 }] } })
 }
 const RICH = rich()
 
@@ -58,6 +60,7 @@ test('borra calendario, finanzas, inversiones, deudas, metas y cierres; conserva
   assert.deepEqual([out.stats.best, out.stats.closings, out.stats.financeClosings, out.stats.closingDay], [0, {}, undefined, 'last'])
   assert.deepEqual([out.dipas.messages, out.dipas.provider, out.look], [[], 'gemini', RICH.look])
   assert.deepEqual(out.notes, RICH.notes)
+  assert.deepEqual([Object.keys(RICH.food.days), out.food], [[TODAY], defaultFood()])
   assert.deepEqual([out.profile.photo, out.profile.name, out.profile.xp, out.profile.goals, out.profile.focus], [RICH.profile.photo, RICH.profile.name, {}, {}, []])
   // También las ganadas y aún sin guardar (lectura, inquebrantable).
   assert.ok(out.profile.badges.gym && out.profile.badges.reader && out.profile.badges.unbreakable)
@@ -74,7 +77,7 @@ test('borra calendario, finanzas, inversiones, deudas, metas y cierres; conserva
 })
 
 test('el diálogo no se queda atrás: toda sección del documento está decidida', () => {
-  assert.deepEqual(SECTIONS, ['habits', 'finance', 'dipas', 'stats', 'look', 'goals', 'notes', 'years', 'investments', 'debts', 'profile'])
+  assert.deepEqual(SECTIONS, ['habits', 'finance', 'dipas', 'stats', 'look', 'goals', 'notes', 'years', 'investments', 'debts', 'profile', 'food'])
   assert.deepEqual(Object.keys(startOver(RICH, { today: TODAY })).sort(), [...SECTIONS].sort())
   assert.ok(ERASED.length && KEPT.length)
   assert.ok(confirms(' empezar ') && !confirms('empeza') && !confirms(''))
@@ -176,7 +179,7 @@ async function pair() {
   return { net, a, b }
 }
 const go = { word: 'EMPEZAR' }
-const clean = (d) => { assert.ok(!d.habits.habits.some((h) => ['leer', 'x'].includes(h.id)) && !d.habits.completions['2026-11-01']); for (const s of ['investments', 'debts', 'goals']) assert.equal(d[s].items.length, 0, s); assert.equal(d.finance.fixedExpenses.length + d.finance.expenses.length + d.finance.incomes.length, 0); assert.equal(level(d).xp, 0) }
+const clean = (d) => { assert.deepEqual(d.food, defaultFood()); assert.ok(!d.habits.habits.some((h) => ['leer', 'x'].includes(h.id)) && !d.habits.completions['2026-11-01']); for (const s of ['investments', 'debts', 'goals']) assert.equal(d[s].items.length, 0, s); assert.equal(d.finance.fixedExpenses.length + d.finance.expenses.length + d.finance.incomes.length, 0); assert.equal(level(d).xp, 0) }
 
 test('dos dispositivos: se borra en la nube sin preguntar y en el otro al sincronizar; nada resucita', async () => {
   const { net, a, b } = await pair()

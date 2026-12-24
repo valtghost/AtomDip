@@ -67,7 +67,7 @@ test('catálogo: todas con categoría, requisito e icono, y las nuevas valen poc
   }
   for (const n of ['Gym bro', 'Nadador constante', 'Tenista de fondo', 'Cancha maestra', 'Precisión en green', 'Muro firme', 'Reflejo de frontón', 'Lector habitual', 'Trazo vivo', 'Mirada de autor', 'Fogón constante', 'Aula al día', 'Economista disciplinado', 'Inversor frío', 'Inquebrantable', 'Arquitecto del tiempo', 'Francotirador de metas', 'Año de hierro']) assert.ok(BADGES.some((b) => b.name === n), n)
   const added = BADGES.slice(8)
-  assert.equal(added.length, 39)
+  assert.equal(added.length, 40)
   assert.ok(added.every((b) => b.xp === 50 || b.xp === 0))
   // Las que cuentan algo que ya da XP (rachas, días limpios, metas, ciclos) no suman otra vez.
   assert.deepEqual(BADGES.filter((b) => !b.xp).map((b) => b.id), ['rooted', 'balance', 'spark', 'tide', 'century', 'comeback', 'freedom', 'deep', 'nest'])

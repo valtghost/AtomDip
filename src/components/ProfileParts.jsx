@@ -1,6 +1,7 @@
 import { useId, useState } from 'react'
 import { ChevronDown } from 'lucide-react'
 import BadgeMedal from './BadgeMedal.jsx'
+import BadgeModal from './BadgeModal.jsx'
 import Fill from './Fill.jsx'
 import ProfileFrame from './ProfileFrame.jsx'
 import StreakEmblem from './StreakEmblem.jsx'
@@ -45,6 +46,7 @@ export function Streaks({ cards, rows }) {
 
 // badges: badgeList (lib/progress.js)
 export function Badges({ badges }) {
+  const [open, setOpen] = useState('')
   return (
     <section className="space-y-3">
       <div className="flex items-baseline justify-between gap-3">
@@ -57,10 +59,11 @@ export function Badges({ badges }) {
         return (
           <div key={cat} className="space-y-3 pt-2">
             <h3 className="flex items-baseline justify-between gap-3 text-sm muted">{title}<span className="text-xs tabular-nums">{tr('{length} de {length2}', { length: list.filter((b) => b.on).length, length2: list.length })}</span></h3>
-            <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{list.map((b) => <Badge key={b.id} b={b} />)}</ul>
+            <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{list.map((b) => <Badge key={b.id} b={b} onOpen={setOpen} />)}</ul>
           </div>
         )
       })}
+      {open && <BadgeModal id={open} own={badges.find((b) => b.id === open)} onClose={() => setOpen('')} />}
     </section>
   )
 }
@@ -99,7 +102,7 @@ function Drawer({ title, children }) {
 }
 
 const worth = (xp) => BADGES.filter((b) => b.xp === xp)
-const badgeXp = () => tr('Año de hierro, +500; {names}, +250 cada una; las de actividades y las de anotar movimientos, +50. Las que cuentan algo que ya da XP (rachas, días limpios, metas de ahorro) no suman otra vez.', { names: worth(250).map((b) => b.name).join(', ') })
+const badgeXp = () => tr('Año de hierro, +500; {names}, +250 cada una; las de actividades, las de anotar movimientos y la de alimentación, +50. Las que cuentan algo que ya da XP (rachas, días limpios, metas de ahorro) no suman otra vez.', { names: worth(250).map((b) => b.name).join(', ') })
 const pair = (k) => CLOSING_XP[k].map(([min, xp]) => tr('+{xp} desde {min} %', { xp, min })).join(tr(' o '))
 export function XpInfo({ level }) {
   const { parts } = level
@@ -155,20 +158,22 @@ function HabitStreaks({ rows }) {
   )
 }
 
-function Badge({ b }) {
+function Badge({ b, onOpen }) {
   return (
-    <li className="card flex gap-4 px-4 py-4">
+    <li>
+      <button type="button" aria-haspopup="dialog" onClick={() => onOpen(b.id)} className="card hover:border-accent/50 flex h-full w-full gap-4 px-4 py-4 text-left">
       <BadgeMedal id={b.id} won={!!b.on} />
-      <div className="min-w-0 flex-1 space-y-1">
-        <h4 className="text-sm font-medium">{b.name}</h4>
-        <p className="text-xs muted">{b.how}</p>
-        {b.on ? <p className="text-xs font-medium text-ok">{tr('Ganada el {on}', { on: fmtOnce(b.on) })}</p> : (
+      <span className="block min-w-0 flex-1 space-y-1">
+        <span className="block text-sm font-medium">{b.name}</span>
+        <span className="line-clamp-3 text-xs muted">{b.how}</span>
+        {b.on ? <span className="block text-xs font-medium text-ok">{tr('Ganada el {on}', { on: fmtOnce(b.on) })}</span> : (
           <>
-            <div role="progressbar" aria-label={tr('Avance de {name}', { name: b.name })} aria-valuemin={0} aria-valuemax={100} aria-valuenow={b.pct} className="h-1.5 overflow-hidden rounded-full bg-slate-200 dark:bg-ink-700"><Fill pct={b.pct} className="bg-accent" /></div>
-            <p className="text-xs">{b.text}</p>
+            <span aria-hidden="true" className="block h-1.5 overflow-hidden rounded-full bg-slate-200 dark:bg-ink-700"><Fill pct={b.pct} className="bg-accent" /></span>
+            <span className="block text-xs">{b.text}</span>
           </>
         )}
-      </div>
+      </span>
+      </button>
     </li>
   )
 }

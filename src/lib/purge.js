@@ -14,7 +14,7 @@
 // SE BORRA, hasta la fecha de corte incluida: marcas de hábitos, recaídas y ocurrencias, eventos de un solo día,
 // versiones antiguas de hábitos ya sustituidas, y movimientos (gastos, extras y abonos).
 // SE CONSERVA: hábitos y carpetas, ingresos y gastos fijos, suscripciones, etiquetas y porcentajes, cierres mensuales,
-// resumen anual, rachas y máximas, metas, notas, diario y conversación de Dipas.
+// resumen anual, rachas y máximas, metas, notas, diario, alimentación y conversación de Dipas.
 //
 // CORTE. Es el 31 de diciembre, salvo con día de cierre propio: entonces el ciclo de enero empieza en diciembre y sus
 // días se conservan (ver cutsOf en yearArchive.js). Lo que queda se borra con el año siguiente.
