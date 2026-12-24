@@ -3,6 +3,7 @@ import { COLOR_LABELS, COLORS, colorOf } from '../lib/habits.js'
 import { DAY_LABELS, DAY_NAMES, isValidKey, toKey } from '../lib/dates.js'
 import { DEFAULT_LIMIT } from '../lib/quit.js'
 import PillGroup from './SlidingPill.jsx'
+import { fieldCls } from './finance/Modal.jsx'
 
 // Tipo de hábito. Uno por construir no se convierte en uno a dejar (ni al revés): su historial no significa lo mismo.
 const KINDS = [['build', 'Construir'], ['quit_strict', 'Dejar'], ['quit_limit', 'Moderar']]
@@ -41,7 +42,7 @@ export function LimitField({ limit, max, onChange, editing }) {
 }
 
 const FREQS = [['daily', 'Diario'], ['weekly', 'Días específicos'], ['once', 'Un solo día']]
-export const fieldInput = 'w-full rounded-lg border border-slate-300 bg-transparent px-3 py-2 text-sm placeholder:text-slate-500 dark:placeholder:text-slate-400 dark:border-ink-600'
+export const fieldInput = fieldCls
 
 // La frecuencia en edición conserva días y fecha al cambiar de tipo.
 export const draftFreq = (freq) => ({ type: freq?.type || 'daily', days: freq?.days || [], date: freq?.date || toKey(new Date()) })

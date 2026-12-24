@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { toKey } from '../dates.js'
 import { uid } from '../habits.js'
 import { callStreaming, resumeState, runToolLoop, webStreaming } from './client.js'
+import { nameForTurn } from './name.js'
 import { buildSystemPrompt, buildWebPrompt } from './prompt.js'
 import { createToolRunner, deleteFixedOps, deleteOps, expenseOps, financeOps, folderOps, incomeOps, incomePreview, moveOps, proposalOps, renameOps, timerOps, TOOL_DEFS } from './tools.js'
 import { closeCardPreview, closeOps, returnPreview } from './investing.js'
@@ -69,7 +70,7 @@ const newMsg = (role, fields) => ({ id: uid(), role, ts: Date.now(), ...fields }
 
 // Estado del chat, ajustes (proveedor, claves, modelos) y bucle de herramientas de Dipas.
 // store: { habits, archive, completions, isDone, saveHabits, deleteHabit, finance, saveExtra, saveExpense, deleteFixedExpense, saveFixedIncome, startTimer, stats: useStats(),
-// investments: useInvestments(), archivedYear: (sección, fecha) -> año archivado o 0, diary: recentDiary(notas, hoy) } (datos y acciones actuales de la
+// investments: useInvestments(), archivedYear: (sección, fecha) -> año archivado o 0, diary: recentDiary(notas, hoy), name: cómo quiere que lo llamen } (datos y acciones actuales de la
 // app; las de Finanzas son las mismas que usan sus modales). Nunca recibe las notas, solo ese extracto del diario.
 export function useDipas(store) {
   const initial = useRef(null)
@@ -209,6 +210,8 @@ export function useDipas(store) {
     const adapter = adapterFor(provider)
     const s = settingsRef.current
     const route = routeFor(s, job)
+    // Se decide una vez por mensaje; al seguir tras una tarjeta ya no toca.
+    const name = nameForTurn(storeRef.current.name, { text: job.resumed ? '' : userText, history: job.resumed ? messagesRef.current : job.history, habits: storeRef.current.habits, today: toKey(new Date()) })
     let gotText = false
     let saidGeneral = false
     let liveIteration = null
@@ -221,10 +224,10 @@ export function useDipas(store) {
           streamState: streamStateRef.current,
           onNotice,
           opts: {
-            ...route, system: buildSystemPrompt(new Date(), splitOf(storeRef.current.finance), provider === 'local' ? null : statsSnapshot(storeRef.current.stats.current()), provider === 'local' ? null : storeRef.current.diary), messages: msgs, tools: TOOL_DEFS, signal: controller.signal, onToken: hooks.onToken,
+            ...route, system: buildSystemPrompt(new Date(), splitOf(storeRef.current.finance), provider === 'local' ? null : statsSnapshot(storeRef.current.stats.current()), provider === 'local' ? null : storeRef.current.diary, provider === 'local' ? null : job.resumed && name ? '' : name), messages: msgs, tools: TOOL_DEFS, signal: controller.signal, onToken: hooks.onToken,
             // env solo lo usa el modo Local (no sale del navegador; los proveedores de red lo ignoran).
             env: {
-              userText, today: toKey(new Date()), dialog: dialogRef.current,
+              userText, name: job.resumed ? '' : name || '', today: toKey(new Date()), dialog: dialogRef.current,
               tags: storeRef.current.finance?.tags || [],
               habits: storeRef.current.habits || [], currency: storeRef.current.finance?.currency,
               fixedIncomes: storeRef.current.finance?.fixedIncomes || [],

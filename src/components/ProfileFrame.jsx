@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { UserRound } from 'lucide-react'
 import { rankOf } from '../lib/level.js'
 
@@ -15,8 +16,8 @@ const Spike = ({ deg, from = 46, to = 57, w = 6, fill = main() }) => <polygon po
 const Wing = ({ s, r = 58, a = 0.85, low = 128 }) => <polygon points={pts([[47, s * 62], [r, s * 70], [r - 3, s * 92], [r, s * (low - 14)], [47, s * low], [50, s * 96]])} fill={main(a)} stroke={hi(0.7)} strokeWidth=".7" />
 
 const LAYERS = [
-  // 1 Hierro: aro octogonal liso
-  () => <><polygon points={ring(8, 49, 22.5)} stroke={main()} strokeWidth="3" /><polygon points={ring(8, 45, 22.5)} stroke={hi(0.45)} strokeWidth=".8" /></>,
+  // 1 Hierro: aro octogonal fino
+  () => <><polygon points={ring(8, 49, 22.5)} stroke={main()} strokeWidth="1.6" /><polygon points={ring(8, 45.5, 22.5)} stroke={hi(0.3)} strokeWidth=".8" /></>,
   // 2 Bronce: remates en los cuatro ejes
   () => [0, 90, 270].map((d) => <Spike key={d} deg={d} from={46} to={55} w={7} />),
   // 3 Plata: segundo aro y muescas
@@ -33,12 +34,14 @@ const LAYERS = [
 
 export default function ProfileFrame({ level, photo, size = 120, showLevel = false }) {
   const rank = rankOf(level)
+  const [broken, setBroken] = useState('') // una foto que no se puede leer deja la silueta, no el icono roto del navegador
+  const show = photo && photo !== broken
   // De menos a más: el Maestro sustituye las facetas; las alas quedan debajo del aro.
   const order = [4, 1, 3, 2, 5, 6, 7].filter((n) => n <= rank.id && !(n === 6 && rank.id === 7))
   return (
     <span aria-hidden="true" data-rank={rank.id} className="rank relative inline-block shrink-0" style={{ width: `${size / 16}rem`, height: `${size / 16}rem` }}>
-      <span className="absolute inset-[15%] flex items-center justify-center overflow-hidden rounded-full bg-slate-200 text-slate-500 dark:bg-ink-700 dark:text-slate-400">
-        {photo ? <img src={photo} alt="" className="h-full w-full object-cover" draggable="false" /> : <UserRound className="!h-[55%] !w-[55%]" strokeWidth={1.5} />}
+      <span className="absolute inset-[15%] flex items-center justify-center overflow-hidden rounded-full bg-slate-100 text-slate-500 dark:bg-ink-800 dark:text-slate-400">
+        {show ? <img src={photo} alt="" className="h-full w-full object-cover" draggable="false" onError={() => setBroken(photo)} /> : <UserRound className="!h-1/2 !w-1/2" strokeWidth={1.5} />}
       </span>
       <svg viewBox="0 0 120 120" className="relative block h-full w-full" fill="none" strokeLinejoin="round">
         {order.map((n) => <g key={n}>{LAYERS[n - 1]()}</g>)}

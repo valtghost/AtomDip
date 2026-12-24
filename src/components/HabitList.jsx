@@ -194,7 +194,7 @@ function ManageRow({ h, onEdit, onDelete, selection }) {
   const folder = isFolder(h)
   return (
     <Row {...press} className={`flex h-full items-center gap-3 border-b border-slate-200/80 py-3 dark:border-ink-700/70 ${picking ? 'cursor-pointer select-none' : selection ? 'press-row' : ''} ${picking && selection.ids.has(h.id) ? 'bg-accent/10' : ''}`}>
-      {picking && <input type="checkbox" checked={selection.ids.has(h.id)} onChange={() => selection.toggle(h.id)} aria-label={`Seleccionar ${h.name}`} className="ml-2 h-5 w-5 shrink-0 accent-[rgb(var(--accent))]" />}
+      {picking && <input type="checkbox" checked={selection.ids.has(h.id)} onChange={() => selection.toggle(h.id)} aria-label={`Seleccionar ${h.name}`} className="check check-lg ml-2" />}
       {folder ? <Folder size={16} className="shrink-0" style={{ color: c }} aria-hidden="true" /> : <span className={`h-3 w-3 shrink-0 ${isQuit(h) ? 'rounded-sm' : 'rounded-full'}`} style={{ backgroundColor: c }} />}
       <div className="min-w-0 flex-1">
         <p className="truncate font-medium">

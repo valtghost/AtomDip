@@ -77,7 +77,7 @@ export default function ChoiceModal({ cloud, onExport }) {
         <p className="text-xs muted">{t.note}</p>
         {foreign && (
           <label className="flex items-center gap-2 text-sm">
-            <input type="checkbox" className="accent-accent" checked={keys} onChange={(e) => setKeys(e.target.checked)} />
+            <input type="checkbox" className="check" checked={keys} onChange={(e) => setKeys(e.target.checked)} />
             Borrar también las claves de IA guardadas aquí
           </label>
         )}

@@ -40,7 +40,7 @@ function NewGoal({ goals, habits, currency, today, onCreate }) {
           <legend className="mb-1 text-xs muted">Hábitos que la sostienen</legend>
           {options.length ? options.map((h) => (
             <label key={h.id} className="flex min-h-9 items-center gap-2 text-sm">
-              <input type="checkbox" className="accent-accent" checked={d.habitIds.includes(h.id)} onChange={() => toggle(h.id)} /><span className="min-w-0 break-words">{h.name}</span>
+              <input type="checkbox" className="check" checked={d.habitIds.includes(h.id)} onChange={() => toggle(h.id)} /><span className="min-w-0 break-words">{h.name}</span>
             </label>
           )) : <p className="text-sm muted">Primero crea un hábito.</p>}
         </fieldset>

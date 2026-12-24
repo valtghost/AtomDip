@@ -9,7 +9,8 @@ import { splitText } from '../lib/budgetSplit.js'
 import Fill from './Fill.jsx'
 import PillGroup from './SlidingPill.jsx'
 import { closingDayText, dayText, isClosingDay, LAST, monthName, pctOf, RANGES, rangeOf } from '../lib/stats.js'
-import { Field, selectCls } from './finance/Modal.jsx'
+import { Field } from './finance/Modal.jsx'
+import Select from './Select.jsx'
 import YearView from './YearView.jsx'
 import { isFail, PENALTY, PENALTY_CAP, REWARD } from '../lib/goals.js'
 import { linkBtn, plainBtn, primaryBtn } from './cloud/status.js'
@@ -292,10 +293,7 @@ function Closings({ scope, m, closings, closingDay, onClose, onDay, onAsk }) {
       )}
       <p role="status" className={`text-sm ${msg ? '' : 'hidden'} ${msg?.ok ? 'text-ok' : 'text-danger'}`}>{msg?.text}</p>
       <Field label="Día de cierre" hint="Vale para Hábitos y Finanzas. Cambia los periodos sin cerrar; los meses cerrados se quedan como están.">
-        <select className={selectCls} value={String(closingDay)} onChange={(e) => changeDay(e.target.value)}>
-          <option value={LAST}>Último día del mes</option>
-          {DAYS.map((d) => <option key={d} value={d}>Día {d}</option>)}
-        </select>
+        <Select value={String(closingDay)} onChange={changeDay} options={[[String(LAST), 'Último día del mes'], ...DAYS.map((d) => [String(d), `Día ${d}`])]} />
       </Field>
       {older.length > 0 && (
         <div>

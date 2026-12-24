@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { Field, fieldCls, selectCls } from './Modal.jsx'
+import { Field, fieldCls } from './Modal.jsx'
+import Select from '../Select.jsx'
 import { CURRENCIES, centsToInput, formatMoney, parseAmount } from '../../lib/finance.js'
 import { byCurrency, convert, fxError, MAIN_CURRENCIES, moneyOf, parseRate, rateText, suggestRate } from '../../lib/fx.js'
 import { fmtShort, fromKey } from '../../lib/dates.js'
@@ -44,21 +45,19 @@ export function useMoneyInput(item, finance, prev) {
   return { base, currency, amount, rate, foreign, cents, rateValue, baseCents, setAmount, setRate, changeCurrency, errors, payload }
 }
 
-export function MoneyFields({ money, finance, errors, clear, autoFocus, example = '0.00', amountClass = '' }) {
+export function MoneyFields({ money, finance, errors, clear, autoFocus, example = '0.00', amountClass = '', label = 'Monto', hint }) {
   const { base, currency, foreign, baseCents } = money
   const codes = [...new Set([base, ...MAIN_CURRENCIES, ...CURRENCIES, currency])]
   const last = foreign ? suggestRate(finance, currency) : null
   return (
     <div className="space-y-3">
       <div className="grid grid-cols-[minmax(0,1fr)_6.5rem] items-start gap-3">
-        <Field label={`Monto (${currency})`} error={errors.amount}>
+        <Field label={`${label} (${currency})`} error={errors.amount} hint={hint}>
           <input autoFocus={autoFocus} inputMode="decimal" className={`${fieldCls} tabular-nums ${amountClass}`} value={money.amount} placeholder={example}
             aria-invalid={!!errors.amount} onChange={(e) => { money.setAmount(e.target.value); clear('amount') }} />
         </Field>
         <Field label="Moneda">
-          <select className={selectCls} value={currency} onChange={(e) => { money.changeCurrency(e.target.value); clear('rate') }}>
-            {codes.map((c) => <option key={c} value={c}>{c}</option>)}
-          </select>
+          <Select value={currency} onChange={(c) => { money.changeCurrency(c); clear('rate') }} options={codes.map((c) => [c, c])} />
         </Field>
       </div>
       {foreign && (

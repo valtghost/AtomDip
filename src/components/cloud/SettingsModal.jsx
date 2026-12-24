@@ -6,6 +6,7 @@ import { summaryText } from '../../lib/cloud/document.js'
 import { setTimeFormat, useTimeFormat } from '../../lib/useTime.js'
 import Modal, { Segmented } from '../finance/Modal.jsx'
 import HoldToDeleteButton from '../HoldToDeleteButton.jsx'
+import NameField from '../NameField.jsx'
 import ThemeSettings from '../ThemeSettings.jsx'
 import AuthForm from './AuthForm.jsx'
 import { dangerBtn, linkBtn, plainBtn, primaryBtn, syncLook } from './status.js'
@@ -41,7 +42,7 @@ function SignOut({ cloud, onExport, onDone }) {
           <button type="button" disabled={busy} className={`${unsynced ? dangerBtn : plainBtn} w-full`} onClick={() => out({ wipe: true, wipeKeys: keys })}>{unsynced ? 'Cerrar sesión y perder los cambios sin subir' : 'Cerrar sesión y quitarlos de aquí'}</button>
           <p className="text-xs muted">Recomendado en equipos compartidos. Quita todos tus datos (también notas y diario) y las copias; lo subido sigue en tu cuenta.</p>
           <label className="flex items-center gap-2 text-xs">
-            <input type="checkbox" className="accent-accent" checked={keys} onChange={(e) => setKeys(e.target.checked)} />
+            <input type="checkbox" className="check" checked={keys} onChange={(e) => setKeys(e.target.checked)} />
             Al quitarlos, borrar también mis claves de IA (no están en la nube)
           </label>
         </div>
@@ -157,7 +158,7 @@ function TimeFormat() {
   )
 }
 
-export default function SettingsModal({ cloud, moneyIn, onExport, onClose }) {
+export default function SettingsModal({ cloud, profile, moneyIn, onExport, onClose }) {
   return (
     <div data-cloud>
       <Modal title="Ajustes" onClose={onClose}>
@@ -168,9 +169,13 @@ export default function SettingsModal({ cloud, moneyIn, onExport, onClose }) {
               : (
                 <>
                   <p className="text-sm muted">Opcional. Sin cuenta, todo sigue guardado solo en este navegador; con cuenta, también en la nube y en tus otros dispositivos.</p>
-                  <AuthForm cloud={cloud} moneyIn={moneyIn} />
+                  <AuthForm cloud={cloud} moneyIn={moneyIn} name={profile.name} onName={profile.saveName} />
                 </>
               )}
+        </section>
+        <section className="space-y-1 border-t border-slate-200 pt-4 dark:border-ink-700">
+          <h3 className="text-sm font-medium">Tu nombre</h3>
+          <NameField name={profile.name} onSave={profile.saveName} />
         </section>
         <ThemeSettings />
         <TimeFormat />

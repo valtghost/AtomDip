@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { Download } from 'lucide-react'
-import { Field, fieldCls, selectCls } from './finance/Modal.jsx'
+import { Field, fieldCls } from './finance/Modal.jsx'
+import FilePicker from './FilePicker.jsx'
+import Select from './Select.jsx'
 import { dangerBtn, linkBtn, plainBtn, primaryBtn } from './cloud/status.js'
 import { archivedIn, confirmText } from '../lib/purge.js'
 import { dueYear, purgeFrom, summaryFrom } from '../lib/years.js'
@@ -127,9 +129,7 @@ function Purge({ year, status, actions, signedIn, onDone }) {
         <p className="muted">Hábitos, gastos e ingresos fijos, suscripciones, etiquetas, cierres mensuales, resúmenes, rachas, metas, notas, diario y la conversación de Dipas. Las copias de seguridad de este navegador (Ajustes) pueden seguir teniendo el detalle.</p>
         <p className="text-warn">Cierra las otras pestañas de AtomDip antes de seguir.{signedIn && ' Con tu cuenta, hace falta estar sincronizado.'}</p>
       </div>
-      <Field label={`1. Elige desde tu disco el archivo atomdip-anual-${year}.json`}>
-        <input type="file" accept="application/json,.json" className={`${fieldCls} text-xs`} onChange={(e) => { setFile(e.target.files?.[0] || null); setError('') }} />
-      </Field>
+      <FilePicker label={`1. Elige desde tu disco el archivo atomdip-anual-${year}.json`} file={file} accept="application/json,.json" onPick={(f) => { setFile(f); setError('') }} />
       <Field label={`2. Escribe ${phrase}`}>
         <input className={fieldCls} value={typed} autoComplete="off" onChange={(e) => { setTyped(e.target.value); setError('') }} />
       </Field>
@@ -163,9 +163,7 @@ function Restore({ actions, onDone }) {
     <form onSubmit={submit} noValidate className="card space-y-3 px-4 py-4">
       <h2 className="section-title">Recuperar lo borrado</h2>
       <p className="text-xs muted">Devuelve el detalle del último año borrado, con el mismo archivo que usaste.</p>
-      <Field label="Archivo anual">
-        <input type="file" accept="application/json,.json" className={`${fieldCls} text-xs`} onChange={(e) => { setFile(e.target.files?.[0] || null); setError('') }} />
-      </Field>
+      <FilePicker label="Archivo anual" file={file} accept="application/json,.json" onPick={(f) => { setFile(f); setError('') }} />
       {error && <p className="text-sm text-danger" role="alert">{error}</p>}
       <button type="submit" className={plainBtn} disabled={busy}>{busy ? 'Recuperando…' : 'Recuperar'}</button>
     </form>
@@ -234,9 +232,7 @@ export default function YearView({ actions, api, purged, years, stats, signedIn,
     <div className="space-y-4">
       <div className="max-w-40">
         <Field label="Año">
-          <select className={selectCls} value={year} onChange={(e) => { setPicked(Number(e.target.value)); setMsg(''); setDownloadError('') }}>
-            {options.map((y) => <option key={y} value={y}>{y}</option>)}
-          </select>
+          <Select value={year} onChange={(y) => { setPicked(y); setMsg(''); setDownloadError('') }} options={options.map((y) => [y, String(y)])} />
         </Field>
       </div>
       {msg && <p className="text-sm text-ok" role="status">{msg}</p>}

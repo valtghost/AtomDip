@@ -5,11 +5,15 @@
 // fecha (profile.js) y no se pierde por eliminar hábitos, borrar un año o corregir un movimiento.
 //
 // «1 MES» es un ciclo de cierre completo y terminado (con el día de cierre del usuario), no 30 días sueltos.
-//   Lectura y entrenamiento: el mismo hábito existió todo el ciclo con ese nombre, tocó al menos MIN_TIMES veces y se cumplió el
-//   85 %. Renombrar un hábito viejo no sirve: cada día cuenta con el nombre que tenía entonces.
+//   Deportes, hobbys y estudio (activities.js dice cuál es cada hábito): el mismo hábito existió todo el ciclo con ese nombre, tocó un
+//   mínimo de veces y se cumplió el 85 %. Lectura y gym, 8 veces; lo demás suele ser semanal y bastan 4, que al 85 % son todas.
+//   Renombrar un hábito viejo no sirve: cada día cuenta con el nombre que tenía entonces.
+//
+// XP. Las insignias de actividad añadidas después valen 50 y no 250: se conceden también por lo ya hecho, y muchas de golpe no deben
+// disparar el nivel de nadie.
 //   Economista: 50/30/20 literal sobre lo que entró (no los porcentajes del usuario, que se pueden cambiar después), con gastos
 //   anotados a mano en al menos MIN_SPEND_DAYS días distintos.
-import { fold } from './advice.js'
+import { ACTIVITY_IDS, activityOf, examplesOf, minTimes, MIN_TIMES, wordOf } from './activities.js'
 import { addDays, fromKey, toKey, weekdayIndex } from './dates.js'
 import { allocate, DEFAULT_SPLIT } from './budgetSplit.js'
 import { own } from './financeStats.js'
@@ -24,7 +28,7 @@ import { spans, walkDays } from './stats.js'
 import { noteOf } from './times.js'
 
 export const RATE = 85
-export const MIN_TIMES = 8
+export { MIN_TIMES }
 export const MIN_SPEND_DAYS = 8
 export const STRICT_DAYS = 30
 export const FOCUS_DAYS = 14
@@ -33,26 +37,37 @@ export const GOALS_NEEDED = 3
 export const YEAR_AVG = 80
 const MAX_CYCLES = 120
 
+export const CATEGORIES = [['merit', 'Finanzas y constancia'], ['sport', 'Deportes y disciplina física'], ['hobby', 'Hobbys y vida académica']]
+const activity = (cat, id, name) => ({ id, cat, name, xp: 50, how: `Un ciclo completo con un hábito de ${wordOf(id)} al ${RATE} % o más y al menos ${minTimes(id)} días programados (basta uno por semana). Nómbralo, por ejemplo: ${examplesOf(id)}.` })
 export const BADGES = [
-  { id: 'economist', name: 'Economista disciplinado', xp: 250, how: `Un ciclo de Finanzas completo dentro del 50/30/20: Necesidades y Gustos sin excederse, 20 % apartado en Ahorro / Inversión y gastos anotados en al menos ${MIN_SPEND_DAYS} días.` },
-  { id: 'reader', name: 'Lector habitual', xp: 250, how: `Un ciclo completo con un hábito de lectura cumplido al ${RATE} % o más, con al menos ${MIN_TIMES} días programados.` },
-  { id: 'gym', name: 'Gym bro', xp: 250, how: `Un ciclo completo con un hábito de gym o entrenamiento cumplido al ${RATE} % o más, con al menos ${MIN_TIMES} días programados.` },
-  { id: 'investor', name: 'Inversor frío', xp: 250, how: 'Recuperar el 100 % de lo que costó una inversión y terminarla con ganancia. Se confirma al día siguiente.' },
-  { id: 'unbreakable', name: 'Inquebrantable', xp: 250, how: `${STRICT_DAYS} días seguidos sin recaída en un hábito que quieres dejar del todo.` },
-  { id: 'architect', name: 'Arquitecto del tiempo', xp: 250, how: `${FOCUS_DAYS} días seguidos con al menos un temporizador de ${MIN_FOCUS / 60} minutos o más terminado hasta el final. Cuenta desde que existe esta insignia: antes no se guardaban.` },
-  { id: 'sniper', name: 'Francotirador de metas', xp: 250, how: `${GOALS_NEEDED} metas cumplidas a tiempo, cada una al menos ${GOAL_DAYS} días después de crearla. Se confirma al día siguiente.` },
-  { id: 'iron', name: 'Año de hierro', xp: 500, how: `Los 12 meses de un año cerrados en Hábitos, con un promedio de ${YEAR_AVG} % o más.` },
+  { id: 'economist', cat: 'merit', name: 'Economista disciplinado', xp: 250, how: `Un ciclo de Finanzas completo dentro del 50/30/20: Necesidades y Gustos sin excederse, 20 % apartado en Ahorro / Inversión y gastos anotados en al menos ${MIN_SPEND_DAYS} días.` },
+  { id: 'reader', cat: 'hobby', name: 'Lector habitual', xp: 250, how: `Un ciclo completo con un hábito de lectura cumplido al ${RATE} % o más, con al menos ${MIN_TIMES} días programados.` },
+  { id: 'gym', cat: 'sport', name: 'Gym bro', xp: 250, how: `Un ciclo completo con un hábito de gym o entrenamiento cumplido al ${RATE} % o más, con al menos ${MIN_TIMES} días programados.` },
+  { id: 'investor', cat: 'merit', name: 'Inversor frío', xp: 250, how: 'Recuperar el 100 % de lo que costó una inversión y terminarla con ganancia. Se confirma al día siguiente.' },
+  { id: 'unbreakable', cat: 'merit', name: 'Inquebrantable', xp: 250, how: `${STRICT_DAYS} días seguidos sin recaída en un hábito que quieres dejar del todo.` },
+  { id: 'architect', cat: 'merit', name: 'Arquitecto del tiempo', xp: 250, how: `${FOCUS_DAYS} días seguidos con al menos un temporizador de ${MIN_FOCUS / 60} minutos o más terminado hasta el final. Cuenta desde que existe esta insignia: antes no se guardaban.` },
+  { id: 'sniper', cat: 'merit', name: 'Francotirador de metas', xp: 250, how: `${GOALS_NEEDED} metas cumplidas a tiempo, cada una al menos ${GOAL_DAYS} días después de crearla. Se confirma al día siguiente.` },
+  { id: 'iron', cat: 'merit', name: 'Año de hierro', xp: 500, how: `Los 12 meses de un año cerrados en Hábitos, con un promedio de ${YEAR_AVG} % o más.` },
+  activity('sport', 'swim', 'Nadador constante'),
+  activity('sport', 'tennis', 'Tenista de fondo'),
+  activity('sport', 'football', 'Cancha maestra'),
+  activity('sport', 'golf', 'Precisión en green'),
+  activity('sport', 'climb', 'Muro firme'),
+  activity('sport', 'fronton', 'Reflejo de frontón'),
+  activity('sport', 'basket', 'Tiro en suspensión'),
+  activity('sport', 'volley', 'Remate en la red'),
+  activity('sport', 'athletics', 'Zancada firme'),
+  activity('sport', 'cycling', 'Cadencia constante'),
+  activity('sport', 'martial', 'Guardia alta'),
+  activity('hobby', 'art', 'Trazo vivo'),
+  activity('hobby', 'photo', 'Mirada de autor'),
+  activity('hobby', 'cooking', 'Fogón constante'),
+  activity('hobby', 'class', 'Aula al día'),
 ]
 export const BADGE_IDS = BADGES.map((b) => b.id)
 
-// ---------- Reconocer un hábito por su nombre ----------
-
-const READ = /\b(?:re)?(?:leer|leo|lee|leyendo)\b|\blecturas?\b|\blibros?\b|\bnovelas?\b|\bkindle\b|\bread(?:ing)?\b|\bpaginas\b/
-const NOT_READ = /correo|e-?mails?\b|mensajes?|whatsapp|notificacion|chats?\b|paginas web/
-const GYM = /\bgym\b|\bgi[mn]n?asio\b|\bentren\w*|\bpesas\b|\bmancuernas?\b|\bmusculacion\b|\bhipertrofia\b|\bcrossfit\b|\bcalistenia\b|\bworkout\b|\bejercicios?\b|\bejercitar\w*|\b(?:leg|push|pull) ?day\b/
-const NOT_GYM = /perr[oa]|mascota|ingles|idioma|matematic|gramatic|fisica|respira|mental|escritura/
-export const isReading = (text) => { const t = fold(String(text || '')); return READ.test(t) && !NOT_READ.test(t) }
-export const isGym = (text) => { const t = fold(String(text || '')); return GYM.test(t) && !NOT_GYM.test(t) }
+export const isReading = (text) => activityOf(text) === 'reader'
+export const isGym = (text) => activityOf(text) === 'gym'
 
 // ---------- Evaluadores ----------
 
@@ -69,15 +84,24 @@ function finished(first, stats, today) {
   return out
 }
 
-// Un hábito (o carpeta, o subtarea) cuyo nombre o nota encaja, cumplido durante un ciclo entero.
-function monthly(match, { habits, completions, archive, stats, today }, word) {
-  // Cada carpeta que no encaja por sí misma se mira por dentro: sus subtareas cuentan aparte.
-  const itself = (h) => match(h.name) || match(noteOf(h))
-  const parts = (h) => (itself(h) ? [h.id] : isFolder(h) ? h.items.filter((i) => match(i.name)).map((i) => i.id) : [])
+// Todas las actividades en un solo recorrido del historial: { id: { on, value, goal, text } }.
+function activities({ habits, completions, archive, stats, today }) {
+  // Manda el nombre; si no dice nada, la nota. Las subtareas de una carpeta cuentan aparte, cada una por la suya.
+  // -> [[id del hábito, carpeta o subtarea, actividad]]
+  const known = new Map()
+  const parts = (h) => {
+    if (known.has(h)) return known.get(h)
+    const mine = h.freq.type === 'once' ? '' : activityOf(h.name) || activityOf(noteOf(h))
+    const inside = h.freq.type !== 'once' && isFolder(h) ? h.items.map((i) => [i.id, activityOf(i.name)]).filter(([, a]) => a && a !== mine) : []
+    const out = [...(mine ? [[h.id, mine]] : []), ...inside]
+    known.set(h, out)
+    return out
+  }
+  const matches = (h, id, act) => parts(h).some(([i, a]) => i === id && a === act)
   const spanOf = {}
-  const seen = new Set([...habits, ...archive].filter((h) => h.freq.type !== 'once').flatMap(parts))
-  for (const id of seen) for (const s of Object.values(spans(habits, completions, archive, (h) => h.freq.type !== 'once' && parts(h).includes(id)))) spanOf[id] = s
-  const count = {} // mes -> id -> { done, total }
+  const key = (id, act) => `${act}|${id}`
+  for (const h of [...habits, ...archive]) for (const [id, act] of parts(h)) if (!spanOf[key(id, act)]) for (const s of Object.values(spans(habits, completions, archive, (x) => matches(x, id, act)))) spanOf[key(id, act)] = s
+  const count = {} // mes -> actividad|id -> { done, total }
   const first = Object.values(spanOf).reduce((a, s) => (!a || s.from < a ? s.from : a), '')
   const periods = finished(first, stats, today)
   const now = periodAt(today, stats)
@@ -85,36 +109,41 @@ function monthly(match, { habits, completions, archive, stats, today }, word) {
   if (first) walkDays(habits, completions, archive, periods[0]?.start > first ? periods[0].start : first, today, (k, due, has) => {
     while (periods[i] && k > periods[i].end) i++
     const m = (periods[i] || now).month
-    for (const h of due) {
-      if (h.freq.type === 'once') continue
-      for (const id of parts(h)) {
-        const ok = has(id)
-        if (!ok && k === today) continue
-        const row = ((count[m] ||= {})[id] ||= { done: 0, total: 0 })
-        row.total++
-        if (ok) row.done++
-      }
+    for (const h of due) for (const [id, act] of parts(h)) {
+      const ok = has(id)
+      if (!ok && k === today) continue
+      const row = ((count[m] ||= {})[key(id, act)] ||= { done: 0, total: 0 })
+      row.total++
+      if (ok) row.done++
     }
   })
-  const whole = (id, p) => spanOf[id].from <= p.start && (!spanOf[id].to || spanOf[id].to >= p.end)
-  for (const p of periods) for (const [id, r] of Object.entries(count[p.month] || {})) {
-    if (r.total >= MIN_TIMES && (r.done / r.total) * 100 >= RATE && whole(id, p)) return { on: p.end, value: r.done, goal: Math.ceil((r.total * RATE) / 100), text: `${r.done} de ${r.total} días` }
+  const result = {}
+  const whole = (k, p) => spanOf[k] && spanOf[k].from <= p.start && (!spanOf[k].to || spanOf[k].to >= p.end)
+  for (const p of periods) for (const [k, r] of Object.entries(count[p.month] || {})) {
+    const act = k.slice(0, k.indexOf('|'))
+    if (!result[act] && r.total >= minTimes(act) && (r.done / r.total) * 100 >= RATE && whole(k, p)) result[act] = { on: p.end, value: r.done, goal: Math.ceil((r.total * RATE) / 100), text: `${r.done} de ${r.total} días` }
   }
   // Avance del ciclo en curso: lo que toca hasta que acabe.
-  let best = null
-  for (const h of habits) for (const id of h.freq.type === 'once' ? [] : parts(h)) {
-    let total = count[now.month]?.[id]?.total || 0
-    const done = count[now.month]?.[id]?.done || 0
+  const best = {}
+  for (const h of habits) for (const [id, act] of parts(h)) {
+    if (result[act]) continue
+    const seen = count[now.month]?.[key(id, act)] || { done: 0, total: 0 }
+    let { total } = seen
+    const { done } = seen
     const marked = (completions[today] || []).includes(id)
     for (let d = fromKey(marked ? shiftDay(today, 1) : today), k = toKey(d); k <= now.end; d = addDays(d, 1), k = toKey(d)) if (fallsOn(h.freq, k, weekdayIndex(d))) total++
-    const goal = Math.max(MIN_TIMES, Math.ceil((total * RATE) / 100))
-    const lost = (count[now.month]?.[id]?.total || 0) - done
-    const row = { done, goal, total, late: spanOf[id]?.from > now.start || total < MIN_TIMES, over: total - lost < goal }
-    if (!best || Number(best.late || best.over) > Number(row.late || row.over) || (best.late === row.late && best.over === row.over && done / goal > best.done / best.goal)) best = row
+    const goal = Math.max(minTimes(act), Math.ceil((total * RATE) / 100))
+    const row = { done, goal, total, late: spanOf[key(id, act)]?.from > now.start || total < minTimes(act), over: total - (seen.total - done) < goal }
+    const b = best[act]
+    if (!b || Number(b.late || b.over) > Number(row.late || row.over) || (b.late === row.late && b.over === row.over && done / goal > b.done / b.goal)) best[act] = row
   }
-  if (!best) return { on: '', value: 0, goal: 1, text: `Aún no tienes un hábito de ${word}.` }
-  const text = best.late ? 'Contará desde el próximo ciclo completo.' : best.over ? `Este ciclo ya no llega al ${RATE} %; el próximo empieza de cero.` : `${best.done} de ${best.goal} días este ciclo.`
-  return { on: '', value: best.late || best.over ? 0 : best.done, goal: best.goal, text }
+  for (const act of ACTIVITY_IDS) {
+    const b = best[act]
+    if (result[act]) continue
+    const text = !b ? `Aún no tienes un hábito de ${wordOf(act)}.` : b.late ? 'Contará desde el próximo ciclo completo.' : b.over ? `Este ciclo ya no llega al ${RATE} %; el próximo empieza de cero.` : `${b.done} de ${b.goal} días este ciclo.`
+    result[act] = { on: '', value: !b || b.late || b.over ? 0 : b.done, goal: b?.goal || 1, text }
+  }
+  return result
 }
 
 function economist({ finance, stats, today }) {
@@ -195,6 +224,6 @@ function iron({ stats, today }) {
 }
 
 // Por partes, para recalcular solo lo que cambió: { id: { on, value, goal, text } }.
-export const habitBadges = (x) => ({ reader: monthly(isReading, x, 'lectura'), gym: monthly(isGym, x, 'gym o entrenamiento'), unbreakable: unbreakable(x), iron: iron(x) })
+export const habitBadges = (x) => ({ ...activities(x), unbreakable: unbreakable(x), iron: iron(x) })
 export const moneyBadges = (x) => ({ economist: economist(x), investor: investor(x), sniper: sniper(x) })
 export const focusBadges = (x) => ({ architect: architect(x) })

@@ -14,10 +14,10 @@ Fuente de verdad para Metas, Resumen anual, Monedas, Suscripciones, Notas, Diari
 | `atomdip:notes:v1` | `notes` | `validateNotes` | notas (con `tags`) y diario |
 | `atomdip:years:v1` | `years` | `validateYears` | `summaries` (años borrados), `open` (años reabiertos), `seen` (avisos vistos) |
 | `atomdip:investments:v1` | `investments` | `validateInvestments` | inversiones, sin sus retornos |
-| `atomdip:profile:v1` | `profile` | `validateProfile` | foto y lo ya ganado: `badges`, `xp`, `goals`, `focus` (sección 12) |
+| `atomdip:profile:v1` | `profile` | `validateProfile` | foto, nombre y lo ya ganado: `badges`, `xp`, `goals`, `focus` (sección 12) |
 
-- `SCHEMA` = 12. **No hay que volver a ejecutar `supabase/schema.sql`**: guarda un solo `jsonb` y no cambia. Una app
-  antigua se detiene al ver la 12 y la tabla le impide sobrescribirla.
+- `SCHEMA` = 13. **No hay que volver a ejecutar `supabase/schema.sql`**: guarda un solo `jsonb` y no cambia. Una app
+  antigua se detiene al ver la 13 y la tabla le impide sobrescribirla.
 - Todo campo nuevo es opcional y solo se escribe si tiene contenido. Lo publicado antes se lee igual, sin convertir montos,
   y no cuenta como cambio al sincronizar.
 - Unión: Metas, Notas y diario, Años, Inversiones, Perfil y Estadísticas se unen solos. Hábitos, Finanzas y Dipas preguntan si cambiaron en
@@ -187,7 +187,7 @@ baseCurrency, displayCurrency, manual?, status: active|closed, closedAt, finalSe
 `get_investments` (lee; 20 activas y 5 terminadas; precios ya guardados), `propose_investment_return` (tarjeta `income` con `investmentId`)
 y `propose_close_investment` (tarjeta `investment`). Nada se guarda sin confirmar y al confirmar se revalida. El código impide
 montos que el usuario no dijo, elegir entre varias y registrar el retorno como ingreso suelto. `NOTICE` 3: se vuelve a pedir la
-aceptación del Gemini compartido, porque ahora puede leer inversiones.
+aceptación del Gemini compartido, porque ahora puede leer inversiones. `NOTICE` 4: otra vez, porque ahora puede recibir el nombre.
 
 ## 10. Fase de interfaz
 
@@ -201,7 +201,8 @@ con alerta de cobro, etiquetas y búsqueda de notas, acceso rápido y aviso de m
 Con `invest` (`useInvestments(fin)`, ya en `App.jsx`), pasar `invest` a `FinanceView`. `usePrices(items)` se monta **solo** en esta vista.
 
 1. Subvista «Inversiones»: total (`portfolio`), activas, terminadas y botón «Añadir». Sin inversiones, explicar qué es.
-2. Alta y edición: nombre, tipo, fecha, costo, moneda y tipo de cambio. Según el tipo: símbolo (cripto y acciones), metal (`METALS`) y
+2. Alta y edición: nombre, tipo, fecha, costo, moneda y tipo de cambio. **No se pide el precio actual**: con costo y cantidad se muestra el
+   costo unitario (`unitCost`, `unitCostText`), derivado, sin guardarlo ni usarlo como valor actual. Según el tipo: símbolo (cripto y acciones), metal (`METALS`) y
    unidad (`UNITS`), y cantidad opcional («sin ella no se calcula el valor actual»). Casilla «Registrar también como gasto de
    Ahorro / Inversión», desmarcada. `need: 'currency'`: abrir la elección de moneda.
 3. Tarjeta: `position(inv, fin.finance, { quote: quoteOf(inv), today })`. Barra con `progress`, `recoveryText(p)`, `verdictText(p)` y
@@ -249,7 +250,7 @@ Lo que tenga fecha futura no cuenta. Consecuencia: si se corrige un día pasado 
 | Cierre de Hábitos | 150 (≥ 85 %) o 75 (≥ 70 %), con 15 actividades o 15 días de un hábito a dejar |
 | Cierre de Finanzas | 100 (≥ 85 %) o 50 (≥ 70 %) |
 | Meta a tiempo | los mismos 100 puntos, sin sumarse aparte; 7 días o más desde que se creó y 3 al mes |
-| Insignia | 250; Año de hierro, 500 |
+| Insignia | 250; Año de hierro, 500; las 15 de actividad añadidas en la 13, 50 (750 en total: valen también por lo ya hecho) |
 
 **Rachas.** Global: la de Estadísticas (los días libres no rompen). De hábito (`habitRuns`): veces seguidas que tocaba. Limpia (`cleanStreak`): días
 terminados sin recaída y dentro del límite. Financiera (`controlStreak`): días en que el ciclo sigue dentro de Necesidades y Gustos sin
@@ -257,8 +258,15 @@ gastar más de lo que entró; exige ingresos en el ciclo y un movimiento a mano 
 180 días. Las de un año borrado siguen en la marca (`purged.runs`, `clean`, `run`).
 
 **Insignias.** «1 mes» es un ciclo de cierre completo y terminado. Lectura y gym: el hábito, carpeta o subtarea existió todo el ciclo con ese nombre, 8 veces
-programadas o más y 85 %. Economista: 50/30/20 literal, con gastos a mano en 8 días. Arquitecto: 14 días seguidos con un temporizador
+programadas o más y 85 %. Las demás actividades (`activities.js`) suelen ser semanales: bastan 4 veces programadas, que al 85 % son todas. Cada nombre
+da **una sola** actividad, la primera de la tabla que encaje (de concreta a genérica); encargos («pagar el gym») y ocio pasivo («ver fútbol») no cuentan. Economista: 50/30/20 literal, con gastos a mano en 8 días. Arquitecto: 14 días seguidos con un temporizador
 de 10 minutos o más que llegó a cero; se registra **desde esta versión**, porque antes no se guardaba. Todas se conceden al día siguiente.
+
+**Nombre** (`name? { text, at }`, `text: ''` = se quitó; gana el último cambio). Opcional, una línea de hasta 40 caracteres (`cleanName`). Al crear la cuenta
+viaja en `user_metadata.name` y se aplica en el primer inicio; por sí solo no provoca preguntas al sincronizar, y el de otra cuenta no se hereda.
+Dipas (`dipas/name.js`): `nameForTurn` decide **en código** si el turno lo lleva (saludo, despedida, conversación nueva, tropiezo o corrección de un día
+pasado, y no usado en las últimas 6 respuestas); si no, el modelo ni lo recibe. Vale igual en Local. Va entrecomillado como dato, solo con letras, cifras y
+signos de nombre, y si parece una orden no sale. Nunca en turnos web, de voz ni de foto.
 
 **Foto.** PNG, JPG o WebP de hasta 15 MB, comprobado por tipo y primeros bytes; se redibuja a 256 × 256 (sin EXIF) y no pasa de 60 000 caracteres. Al leer,
 importar o sincronizar solo vale `data:image/webp|jpeg;base64` con sus bytes. Va en respaldos y en la cuenta; nunca a Dipas.

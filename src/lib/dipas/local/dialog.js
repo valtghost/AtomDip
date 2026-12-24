@@ -58,6 +58,7 @@ import { fillInvest, handleInvest, INVEST_LINES, investPrompt, parseInvest } fro
 import { MARK_LINES, parseMark } from './mark.js'
 import { handlePlan, parsePlan } from './plan.js'
 import { CLOSING_DAY_ASK, fillMonthly, handleMonthly, parseMonthly } from './monthly.js'
+import { nameFirst, withName } from '../name.js'
 import { DEFAULT_CONCEPT } from '../schemas.js'
 
 export const PENDING_TTL = 3 // el dato pendiente vale para los 3 mensajes siguientes
@@ -257,7 +258,7 @@ export function converse(rawText, env, core) {
   const g = GREET_PREFIX.exec(fRaw)
   const body = g ? text.slice(g[0].length).trim() : text
   const c = normalize(body)
-  if (!c) { save(pending); return reply(pick(LINES.greet, turn)) }
+  if (!c) { save(pending); return reply(withName(pick(LINES.greet, turn), env.name)) } // env.name: solo si toca (name.js)
 
   const out = (res) => (res && res.ask ? ask({ ...res.ask, turn }, res.text) : done(res))
 
@@ -279,7 +280,7 @@ export function converse(rawText, env, core) {
   const day = fromKey(env.today)
   // «Márcame leer de ayer», «corrige lo de ayer»: Dipas no marca, y lo pasado no se reescribe.
   const mark = seguro && parseMark(body, day, env.habits || [])
-  if (mark) return done(reply(MARK_LINES[mark]))
+  if (mark) return done(reply(mark === 'past' ? nameFirst(MARK_LINES.past, env.name) : MARK_LINES[mark]))
   // Inversiones, antes que cerrar el mes, los ingresos y la agenda.
   if (pending?.kind === 'invest') { const r0 = fillInvest(pending, body, c, env); if (r0) return out(r0) }
   const invest = seguro && parseInvest(body, day, env.investments || [])
@@ -333,7 +334,7 @@ export function converse(rawText, env, core) {
   if (pending?.kind === 'income' && pending.need === 'amount') { const r0 = fillIncomeAmount(pending, body, env); if (r0) return out(r0) }
   if (pending?.kind === 'delete' && pending.need === 'choice') { const r0 = fillDeleteChoice(pending, body, env); if (r0) return out(r0) }
   if (THANKS.has(c)) { save(pending); return reply(pick(LINES.thanks, turn)) }
-  if (BYE.has(c)) return done(reply(pick(LINES.bye, turn)))
+  if (BYE.has(c)) return done(reply(withName(pick(LINES.bye, turn), env.name)))
   if (SMALLTALK.test(c)) { save(pending); return reply(pick(LINES.smalltalk, turn)) }
   if (ACK.has(c)) {
     if (pending) { save(pending); return reply(questionFor(pending, env.today, env)) }

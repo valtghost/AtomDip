@@ -14,13 +14,13 @@
 // CIERRE. `finalSettlement` guarda las cifras del día en que se terminó y no cambia solo. Lo cobrado al vender entra en Finanzas
 // como un ingreso extra vinculado con id fijo (settlementId). Terminada, sus datos y sus retornos no se tocan sin reabrirla.
 import { fromKey, isValidKey, toKey } from './dates.js'
-import { formatMoney } from './finance.js'
+import { formatExact, formatMoney } from './finance.js'
 import { convert, fxError, isRate, isValidCurrency, lastRate, MAX_CENTS, RATE_SCALE } from './fx.js'
 import { uid } from './habits.js'
 import { isLink } from './marks.js'
 import { mergeById } from './merge.js'
 
-export const ASSET_TYPES = [['crypto', 'Cripto'], ['gold', 'Oro y metales'], ['equity', 'Acciones y ETF'], ['custom', 'Activo o proyecto propio']]
+export const ASSET_TYPES = [['crypto', 'Cripto'], ['gold', 'Oro y metales'], ['equity', 'Acciones y ETF'], ['custom', 'Mercadería o proyecto propio']]
 export const METALS = [['XAU', 'Oro'], ['XAG', 'Plata'], ['XPT', 'Platino'], ['XPD', 'Paladio']]
 export const UNITS = [['oz', 'Onzas troy'], ['g', 'Gramos']] // solo metales, siempre de metal fino
 export const MAX_NAME = 60
@@ -134,6 +134,24 @@ export function linkError(prev, next, investments, today) {
 // ---------- Cambios ----------
 
 export const costOf = (inv) => convert(inv.costBasis, inv.fxRateAtBuy) // en moneda principal
+
+// COSTO UNITARIO: lo pagado entre la cantidad (100 por 60 colonias → 1.67). Se deriva siempre y no se guarda; no es un precio de mercado
+// ni sirve para suponer el valor actual. Dos decimales, o las tres primeras cifras que cuenten si vale menos de 1 (nunca 0.00).
+// cents: en la moneda en que se quiera ver. -> { amount, digits, exact } o null si falta un dato.
+export function unitCost(cents, quantity) {
+  if (!isCents(cents) || !isScaled(quantity)) return null
+  const [top, low] = [BigInt(cents) * BigInt(SCALE), BigInt(quantity) * 100n] // en unidades de la moneda
+  let digits = 2
+  if (top < low) while (digits < 18 && top * 10n ** BigInt(digits) < low * 100n) digits++
+  const k = 10n ** BigInt(digits)
+  const n = (top * k * 2n + low) / (low * 2n)
+  return { amount: Number(n) / Number(k), digits, exact: n * low === top * k }
+}
+export const unitWord = (inv) => (inv.assetType !== 'gold' ? 'por unidad' : inv.unit === 'g' ? 'por gramo' : 'por onza')
+export function unitCostText(cents, quantity, currency, inv = {}) {
+  const u = unitCost(cents, quantity)
+  return u ? `${u.exact ? '' : '≈ '}${formatExact(u.amount, currency, u.digits)} ${unitWord(inv)}` : ''
+}
 const FAR = '1970-01-01'
 
 // draft: { name, assetType, symbol?, quantity? (× 1e8), unit?, buyDate, costBasis, buyCurrency?, fxRateAtBuy? (obligatorio si no es la

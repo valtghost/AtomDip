@@ -1,4 +1,4 @@
-import { useEffect, useId } from 'react'
+import { createContext, useEffect, useId } from 'react'
 import { X } from 'lucide-react'
 import PillGroup from '../SlidingPill.jsx'
 
@@ -35,17 +35,22 @@ export default function Modal({ title, onClose, onSubmit, children, footer }) {
   )
 }
 
-export const fieldCls = 'w-full rounded-lg border border-slate-300 bg-transparent px-3 py-2 text-sm placeholder:text-slate-500 dark:placeholder:text-slate-400 dark:border-ink-600 dark:[color-scheme:dark] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60'
-export const selectCls = `${fieldCls} dark:bg-ink-900`
+export const fieldCls = 'w-full rounded-lg border border-slate-300 bg-transparent px-3 py-2 text-sm placeholder:text-slate-500 dark:placeholder:text-slate-400 dark:border-ink-600 dark:[color-scheme:dark] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 aria-[invalid=true]:border-danger'
+
+// Select no es un campo del sistema: toma de aquí su nombre y su ayuda.
+export const FieldContext = createContext(null)
 
 export function Field({ label, error, hint, children }) {
+  const id = useId()
+  const note = error || hint
   return (
-    <label className="block space-y-1.5">
-      <span className="text-xs muted">{label}</span>
-      {children}
-      {hint && !error && <span className="block text-xs muted">{hint}</span>}
-      {error && <span className="block text-xs text-danger">{error}</span>}
-    </label>
+    <FieldContext.Provider value={{ labelId: id, noteId: note ? `${id}-n` : undefined }}>
+      <label className="block space-y-1.5">
+        <span id={id} className="text-xs muted">{label}</span>
+        {children}
+        {note && <span id={`${id}-n`} className={`block text-xs ${error ? 'text-danger' : 'muted'}`}>{note}</span>}
+      </label>
+    </FieldContext.Provider>
   )
 }
 

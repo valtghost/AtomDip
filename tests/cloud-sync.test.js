@@ -468,3 +468,45 @@ test('perfil: dos dispositivos suman lo ganado sin preguntar y elegir uno no qui
   assert.deepEqual(Object.keys(JSON.parse(c.map.get(P)).badges).sort(), ['gym', 'reader'])
   assert.deepEqual(net.names('ana'), ['Otro'])
 })
+
+const nameIn = (b) => JSON.parse(b.map.get('atomdip:profile:v1') || '{}').name?.text
+const cloudName = (net, uid) => net.rows.get(uid)?.data.profile.name?.text
+const put = (b, text, at = 10) => b.put('atomdip:profile:v1', { badges: {}, xp: {}, goals: {}, focus: [], name: { text, at } })
+
+test('nombre: solo con él no se pregunta nada, sube y baja al otro dispositivo', async () => {
+  const net = cloud()
+  const a = browser(net)
+  put(a, 'Ana')
+  await a.login('ana')
+  assert.equal(a.kind(), undefined)
+  assert.equal(a.engine.state.phase, 'synced')
+  assert.equal(cloudName(net, 'ana'), 'Ana')
+  const b = browser(net)
+  await b.login('ana')
+  assert.equal(nameIn(b), 'Ana')
+  const c = browser(net) // quien ya tenía datos en la nube y escribe el nombre en un navegador vacío
+  put(c, 'Luz', 20)
+  await c.login('ana')
+  assert.deepEqual([nameIn(c), cloudName(net, 'ana')], ['Luz', 'Luz'])
+})
+
+test('nombre: con datos en la nube, un navegador vacío con nombre no los pisa', async () => {
+  const { net } = await linked()
+  const b = browser(net)
+  put(b, 'Ana')
+  await b.login('ana')
+  assert.deepEqual([b.names(), nameIn(b), cloudName(net, 'ana'), net.names('ana')], [['Leer'], 'Ana', 'Ana', ['Leer']])
+})
+
+test('nombre: el escrito al crear la cuenta se aplica, y el de otra cuenta no se hereda', async () => {
+  const net = cloud()
+  const a = browser(net)
+  a.put(AUTH_KEY, { user: { id: 'ana', user_metadata: { name: ' Ana\n' } } })
+  a.engine.setUser('ana')
+  await a.engine.sync()
+  assert.deepEqual([nameIn(a), cloudName(net, 'ana')], ['Ana', 'Ana'])
+  a.logout()
+  await a.login('luz')
+  if (a.kind()) await a.engine.resolve('local')
+  assert.notEqual(cloudName(net, 'luz'), 'Ana')
+})

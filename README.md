@@ -91,6 +91,7 @@ Una sola subsección de *Finanzas*, con el total comprometido al mes (también p
 
 Subsección de *Finanzas* (*Resumen · Inversiones · Historial*), sin pestaña nueva. Anota cripto, oro y metales, acciones y ETF o un activo o proyecto propio: fecha, costo, moneda (si no es la principal, con su tipo de cambio congelado), cantidad opcional y **moneda de consulta**, que solo cambia cómo se ve (por inversión o para todas; los totales siguen en la principal). La compra no crea un gasto salvo que marques *Registrar también como gasto de Ahorro / Inversión*.
 
+- **Costo unitario**: con el monto y la cantidad se calcula solo (S/ 100 entre 60 unidades: ≈ S/ 1.67 por unidad), también en compras al por mayor para reventa. No se guarda ni se toma como valor actual. Cuánto vale hoy es opcional: *Precio a mano*, en la tarjeta de la inversión.
 - **Retornos**: en *Ingreso extra* (o con *Registrar retorno* en la tarjeta), marca *Marcar como retorno de inversión* y elige la inversión. La barra muestra el capital recuperado: «Te faltan S/ 80.00 para recuperar tu inversión» y, al llegar al costo, «Inversión recuperada» con la ganancia sobre él. Hasta entonces es capital que vuelve, no ganancia, pero cuenta en la base del 50/30/20 como todo ingreso extra.
 - **Terminar**: fecha y lo cobrado (0 si nada); antes de confirmar ves **Pérdida**, **Sin ganancia ni pérdida** o **Profit**. Se puede reabrir. Terminada, sus retornos no se cambian. Eliminar una inversión deja sus ingresos en Finanzas.
 - **Estadísticas de inversión**: costo, devuelto, valor, resultado, rendimiento sobre el costo y días desde la compra (promedio anual solo desde un año). Describe lo que pasó; no es asesoría ni pronóstico.
@@ -159,9 +160,10 @@ El 31 de diciembre el resumen **se abre solo, una vez** (espera a que cierres el
 
 Se abre con tu foto, en la cabecera. Todo sale de tu historial, incluido el que ya tenías: no hay nada que activar.
 
+- **Nombre**: cómo quieres que te llame Dipas. Es opcional; se pide al crear la cuenta o en la primera configuración y se cambia aquí o en *Ajustes*. Dipas lo usa solo de vez en cuando (un saludo, una despedida, un tropiezo, una corrección firme), nunca dos veces en sus últimas 6 respuestas. Va en tus respaldos, en tu cuenta y, en esos mensajes, al proveedor de IA que uses; nunca en búsquedas web.
 - **Nivel y marco**: ganas XP por la parte del día que cumples (hasta 20, tengas 1 hábito o 15), por tu racha, por días limpios, por cerrar bien el mes, por metas a tiempo y por insignias. El marco cambia en los niveles 5, 10, 20, 35, 50 y 75. *De dónde sale tu XP* muestra el detalle.
 - **Rachas**: Global, De hábito, Limpia y Financiera, cada una con un emblema que cambia a los 7, 30, 90 y 180 días. La financiera se pausa si pasas 7 días sin anotar nada: no registrar no cuenta como control.
-- **Insignias**: ocho, con sus requisitos y tu avance. Se ganan solas y no se pierden al eliminar un hábito o borrar un año. *Arquitecto del tiempo* cuenta desde esta versión, porque antes no se guardaban los temporizadores terminados.
+- **Insignias**: 23, en tres grupos (finanzas y constancia, deportes, hobbys y estudio), con sus requisitos y tu avance. Las de deportes, hobbys y estudio se reconocen por el nombre del hábito, y cada uno cuenta para una sola, la más concreta: «clase de tenis» es tenis. Se ganan solas y no se pierden al eliminar un hábito o borrar un año. *Arquitecto del tiempo* cuenta desde esta versión, porque antes no se guardaban los temporizadores terminados.
 - **Foto**: PNG, JPG o WebP. Se recorta al centro y se reduce a 256 × 256 en tu dispositivo, sin datos de ubicación. Va en tus respaldos y, con sesión, en tu cuenta: quien administra la base de datos podría verla. No se envía a ninguna IA.
 
 **Eliminar varios hábitos**: en *Hábitos*, pulsa *Seleccionar* o mantén pulsada una fila. *Cancelar* o Escape salen sin cambiar nada. Se conservan los días pasados, igual que al eliminar uno.
@@ -374,7 +376,7 @@ Solo con **Gemini** (clave propia o compartido). Con otro motor, los botones lo 
 
 - **Local**: nada sale de tu navegador (si inicias sesión, la conversación se copia en tu cuenta, con cualquier motor).
 - **Búsqueda web**: solo el texto de ese mensaje va al buscador del proveedor elegido (lo recuerda una línea bajo el campo cuando el globo está activo).
-- **Resumen del mes**: con cualquier IA, cada mensaje incluye tu nota, racha, día de cierre, último cierre, los nombres y porcentajes de hasta 4 hábitos flojos, hasta 3 hábitos a dejar o moderar con lo registrado en el ciclo (**dato sensible**: puede revelar consumo de alcohol, tabaco u otros) y, de Finanzas, el porcentaje y los bloques desviados, sin montos. También tus metas activas (hasta 5, sin montos), tus puntos y tus últimas entradas del diario (hasta 5, de 7 días). Las notas, nunca. Las búsquedas web y el modo Local no lo envían.
+- **Resumen del mes**: con cualquier IA, cada mensaje incluye tu nota, racha, día de cierre, último cierre, los nombres y porcentajes de hasta 4 hábitos flojos, hasta 3 hábitos a dejar o moderar con lo registrado en el ciclo (**dato sensible**: puede revelar consumo de alcohol, tabaco u otros) y, de Finanzas, el porcentaje y los bloques desviados, sin montos. También tus metas activas (hasta 5, sin montos), tus puntos y tus últimas entradas del diario (hasta 5, de 7 días). Las notas, nunca. Las búsquedas web y el modo Local no lo envían. Tu nombre, si lo pusiste, va solo en algunos mensajes.
 - **Gemini**: se envían a Google tus mensajes (los últimos ~20 como contexto) y los datos de hábitos y finanzas que Dipas consulte. En la **capa gratuita**, según los términos de la API de Gemini, Google puede usar ese contenido para mejorar sus productos y revisores humanos pueden leerlo: no envíes información sensible. Con facturación activada no se usa para eso.
 - **Gemini compartido**: lo mismo, pero pasa por el servidor del autor (Cloudflare), que no guarda ni registra los mensajes. Antes del primer envío, Dipas lo explica y pide elegir *Usar Gemini* o *Usar Local*; hasta entonces no se envía nada.
 - **Voz y fotos**: el archivo va a Google (por el servidor del autor si usas el Gemini compartido), con las mismas condiciones de la capa gratuita. Tu voz es un dato personal y la foto puede llevar tu nombre o tu código: tápalos. AtomDip no guarda el archivo en el navegador, la nube, los respaldos ni registros: solo la transcripción, o lo que confirmes.
@@ -518,7 +520,7 @@ Para desarrollo, copia `.env.example` como `.env.local` (git lo ignora) y comple
 
 **Plan gratuito**: un proyecto con poca actividad durante unos 7 días se pausa; se reactiva desde el panel ([detalles](https://supabase.com/docs/guides/platform/free-project-pausing)). Mientras tanto la app sigue con los datos del navegador y los cambios quedan pendientes.
 
-**Al cambiar el formato de los datos**, sube `SCHEMA` en `src/lib/cloud/document.js`: así una app antigua deja de sincronizar en vez de borrar campos que no conoce. Ahora es la 10 (metas, notas y diario, resúmenes y archivado anual, otras monedas y suscripciones; la 9 trajo los mensajes de Dipas dictados o con foto; la 8 trajo el modo claro y familias de temas; la 7 trajo la apariencia; la 6 trajo la hora en hábitos, carpetas y subtareas; la 5 trajo los hábitos a dejar o moderar y los cierres de Finanzas; la 4 trajo las versiones pasadas de los hábitos; la 3 trajo estadísticas y la 2, bloques y etiquetas); los documentos anteriores se convierten al leerlos y **no hace falta volver a ejecutar el SQL**. Un dispositivo con la app antigua abierta avisará de que hay que recargarla.
+**Al cambiar el formato de los datos**, sube `SCHEMA` en `src/lib/cloud/document.js`: así una app antigua deja de sincronizar en vez de borrar campos que no conoce. Ahora es la 13 (el nombre y más insignias; la 12 trajo el perfil; la 11, las inversiones; la 10, metas, notas y diario, resúmenes y archivado anual, otras monedas y suscripciones; la 9 trajo los mensajes de Dipas dictados o con foto; la 8 trajo el modo claro y familias de temas; la 7 trajo la apariencia; la 6 trajo la hora en hábitos, carpetas y subtareas; la 5 trajo los hábitos a dejar o moderar y los cierres de Finanzas; la 4 trajo las versiones pasadas de los hábitos; la 3 trajo estadísticas y la 2, bloques y etiquetas); los documentos anteriores se convierten al leerlos y **no hace falta volver a ejecutar el SQL**. Un dispositivo con la app antigua abierta avisará de que hay que recargarla.
 
 ## Correr en local
 
@@ -584,6 +586,7 @@ AtomDip/
 │   │   ├── ExpandingSearch.jsx    # Búsqueda expandible (Historial de Finanzas)
 │   │   ├── TodayView.jsx          # Vista "Hoy"
 │   │   ├── ProfileView.jsx        # Vista "Perfil" (ProfileFrame, StreakEmblem y BadgeMedal: marcos, emblemas y medallas en SVG)
+│   │   ├── Select.jsx, FilePicker.jsx, NameField.jsx  # Selector propio (no uses <select>), elegir archivo y nombre del usuario
 │   │   ├── HabitManager.jsx       # Hábitos: selección múltiple
 │   │   ├── StatsView.jsx          # Vista "Estadísticas" (Hábitos y Finanzas: nota, racha, frases, cierre mensual)
 │   │   ├── QuitList.jsx           # Hábitos a dejar o moderar de un día
@@ -616,7 +619,7 @@ AtomDip/
 │       │   └── local/             # Modo Local: text.js, dates.js, events.js, schedule.js, purchase.js, format.js, router.js, match.js (búsqueda difusa), delete.js (borrar), income.js (ingresos extra), spend.js (gastos), dropFixed.js (eliminar un gasto fijo), fixed.js (ingresos fijos), loan.js (préstamos), monthly.js (estadísticas), plan.js (planes de mejora), mark.js (pedidos de marcar o corregir un día), invest.js (inversiones), folder.js (carpetas), routine.js (rutinas), timer.js y duration.js (temporizadores),
 │       │                          # titles.js (títulos), tasks.js (separar tareas), habit.js, rename.js, move.js, edit.js (diálogo), context.js (lo último mencionado), amend.js (corregir la tarjeta pendiente)
 │       ├── goals.js               # Metas: reglas, puntos, constancia y unión (useGoals.js: estado; goalLinks.js: avance y avisos de sus hábitos)
-│       ├── level.js, badges.js, progress.js  # Perfil: curva de XP y tramos, insignias y cálculo desde el historial
+│       ├── level.js, badges.js, activities.js, progress.js  # Perfil: curva de XP y tramos, insignias y cálculo desde el historial
 │       ├── profile.js, photo.js   # Lo ganado y la foto: validación, unión y recorte (useProfile.js: estado)
 │       ├── selection.js           # Selección múltiple de hábitos
 │       ├── notes.js               # Notas y diario: límites, validación y unión (useNotes.js: estado)

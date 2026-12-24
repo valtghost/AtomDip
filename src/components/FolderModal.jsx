@@ -11,11 +11,12 @@ import TimeField, { halfTime } from './TimeField.jsx'
 import { ColorField, draftFreq, fieldInput, FreqField, readFreq } from './HabitFields.jsx'
 import Modal, { ModalFooter } from './finance/Modal.jsx'
 
-// compact: solo el icono en pantallas estrechas.
+// Pareja de «Nuevo hábito» (App.jsx): misma altura, relleno, letra e imán; con contorno en vez de fondo, por ser la acción secundaria.
+// compact: solo el icono en pantallas estrechas, como él.
 export function NewFolderButton({ onClick, compact }) {
   return (
-    <button type="button" onClick={onClick} aria-label="Nueva carpeta" title="Nueva carpeta" className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-lg px-2.5 py-2 text-sm muted hover:bg-slate-100 hover:text-slate-900 dark:hover:bg-ink-700 dark:hover:text-frost">
-      <FolderPlus size={18} /><span className={compact ? 'hidden sm:inline' : ''}>Nueva carpeta</span>
+    <button type="button" data-magnet onClick={onClick} aria-label="Nueva carpeta" title="Nueva carpeta" className="btn-outline flex shrink-0 items-center rounded-lg px-3 py-2 text-sm font-medium">
+      <span className="flex items-center gap-1.5"><FolderPlus size={16} strokeWidth={2.25} /><span className={compact ? 'hidden md:inline' : ''}>Nueva carpeta</span></span>
     </button>
   )
 }

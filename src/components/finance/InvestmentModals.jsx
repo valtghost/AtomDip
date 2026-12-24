@@ -1,9 +1,10 @@
 import { useState } from 'react'
-import Modal, { Field, ModalFooter, Segmented, fieldCls, selectCls } from './Modal.jsx'
+import Modal, { Field, ModalFooter, Segmented, fieldCls } from './Modal.jsx'
+import Select from '../Select.jsx'
 import { MoneyFields, useMoneyInput } from './MoneyFields.jsx'
 import { CURRENCIES, formatMoney } from '../../lib/finance.js'
 import { MAIN_CURRENCIES, RATE_SCALE } from '../../lib/fx.js'
-import { ASSET_TYPES, closeError, closePreview, costOf, MAX_NAME, METALS, parseScaled, resultText, scaledText, UNITS } from '../../lib/investments.js'
+import { ASSET_TYPES, closeError, closePreview, costOf, MAX_NAME, METALS, parseScaled, resultText, scaledText, unitCostText, UNITS } from '../../lib/investments.js'
 import Outcome from './Outcome.jsx'
 
 export const currencyCodes = (...first) => [...new Set([...first.filter(Boolean), ...MAIN_CURRENCIES, ...CURRENCIES])]
@@ -25,12 +26,14 @@ export function InvestmentModal({ item, finance, today, api, onClose, onNeedCurr
   const [quantity, setQuantity] = useState(item?.quantity ? scaledText(item.quantity) : '')
   const [buyDate, setBuyDate] = useState(item?.buyDate || today)
   const [display, setDisplay] = useState(item?.displayCurrency || base)
-  const [price, setPrice] = useState('')
-  const [priceCurrency, setPriceCurrency] = useState(base)
   const [expense, setExpense] = useState(false)
   const [errors, setErrors] = useState({})
   const clear = (k) => setErrors((x) => ({ ...x, [k]: '', form: '' }))
-  const per = quantity.trim() ? 'unit' : 'total'
+  const amount = quantity.trim() ? parseScaled(quantity) : null
+  const kind = { assetType: type, unit }
+  // Se deriva de lo escrito: no es un campo ni se guarda (unitCost en lib/investments.js).
+  const each = unitCostText(money.cents, amount, money.currency, kind)
+  const eachBase = each && money.foreign ? unitCostText(money.baseCents, amount, base, kind) : ''
 
   const submit = (e) => {
     e.preventDefault()
@@ -40,11 +43,9 @@ export function InvestmentModal({ item, finance, today, api, onClose, onNeedCurr
       r = api.edit(item.id, { name, displayCurrency: display })
     } else {
       const errs = money.errors('100 o 100.50')
-      const q = quantity.trim() ? parseScaled(quantity) : undefined
-      const p = price.trim() ? parseScaled(price) : undefined
+      const q = quantity.trim() ? amount : undefined
       if (!name.trim()) errs.name = 'Escribe un nombre para la inversión.'
       if (q === null) errs.quantity = 'Escribe una cantidad mayor que cero, con un solo separador decimal, o déjala vacía.'
-      if (p === null) errs.price = BAD_PRICE
       setErrors(errs)
       if (Object.keys(errs).length) return
       const draft = {
@@ -53,7 +54,6 @@ export function InvestmentModal({ item, finance, today, api, onClose, onNeedCurr
         fxRateAtBuy: money.foreign ? money.rateValue : RATE_SCALE, displayCurrency: display,
       }
       r = item ? api.edit(item.id, draft) : api.create(draft, { expense })
-      if (r.ok && !item && p) r = api.setPrice(r.id, { price: p, currency: priceCurrency, per })
     }
     if (r.need === 'currency') return onNeedCurrency()
     if (!r.ok) return setErrors({ form: r.error })
@@ -69,54 +69,53 @@ export function InvestmentModal({ item, finance, today, api, onClose, onNeedCurr
       {!limited && (
         <>
           <Field label="Tipo de activo">
-            <select className={selectCls} value={type} onChange={(e) => { setType(e.target.value); clear('form') }}>
-              {ASSET_TYPES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
-            </select>
+            <Select value={type} onChange={(t) => { setType(t); clear('form') }} options={ASSET_TYPES} />
           </Field>
           {(type === 'crypto' || type === 'equity') && (
-            <Field label="Símbolo (opcional)" hint={type === 'crypto' ? 'Ej. BTC, ETH. Sirve para consultar el precio.' : 'Ej. VOO, AAPL.'}>
+            <Field label="Símbolo (opcional)" hint={type === 'crypto' ? 'Para consultar su precio. Ej. BTC, ETH.' : 'Ej. VOO, AAPL.'}>
               <input className={`${fieldCls} uppercase`} value={symbol} maxLength={12} autoComplete="off" onChange={(e) => { setSymbol(e.target.value); clear('form') }} />
             </Field>
           )}
           {type === 'gold' && (
             <div className="grid grid-cols-2 gap-3">
               <Field label="Metal">
-                <select className={selectCls} value={metal} onChange={(e) => setMetal(e.target.value)}>{METALS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
+                <Select value={metal} onChange={setMetal} options={METALS} />
               </Field>
               <Field label="Unidad">
-                <select className={selectCls} value={unit} onChange={(e) => setUnit(e.target.value)}>{UNITS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
+                <Select value={unit} onChange={setUnit} options={UNITS} />
               </Field>
             </div>
           )}
-          <Field label="Cantidad (opcional)" error={errors.quantity} hint="Sin ella no se calcula el valor actual por unidad.">
-            <input inputMode="decimal" className={`${fieldCls} tabular-nums`} value={quantity} placeholder="Ej. 0.5" aria-invalid={!!errors.quantity} onChange={(e) => { setQuantity(e.target.value); clear('quantity') }} />
+          <MoneyFields money={money} finance={finance} errors={errors} clear={clear} hint="Lo que pagaste en total, no por unidad." />
+          <Field label="Cantidad (opcional)" error={errors.quantity} hint={type === 'gold' ? `${unit === 'g' ? 'Gramos' : 'Onzas troy'} de metal fino. El costo por ${unit === 'g' ? 'gramo' : 'onza'} se calcula solo.` : 'Unidades compradas. Si pones 60 y gastas 100, el costo unitario se calcula solo.'}>
+            <input inputMode="decimal" className={`${fieldCls} tabular-nums`} value={quantity} placeholder={type === 'custom' ? 'Ej. 60' : 'Ej. 0.5'} aria-invalid={!!errors.quantity} onChange={(e) => { setQuantity(e.target.value); clear('quantity') }} />
           </Field>
-          <Field label="Fecha de compra">
+          <div aria-live="polite">
+            {each && (
+              <p className="flex flex-wrap items-baseline justify-between gap-x-3 rounded-lg bg-slate-100 px-3 py-2.5 text-sm dark:bg-ink-800">
+                <span className="text-xs muted">Costo unitario</span>
+                <span className="min-w-0 break-words font-medium tabular-nums">{each}</span>
+                {eachBase && <span className="w-full text-right text-xs tabular-nums muted">{eachBase}</span>}
+              </p>
+            )}
+          </div>
+          <Field label="Fecha de compra" hint="El día en que pagaste.">
             <input type="date" className={fieldCls} value={buyDate} max={today} onChange={(e) => { setBuyDate(e.target.value); clear('form') }} />
           </Field>
-          <p className="text-xs muted">Cuánto invertiste en total, en la moneda en la que pagaste. El tipo de cambio queda congelado.</p>
-          <MoneyFields money={money} finance={finance} errors={errors} clear={clear} />
         </>
       )}
-      <Field label="Moneda de consulta" hint="Solo cambia cómo se muestra. Los totales siguen en tu moneda principal.">
-        <select className={selectCls} value={display} onChange={(e) => setDisplay(e.target.value)}>{currencyCodes(base, display).map((c) => <option key={c} value={c}>{c}</option>)}</select>
+      <Field label="Moneda de consulta" hint="En qué moneda quieres verla. No cambia tus totales.">
+        <Select value={display} onChange={setDisplay} options={currencyCodes(base, display).map((c) => [c, c])} />
       </Field>
       {!item && (
         <>
-          <div className="grid grid-cols-[minmax(0,1fr)_6.5rem] items-start gap-3">
-            <Field label={`${priceLabel(type, per)} (opcional)`} error={errors.price}>
-              <input inputMode="decimal" className={`${fieldCls} tabular-nums`} value={price} placeholder="A mano" aria-invalid={!!errors.price} onChange={(e) => { setPrice(e.target.value); clear('price') }} />
-            </Field>
-            <Field label="Moneda del precio">
-              <select className={selectCls} value={priceCurrency} onChange={(e) => setPriceCurrency(e.target.value)}>{currencyCodes(base).map((c) => <option key={c} value={c}>{c}</option>)}</select>
-            </Field>
-          </div>
           <label className="flex cursor-pointer items-start gap-2.5 text-sm">
-            <input type="checkbox" className="mt-0.5 h-4 w-4 shrink-0 accent-accent" checked={expense} onChange={(e) => setExpense(e.target.checked)} />
+            <input type="checkbox" className="mt-0.5 check" checked={expense} onChange={(e) => setExpense(e.target.checked)} />
             <span>Registrar también como gasto de Ahorro / Inversión
-              <span className="block text-xs muted">Déjalo sin marcar si la compra ya está en tus gastos: se contaría dos veces.</span>
+              <span className="block text-xs muted">No lo marques si ya anotaste ese gasto: se contaría dos veces.</span>
             </span>
           </label>
+          <p className="text-xs muted">¿Sabes cuánto vale hoy? Es opcional: guárdala y usa «Precio a mano».</p>
         </>
       )}
       {errors.form && <p className="text-sm text-danger" role="alert">{errors.form}</p>}
@@ -124,6 +123,7 @@ export function InvestmentModal({ item, finance, today, api, onClose, onNeedCurr
   )
 }
 
+// Valor actual, opcional y aparte del alta: cuánto vale hoy, no cuánto costó.
 export function PriceModal({ item, finance, api, onClose }) {
   const m = item.manual
   const [price, setPrice] = useState(m ? scaledText(m.price) : '')
@@ -152,7 +152,7 @@ export function PriceModal({ item, finance, api, onClose }) {
           <input autoFocus inputMode="decimal" className={`${fieldCls} tabular-nums`} value={price} aria-invalid={!!error} onChange={(e) => { setPrice(e.target.value); setError('') }} />
         </Field>
         <Field label="Moneda">
-          <select className={selectCls} value={currency} onChange={(e) => setCurrency(e.target.value)}>{currencyCodes(finance.currency, currency).map((c) => <option key={c} value={c}>{c}</option>)}</select>
+          <Select value={currency} onChange={setCurrency} options={currencyCodes(finance.currency, currency).map((c) => [c, c])} />
         </Field>
       </div>
     </Modal>
@@ -209,11 +209,11 @@ export function CloseModal({ item, finance, today, api, onClose }) {
           <Field label="Fecha en que terminó">
             <input type="date" className={fieldCls} value={date} min={item.buyDate} max={today} onChange={(e) => { setDate(e.target.value); clear('form') }} />
           </Field>
-          <p className="text-xs muted">Lo que recibiste al venderla o liquidarla, sin contar los retornos ya registrados. Escribe 0 si no recibiste nada.</p>
+          <p className="text-xs muted">Lo que recibiste al venderla, sin contar los retornos ya anotados. 0 si no recibiste nada.</p>
           <MoneyFields money={money} finance={finance} errors={errors} clear={clear} autoFocus />
           {money.cents > 0 && (
             <label className="flex cursor-pointer items-start gap-2.5 text-sm">
-              <input type="checkbox" className="mt-0.5 h-4 w-4 shrink-0 accent-accent" checked={record} onChange={(e) => setRecord(e.target.checked)} />
+              <input type="checkbox" className="mt-0.5 check" checked={record} onChange={(e) => setRecord(e.target.checked)} />
               <span>Registrar como ingreso extra
                 <span className="block text-xs muted">Desmárcalo si ese dinero ya está en tus ingresos. Si marcas, cuenta en tu 50/30/20.</span>
               </span>

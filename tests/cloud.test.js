@@ -149,7 +149,7 @@ test('Ajustes: sin variables lo dice; sin sesión ofrece el formulario; con sesi
   const vite = await createServer({ server: { middlewareMode: true, ws: false, watch: null }, appType: 'custom', logLevel: 'silent', optimizeDeps: { noDiscovery: true, include: [] } })
   try {
     const { default: Modal } = await vite.ssrLoadModule('/src/components/cloud/SettingsModal.jsx')
-    const html = (cloud) => renderToStaticMarkup(createElement(Modal, { cloud: { user: null, backups: [], sync: { phase: 'off', choice: null, error: '' }, ...cloud }, onClose() {}, onExport() {} }))
+    const html = (cloud) => renderToStaticMarkup(createElement(Modal, { cloud: { user: null, backups: [], sync: { phase: 'off', choice: null, error: '' }, ...cloud }, profile: { name: '', saveName: () => ({ ok: true }) }, onClose() {}, onExport() {} }))
     assert.match(html({ available: false }), /no está disponible/)
     assert.ok(!/type="password"/.test(html({ available: false })))
     assert.match(html({ available: true }), /autoComplete="current-password"|autocomplete="current-password"/)

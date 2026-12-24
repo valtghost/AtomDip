@@ -54,8 +54,8 @@ const str = (x, max) => (typeof x === 'string' ? redactKeys(x).slice(0, max) : '
 
 export const emptyKeys = () => Object.fromEntries(AI_PROVIDERS.map((p) => [p, '']))
 export const defaultModels = () => Object.fromEntries(AI_PROVIDERS.map((p) => [p, defaultModel(p)]))
-// Versión del aviso del Gemini compartido. Si cambia lo que se envía, súbela: se vuelve a preguntar. 2: metas y diario. 3: inversiones.
-export const NOTICE = 3
+// Versión del aviso del Gemini compartido. Si cambia lo que se envía, súbela: se vuelve a preguntar. 2: metas y diario. 3: inversiones. 4: el nombre.
+export const NOTICE = 4
 export const defaultSettings = () => ({ v: 3, provider: null, notice: NOTICE, proxyOk: false, audioOk: false, imageOk: false, keys: emptyKeys(), models: defaultModels() })
 export const defaultDipas = () => ({ settings: defaultSettings(), messages: [] })
 

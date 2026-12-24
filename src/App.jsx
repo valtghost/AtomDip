@@ -94,7 +94,7 @@ export default function App() {
   // borrar hábitos/eventos, añadir ingresos y gastos o eliminar un gasto fijo (con las mismas funciones de la app, así
   // Hábitos, Calendario y Finanzas se actualizan solos). Todo pasa por Confirmar / Cancelar.
   const diary = recentDiary(notes.notes, toKey(new Date()))
-  const dipas = useDipas({ habits, archive, completions, isDone, saveHabits, deleteHabit, finance: fin.finance, saveExtra: fin.saveExtra, saveExpense: fin.saveExpense, deleteFixedExpense: fin.deleteFixedExpense, saveFixedIncome: fin.saveFixedIncome, startTimer: timers.start, stats, investments: invest, archivedYear: yearArchive.hidden, diary })
+  const dipas = useDipas({ habits, archive, completions, isDone, saveHabits, deleteHabit, finance: fin.finance, saveExtra: fin.saveExtra, saveExpense: fin.saveExpense, deleteFixedExpense: fin.deleteFixedExpense, saveFixedIncome: fin.saveFixedIncome, startTimer: timers.start, stats, investments: invest, archivedYear: yearArchive.hidden, diary, name: profile.name })
   // Cuenta y copia en la nube (opcional). Los datos se guardan siempre antes en este navegador.
   const theme = useLook() // apariencia (Ajustes): claro u oscuro, familia y tema
   const cloud = useCloud({ data: [theme, habits, completions, slips, fin.finance, dipas.streaming ? null : dipas.messages, dipas.models, dipas.auto, dipas.provider, stats.stats, goals.goals, notes.notes, years, invest.investments, profile.profile], dipas, clearTimers: timers.clearAll })
@@ -234,7 +234,7 @@ export default function App() {
             <ChartNoAxesColumn size={18} /><span className="hidden text-sm lg:inline">Estadísticas</span>
             {due && <span aria-hidden="true" className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-warn" />}
           </button>
-          <button type="button" className={`icon-btn ${tab === 'profile' ? 'bg-accent/10' : ''}`} onClick={() => setTab('profile')} aria-current={tab === 'profile' ? 'page' : undefined}
+          <button type="button" className={`icon-btn !rounded-full ${tab === 'profile' ? 'bg-accent/15' : ''}`} onClick={() => setTab('profile')} aria-current={tab === 'profile' ? 'page' : undefined}
             aria-label={`Perfil. Nivel ${profile.level.level}, ${profile.level.rank.name}`} title={`Perfil · Nivel ${profile.level.level}`}><ProfileFrame level={profile.level.level} photo={profile.photo} size={34} /></button>
           {/* Lo secundario: ajustes y respaldos. El punto es el estado de la copia en la nube. */}
           <Menu label={look ? `Más opciones. ${look.label}` : 'Más opciones'} title={look ? `Más opciones · ${look.label}` : 'Más opciones'}
@@ -271,7 +271,7 @@ export default function App() {
       )}
 
       <YearNotice prompt={yearApi.prompt} onOpen={openYear} onRead={(year) => yearApi.seen(year, 'archived')} />
-      {askCurrency && <FirstCurrency onSave={fin.setCurrency} onLater={() => setCurrencyLater(true)} />}
+      {askCurrency && <FirstCurrency onSave={fin.setCurrency} name={profile.name} onName={profile.saveName} onLater={() => setCurrencyLater(true)} />}
 
       <main className="flex-1">
         {/* crossfade: los paneles de pestaña se funden entre sí (ver CrossfadePanels) */}
@@ -286,7 +286,7 @@ export default function App() {
             {id === 'profile' && <ProfileView profile={profile} stats={stats} habits={habits} completions={completions} archive={archive} slips={slips} purged={purged} finance={fin.finance} investments={invest.investments} signedIn={!!cloud.user} />}
             {id === 'habits' && (
               <section className="space-y-5">
-                <div className="flex items-start justify-between gap-3">
+                <div className="flex min-h-9 items-center justify-between gap-3">
                   <h1 className="page-title">{SECTION_TITLE[section]}</h1>
                   {section === 'list' && <NewFolderButton onClick={newFolder} />}
                 </div>
@@ -318,7 +318,7 @@ export default function App() {
       {modal?.folder && <FolderModal folder={modal.habit} onSave={saveHabit} onClose={closeModal} />}
       {modal && !modal.folder && <HabitModal habit={modal.habit} check={saveError} onSave={saveHabit} onClose={closeModal} />}
 
-      {settingsOpen && !cloud.recovery && (!cloud.sync.choice || cloud.sync.choice.dismissed) && <SettingsModal cloud={cloud} moneyIn={hasMoney(fin.finance) ? fin.finance.currency : ''} onExport={exportAll} onClose={() => setSettingsOpen(false)} />}
+      {settingsOpen && !cloud.recovery && (!cloud.sync.choice || cloud.sync.choice.dismissed) && <SettingsModal cloud={cloud} profile={profile} moneyIn={hasMoney(fin.finance) ? fin.finance.currency : ''} onExport={exportAll} onClose={() => setSettingsOpen(false)} />}
       {cloud.recovery ? <RecoveryModal cloud={cloud} /> : cloud.sync.choice && !cloud.sync.choice.dismissed && <ChoiceModal key={cloud.sync.choice.kind} cloud={cloud} onExport={exportAll} />}
     </div>
   )

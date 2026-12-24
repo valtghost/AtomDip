@@ -9,7 +9,7 @@ import { createRemote } from './remote.js'
 import { isValidCurrency } from '../fx.js'
 import { importGoals } from '../goals.js'
 import { importInvestments } from '../investments.js'
-import { mergeProfile } from '../profile.js'
+import { cleanName, mergeProfile } from '../profile.js'
 import { createYearActions } from '../yearActions.js'
 
 const FOCUS_EVERY = 10000 // al volver a la pestaña, como mucho una consulta cada 10 s
@@ -146,9 +146,9 @@ export function useCloud({ data, dipas, clearTimers }) {
   const signIn = useCallback((email, password) => auth((a) => a.signInWithPassword({ email, password })), [auth])
   // currency: moneda principal, obligatoria. Viaja en los datos del usuario porque el correo se puede confirmar en otro
   // navegador; se aplica al entrar por primera vez si no hay montos ni en la nube ni aquí (engine.js).
-  const signUp = useCallback(async (email, password, currency) => {
+  const signUp = useCallback(async (email, password, currency, name = '') => {
     if (!isValidCurrency(currency)) return { ok: false, error: 'Elige tu moneda principal.' }
-    const r = await auth((a) => a.signUp({ email, password, options: { emailRedirectTo: appUrl(location.href), data: { currency } } }))
+    const r = await auth((a) => a.signUp({ email, password, options: { emailRedirectTo: appUrl(location.href), data: { currency, ...(cleanName(name) ? { name: cleanName(name) } : {}) } } }))
     return r.ok ? { ok: true, confirm: !r.data.session } : r
   }, [auth])
   const resend = useCallback((email) => auth((a) => a.resend({ type: 'signup', email, options: { emailRedirectTo: appUrl(location.href) } })), [auth])

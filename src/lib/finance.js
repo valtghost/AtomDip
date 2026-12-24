@@ -77,8 +77,9 @@ const LOCALES = { MXN: 'es-MX', USD: 'es-US', EUR: 'es-ES', COP: 'es-CO', ARS: '
 
 const fmtCache = new Map()
 // `short`: sin decimales si el monto es entero (etiquetas compactas del calendario).
-export function formatMoney(cents, currency = DEFAULT_CURRENCY, short = false) {
-  const digits = short && (cents || 0) % 100 === 0 ? 0 : 2
+export const formatMoney = (cents, currency = DEFAULT_CURRENCY, short = false) => formatExact((cents || 0) / 100, currency, short && (cents || 0) % 100 === 0 ? 0 : 2)
+// Un importe en unidades de la moneda, con los decimales que se pidan (costo unitario).
+export function formatExact(amount, currency, digits) {
   const key = `${currency}:${digits}`
   let f = fmtCache.get(key)
   if (!f) {
@@ -89,7 +90,7 @@ export function formatMoney(cents, currency = DEFAULT_CURRENCY, short = false) {
     }
     fmtCache.set(key, f)
   }
-  return f.format((cents || 0) / 100)
+  return f.format(amount)
 }
 
 // ---------- Periodos ----------

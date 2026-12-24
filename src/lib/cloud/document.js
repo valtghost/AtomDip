@@ -4,7 +4,7 @@
 //   look: base clara u oscura, familia, tema y cuándo se eligieron (gana lo último, sin preguntar)
 //   stats: día de cierre, cierres mensuales (de Hábitos y de Finanzas) y racha máxima (se unen solas, ver mergeStats)
 //   goals: metas · notes: notas y diario (sin cifrar) · years: resúmenes anuales · investments: inversiones ·
-//   profile: foto, insignias ganadas, XP consolidada y días con temporizador. También se unen solas.
+//   profile: foto, cómo quiere que lo llamen, insignias ganadas, XP consolidada y días con temporizador. También se unen solas.
 // Nunca salen: claves de IA, la aceptación del Gemini compartido (es por navegador), la cuenta en curso
 // de los temporizadores, la sesión de Supabase ni los precios de mercado guardados (prices.js).
 //
@@ -37,7 +37,8 @@ import { defaultProfile, validateProfile } from '../profile.js'
 //     currencySet), suscripciones (sub) y metas y consejos en los cierres
 // 11: inversiones, ingresos extra vinculados a una (investmentId) y sus retornos en la marca de un año borrado
 // 12: perfil (profile) y las rachas de la marca de un año borrado (runs, clean, run)
-export const SCHEMA = 12
+// 13: nombre en el perfil (name) y las insignias de deportes, hobbys y estudio
+export const SCHEMA = 13
 export const MAX_BYTES = 3_000_000
 export const SECTIONS = ['habits', 'finance', 'dipas', 'stats', 'look', 'goals', 'notes', 'years', 'investments', 'profile']
 export const SECTION_LABEL = { habits: 'Hábitos', finance: 'Finanzas', dipas: 'Dipas', stats: 'Estadísticas', look: 'Apariencia', goals: 'Metas', notes: 'Notas y diario', years: 'Resúmenes anuales', investments: 'Inversiones', profile: 'Perfil' }
@@ -60,15 +61,18 @@ export function buildDoc(raw) {
   const finance = validateFinance(raw.finance || defaultFinance())
   const { settings, messages } = sanitizeDipas(raw.dipas || {})
   const secrets = Object.values(settings.keys).filter(Boolean)
-  // El perfil no lleva texto escrito por el usuario, y buscar claves dentro de la foto (base64) podría dañarla.
-  return { ...redact({ habits, finance, dipas: { provider: settings.provider, models: settings.models, messages }, stats: validateStats(raw.stats), look: validateLook(raw.look), goals: validateGoals(raw.goals), notes: validateNotes(raw.notes), years: validateYears(raw.years), investments: validateInvestments(raw.investments) }, secrets), profile: validateProfile(raw.profile) }
+  // Buscar claves dentro de la foto (base64) podría dañarla: del perfil solo se mira su único texto, el nombre (cleanName ya quita las de
+  // formato conocido).
+  const profile = validateProfile(raw.profile)
+  if (secrets.some((k) => profile.name?.text.includes(k))) profile.name.text = ''
+  return { ...redact({ habits, finance, dipas: { provider: settings.provider, models: settings.models, messages }, stats: validateStats(raw.stats), look: validateLook(raw.look), goals: validateGoals(raw.goals), notes: validateNotes(raw.notes), years: validateYears(raw.years), investments: validateInvestments(raw.investments) }, secrets), profile }
 }
 
 export const toRow = (doc) => ({ app: 'atomdip', ...doc })
 
 // Última comprobación antes de subir: exactamente los campos de la lista blanca, válidos y sin claves.
 // Devuelve la fila o lanza Error.
-const SHAPE = { habits: ['habits', 'completions', 'archive', 'slips', 'purged'], finance: [...Object.keys(defaultFinance()), 'currencySet', 'rates', 'purged'], dipas: ['provider', 'models', 'messages'], stats: [...Object.keys(defaultStats()), 'financeClosings'], look: Object.keys(defaultLook()), goals: Object.keys(defaultGoals()), notes: Object.keys(defaultNotes()), years: [...Object.keys(defaultYears()), 'open', 'seen'], investments: Object.keys(defaultInvestments()), profile: [...Object.keys(defaultProfile()), 'photo'] }
+const SHAPE = { habits: ['habits', 'completions', 'archive', 'slips', 'purged'], finance: [...Object.keys(defaultFinance()), 'currencySet', 'rates', 'purged'], dipas: ['provider', 'models', 'messages'], stats: [...Object.keys(defaultStats()), 'financeClosings'], look: Object.keys(defaultLook()), goals: Object.keys(defaultGoals()), notes: Object.keys(defaultNotes()), years: [...Object.keys(defaultYears()), 'open', 'seen'], investments: Object.keys(defaultInvestments()), profile: [...Object.keys(defaultProfile()), 'photo', 'name'] }
 const only = (x, keys) => x && typeof x === 'object' && !Array.isArray(x) && Object.keys(x).every((k) => keys.includes(k))
 export function checkedRow(doc) {
   const row = toRow(doc)

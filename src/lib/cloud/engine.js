@@ -148,9 +148,22 @@ export function createEngine({ remote, local, lock = (fn) => fn(), canApply = ()
     // Cuenta nueva: la moneda elegida al crearla vale si aquí aún no hay montos; si los hay, manda la suya.
     const signup = !linked && !meta && !row && !hasMoney(doc.finance) && !doc.investments.items.length ? local.signupCurrency?.() || '' : ''
     const wanted = signup && (signup !== doc.finance.currency || !doc.finance.currencySet) ? { ...doc.finance, currency: signup, currencySet: true, rates: signup === doc.finance.currency ? doc.finance.rates : undefined } : doc.finance
+    // El nombre no cuenta como dato (no hace falta preguntar por él): si falta en un lado, llega del otro. Escrito al crear la cuenta, vale
+    // mientras no se ponga otro (at: 1). El de otra cuenta no se le pasa a esta.
+    const alias = !linked && !meta && !row && !doc.profile.name ? local.signupName?.() || '' : ''
+    const { name: _name, ...unnamed } = doc.profile
+    const own = meta && !linked ? unnamed : alias ? { ...unnamed, name: { text: alias, at: 1 } } : doc.profile
+    const sameName = (a, b) => stable(a.name || null) === stable(b.name || null)
+    // Bajar la nube a este navegador sin perder el nombre escrito aquí.
+    const adoptCloud = () => {
+      const profile = own.name ? mergeProfile({ ...cloud.profile, name: own.name }, cloud.profile) : cloud.profile
+      if (!load({ ...best, profile })) return 'blocked'
+      const r = settled()
+      return sameName(profile, cloud.profile) ? r : 'again'
+    }
     const pushLocal = async (prev) => {
       // Elegir lo de este dispositivo no quita insignias, XP ni foto que ya estaban en la cuenta.
-      const profile = row ? mergeProfile(doc.profile, cloud.profile) : doc.profile
+      const profile = row ? mergeProfile(own, cloud.profile) : own
       const next = { ...doc, look, finance: validateFinance(wanted), profile }
       if ((!sameLook(look, doc.look) || wanted !== doc.finance || stable(profile) !== stable(doc.profile)) && !load(next)) return 'blocked'
       return (await push(uid, next, prev)) ? 'done' : 'again'
@@ -177,20 +190,18 @@ export function createEngine({ remote, local, lock = (fn) => fn(), canApply = ()
         // Desde la 10, una moneda guardada en una cuenta vacía es la que se eligió.
         const chosen = row?.schema_version >= 10 && (cloud.finance.currency !== doc.finance.currency || (cloud.finance.currencySet && !doc.finance.currencySet))
         if (isEmptyDoc(cloud) && !chosen) {
-          if (!sameLook(look, cloud.look)) return pushLocal(version) // solo se eligió un tema
+          if (!sameLook(look, cloud.look) || !sameName(own, cloud.profile) || !sameName(own, doc.profile)) return pushLocal(version) // solo se eligió un tema o un nombre
           if (!sameLook(look, doc.look) && !load({ ...doc, look })) return 'blocked'
           adoptDoc(uid, version, { ...doc, look })
           return 'done'
         }
-        if (!load(best)) return 'blocked'
-        return settled()
+        return adoptCloud()
       }
       if (!pick || (pick === 'cloud' && isEmptyDoc(cloud))) return ask('first', doc, row, cloud)
       if (pick === 'cloud') {
         if (!canApply()) return 'blocked'
         local.addBackup(uid, 'local', doc)
-        load(best)
-        return settled()
+        return adoptCloud()
       }
       local.addBackup(uid, 'cloud', cloud)
       return pushLocal(version)

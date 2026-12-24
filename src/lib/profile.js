@@ -5,7 +5,8 @@
 //     xp: { 'YYYY-MM': { d?, c? } }                   XP consolidada: d, la de los días ya terminados de ese mes; c, la de sus cierres
 //     goals: { idDeMeta: 'YYYY-MM-DD' }               metas a tiempo que ya dieron su XP
 //     focus: [ 'YYYY-MM-DD']                          días con un temporizador terminado (los últimos MAX_TIMER_DAYS)
-//     photo?: { data, at } }                          data '' = se quitó
+//     photo?: { data, at }                            data '' = se quitó
+//     name?: { text, at } }                           cómo quiere que lo llamen; text '' = se quitó
 //
 // SIN DOBLE CONTEO. Nada se suma al guardar: cada mes se queda con el MAYOR valor entre lo guardado y lo recalculado, cada insignia y
 // cada meta con su fecha más antigua, y los días son un conjunto. Unir dos dispositivos es la misma operación, así que repetirla, o
@@ -15,6 +16,7 @@ import { BADGE_IDS } from './badges.js'
 import { fixedOf } from './goals.js'
 import { GOALS_PER_MONTH, MAX_CLOSING_XP, MAX_DAY_XP } from './level.js'
 import { isMonth } from './periods.js'
+import { redactKeys } from './dipas/providers/config.js'
 
 export const MAX_TIMER_DAYS = 60
 const MAX_MONTHS = 1200
@@ -32,6 +34,17 @@ export function isPhoto(s) {
   if (!m || m[2].length < 32 || m[2].length % 4) return false
   const head = atob(m[2].slice(0, 16))
   return m[1] === 'jpeg' ? head.startsWith('\xff\xd8\xff') : head.startsWith('RIFF') && head.slice(8, 12) === 'WEBP'
+}
+
+// ---------- Nombre ----------
+
+export const MAX_ALIAS = 40
+// Una línea, sin caracteres de control ni invisibles (los que cambian el sentido del texto incluidos) y con tope. Una clave de IA pegada
+// aquí por error no se guarda.
+export function cleanName(raw) {
+  if (typeof raw !== 'string') return ''
+  const s = raw.slice(0, 400).normalize('NFC').replace(/\s+/g, ' ').replace(/[\p{C}\u2028\u2029]/gu, '').trim()
+  return redactKeys(s) === s ? [...s].slice(0, MAX_ALIAS).join('').trim() : ''
 }
 
 // ---------- Validación ----------
@@ -55,12 +68,14 @@ export function validateProfile(raw) {
     return [m, { ...(d ? { d } : {}), ...(c ? { c } : {}) }]
   }).filter(([, x]) => x.d || x.c)
   const at = cap(raw.photo?.at, Number.MAX_SAFE_INTEGER)
+  const nameAt = cap(raw.name?.at, Number.MAX_SAFE_INTEGER)
   return {
     badges: Object.fromEntries(BADGE_IDS.filter((id) => Object.hasOwn(badges, id) && isValidKey(badges[id])).map((id) => [id, badges[id]])),
     xp: Object.fromEntries(months),
     goals: firstGoals(Object.fromEntries(Object.entries(goals).filter(([id, on]) => isValidKey(on) && fixedOf(id)))),
     focus: [...new Set((Array.isArray(raw.focus) ? raw.focus : []).filter(isValidKey))].sort().slice(-MAX_TIMER_DAYS),
     ...(at ? { photo: { data: isPhoto(raw.photo.data) ? raw.photo.data : '', at } } : {}),
+    ...(nameAt ? { name: { text: cleanName(raw.name.text), at: nameAt } } : {}),
   }
 }
 
@@ -69,14 +84,14 @@ export function validateProfile(raw) {
 const joinMaps = (a, b, pick) => Object.fromEntries([...new Set([...Object.keys(a), ...Object.keys(b)])].map((k) => [k, k in a && k in b ? pick(a[k], b[k]) : a[k] ?? b[k]]))
 const earliest = (x, y) => (x < y ? x : y)
 
-// Dos perfiles, sin preguntar y en cualquier orden. La foto: el último cambio, quitarla incluido.
+const latest = (p, q, k) => (!p || !q ? p || q : p.at !== q.at ? (p.at > q.at ? p : q) : p[k] > q[k] ? p : q)
+// Dos perfiles, sin preguntar y en cualquier orden. La foto y el nombre: el último cambio, quitarlos incluido.
 export function mergeProfile(a, b) {
-  const [p, q] = [a.photo, b.photo]
-  const photo = !p || !q ? p || q : p.at !== q.at ? (p.at > q.at ? p : q) : p.data > q.data ? p : q
+  const [photo, name] = [latest(a.photo, b.photo, 'data'), latest(a.name, b.name, 'text')]
   return validateProfile({
     badges: joinMaps(a.badges, b.badges, earliest), goals: joinMaps(a.goals, b.goals, earliest),
     xp: joinMaps(a.xp, b.xp, (x, y) => ({ d: Math.max(x.d || 0, y.d || 0), c: Math.max(x.c || 0, y.c || 0) })),
-    focus: [...a.focus, ...b.focus], ...(photo ? { photo } : {}),
+    focus: [...a.focus, ...b.focus], ...(photo ? { photo } : {}), ...(name ? { name } : {}),
   })
 }
 
@@ -92,5 +107,11 @@ export function consolidate(profile, earned) {
 export function setPhoto(profile, data, now = Date.now()) {
   if (data && !isPhoto(data)) throw new Error('Esa foto no se puede usar.')
   return validateProfile({ ...profile, photo: { data, at: Math.max(now, (profile.photo?.at || 0) + 1) } })
+}
+export const nameOf = (profile) => profile.name?.text || ''
+export function setName(profile, raw, now = Date.now()) {
+  const text = cleanName(raw)
+  if (!text && String(raw || '').trim()) throw new Error('Ese nombre no se puede usar.')
+  return text === nameOf(profile) ? profile : validateProfile({ ...profile, name: { text, at: Math.max(now, (profile.name?.at || 0) + 1) } })
 }
 export const addTimerDays = (profile, days) => (days.every((d) => profile.focus.includes(d)) ? profile : validateProfile({ ...profile, focus: [...profile.focus, ...days] }))

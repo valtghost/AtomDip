@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import Modal, { Field, ModalFooter, fieldCls, selectCls } from './Modal.jsx'
+import Modal, { Field, ModalFooter, fieldCls } from './Modal.jsx'
+import Select from '../Select.jsx'
 import { CURRENCIES } from '../../lib/finance.js'
 import { MAIN_CURRENCIES, parseRate, rateText } from '../../lib/fx.js'
 
@@ -38,10 +39,7 @@ export default function RatesModal({ finance, onSave, onClose }) {
       </div>
       {others.length > 0 && (
         <Field label="Añadir otra moneda">
-          <select className={selectCls} value="" onChange={(e) => e.target.value && setCodes([...codes, e.target.value])}>
-            <option value="">Elige…</option>
-            {others.map((c) => <option key={c} value={c}>{c}</option>)}
-          </select>
+          <Select value="" onChange={(c) => c && setCodes([...codes, c])} options={[['', 'Elige…'], ...others.map((c) => [c, c])]} />
         </Field>
       )}
     </Modal>

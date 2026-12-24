@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ArrowUp, Mic, RotateCcw, Square, X } from 'lucide-react'
+import { ArrowUp, ImageIcon, Mic, RotateCcw, Square, X } from 'lucide-react'
 import { createRecorder } from '../../lib/dipas/media/audio.js'
 import { IMAGE_TYPES, MAX_AUDIO_MS, MediaError, shrinkImage } from '../../lib/dipas/media/files.js'
 
@@ -150,11 +150,14 @@ export function VoiceBar({ attach, dipas, onSend }) {
 // Foto elegida, encima del campo de texto (que sirve para añadir una nota).
 export function ImageChip({ attach, busy }) {
   const { item } = attach
+  const [broken, setBroken] = useState('')
   return (
     <div className="mb-2 flex items-center gap-3 rounded-xl border border-slate-200 p-2 text-xs dark:border-ink-700">
       {item.type === 'loading' ? <p role="status" className="flex-1 px-1 py-1 muted">Preparando la foto…</p> : (
         <>
-          <img src={item.url} alt="Foto que vas a enviar" className="h-12 w-12 shrink-0 rounded-lg object-cover" />
+          {broken === item.url
+            ? <span role="img" aria-label="Foto que vas a enviar, sin vista previa" className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-slate-100 muted dark:bg-ink-800"><ImageIcon size={18} /></span>
+            : <img src={item.url} alt="Foto que vas a enviar" className="h-12 w-12 shrink-0 rounded-lg bg-slate-100 object-cover dark:bg-ink-800" onError={() => setBroken(item.url)} />}
           <p className="min-w-0 flex-1 muted">{busy ? 'Leyendo la foto…' : 'Solo fotos de horarios, cronogramas o mallas.'}</p>
         </>
       )}

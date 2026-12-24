@@ -4,7 +4,8 @@ import MovementList from './MovementList.jsx'
 import ExpandingSearch from '../ExpandingSearch.jsx'
 import { useDebounced } from '../../lib/useDebounced.js'
 import { Bar } from './BudgetSummary.jsx'
-import { fieldCls, selectCls } from './Modal.jsx'
+import { fieldCls } from './Modal.jsx'
+import Select from '../Select.jsx'
 import { BLOCKS, blockOf, byDateDesc, filterMovements, formatMoney, groupByTag, NO_TAG, periodLabel, sumCents } from '../../lib/finance.js'
 import { fromKey, toKey } from '../../lib/dates.js'
 import { CurrencyBreakdown } from './MoneyFields.jsx'
@@ -82,18 +83,11 @@ export default function FinanceHistory({ finance, hiddenTo = '', period, today, 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:contents">
           <label className="block space-y-1.5">
             <span className="text-xs muted">Rango</span>
-            <select className={selectCls} value={preset} onChange={(e) => setPreset(e.target.value)}>
-              {PRESETS.map(([k, l]) => <option key={k} value={k}>{k === 'period' ? `${l} (${periodLabel(period)})` : l}</option>)}
-            </select>
+            <Select label="Rango" value={preset} onChange={setPreset} options={PRESETS.map(([k, l]) => [k, k === 'period' ? `${l} (${periodLabel(period)})` : l])} />
           </label>
           <label className="block space-y-1.5">
             <span className="text-xs muted">Tipo</span>
-            <select className={selectCls} value={kind} onChange={(e) => setKind(e.target.value)}>
-              <option value="expenses">Gastos</option>
-              <option value="extras">Ingresos extra</option>
-              <option value="incomes">Abonos de ingresos fijos</option>
-              <option value="all">Todos los movimientos</option>
-            </select>
+            <Select label="Tipo" value={kind} onChange={setKind} options={[['expenses', 'Gastos'], ['extras', 'Ingresos extra'], ['incomes', 'Abonos de ingresos fijos'], ['all', 'Todos los movimientos']]} />
           </label>
         </div>
 
@@ -114,18 +108,11 @@ export default function FinanceHistory({ finance, hiddenTo = '', period, today, 
           <div className="grid grid-cols-2 gap-3 lg:contents">
             <label className="block space-y-1.5">
               <span className="text-xs muted">Bloque</span>
-              <select className={selectCls} value={block} onChange={(e) => { setBlock(e.target.value) }}>
-                <option value="">Todos</option>
-                {BLOCKS.map((b) => <option key={b.id} value={b.id}>{b.label}</option>)}
-              </select>
+              <Select label="Bloque" value={block} onChange={setBlock} options={[['', 'Todos'], ...BLOCKS.map((b) => [b.id, b.label])]} />
             </label>
             <label className="block space-y-1.5">
               <span className="text-xs muted">Etiqueta</span>
-              <select className={selectCls} value={tag} onChange={(e) => setTag(e.target.value)}>
-                <option value="">Todas</option>
-                {tags.map((t) => <option key={t} value={t}>{t}</option>)}
-                <option value={NO_TAG}>Sin etiqueta</option>
-              </select>
+              <Select label="Etiqueta" value={tag} onChange={setTag} options={[['', 'Todas'], ...tags.map((t) => [t, t]), [NO_TAG, 'Sin etiqueta']]} />
             </label>
           </div>
         )}

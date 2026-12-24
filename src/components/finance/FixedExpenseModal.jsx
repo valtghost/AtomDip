@@ -2,7 +2,8 @@ import { useState } from 'react'
 import { Trash2 } from 'lucide-react'
 import HoldToDeleteButton from '../HoldToDeleteButton.jsx'
 import { BlockPicker, TagField } from './ExpenseFields.jsx'
-import Modal, { Field, ModalFooter, Segmented, Switch, fieldCls, selectCls } from './Modal.jsx'
+import Modal, { Field, ModalFooter, Segmented, Switch, fieldCls } from './Modal.jsx'
+import Select from '../Select.jsx'
 import { MoneyFields, useMoneyInput } from './MoneyFields.jsx'
 import { subError } from '../../lib/subs.js'
 import { DATE_RE, blocksOf, fixedPlan, formatMoney, halfLabel, halfOfDay, pctText } from '../../lib/finance.js'
@@ -111,9 +112,7 @@ export default function FixedExpenseModal({ rule, asSub = false, finance, period
       <div className="grid grid-cols-2 gap-4">
         {yearly && (
           <Field label="Mes de cobro">
-            <select className={selectCls} value={month} onChange={(e) => { setMonth(Number(e.target.value)); clear('form') }}>
-              {MONTHS.map((m, i) => <option key={m} value={i + 1}>{m.charAt(0).toUpperCase() + m.slice(1)}</option>)}
-            </select>
+            <Select value={month} onChange={(m) => { setMonth(m); clear('form') }} options={MONTHS.map((m, i) => [i + 1, m.charAt(0).toUpperCase() + m.slice(1)])} />
           </Field>
         )}
         <Field label={yearly ? 'Día' : 'Día del mes'} error={errors.day} hint={dayNum > 28 && dayNum <= 31 ? 'En meses más cortos, el último día.' : undefined}>

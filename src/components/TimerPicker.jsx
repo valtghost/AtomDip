@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { ChevronLeft } from 'lucide-react'
 import { fmtClock, isDuration, splitTime } from '../lib/timers.js'
-import { selectCls } from './finance/Modal.jsx'
+import { Field } from './finance/Modal.jsx'
+import Select from './Select.jsx'
 
 const UNITS = [['h', 'Horas', 24], ['m', 'Minutos', 60], ['s', 'Segundos', 60]]
 
@@ -22,12 +23,9 @@ export default function TimerPicker({ value, minHeight, onBack, onApply }) {
         <p className={`text-center text-5xl font-semibold tabular-nums tracking-tight ${total ? '' : 'muted'}`} aria-live="polite">{fmtClock(total)}</p>
         <div className="grid grid-cols-3 gap-3">
           {UNITS.map(([k, label, n], i) => (
-            <label key={k} className="block space-y-1.5">
-              <span className="text-xs muted">{label}</span>
-              <select autoFocus={i === 0} className={`${selectCls} tabular-nums`} value={t[k]} onChange={(e) => setT({ ...t, [k]: Number(e.target.value) })}>
-                {Array.from({ length: n }, (_, v) => <option key={v} value={v}>{v}</option>)}
-              </select>
-            </label>
+            <Field key={k} label={label}>
+              <Select autoFocus={i === 0} value={t[k]} onChange={(v) => setT({ ...t, [k]: v })} options={Array.from({ length: n }, (_, v) => [v, String(v)])} />
+            </Field>
           ))}
         </div>
         <p className="text-xs muted">Al terminar suena una alarma si AtomDip sigue abierta. Con la app cerrada no suena, y con el móvil bloqueado puede no sonar.</p>

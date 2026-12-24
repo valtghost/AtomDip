@@ -147,7 +147,7 @@ export default function ProposalCard({ msg, onResolve, onEdit, preview, finance 
                 <div className="flex items-start gap-1">
                 {pending && batch ? (
                   <label className="flex min-w-0 flex-1 cursor-pointer items-start gap-2.5 rounded-lg px-1 py-1 hover:bg-slate-100 dark:hover:bg-ink-800">
-                    <input type="checkbox" className={`mt-1 h-4 w-4 shrink-0 ${destructive ? 'accent-danger' : 'accent-accent'}`} checked={i.include} onChange={() => toggle(i.key)}
+                    <input type="checkbox" className={`check mt-0.5 ${destructive ? 'check-danger' : ''}`} checked={i.include} onChange={() => toggle(i.key)}
                       aria-label={`${destructive ? 'Eliminar' : 'Incluir'} ${name}`} />
                     {body}
                   </label>
@@ -171,7 +171,7 @@ export default function ProposalCard({ msg, onResolve, onEdit, preview, finance 
                 )}
                 {kind === 'timer' && pending && i.now && (
                   <label className="flex cursor-pointer items-center gap-2 px-1 pt-1 text-xs">
-                    <input type="checkbox" className="h-4 w-4 shrink-0 accent-accent" checked={i.start} onChange={() => patch(i.key, (x) => ({ start: !x.start }))} />
+                    <input type="checkbox" className="check" checked={i.start} onChange={() => patch(i.key, (x) => ({ start: !x.start }))} />
                     Empezar la cuenta atrás al confirmar
                   </label>
                 )}
@@ -243,7 +243,7 @@ function SubtaskPicks({ item, pending, onToggle, onTime }) {
       {item.subs.map((s) => (
         <li key={s.key} className="flex items-start gap-1">
           <label className="flex min-w-0 flex-1 cursor-pointer items-start gap-2 rounded-lg px-1 py-0.5 hover:bg-slate-100 dark:hover:bg-ink-800">
-            <input type="checkbox" className="mt-0.5 h-4 w-4 shrink-0 accent-accent" checked={s.include && item.include} disabled={!item.include} onChange={() => onToggle(s.key)} />
+            <input type="checkbox" className="mt-0.5 check" checked={s.include && item.include} disabled={!item.include} onChange={() => onToggle(s.key)} />
             <span className={`min-w-0 break-words text-xs leading-5 ${s.include ? '' : 'line-through opacity-60'}`}>{s.name}{s.doubt && <span className={amber}> · no se lee bien, revísalo</span>}</span>
           </label>
           {s.time !== undefined && <TimeChip value={s.time} assumed={s.assumed} label={`Hora de ${s.name}`} onChange={(v) => onTime(s.key, v)} />}
@@ -308,7 +308,7 @@ function FinanceRow({ item: i, pending, batch, preview, onToggle, onChange }) {
     <li>
       {pending && batch ? (
         <label className="flex cursor-pointer items-start gap-2.5 rounded-lg px-1 py-1 hover:bg-slate-100 dark:hover:bg-ink-800">
-          <input type="checkbox" className="mt-1 h-4 w-4 shrink-0 accent-accent" checked={i.include} onChange={onToggle} aria-label={`Incluir ${name}`} />
+          <input type="checkbox" className="mt-1 check" checked={i.include} onChange={onToggle} aria-label={`Incluir ${name}`} />
           {text}
         </label>
       ) : <div className="flex items-start px-1 py-1">{text}</div>}
@@ -319,7 +319,7 @@ function FinanceRow({ item: i, pending, batch, preview, onToggle, onChange }) {
           {p.notes.map((n) => <p key={n} className="text-warn">{n}</p>)}
           {(p.second || i.skipSecond) && (
             <label className="flex cursor-pointer items-center gap-2 pt-0.5">
-              <input type="checkbox" className="h-4 w-4 shrink-0 accent-accent" checked={i.skipSecond}
+              <input type="checkbox" className="check" checked={i.skipSecond}
                 onChange={() => onChange(i.skipSecond ? { skipSecond: false, startDate: '' } : { skipSecond: true, startDate: p.nextMonth })} />
               Empezar el próximo mes
             </label>
@@ -508,7 +508,7 @@ function FixedExpenseRow({ item: i, pending, batch, preview, onToggle }) {
     <li>
       {pending && batch ? (
         <label className="flex cursor-pointer items-start gap-2.5 rounded-lg px-1 py-1 hover:bg-slate-100 dark:hover:bg-ink-800">
-          <input type="checkbox" className="mt-1 h-4 w-4 shrink-0 accent-danger" checked={i.include} onChange={onToggle} aria-label={`Eliminar ${i.name}`} />
+          <input type="checkbox" className="mt-1 check check-danger" checked={i.include} onChange={onToggle} aria-label={`Eliminar ${i.name}`} />
           {text}
         </label>
       ) : <div className="flex items-start px-1 py-1">{text}</div>}

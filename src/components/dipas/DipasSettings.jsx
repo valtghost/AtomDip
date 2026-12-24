@@ -1,7 +1,8 @@
 import { useEffect, useId, useState } from 'react'
 import { Eye, EyeOff, KeyRound } from 'lucide-react'
 import { PROVIDER_IDS, PROVIDERS, proxyModel, WEB_NOTE } from '../../lib/dipas/providers/config.js'
-import { fieldCls, selectCls } from '../finance/Modal.jsx'
+import { fieldCls } from '../finance/Modal.jsx'
+import Select from '../Select.jsx'
 
 const CUSTOM = '__custom__'
 const link = 'text-accent underline-offset-2 hover:underline'
@@ -38,13 +39,13 @@ function Privacy({ id, viaProxy, synced }) {
   if (id === 'gemini') return (
     <>
       {viaProxy && <p><strong className={strong}>Gemini compartido.</strong> Las peticiones pasan por el servidor del autor de AtomDip (Cloudflare), que añade la clave y las reenvía a Google. No guarda ni registra tus mensajes.</p>}
-      <p><strong className={strong}>Privacidad.</strong> Se envían a Google tus mensajes (los últimos ~20 como contexto), el resumen de tu mes (notas de Hábitos y Finanzas, racha, hábitos más flojos con su nombre y lo registrado en los que quieres dejar o moderar, un dato sensible), tus metas activas, tus últimas entradas del diario (hasta 5, de 7 días; las notas nunca) y los datos de hábitos y finanzas que Dipas consulte para responder.</p>
+      <p><strong className={strong}>Privacidad.</strong> Se envían a Google tus mensajes (los últimos ~20 como contexto), a veces el nombre que pusiste en tu Perfil, el resumen de tu mes (notas de Hábitos y Finanzas, racha, hábitos más flojos con su nombre y lo registrado en los que quieres dejar o moderar, un dato sensible), tus metas activas, tus últimas entradas del diario (hasta 5, de 7 días; las notas nunca) y los datos de hábitos y finanzas que Dipas consulte para responder.</p>
       <p><strong className={strong}>Voz y fotos.</strong> Si dictas o adjuntas la foto de un horario, ese archivo también va a Google, solo y sin tu historial. AtomDip no lo guarda: queda el texto, o lo que confirmes. Son datos personales (tu voz, o tu nombre y código en la foto).</p>
       <p>En la <strong className={strong}>capa gratuita</strong>, según los términos de la API de Gemini, Google puede usar lo que envías y las respuestas para mejorar sus productos, y revisores humanos pueden leerlo; Google pide no enviar información sensible, confidencial o personal. Con facturación activada (de pago), Google no lo usa para mejorar sus productos.</p>
     </>
   )
-  if (id === 'groq') return <p><strong className={strong}>Privacidad.</strong> Se envían a Groq tus mensajes (los últimos ~20 como contexto), el resumen de tu mes (notas de Hábitos y Finanzas, racha, hábitos más flojos con su nombre y lo registrado en los que quieres dejar o moderar, un dato sensible), tus metas activas, tus últimas entradas del diario (hasta 5, de 7 días; las notas nunca) y los datos de hábitos y finanzas que Dipas consulte. Según su documentación, por defecto Groq no conserva los datos de las peticiones, salvo registros temporales (hasta 30 días) para resolver problemas o investigar abusos.</p>
-  return <p><strong className={strong}>Privacidad.</strong> Se envían a Anthropic tus mensajes (los últimos ~20 como contexto), el resumen de tu mes (notas de Hábitos y Finanzas, racha, hábitos más flojos con su nombre y lo registrado en los que quieres dejar o moderar, un dato sensible), tus metas activas, tus últimas entradas del diario (hasta 5, de 7 días; las notas nunca) y los datos de hábitos y finanzas que Dipas consulte. Cada mensaje consume saldo de tu cuenta de Anthropic.</p>
+  if (id === 'groq') return <p><strong className={strong}>Privacidad.</strong> Se envían a Groq tus mensajes (los últimos ~20 como contexto), a veces el nombre que pusiste en tu Perfil, el resumen de tu mes (notas de Hábitos y Finanzas, racha, hábitos más flojos con su nombre y lo registrado en los que quieres dejar o moderar, un dato sensible), tus metas activas, tus últimas entradas del diario (hasta 5, de 7 días; las notas nunca) y los datos de hábitos y finanzas que Dipas consulte. Según su documentación, por defecto Groq no conserva los datos de las peticiones, salvo registros temporales (hasta 30 días) para resolver problemas o investigar abusos.</p>
+  return <p><strong className={strong}>Privacidad.</strong> Se envían a Anthropic tus mensajes (los últimos ~20 como contexto), a veces el nombre que pusiste en tu Perfil, el resumen de tu mes (notas de Hábitos y Finanzas, racha, hábitos más flojos con su nombre y lo registrado en los que quieres dejar o moderar, un dato sensible), tus metas activas, tus últimas entradas del diario (hasta 5, de 7 días; las notas nunca) y los datos de hábitos y finanzas que Dipas consulte. Cada mensaje consume saldo de tu cuenta de Anthropic.</p>
 }
 
 function KeyForm({ dipas, p, onSaved }) {
@@ -112,10 +113,7 @@ function ModelPicker({ dipas, p }) {
   return (
     <div className="space-y-1.5">
       <label htmlFor={id} className="block text-xs muted">Modelo</label>
-      <select id={id} className={selectCls} value={custom ? CUSTOM : current} onChange={(e) => onSelect(e.target.value)}>
-        {p.models.map((m) => <option key={m.id} value={m.id}>{m.label} · {m.note}</option>)}
-        {!dipas.viaProxy && <option value={CUSTOM}>Otro (escribir el nombre)…</option>}
-      </select>
+      <Select id={id} label="Modelo" value={custom ? CUSTOM : current} onChange={onSelect} options={[...p.models.map((m) => [m.id, `${m.label} · ${m.note}`]), ...(dipas.viaProxy ? [] : [[CUSTOM, 'Otro (escribir el nombre)…']])]} />
       {custom && (
         <form onSubmit={saveCustom} className="flex gap-2">
           <input aria-label="Nombre del modelo personalizado" className={`${fieldCls} font-mono`} spellCheck={false} autoCapitalize="off" placeholder={p.models[0].id}

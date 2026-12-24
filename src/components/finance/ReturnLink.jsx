@@ -1,4 +1,5 @@
-import { Field, selectCls } from './Modal.jsx'
+import { Field } from './Modal.jsx'
+import Select from '../Select.jsx'
 import { toKey } from '../../lib/dates.js'
 import { position, recoveryText } from '../../lib/investments.js'
 
@@ -13,16 +14,13 @@ export default function ReturnLink({ investments, linked, finance, checked, valu
   return (
     <div className="space-y-2">
       <label className="flex cursor-pointer items-center gap-2.5 text-sm">
-        <input type="checkbox" className="h-4 w-4 shrink-0 accent-accent" checked={checked} onChange={(e) => onToggle(e.target.checked)} />
+        <input type="checkbox" className="check" checked={checked} onChange={(e) => onToggle(e.target.checked)} />
         Marcar como retorno de inversión
       </label>
       {checked && (
         <>
           <Field label="Inversión" error={error}>
-            <select className={selectCls} value={value} aria-invalid={!!error} onChange={(e) => onSelect(e.target.value)}>
-              <option value="">Elige…</option>
-              {active.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
-            </select>
+            <Select value={value} invalid={!!error} onChange={onSelect} options={[['', 'Elige…'], ...active.map((x) => [x.id, x.name])]} />
           </Field>
           {chosen && <p className="text-xs muted">Antes de este cambio: {recoveryText(position(chosen, finance, { today: toKey(new Date()) }))}.</p>}
           <p className="text-xs muted">Hasta recuperar el costo es capital que vuelve, no ganancia. Igual cuenta en la base de tu 50/30/20, como todo ingreso extra.</p>

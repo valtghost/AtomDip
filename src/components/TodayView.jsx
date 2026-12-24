@@ -58,7 +58,7 @@ export default function TodayView({ habits, slips, quitRows, onSlip, isDone, onT
     // escritorio (lg+): lista de hábitos a la izquierda y progreso del día a la derecha (sticky).
     <section className="space-y-6 lg:grid lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start lg:gap-x-8 lg:gap-y-6 lg:space-y-0">
       <div className="space-y-4 lg:col-span-2">
-        <header className="flex items-start justify-between gap-3">
+        <header className="flex items-end justify-between gap-3">
           <div className="min-w-0">
             <p className="text-sm muted">Hoy</p>
             <h1 className="page-title mt-1">{fmtLong(today)}</h1>

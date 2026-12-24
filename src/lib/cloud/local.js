@@ -12,7 +12,7 @@ import { SUSPECT_KEY } from './suspect.js'
 import { isValidCurrency } from '../fx.js'
 import { GOALS_KEY, INVESTMENTS_KEY, NOTES_KEY, PROFILE_KEY, YEARS_KEY } from '../section.js'
 import { validateInvestments } from '../investments.js'
-import { validateProfile } from '../profile.js'
+import { cleanName, validateProfile } from '../profile.js'
 import { PRICES_KEY } from '../prices.js'
 import { validateGoals } from '../goals.js'
 import { validateNotes } from '../notes.js'
@@ -70,6 +70,8 @@ export function createLocal(store = globalThis.localStorage, announce = () => gl
     sessionUser: () => { const u = soft(AUTH_KEY)?.user; return u?.id ? { id: u.id, email: u.email || '' } : null },
     // Moneda elegida al crear la cuenta (viaja en los datos del usuario de Supabase), o ''.
     signupCurrency: () => { const c = soft(AUTH_KEY)?.user?.user_metadata?.currency; return isValidCurrency(c) ? c : '' },
+    // Cómo quiere que lo llamen, escrito al crear la cuenta, o ''.
+    signupName: () => cleanName(soft(AUTH_KEY)?.user?.user_metadata?.name),
     suspect: () => !!store.getItem(SUSPECT_KEY),
     clearSuspect: () => store.removeItem(SUSPECT_KEY),
 

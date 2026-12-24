@@ -405,6 +405,9 @@
   /* botones llenos: el texto (on-*) es el que se lee sobre cada tono; el anillo de foco va separado para verse sobre el propio color */
   .btn-primary { @apply bg-accent text-on-accent shadow-glow; }
   .btn-primary:enabled:hover { @apply bg-accent-hover shadow-glow-strong; }
+  /* secundario junto a uno lleno: contorno por dentro, así mide lo mismo que él */
+  .btn-outline { @apply bg-white ring-1 ring-inset ring-slate-300 hover:bg-slate-100 hover:ring-slate-400 dark:bg-ink-900 dark:ring-ink-600 dark:hover:bg-ink-700; }
+  .btn-outline:focus-visible { @apply ring-2 ring-accent; }
   .btn-danger { @apply bg-danger text-on-danger; }
   .btn-danger:enabled:hover { @apply bg-danger-hover shadow-glow-danger; }
   .btn-primary:focus-visible, .btn-danger:focus-visible, .dipas-fab:focus-visible { @apply ring-2 ring-slate-800 ring-offset-2 ring-offset-white dark:ring-frost dark:ring-offset-ink-950; }
@@ -414,6 +417,15 @@
   .dipas-fab { color: #000; background: linear-gradient(100deg, rgb(var(--dipas-from)), rgb(var(--dipas-to)) var(--dipas-end)); box-shadow: var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000), 0 4px 14px rgb(0 0 0 / .3); }
   .dipas-fab:hover { box-shadow: var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000), 0 4px 14px rgb(0 0 0 / .3), var(--glow-strong); }
   .icon-btn { @apply inline-flex h-9 w-9 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-ink-700 dark:hover:text-frost; }
+  /* casilla propia: la misma en toda la app. La marca entra con opacidad y escala. */
+  .check { @apply relative inline-grid h-[1.125rem] w-[1.125rem] shrink-0 cursor-pointer appearance-none place-content-center rounded-[.3125rem] border border-slate-400 bg-white dark:border-slate-500 dark:bg-ink-900; --check: var(--accent); --on-check: var(--on-accent); }
+  .check::before { content: ''; width: .75rem; height: .75rem; background: rgb(var(--on-check)); clip-path: polygon(14% 47%, 4% 58%, 38% 90%, 97% 22%, 86% 12%, 37% 68%); opacity: 0; transform: scale(.6); transition: opacity var(--dur) var(--ease), transform var(--dur) var(--ease); }
+  .check:hover:enabled { border-color: rgb(var(--check)); }
+  .check:checked { border-color: rgb(var(--check)); background: rgb(var(--check)); }
+  .check:checked::before { opacity: 1; transform: none; }
+  .check:disabled { cursor: default; opacity: .5; }
+  .check-danger { --check: var(--danger); --on-check: var(--on-danger); }
+  .check-lg { @apply h-5 w-5; }
 }
 @keyframes fadeUp { from { opacity: 0; transform: translate3d(0, 6px, 0); } to { opacity: 1; transform: none; } }
 /* fill "backwards": al terminar suelta opacity y transform, para que la lista pueda atenuar las filas. */

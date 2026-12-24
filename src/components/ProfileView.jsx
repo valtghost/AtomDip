@@ -2,12 +2,14 @@ import { useId, useMemo, useRef, useState } from 'react'
 import { Camera, ChevronDown, Trash2 } from 'lucide-react'
 import BadgeMedal from './BadgeMedal.jsx'
 import Fill from './Fill.jsx'
+import NameField from './NameField.jsx'
 import ProfileFrame from './ProfileFrame.jsx'
 import StreakEmblem from './StreakEmblem.jsx'
 import Modal from './finance/Modal.jsx'
 import { dangerBtn, plainBtn } from './cloud/status.js'
 import { fmtOnce } from '../lib/habits.js'
 import { controlStreak, EVIDENCE_DAYS } from '../lib/financeStats.js'
+import { CATEGORIES } from '../lib/badges.js'
 import { CLOSING_XP, CLEAN_XP, DAY_XP, GOAL_DAYS, GOALS_PER_MONTH, RANKS, STREAK_XP, tierOf } from '../lib/level.js'
 import { badgeList, habitStreaks, liveBadges } from '../lib/progress.js'
 import { REWARD } from '../lib/goals.js'
@@ -43,8 +45,9 @@ export default function ProfileView({ profile, stats, habits, completions, archi
       <div className="card flex flex-col items-center gap-5 px-5 py-6 sm:flex-row sm:items-center sm:gap-7">
         <ProfileFrame level={level.level} photo={profile.photo} size={148} showLevel />
         <div className="w-full min-w-0 flex-1 space-y-3">
+          <div className="flex flex-col items-center sm:items-stretch"><NameField title name={profile.name} onSave={profile.saveName} /></div>
           <div className="text-center sm:text-left">
-            <h2 className="text-xl font-semibold">Nivel {level.level}</h2>
+            <h2 className={profile.name ? 'text-base font-medium' : 'text-xl font-semibold'}>Nivel {level.level}</h2>
             <p className="text-sm muted">{level.rank.name}</p>
           </div>
           <div>
@@ -70,8 +73,16 @@ export default function ProfileView({ profile, stats, habits, completions, archi
           <h2 className="section-title">Insignias</h2>
           <span className="text-xs tabular-nums muted">{badges.filter((b) => b.on).length} de {badges.length}</span>
         </div>
-        <p className="text-xs muted">Se ganan solas con lo que ya hiciste y no se pierden. Un «ciclo» es un mes completo según tu día de cierre.</p>
-        <ul className="grid gap-3 sm:grid-cols-2">{badges.map((b) => <Badge key={b.id} b={b} />)}</ul>
+        <p className="text-xs muted">Se ganan solas con lo que ya hiciste y no se pierden. Un «ciclo» es un mes completo según tu día de cierre. Cada hábito cuenta para una sola insignia, la más concreta: «clase de tenis» es tenis.</p>
+        {CATEGORIES.map(([cat, title]) => {
+          const list = badges.filter((b) => b.cat === cat)
+          return (
+            <div key={cat} className="space-y-3 pt-2">
+              <h3 className="flex items-baseline justify-between gap-3 text-sm muted">{title}<span className="text-xs tabular-nums">{list.filter((b) => b.on).length} de {list.length}</span></h3>
+              <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{list.map((b) => <Badge key={b.id} b={b} />)}</ul>
+            </div>
+          )
+        })}
       </section>
 
       <section className="space-y-3">
@@ -148,7 +159,7 @@ function XpInfo({ level }) {
     ['Días', parts.days, `Hasta ${DAY_XP} por día según la parte cumplida de lo programado: crear más hábitos no da más. Con el día completo, tu racha global suma de +${STREAK_XP.at(-1)[1]} a +${STREAK_XP[0][1]}; un día limpio, +${CLEAN_XP}.`],
     ['Meses cerrados', parts.closings, `Hábitos: ${pair('habits')}. Finanzas: ${pair('finance')}.`],
     ['Metas a tiempo', parts.goals, `Los ${REWARD} puntos de cada meta, sin sumarse aparte. Hasta ${GOALS_PER_MONTH} al mes, cumplidas ${GOAL_DAYS} días o más después de crearlas.`],
-    ['Insignias', parts.badges, '+250 cada una; Año de hierro, +500.'],
+    ['Insignias', parts.badges, '+250 cada una; Año de hierro, +500; las de deportes, hobbys y estudio (salvo Gym bro y Lector habitual), +50.'],
   ]
   return (
     <Drawer title="De dónde sale tu XP">
@@ -201,7 +212,7 @@ function Badge({ b }) {
     <li className="card flex gap-4 px-4 py-4">
       <BadgeMedal id={b.id} won={!!b.on} />
       <div className="min-w-0 flex-1 space-y-1">
-        <h3 className="text-sm font-medium">{b.name}</h3>
+        <h4 className="text-sm font-medium">{b.name}</h4>
         <p className="text-xs muted">{b.how}</p>
         {b.on ? <p className="text-xs font-medium text-ok">Ganada el {fmtOnce(b.on)}</p> : (
           <>

@@ -2,12 +2,13 @@ import { useState } from 'react'
 import { Plus, RefreshCw } from 'lucide-react'
 import HoldToDeleteButton from '../HoldToDeleteButton.jsx'
 import { Bar } from './BudgetSummary.jsx'
-import { Segmented, Switch, selectCls } from './Modal.jsx'
+import { Segmented, Switch } from './Modal.jsx'
+import Select from '../Select.jsx'
 import { CloseModal, InvestmentModal, PriceModal, currencyCodes } from './InvestmentModals.jsx'
 import Outcome from './Outcome.jsx'
 import { rowAction } from '../Menu.jsx'
 import { usePrices } from '../../lib/usePrices.js'
-import { ASSET_TYPES, METALS, exchange, portfolio, position, rateNow, recoveryText, resultText, scaledText, verdictText } from '../../lib/investments.js'
+import { ASSET_TYPES, METALS, exchange, portfolio, position, rateNow, recoveryText, resultText, scaledText, unitCostText, verdictText } from '../../lib/investments.js'
 import { FAIL_TEXT, PRICE_NOTICE, sourceOf, statusText } from '../../lib/prices.js'
 import { formatMoney } from '../../lib/finance.js'
 import { rateText } from '../../lib/fx.js'
@@ -45,7 +46,7 @@ export default function Investments({ invest, finance, today, onReturn, onRates,
     <div className="space-y-5">
       {!items.length ? (
         <div className="empty">
-          <p>Anota lo que invertiste en cripto, oro, acciones o un proyecto propio. Cada retorno que registres como ingreso extra muestra cuánto falta para recuperarlo, y al terminarla ves si hubo ganancia o pérdida.</p>
+          <p>Anota lo que invertiste en cripto, oro, acciones, mercadería para revender o un proyecto propio. Cada retorno que registres como ingreso extra muestra cuánto falta para recuperarlo, y al terminarla ves si hubo ganancia o pérdida.</p>
           <button type="button" onClick={add} className="mt-4 inline-flex items-center gap-1.5 rounded-lg btn-primary px-3 py-2 text-sm font-medium"><Plus size={16} />Añadir inversión</button>
         </div>
       ) : (
@@ -60,13 +61,10 @@ export default function Investments({ invest, finance, today, onReturn, onRates,
           {view === 'list' && (
             <>
               <Prices prices={prices} />
-              <label className="flex flex-wrap items-center gap-2 text-xs muted">
-                Ver todas en
-                <select className={`${selectCls} !w-auto`} value={common} onChange={(e) => e.target.value && run(invest.display(null, e.target.value))}>
-                  {!common && <option value="">Cada una en la suya</option>}
-                  {currencyCodes(finance.currency, common).map((c) => <option key={c} value={c}>{c}</option>)}
-                </select>
-              </label>
+              <div className="flex flex-wrap items-center gap-2 text-xs">
+                <span className="muted">Ver todas en</span>
+                <Select label="Ver todas en" className={common ? 'w-24' : 'w-52'} value={common} onChange={(c) => c && run(invest.display(null, c))} options={[...(common ? [] : [['', 'Cada una en la suya']]), ...currencyCodes(finance.currency, common).map((c) => [c, c])]} />
+              </div>
             </>
           )}
           {error && <p className="text-sm text-danger" role="alert">{error}</p>}
@@ -170,6 +168,7 @@ function Card({ inv, p, finance, prices, invest, run, onRates, onReturn, open })
   const value = p.value == null ? null : formatMoney(shown === quote.currency ? p.native : conv(p.value), shown)
   const failed = prices.failed[`${inv.assetType}:${inv.symbol}`]
   const per = quote?.per === 'total' ? 'valor total' : inv.assetType === 'gold' ? 'por onza' : 'por unidad'
+  const each = unitCostText(conv(p.cost), inv.quantity, shown, inv)
   const notes = [shown !== p.currency && rateNote(finance, shown), p.value != null && quote.currency !== shown && rateNote(finance, quote.currency)].filter(Boolean)
   const link = (label, onClick) => <button type="button" className="text-accent hover:underline" onClick={onClick}>{label}</button>
 
@@ -195,6 +194,7 @@ function Card({ inv, p, finance, prices, invest, run, onRates, onReturn, open })
 
       <dl className="grid grid-cols-2 gap-3">
         <Figure label="Costo" value={money(p.cost)} note={inv.buyCurrency !== shown ? `pagado: ${formatMoney(inv.costBasis, inv.buyCurrency)}` : ''} />
+        {each && <Figure label="Costo unitario" value={each} />}
         <Figure label="Capital recuperado" value={money(p.returned)} note={closed ? 'incluye la venta' : `${p.progress} %`} />
         {!closed && <Figure label="Valor actual" value={value ?? (p.mismatch ? 'No se suma' : 'Sin valor')} />}
         {!closed && !p.partial && <Figure label="Resultado total estimado" value={`${view.pnl > 0 ? '+' : ''}${formatMoney(view.pnl, shown)}`} />}
@@ -215,12 +215,10 @@ function Card({ inv, p, finance, prices, invest, run, onRates, onReturn, open })
       {!can && <p className="text-xs text-warn">Se muestra en {p.currency}: falta el tipo de cambio de {wanted}. {link('Añadir en Tipos de cambio', onRates)}</p>}
       {notes.map((n) => <p key={n} className="text-xs muted tabular-nums">Convertido con {n}</p>)}
 
-      <label className="flex items-center gap-2 text-xs muted">
-        Moneda de consulta
-        <select className={`${selectCls} !w-auto`} value={wanted} onChange={(e) => run(invest.display(inv.id, e.target.value))}>
-          {currencyCodes(finance.currency, wanted).map((c) => <option key={c} value={c}>{c}</option>)}
-        </select>
-      </label>
+      <div className="flex items-center gap-2 text-xs">
+        <span className="muted">Moneda de consulta</span>
+        <Select label={`Moneda de consulta de ${inv.name}`} className="w-24" value={wanted} onChange={(c) => run(invest.display(inv.id, c))} options={currencyCodes(finance.currency, wanted).map((c) => [c, c])} />
+      </div>
 
       <div className="flex flex-wrap items-center gap-1 border-t border-slate-200 pt-2 dark:border-ink-700">
         {!closed && <button type="button" className={rowAction} onClick={() => onReturn(inv)}>Registrar retorno</button>}
