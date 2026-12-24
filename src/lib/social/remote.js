@@ -4,6 +4,7 @@ import { classify } from '../cloud/remote.js'
 import { baseStats, isFileName, isMediaPath, readCard, sameStats } from './card.js'
 import { bytesOf, safeMedia } from './media.js'
 import { isUsername } from './username.js'
+import { tr } from '../i18n.js'
 
 export const BUCKET = 'perfiles'
 const TABLE = 'public_profiles'
@@ -90,14 +91,14 @@ export function createSocial(client) {
 }
 
 const TEXT = {
-  network: 'No se pudo conectar. Revisa tu conexión y prueba de nuevo.',
-  auth: 'La nube no reconoce tu sesión. Cierra sesión y vuelve a entrar.',
-  setup: 'Falta configurar esta parte en el servidor.',
-  taken: 'Ese nombre no está disponible.', reserved: 'Ese nombre no está disponible.',
-  limit: 'Cambiaste de nombre varias veces hace poco. Usa uno de los que ya tuviste o espera hasta 90 días.',
-  size: 'El servidor no aceptó esos datos: puede que falte volver a ejecutar supabase/schema.sql.',
-  upload: 'El servidor no aceptó la imagen. Prueba con otra.',
-  gone: 'Tu perfil público ya no existe: se quitó desde otro dispositivo.',
-  invalid: 'Ese nombre no es válido.',
+  get network() { return tr('No se pudo conectar. Revisa tu conexión y prueba de nuevo.') },
+  get auth() { return tr('La nube no reconoce tu sesión. Cierra sesión y vuelve a entrar.') },
+  get setup() { return tr('Falta configurar esta parte en el servidor.') },
+  get taken() { return tr('Ese nombre no está disponible.') }, get reserved() { return tr('Ese nombre no está disponible.') },
+  get limit() { return tr('Cambiaste de nombre varias veces hace poco. Usa uno de los que ya tuviste o espera hasta 90 días.') },
+  get size() { return tr('El servidor no aceptó esos datos: puede que falte volver a ejecutar supabase/schema.sql.') },
+  get upload() { return tr('El servidor no aceptó la imagen. Prueba con otra.') },
+  get gone() { return tr('Tu perfil público ya no existe: se quitó desde otro dispositivo.') },
+  get invalid() { return tr('Ese nombre no es válido.') },
 }
-export const socialError = (e) => TEXT[e?.kind] || 'No se pudo completar. Prueba de nuevo.'
+export const socialError = (e) => TEXT[e?.kind] || tr('No se pudo completar. Prueba de nuevo.')

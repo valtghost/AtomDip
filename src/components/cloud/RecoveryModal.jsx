@@ -4,6 +4,7 @@ import Modal from '../finance/Modal.jsx'
 import PasswordField from './PasswordField.jsx'
 import PasswordRules from './PasswordRules.jsx'
 import { plainBtn, primaryBtn } from './status.js'
+import { tr } from '../../lib/i18n.js'
 
 // Contraseña nueva, al llegar desde el enlace de recuperación. Hasta terminar no se sincroniza nada.
 export default function RecoveryModal({ cloud }) {
@@ -24,17 +25,17 @@ export default function RecoveryModal({ cloud }) {
   const cancel = () => { if (!busy) cloud.signOut() }
   return (
     <div data-cloud>
-      <Modal title="Elige una contraseña nueva" onClose={cancel} onSubmit={submit}>
-        {cloud.user?.email && <p className="text-sm muted">Cuenta: {cloud.user.email}</p>}
+      <Modal title={tr('Elige una contraseña nueva')} onClose={cancel} onSubmit={submit}>
+        {cloud.user?.email && <p className="text-sm muted">{tr('Cuenta: {email}', { email: cloud.user.email })}</p>}
         <input type="email" autoComplete="username" value={cloud.user?.email || ''} readOnly hidden />
-        <PasswordField label="Contraseña nueva" aria-describedby="password-rules" value={password} onChange={setPassword} autoComplete="new-password" autoFocus />
+        <PasswordField label={tr('Contraseña nueva')} aria-describedby="password-rules" value={password} onChange={setPassword} autoComplete="new-password" autoFocus />
         <PasswordRules id="password-rules" password={password} />
-        <PasswordField label="Repítela" value={repeat} onChange={setRepeat} autoComplete="new-password" />
+        <PasswordField label={tr('Repítela')} value={repeat} onChange={setRepeat} autoComplete="new-password" />
         {error && <p className="text-sm text-danger" role="alert">{error}</p>}
-        <p className="text-xs muted">Se cerrará la sesión en tus otros dispositivos.</p>
+        <p className="text-xs muted">{tr('Se cerrará la sesión en tus otros dispositivos.')}</p>
         <div className="flex justify-end gap-2">
-          <button type="button" onClick={cancel} disabled={busy} className={plainBtn}>Cancelar y salir</button>
-          <button type="submit" disabled={busy} className={primaryBtn}>{busy ? 'Guardando…' : 'Guardar contraseña'}</button>
+          <button type="button" onClick={cancel} disabled={busy} className={plainBtn}>{tr('Cancelar y salir')}</button>
+          <button type="submit" disabled={busy} className={primaryBtn}>{busy ? tr('Guardando…') : tr('Guardar contraseña')}</button>
         </div>
       </Modal>
     </div>

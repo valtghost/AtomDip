@@ -9,6 +9,7 @@
 //     payments: [{ id, date, amount, fx? }], lo que se abonó a cada deuda (debts.js) }
 import { isValidKey } from './dates.js'
 import { cleanTag } from './tags.js'
+import { m, opts } from './i18n.js'
 
 // Id de la inversión a la que apunta un ingreso extra (investmentId).
 export const isLink = (x) => typeof x === 'string' && /^[\w.-]{1,80}$/.test(x)
@@ -16,7 +17,7 @@ export const isLink = (x) => typeof x === 'string' && /^[\w.-]{1,80}$/.test(x)
 // Dentro del bloque Ahorro / Inversión, un gasto puede decir qué fue (subtype) y a qué se vincula: una meta de ahorro (goalId) o
 // una inversión (investmentId). Las dos cosas son opcionales: lo que no trae subtipo se queda sin él, no se adivina. Fuera del
 // bloque, o si es el abono a una deuda, no hay ninguna. -> { subtype?, goalId?, investmentId? }, solo lo válido.
-export const SUBTYPES = [['savings', 'Ahorro'], ['investment', 'Inversión']]
+export const SUBTYPES = opts([['savings', m('Ahorro')], ['investment', m('Inversión')]])
 const isGoalId = (x) => typeof x === 'string' && /^meta\.[\w.-]{1,95}$/.test(x)
 export function savingLink({ block, debtId, subtype, goalId, investmentId }) {
   if (block !== 'savings' || isLink(debtId)) return {}

@@ -44,11 +44,14 @@ import { startOf } from './timeline.js'
 import { tagKey } from './tags.js'
 import { validateData } from './useStore.js'
 import { buildSummary, purgeFrom } from './years.js'
+import { tr } from './i18n.js'
 
 const UNKNOWN = '2000-01-01' // createdAt que useStore pone cuando falta
 const MAX_MONTHS = 600
 
-export const confirmText = (year) => `BORRAR ${year}`
+export const confirmText = (year) => tr('BORRAR {year}', { year })
+// Vale la frase que se enseña y, en cualquier idioma, la española.
+export const confirms = (year, text) => [confirmText(year), `BORRAR ${year}`].includes(String(text || '').trim())
 
 // ---------- Qué se borra ----------
 
@@ -127,16 +130,16 @@ export const trimFinance = (f, mark) => validateFinance({ ...f, ...drop(f, mark.
 // Lee el archivo descargado y comprueba que contiene, idéntico, todo lo que se borraría. Lanza Error legible.
 // -> { data, finance } validados
 export function checkYearFile(text, doc, year) {
-  const bad = (m) => new Error(`${m} No se borró nada.`)
+  const bad = (m) => new Error(tr('{m} No se borró nada.', { m }))
   let raw
-  try { raw = JSON.parse(text) } catch { throw bad('Ese archivo no se puede leer: puede estar incompleto.') }
-  if (!raw || raw.app !== 'atomdip' || raw.annual?.year !== year) throw bad(`Ese no es el archivo anual de ${year}.`)
+  try { raw = JSON.parse(text) } catch { throw bad(tr('Ese archivo no se puede leer: puede estar incompleto.')) }
+  if (!raw || raw.app !== 'atomdip' || raw.annual?.year !== year) throw bad(tr('Ese no es el archivo anual de {year}.', { year }))
   let data
   let finance
-  try { data = validateData(raw); finance = validateFinance(raw.finance) } catch { throw bad('El archivo está dañado.') }
+  try { data = validateData(raw); finance = validateFinance(raw.finance) } catch { throw bad(tr('El archivo está dañado.')) }
   const cut = cutsOf(doc.stats, year)
   const same = stable(habitHistory(data, cut.habits)) === stable(habitHistory(doc.habits, cut.habits)) && stable(financeHistory(finance, cut.finance)) === stable(financeHistory(doc.finance, cut.finance))
-  if (!same) throw bad('Tus datos cambiaron desde que descargaste ese archivo. Descárgalo otra vez y vuelve a elegirlo.')
+  if (!same) throw bad(tr('Tus datos cambiaron desde que descargaste ese archivo. Descárgalo otra vez y vuelve a elegirlo.'))
   return { data, finance }
 }
 
@@ -145,10 +148,10 @@ export function checkYearFile(text, doc, year) {
 // file: texto del archivo leído del disco · confirm: lo que escribió el usuario. -> documento nuevo, o Error.
 export function purgeYear(doc, { year, today, file, confirm, now = Date.now() }) {
   const s = purgeStatus(doc, year, today)
-  if (!s.open) throw new Error(`El detalle de ${year} se puede borrar desde el 6 de enero de ${year + 1}.`)
-  if (s.empty) throw new Error(`No queda detalle de ${year} que borrar.`)
-  if (!s.ok) throw new Error('Antes hay que cerrar todos los meses pendientes, en Hábitos y en Finanzas.')
-  if (String(confirm || '').trim() !== confirmText(year)) throw new Error(`Escribe «${confirmText(year)}» para confirmar.`)
+  if (!s.open) throw new Error(tr('El detalle de {year} se puede borrar desde el 6 de enero de {year2}.', { year, year2: year + 1 }))
+  if (s.empty) throw new Error(tr('No queda detalle de {year} que borrar.', { year }))
+  if (!s.ok) throw new Error(tr('Antes hay que cerrar todos los meses pendientes, en Hábitos y en Finanzas.'))
+  if (!confirms(year, confirm)) throw new Error(tr('Escribe «{year}» para confirmar.', { year: confirmText(year) }))
   checkYearFile(file, doc, year)
 
   const { habits: h, finance: f, stats, goals } = doc
@@ -226,10 +229,10 @@ export function restoreYear(doc, text) {
   let raw
   let data
   let finance
-  try { raw = JSON.parse(text); data = validateData(raw); finance = validateFinance(raw.finance) } catch { throw new Error('Ese archivo no se puede leer.') }
+  try { raw = JSON.parse(text); data = validateData(raw); finance = validateFinance(raw.finance) } catch { throw new Error(tr('Ese archivo no se puede leer.')) }
   const [h, f] = [doc.habits.purged, doc.finance.purged]
-  if (!h || !f) throw new Error('No hay ningún año borrado que recuperar.')
-  if (digestOf(habitHistory(data, h.to)) !== h.digest || digestOf(financeHistory(finance, f.to)) !== f.digest) throw new Error('Ese archivo no es el del último año borrado, o fue modificado. No se cambió nada.')
+  if (!h || !f) throw new Error(tr('No hay ningún año borrado que recuperar.'))
+  if (digestOf(habitHistory(data, h.to)) !== h.digest || digestOf(financeHistory(finance, f.to)) !== f.digest) throw new Error(tr('Ese archivo no es el del último año borrado, o fue modificado. No se cambió nada.'))
   return { ...doc, habits: untrimHabits(doc.habits, data), finance: untrimFinance(doc.finance, finance) }
 }
 

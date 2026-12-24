@@ -7,6 +7,7 @@
 //   { status: 'paused',  duration, day, left }          left: ms que faltan
 //   { status: 'done',    duration, day, endedAt, late, ack }   late: venció sin que la app pudiera avisar
 import { isValidKey, toKey } from './dates.js'
+import { tr } from './i18n.js'
 
 export const TIMERS_KEY = 'atomdip:timers:v1'
 export const MAX_TIMER = 24 * 3600 - 1 // 23 h 59 min 59 s
@@ -24,7 +25,7 @@ export function fmtClock(total) {
 // 5400 -> «1 h 30 min» · 90 -> «1 min 30 s»
 export function fmtDuration(total) {
   const { h, m, s } = splitTime(total)
-  return [h && `${h} h`, m && `${m} min`, s && `${s} s`].filter(Boolean).join(' ') || '0 s'
+  return [h && `${h} h`, m && tr('{m} min', { m }), s && `${s} s`].filter(Boolean).join(' ') || '0 s'
 }
 
 export const leftMs = (run, now) => (run.status === 'running' ? Math.min(run.duration * 1000, Math.max(0, run.endsAt - now)) : run.status === 'paused' ? run.left : 0)

@@ -5,7 +5,7 @@ import DayTimeline from './DayTimeline.jsx'
 import Menu, { MenuChoice } from './Menu.jsx'
 import QuitList from './QuitList.jsx'
 import { FinanceDayList, FinanceLines, FinanceMarks } from './CalendarFinance.jsx'
-import { DAY_LABELS, addDays, fmtLong, fmtMonth, fmtShort, isSameDay, monthGrid, toKey, weekDays } from '../lib/dates.js'
+import { addDays, dayLetter, fmtLong, fmtMonth, fmtShort, isSameDay, monthGrid, toKey, weekDays } from '../lib/dates.js'
 import { colorOf, colorText, NO_HABITS } from '../lib/habits.js'
 import { isFolder } from '../lib/folders.js'
 import { scheduledOn } from '../lib/timeline.js'
@@ -15,6 +15,7 @@ import { timeOf } from '../lib/times.js'
 import { useToday } from '../lib/useToday.js'
 import { useFmtTime } from '../lib/useTime.js'
 import PillGroup from './SlidingPill.jsx'
+import { tr, langOf } from '../lib/i18n.js'
 
 const FILTER_KEY = 'atomdip:calendar-filter' // preferencia de vista, aparte de los datos
 const readFilter = () => {
@@ -46,15 +47,15 @@ export default function CalendarView({ purgedTo = '', yearArchive, habits, archi
 
   const days = useMemo(
     () => (mode === 'month' ? monthGrid(cursor.getFullYear(), cursor.getMonth()) : weekDays(cursor)),
-    [mode, cursor]
+    [mode, cursor, langOf()]
   )
 
-  const finByDay = useMemo(() => financeByDay(finance, { from: toKey(days[0]), to: toKey(days[days.length - 1]), today: todayKey, debts }), [finance, debts, days, todayKey])
+  const finByDay = useMemo(() => financeByDay(finance, { from: toKey(days[0]), to: toKey(days[days.length - 1]), today: todayKey, debts }), [finance, debts, days, todayKey, langOf()])
   // El día elegido puede quedar fuera de la rejilla al cambiar de mes: se calcula aparte.
   const selFinance = useMemo(() => {
     const k = toKey(selected)
     return financeByDay(finance, { from: k, to: k, today: todayKey, debts }).get(k) || []
-  }, [finance, debts, selected, todayKey])
+  }, [finance, debts, selected, todayKey, langOf()])
 
   // Al elegir otro día, su detalle empieza desde arriba; la semana estrecha arranca en hoy.
   const gridRef = useRef(null)
@@ -101,28 +102,28 @@ export default function CalendarView({ purgedTo = '', yearArchive, habits, archi
         {/* pastillas deslizantes (SlidingPill) */}
         <div className="order-last flex w-full items-center justify-between gap-2 lg:w-auto">
           <PillGroup index={mode === 'month' ? 0 : 1} pillClassName="rounded-md pill-on" className={SEG_CLS}>
-            {[['month', 'Mes'], ['week', 'Semana']].map(([k, l]) => (
+            {[['month', tr('Mes')], ['week', tr('Semana')]].map(([k, l]) => (
               <button key={k} onClick={() => setMode(k)} className={segBtn(mode === k)}>{l}</button>
             ))}
           </PillGroup>
-          <Menu label={`Mostrar en el calendario: ${filterLabel}`} title="Qué mostrar" className="inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2.5 text-sm muted hover:bg-slate-100 dark:hover:bg-ink-700" icon={<><ListFilter size={16} aria-hidden="true" />{filterLabel}</>}>
-            {(close) => <MenuChoice label="Mostrar" options={CALENDAR_FILTERS} value={filter} onChange={(k) => { chooseFilter(k); close() }} />}
+          <Menu label={tr('Mostrar en el calendario: {filterLabel}', { filterLabel })} title={tr('Qué mostrar')} className="inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2.5 text-sm muted hover:bg-slate-100 dark:hover:bg-ink-700" icon={<><ListFilter size={16} aria-hidden="true" />{filterLabel}</>}>
+            {(close) => <MenuChoice label={tr('Mostrar')} options={CALENDAR_FILTERS} value={filter} onChange={(k) => { chooseFilter(k); close() }} />}
           </Menu>
         </div>
         <div className="flex items-center gap-1 sm:gap-2">
-          <button className="icon-btn" onClick={() => move(-1)} aria-label="Anterior"><ChevronLeft size={18} /></button>
-          <button className="rounded-lg px-2.5 py-1.5 text-sm muted hover:bg-slate-100 dark:hover:bg-ink-700" onClick={goToday}>Hoy</button>
-          <button className="icon-btn" onClick={() => move(1)} aria-label="Siguiente"><ChevronRight size={18} /></button>
+          <button className="icon-btn" onClick={() => move(-1)} aria-label={tr('Anterior')}><ChevronLeft size={18} /></button>
+          <button className="rounded-lg px-2.5 py-1.5 text-sm muted hover:bg-slate-100 dark:hover:bg-ink-700" onClick={goToday}>{tr('Hoy')}</button>
+          <button className="icon-btn" onClick={() => move(1)} aria-label={tr('Siguiente')}><ChevronRight size={18} /></button>
         </div>
       </div>
 
       {/* Desde lg, calendario y panel se desplazan por dentro si no caben en la ventana; al llegar a su tope sigue la página. Debajo de lg
           no hay altura máxima: todo va en el desplazamiento de la página. La semana, en pantallas estrechas, se desliza a los lados. */}
-      <div ref={gridRef} tabIndex={mode === 'week' ? 0 : undefined} role={mode === 'week' ? 'region' : undefined} aria-label={mode === 'week' ? 'Semana' : undefined}
+      <div ref={gridRef} tabIndex={mode === 'week' ? 0 : undefined} role={mode === 'week' ? 'region' : undefined} aria-label={mode === 'week' ? tr('Semana') : undefined}
         className="card calendar-scroll p-2 sm:p-3 lg:col-start-1 lg:row-start-2">
        <div className={mode === 'week' ? 'min-w-[38rem] sm:min-w-0' : ''}>
         <div className="calendar-days mb-1 grid grid-cols-7 bg-white text-center text-xs muted dark:bg-ink-900">
-          {DAY_LABELS.map((l) => <div key={l} className="py-1.5">{l}</div>)}
+          {[0, 1, 2, 3, 4, 5, 6].map((i) => <div key={i} className="py-1.5">{dayLetter(i)}</div>)}
         </div>
         {/* imán: en la rejilla (42 celdas juntas) se atenúa para que las celdas vecinas no se pisen */}
         <div className="grid grid-cols-7 gap-1" style={{ '--magnet-strength': 0.6 }}>
@@ -171,8 +172,8 @@ export default function CalendarView({ purgedTo = '', yearArchive, habits, archi
                     {fins.length > 0 && <FinanceLines items={fins} amounts currency={finance.currency} className="flex" />}
                   </>
                 )}
-                {fins.length > 0 && <span className="sr-only">Finanzas: {fins.map((x) => x.name).join(', ')}</span>}
-                {archived && <span className="sr-only">Archivado</span>}
+                {fins.length > 0 && <span className="sr-only">{tr('Finanzas: {x}', { x: fins.map((x) => x.name).join(', ') })}</span>}
+                {archived && <span className="sr-only">{tr('Archivado')}</span>}
               </button>
             )
           })}
@@ -182,19 +183,19 @@ export default function CalendarView({ purgedTo = '', yearArchive, habits, archi
 
       <div ref={sideRef} className="calendar-side space-y-3 lg:sticky lg:top-6 lg:col-start-2 lg:row-start-2">
         <h2 className="section-title">{fmtLong(selected)}</h2>
-        {withHabits && habitsGone && <div className="empty">Hábitos: {selKey <= purgedTo ? 'el detalle de este año se borró' : 'año archivado'}. El resumen está en Estadísticas › Año{selKey > purgedTo && ', donde también puedes reabrirlo'}.</div>}
+        {withHabits && habitsGone && <div className="empty">{selKey <= purgedTo ? selKey > purgedTo ? tr('Hábitos: el detalle de este año se borró. El resumen está en Estadísticas › Año, donde también puedes reabrirlo.') : tr('Hábitos: el detalle de este año se borró. El resumen está en Estadísticas › Año.') : selKey > purgedTo ? tr('Hábitos: año archivado. El resumen está en Estadísticas › Año, donde también puedes reabrirlo.') : tr('Hábitos: año archivado. El resumen está en Estadísticas › Año.')}</div>}
         {withHabits && !habitsGone && (
           <>
             {selKey === todayKey && <DayTimeline habits={selList} date={selected} isDone={isDone} />}
-            <h3 className="text-xs font-medium muted">Hábitos</h3>
-            {(selList.length > 0 || !selQuits.length) && <HabitList habits={selList} date={selected} isDone={isDone} onToggle={onToggle} timers={timers} empty={habits.length ? 'Sin hábitos este día.' : NO_HABITS} />}
+            <h3 className="text-xs font-medium muted">{tr('Hábitos')}</h3>
+            {(selList.length > 0 || !selQuits.length) && <HabitList habits={selList} date={selected} isDone={isDone} onToggle={onToggle} timers={timers} empty={habits.length ? tr('Sin hábitos este día.') : tr(NO_HABITS)} />}
             <QuitList quits={selQuits} rows={quitRows} dayKey={selKey} today={todayKey} date={selected} onSlip={onSlip} />
           </>
         )}
         {withFinance && (
           <>
-            <h3 className={`text-xs font-medium muted ${withHabits ? 'pt-3' : ''}`}>Finanzas</h3>
-            {moneyGone ? <div className="empty">{selKey <= moneyCut ? 'El detalle de este año se borró' : 'Año archivado'}. El resumen está en Estadísticas › Año.</div> : <FinanceDayList items={selFinance} currency={finance.currency} onOpen={onOpenFinance} />}
+            <h3 className={`text-xs font-medium muted ${withHabits ? 'pt-3' : ''}`}>{tr('Finanzas')}</h3>
+            {moneyGone ? <div className="empty">{selKey <= moneyCut ? tr('El detalle de este año se borró. El resumen está en Estadísticas › Año.') : tr('Año archivado. El resumen está en Estadísticas › Año.')}</div> : <FinanceDayList items={selFinance} currency={finance.currency} onOpen={onOpenFinance} />}
           </>
         )}
       </div>

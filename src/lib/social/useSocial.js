@@ -5,6 +5,7 @@ import { chooseMedia } from './own.js'
 import { createSocial, socialError } from './remote.js'
 import { CLEARED, dropMedia, FLAG, readMedia, saveMedia } from './store.js'
 import { makePhoto } from '../photo.js'
+import { tr } from '../i18n.js'
 
 const SAVE_AFTER = 4000
 const flag = () => { try { return localStorage.getItem(FLAG) } catch { return null } }
@@ -36,7 +37,7 @@ export function useSocial({ cloud, profile, stats, open }) {
   // fn(api, uid) -> { ok, data } | { ok: false, error }. Si la cuenta cambia mientras tanto, el resultado se descarta.
   const run = useCallback(async (fn) => {
     const id = live.current.uid
-    if (!id || !cloud.client) return { ok: false, error: 'Inicia sesión para usar esta parte.' }
+    if (!id || !cloud.client) return { ok: false, error: tr('Inicia sesión para usar esta parte.') }
     try {
       const data = await fn(createSocial(await cloud.client()), id)
       return live.current.uid === id ? { ok: true, data } : { ok: false, error: '' }
@@ -91,7 +92,7 @@ export function useSocial({ cloud, profile, stats, open }) {
     busy.current = true
     run(async (api, id) => { const name = blob ? await fileNameOf(blob) : ''; return { name, me: await api.setMedia(id, me, next.id, name, blob) } }).then(async (r) => {
       busy.current = false
-      if (!r.ok) { if (r.error) setMediaError(`La imagen está guardada aquí, pero no se publicó: ${r.error}`); return }
+      if (!r.ok) { if (r.error) setMediaError(tr('La imagen está guardada aquí, pero no se publicó: {error}', { error: r.error })); return }
       setMediaError('')
       if (live.current.recs[next.id]?.at === next.at) await keep({ ...next, file: r.data.name, pending: false }).catch(() => {})
       patch({ me: r.data.me })
@@ -124,9 +125,9 @@ export function useSocial({ cloud, profile, stats, open }) {
   const pick = async (kind, file) => {
     setMediaError('')
     try {
-      if (!file?.size) throw new Error('Ese archivo está vacío.')
+      if (!file?.size) throw new Error(tr('Ese archivo está vacío.'))
       const gif = isGif(new Uint8Array(await file.slice(0, 6).arrayBuffer()))
-      if (gif && file.size > 5 * MAX_FILE) throw new Error('Ese GIF pesa demasiado. Elige uno más ligero.')
+      if (gif && file.size > 5 * MAX_FILE) throw new Error(tr('Ese GIF pesa demasiado. Elige uno más ligero.'))
       const blob = gif ? gifBlob(await bytesOf(file), kind) : kind === 'banner' ? await bannerBlob(file) : null
       let at = 0
       if (kind === 'avatar') {
@@ -177,7 +178,7 @@ export function useSocial({ cloud, profile, stats, open }) {
       if (r.ok) return setClaim({ uid })
       const mineNow = await run((api, id) => api.mine(id)) // quizá lo creó otra pestaña
       if (mineNow.ok && mineNow.data) { patch({ me: mineNow.data }); return setClaim({ uid }) }
-      setClaim({ uid, name, error: r.kind === 'taken' || r.kind === 'reserved' ? `@${name} ya no está disponible. Tu cuenta está creada: elige otro.` : `No se pudo crear @${name}. ${r.error} Prueba otra vez.` })
+      setClaim({ uid, name, error: r.kind === 'taken' || r.kind === 'reserved' ? tr('@{name} ya no está disponible. Tu cuenta está creada: elige otro.', { name }) : tr('No se pudo crear @{name}. {error} Prueba otra vez.', { name, error: r.error }) })
     })()
   }, [asking, synced, current.status, me, uid]) // eslint-disable-line react-hooks/exhaustive-deps
   const rename = async (name) => { const r = await run((api, id) => api.rename(id, name)); if (r.ok) patch({ me: r.data }); return r }
@@ -196,7 +197,7 @@ export function useSocial({ cloud, profile, stats, open }) {
   const add = async (name) => {
     const r = await run(async (api) => { const out = await api.add(name); if (out === 'ok') await refresh(api); return out })
     if (!r.ok || r.data === 'ok') return r
-    return { ok: false, error: { missing: 'Ese perfil ya no existe.', self: 'Ese perfil es el tuyo.', limit: 'Llegaste al máximo de 100 socios. Elimina alguno para agregar otro.' }[r.data] || 'No se pudo agregar.' }
+    return { ok: false, error: { missing: tr('Ese perfil ya no existe.'), self: tr('Ese perfil es el tuyo.'), limit: tr('Llegaste al máximo de 100 socios. Elimina alguno para agregar otro.') }[r.data] || tr('No se pudo agregar.') }
   }
   const drop = (name) => run(async (api) => { await api.remove(name); await refresh(api) })
 

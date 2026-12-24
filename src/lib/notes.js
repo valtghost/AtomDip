@@ -19,17 +19,18 @@ import { uid } from './habits.js'
 import { mergeById, stampsOf } from './merge.js'
 import { cleanTag, tagKey } from './tags.js'
 import { redactKeys } from './dipas/providers/config.js'
+import { m, tr, locale } from './i18n.js'
 
-export const PRIVACY = 'Tus notas y tu diario no están cifradas: se guardan en este navegador y, si inicias sesión, también en tu cuenta, donde quien administra AtomDip podría leerlos. No escribas aquí contraseñas, PIN ni números de tarjeta.'
-export const NOTES_AI = 'Tus notas nunca se envían a Dipas ni a ningún proveedor de IA.'
-export const DIARY_AI = 'Si usas Dipas con IA, tus últimas entradas del diario (hasta 5, de los últimos 7 días) se envían a ese proveedor con cada mensaje para que sus consejos se ajusten a tu semana. En modo Local no sale nada.'
+export const PRIVACY = m('Tus notas y tu diario no están cifradas: se guardan en este navegador y, si inicias sesión, también en tu cuenta, donde quien administra AtomDip podría leerlos. No escribas aquí contraseñas, PIN ni números de tarjeta.')
+export const NOTES_AI = m('Tus notas nunca se envían a Dipas ni a ningún proveedor de IA.')
+export const DIARY_AI = m('Si usas Dipas con IA, tus últimas entradas del diario (hasta 5, de los últimos 7 días) se envían a ese proveedor con cada mensaje para que sus consejos se ajusten a tu semana. En modo Local no sale nada.')
 export const MAX_NOTE_TITLE = 120
 export const MAX_NOTE = 10_000 // caracteres
 export const MAX_NOTES = 300
 export const MAX_LINE = 280 // cada línea del diario
 export const MAX_NOTE_TAGS = 5
 export const MAX_NOTE_TAG = 24
-export const QUESTIONS = { good: '¿Qué hice bien hoy?', adjust: '¿Qué ajusto mañana?' }
+export const QUESTIONS = { get good() { return tr('¿Qué hice bien hoy?') }, get adjust() { return tr('¿Qué ajusto mañana?') } }
 export const NOTES_BYTES = 300_000
 export const JOURNAL_BYTES = 500_000
 const HARD = 3 // al unir versiones, un texto puede pasar de su límite: se admite hasta el triple, sin recortar
@@ -63,7 +64,7 @@ const line = (s) => (typeof s === 'string' ? s.replace(/\s+/g, ' ').trim() : '')
 export function validateNotes(raw) {
   if (raw === undefined || raw === null) return defaultNotes()
   const obj = (x) => x == null || (typeof x === 'object' && !Array.isArray(x))
-  if (typeof raw !== 'object' || Array.isArray(raw) || (raw.notes != null && !Array.isArray(raw.notes)) || !obj(raw.journal)) throw new Error('Las notas no tienen un formato válido.')
+  if (typeof raw !== 'object' || Array.isArray(raw) || (raw.notes != null && !Array.isArray(raw.notes)) || !obj(raw.journal)) throw new Error(tr('Las notas no tienen un formato válido.'))
   const by = new Map()
   for (const x of raw.notes || []) { const n = validateNote(x); if (n && !by.has(n.id)) by.set(n.id, n) }
   const days = Object.keys(raw.journal || {}).sort().map((k) => {
@@ -111,30 +112,30 @@ export const usage = (state) => ({ notes: bytesOf(state.notes) / NOTES_BYTES, jo
 // { id?, title, body, tags: [texto], pinned } · sin id, crea.
 export function saveNote(state, { id, title, body, tags, pinned }, now = Date.now()) {
   const prev = id ? state.notes.find((n) => n.id === id) : null
-  if (id && !prev) throw new Error('Esa nota ya no existe.')
+  if (id && !prev) throw new Error(tr('Esa nota ya no existe.'))
   const clean = { title: String(title ?? prev?.title ?? '').replace(/\s+/g, ' ').trim(), body: String(body ?? prev?.body ?? '') }
-  if (!clean.title && !clean.body.trim()) throw new Error('La nota está vacía.')
-  if (clean.title.length > MAX_NOTE_TITLE) throw new Error(`El título no puede pasar de ${MAX_NOTE_TITLE} caracteres.`)
-  if (clean.body.length > Math.max(MAX_NOTE, prev?.body.length || 0)) throw new Error(`Una nota no puede pasar de ${MAX_NOTE.toLocaleString('es')} caracteres.`)
-  if (tags && new Set(tags.map((t) => tagKey(t)).filter(Boolean)).size > MAX_NOTE_TAGS) throw new Error(`Una nota admite hasta ${MAX_NOTE_TAGS} etiquetas.`)
-  if (!prev && state.notes.length >= MAX_NOTES) throw new Error(`Llegaste a ${MAX_NOTES} notas. Elimina alguna para crear otra.`)
+  if (!clean.title && !clean.body.trim()) throw new Error(tr('La nota está vacía.'))
+  if (clean.title.length > MAX_NOTE_TITLE) throw new Error(tr('El título no puede pasar de {maxNoteTitle} caracteres.', { maxNoteTitle: MAX_NOTE_TITLE }))
+  if (clean.body.length > Math.max(MAX_NOTE, prev?.body.length || 0)) throw new Error(tr('Una nota no puede pasar de {maxNote} caracteres.', { maxNote: MAX_NOTE.toLocaleString(locale()) }))
+  if (tags && new Set(tags.map((t) => tagKey(t)).filter(Boolean)).size > MAX_NOTE_TAGS) throw new Error(tr('Una nota admite hasta {maxNoteTags} etiquetas.', { maxNoteTags: MAX_NOTE_TAGS }))
+  if (!prev && state.notes.length >= MAX_NOTES) throw new Error(tr('Llegaste a {maxNotes} notas. Elimina alguna para crear otra.', { maxNotes: MAX_NOTES }))
   const next = validateNote({ id: prev?.id || uid().replace(/[^\w-]/g, ''), ...clean, tags: tags ?? prev?.tags, pinned: pinned ?? prev?.pinned, createdAt: prev?.createdAt ?? now, at: Math.max(now, (prev?.at || 0) + 1) })
   const notes = prev ? state.notes.map((n) => (n.id === id ? next : n)) : [...state.notes, next]
-  if (bytesOf(notes) > Math.max(NOTES_BYTES, bytesOf(state.notes))) throw new Error('No queda espacio para más notas. Acorta o elimina alguna.')
+  if (bytesOf(notes) > Math.max(NOTES_BYTES, bytesOf(state.notes))) throw new Error(tr('No queda espacio para más notas. Acorta o elimina alguna.'))
   return { ...state, notes }
 }
 export const deleteNote = (state, id) => ({ ...state, notes: state.notes.filter((n) => n.id !== id) })
 
 // Escribe la entrada de `key`, SOLO si es hoy: { good, adjust }, una línea cada una. Las dos vacías: la quita.
 export function saveEntry(state, key, entry, today, now = Date.now()) {
-  if (key !== today) throw new Error('El diario solo se escribe hoy: las entradas pasadas son de solo lectura.')
+  if (key !== today) throw new Error(tr('El diario solo se escribe hoy: las entradas pasadas son de solo lectura.'))
   const prev = state.journal[key]
   const [good, adjust] = [line(entry.good), line(entry.adjust)]
-  if (good.length > Math.max(MAX_LINE, prev?.good.length || 0) || adjust.length > Math.max(MAX_LINE, prev?.adjust.length || 0)) throw new Error(`Cada línea del diario tiene hasta ${MAX_LINE} caracteres.`)
+  if (good.length > Math.max(MAX_LINE, prev?.good.length || 0) || adjust.length > Math.max(MAX_LINE, prev?.adjust.length || 0)) throw new Error(tr('Cada línea del diario tiene hasta {maxLine} caracteres.', { maxLine: MAX_LINE }))
   const { [key]: _old, ...rest } = state.journal
   if (!good && !adjust) return { ...state, journal: rest }
   const journal = { ...rest, [key]: { good, adjust, at: Math.max(now, (prev?.at || 0) + 1) } }
-  if (bytesOf(journal) > Math.max(JOURNAL_BYTES, bytesOf(state.journal))) throw new Error('No queda espacio en el diario. Descarga un respaldo; las entradas pasadas no se borran.')
+  if (bytesOf(journal) > Math.max(JOURNAL_BYTES, bytesOf(state.journal))) throw new Error(tr('No queda espacio en el diario. Descarga un respaldo; las entradas pasadas no se borran.'))
   return { ...state, journal }
 }
 

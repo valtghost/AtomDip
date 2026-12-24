@@ -13,6 +13,7 @@
 //   recaída: 10 por día con recaída · exceso: 5 por cada ocurrencia por encima del límite · máximo: 50 por hábito
 // Creado a mitad de ciclo: el límite se prorratea por los días que quedaban, hacia arriba.
 import { addDays, fromKey, isValidKey, toKey } from './dates.js'
+import { m, tr, trn } from './i18n.js'
 
 export const DEFAULT_LIMIT = 4 // punto de partida editable: ni consejo médico ni cantidad segura
 export const DEFAULT_MAX = 8
@@ -29,9 +30,9 @@ const int = (n, max) => (Number.isInteger(n) && n >= 0 && n <= max ? n : null)
 
 // Motivo por el que un límite no vale, o ''.
 export function limitError(limit, max) {
-  if (!int(max, HARD_MAX)) return `El tope debe ser un número entero de 1 a ${HARD_MAX}.`
-  if (int(limit, HARD_MAX) == null) return 'El límite mensual debe ser un número entero, desde 0.'
-  return limit > max ? `El límite (${limit}) no puede pasar de tu tope (${max}).` : ''
+  if (!int(max, HARD_MAX)) return tr('El tope debe ser un número entero de 1 a {hardMax}.', { hardMax: HARD_MAX })
+  if (int(limit, HARD_MAX) == null) return tr('El límite mensual debe ser un número entero, desde 0.')
+  return limit > max ? tr('El límite ({limit}) no puede pasar de tu tope ({max}).', { limit, max }) : ''
 }
 
 // Campos de un hábito a dejar o moderar, ya válidos ({} si es de construir). Un límite mayor que el tope baja al tope.
@@ -166,9 +167,10 @@ export function quitsOn(habits, archive, slips, key, today) {
   return histories(habits, archive, slips).filter((x) => key >= x.from && (!x.to || key <= x.to)).map((x) => ({ h: versionAt(x, key), n: slipsOn(slips, key, x.id) }))
 }
 
-export const slipWord = (kind, n = 1) => `${kind === 'quit_strict' ? 'recaída' : 'ocurrencia'}${n === 1 ? '' : 's'}`
-export const limitText = (h) => (h.habitKind === 'quit_strict' ? 'Dejar del todo' : `Moderar · hasta ${h.monthlyLimit} al mes (tope ${h.maxMonthlyLimit})`)
-export const CLEAN_NOTE = 'Un día sin registro cuenta como limpio: depende de lo que anotes.'
+// La palabra sola, para componer con su número al lado. En la clave va el plural con «|»: ver pluralForm.
+export const slipWord = (kind, n = 1) => (kind === 'quit_strict' ? trn(n, 'recaída', 'recaídas') : trn(n, 'ocurrencia', 'ocurrencias'))
+export const limitText = (h) => (h.habitKind === 'quit_strict' ? tr('Dejar del todo') : tr('Moderar · hasta {monthlyLimit} al mes (tope {maxMonthlyLimit})', { monthlyLimit: h.monthlyLimit, maxMonthlyLimit: h.maxMonthlyLimit }))
+export const CLEAN_NOTE = m('Un día sin registro cuenta como limpio: depende de lo que anotes.')
 
 // RACHA LIMPIA GENERAL. Días terminados seguidos en los que ningún hábito a dejar tuvo una recaída y ninguno a moderar pasó
 // de su límite. Los días en que no había ninguno de los dos ni suman ni rompen. carry: { streak, best } de un año borrado.

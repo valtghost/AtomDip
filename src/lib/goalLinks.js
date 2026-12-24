@@ -8,6 +8,7 @@ import { addDays, fromKey, toKey } from './dates.js'
 import { CONSTANCY, constancy, goalScore, outcomeOf, PENALTY, REWARD, savingProgress } from './goals.js'
 import { monthName, periodAt, periodStats } from './stats.js'
 import { quitStats } from './quit.js'
+import { tr, trn } from './i18n.js'
 
 export const MISS_DAYS = 7
 const shift = (k, n) => toKey(addDays(fromKey(k), n))
@@ -55,9 +56,8 @@ function misses(g, ctx) {
   })).filter((l) => l.times > 0).sort((a, b) => b.times - a.times)
 }
 
-const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`
 // Lo que cuesta dejarla vencer, siempre con las mismas cifras que aplica goals.js.
-export const stake = (g, stats) => `−${PENALTY} puntos en la nota de ${monthName(periodAt(g.targetDate, stats).month)}${g.type === 'saving' ? ' en Finanzas' : ''} y pierdes los +${REWARD}`
+export const stake = (g, stats) => g.type === 'saving' ? tr('−{penalty} puntos en la nota de {month} en Finanzas y pierdes los +{reward}', { penalty: PENALTY, month: monthName(periodAt(g.targetDate, stats).month), reward: REWARD }) : tr('−{penalty} puntos en la nota de {month} y pierdes los +{reward}', { penalty: PENALTY, month: monthName(periodAt(g.targetDate, stats).month), reward: REWARD })
 const active = (ctx) => ctx.goals.items.filter((g) => g.state === 'open' && !outcomeOf(g, ctx.today)).sort((a, b) => (a.targetDate < b.targetDate ? -1 : a.targetDate > b.targetDate ? 1 : a.id < b.id ? -1 : 1))
 
 // Metas en juego: las activas con algún hábito vinculado que falló hace poco, la más próxima primero.
@@ -67,14 +67,14 @@ export function goalAlerts(ctx) {
     const missed = misses(g, ctx)
     if (!missed.length) return null
     const left = daysLeft(g, ctx.today)
-    const names = missed.slice(0, 2).map((m) => `${quote(m.name)} falló ${plural(m.times, 'vez', 'veces')}`).join(' y ')
-    return { id: g.id, title: g.title, targetDate: g.targetDate, daysLeft: left, misses: missed, text: `${names} en ${MISS_DAYS} días y sostiene tu meta ${quote(g.title)} (${left ? `${left === 1 ? 'queda' : 'quedan'} ${plural(left, 'día', 'días')}` : 'vence hoy'}). Si vence sin cumplirse: ${stake(g, ctx.stats)}.` }
+    const names = missed.slice(0, 2).map((m) => tr('{name} falló {times}', { name: quote(m.name), times: trn(m.times, '{n} vez', '{n} veces') })).join(tr(' y '))
+    return { id: g.id, title: g.title, targetDate: g.targetDate, daysLeft: left, misses: missed, text: left ? trn(left, '{names} en {missDays} días y sostiene tu meta {title} (queda {left}). Si vence sin cumplirse: {g}.', '{names} en {missDays} días y sostiene tu meta {title} (quedan {left}). Si vence sin cumplirse: {g}.', { names, missDays: MISS_DAYS, title: quote(g.title), left: trn(left, '{n} día', '{n} días'), g: stake(g, ctx.stats) }) : tr('{names} en {missDays} días y sostiene tu meta {title} (vence hoy). Si vence sin cumplirse: {g}.', { names, missDays: MISS_DAYS, title: quote(g.title), g: stake(g, ctx.stats) }) }
   }).filter(Boolean)
 }
 
 // Puntos y puntaje de constancia. grade: la nota del ciclo en curso (o null). -> { points, met, failed, open, constancy }
 export const profile = (ctx, grade = null) => ({ ...goalScore(ctx.goals, ctx.today), constancy: constancy(ctx.stats, ctx.goals, ctx.today, grade) })
-export const CONSTANCY_RULE = `Promedio de tus últimos ${CONSTANCY.months} meses cerrados, más ${CONSTANCY.perGoal} por cada meta cumplida a tiempo en el último año (hasta ${CONSTANCY.max}).`
+export const constancyRule = () => tr('Promedio de tus últimos {months} meses cerrados, más {perGoal} por cada meta cumplida a tiempo en el último año (hasta {max}).', { months: CONSTANCY.months, perGoal: CONSTANCY.perGoal, max: CONSTANCY.max })
 
 // Para el contexto de Dipas: las 5 que vencen antes, sin montos.
 const MAX_ACTIVE = 5

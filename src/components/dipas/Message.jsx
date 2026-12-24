@@ -1,6 +1,7 @@
 import { AlertCircle, Globe, Image, Info, Mic, RotateCcw } from 'lucide-react'
 import { hostOf, safeUrl } from '../../lib/dipas/providers/stream.js'
 import { useLook } from '../../lib/useLook.js'
+import { tr } from '../../lib/i18n.js'
 
 const link = 'text-accent underline-offset-2 hover:underline'
 // Indicador sutil al final del texto mientras llega por streaming.
@@ -55,7 +56,7 @@ function Sources({ sources }) {
   if (!list.length) return null
   return (
     <div className="mt-2 border-t border-slate-200 pt-2 dark:border-ink-700">
-      <p className="text-xs muted">Fuentes</p>
+      <p className="text-xs muted">{tr('Fuentes')}</p>
       <ol className="mt-1 list-decimal space-y-0.5 pl-5 text-xs">
         {list.map((s) => {
           const host = hostOf(s.url)
@@ -77,7 +78,7 @@ function Sources({ sources }) {
 function SearchSuggestions({ html }) {
   const { baseMode } = useLook() // el de la app, no el del sistema
   return (
-    <iframe title="Sugerencias de Google Search" sandbox="allow-popups allow-popups-to-escape-sandbox" referrerPolicy="no-referrer"
+    <iframe title={tr('Sugerencias de Google Search')} sandbox="allow-popups allow-popups-to-escape-sandbox" referrerPolicy="no-referrer"
       srcDoc={`<!doctype html><meta charset="utf-8"><meta name="color-scheme" content="${baseMode}"><base target="_blank"><style>html,body{margin:0;background:transparent}</style>${html}`}
       className="mt-2 block h-12 w-full rounded-lg border-0" style={{ colorScheme: baseMode }} />
   )
@@ -88,10 +89,10 @@ export default function Message({ msg, onRetryLocal }) {
     return (
       <div className="flex justify-end">
         <div className="max-w-[85%] whitespace-pre-wrap break-words rounded-2xl rounded-br-md bg-accent/10 px-3.5 py-2 text-sm text-slate-900 dark:text-frost">
-          {msg.web && <span className="mb-0.5 flex items-center gap-1 text-xs muted"><Globe size={12} aria-hidden="true" />Búsqueda web</span>}
-          {msg.attach && <span className="mb-0.5 flex items-center gap-1 text-xs muted">{msg.attach === 'audio' ? <><Mic size={12} aria-hidden="true" />Dictado</> : <><Image size={12} aria-hidden="true" />Foto · no se guarda</>}</span>}
+          {msg.web && <span className="mb-0.5 flex items-center gap-1 text-xs muted"><Globe size={12} aria-hidden="true" />{tr('Búsqueda web')}</span>}
+          {msg.attach && <span className="mb-0.5 flex items-center gap-1 text-xs muted">{msg.attach === 'audio' ? <><Mic size={12} aria-hidden="true" />{tr('Dictado')}</> : <><Image size={12} aria-hidden="true" />{tr('Foto · no se guarda')}</>}</span>}
           {msg.text}
-          {msg.truncated && <span className="mt-1 block text-xs muted">Mensaje recortado por longitud.</span>}
+          {msg.truncated && <span className="mt-1 block text-xs muted">{tr('Mensaje recortado por longitud.')}</span>}
         </div>
       </div>
     )
@@ -107,8 +108,7 @@ export default function Message({ msg, onRetryLocal }) {
           {msg.retryOf && !msg.retryUsed && onRetryLocal && (
             <button type="button" onClick={() => onRetryLocal(msg.id)}
               className="mt-2 flex items-center gap-1.5 rounded-lg border border-danger/40 px-2.5 py-1 text-xs font-medium hover:bg-danger/10">
-              <RotateCcw size={13} />Reintentar en modo local
-            </button>
+              <RotateCcw size={13} />{tr('Reintentar en modo local')}</button>
           )}
         </span>
       </div>
@@ -116,9 +116,9 @@ export default function Message({ msg, onRetryLocal }) {
   }
   return (
     <div className="max-w-[92%] text-sm leading-relaxed">
-      {msg.web && <p className="mb-1 flex items-center gap-1.5 text-xs muted"><Globe size={12} aria-hidden="true" />Desde la web · contenido externo, no verificado por Dipas</p>}
+      {msg.web && <p className="mb-1 flex items-center gap-1.5 text-xs muted"><Globe size={12} aria-hidden="true" />{tr('Desde la web · contenido externo, no verificado por Dipas')}</p>}
       <RichText text={msg.text} cursor={!!msg.streaming} />
-      {msg.interrupted && <p className="mt-1 text-xs muted">Respuesta interrumpida.</p>}
+      {msg.interrupted && <p className="mt-1 text-xs muted">{tr('Respuesta interrumpida.')}</p>}
       {msg.web && !msg.streaming && <Sources sources={msg.sources} />}
       {msg.web && !msg.streaming && msg.searchHtml && <SearchSuggestions html={msg.searchHtml} />}
     </div>

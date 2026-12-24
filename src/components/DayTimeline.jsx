@@ -1,8 +1,9 @@
 import { colorOf } from '../lib/habits.js'
 import { fmtSpan, nextUp, timeline, minutesOf } from '../lib/times.js'
 import { useFmtTime, useNow } from '../lib/useTime.js'
+import { tr } from '../lib/i18n.js'
 
-const leftText = (r) => (r.done ? 'hecho' : r.past ? 'ya pasó' : r.left === 0 ? 'ahora' : `en ${fmtSpan(r.left)}`)
+const leftText = (r) => (r.done ? tr('hecho') : r.past ? tr('ya pasó') : r.left === 0 ? tr('ahora') : tr('en {left}', { left: fmtSpan(r.left) }))
 
 // Línea de tiempo de hoy: qué tiene hora, dónde va el día y cuánto falta para cada bloque. Solo orienta: no avisa.
 export default function DayTimeline({ habits, date, isDone }) {
@@ -18,7 +19,7 @@ export default function DayTimeline({ habits, date, isDone }) {
     <li key="now" className="relative flex items-center gap-3 py-1 text-xs font-medium text-accent" aria-current="time">
       <span className="w-[4.5rem] shrink-0 text-right tabular-nums">{show(clock)}</span>
       <span className="relative z-10 h-2.5 w-2.5 shrink-0 rounded-full bg-accent ring-4 ring-accent/20" aria-hidden="true" />
-      <span>Ahora</span><span className="h-px flex-1 bg-accent/40" aria-hidden="true" />
+      <span>{tr('Ahora')}</span><span className="h-px flex-1 bg-accent/40" aria-hidden="true" />
     </li>
   )
   const row = (r) => (
@@ -30,10 +31,10 @@ export default function DayTimeline({ habits, date, isDone }) {
     </li>
   )
   return (
-    <section className="card px-3 py-3" aria-label="Línea de tiempo de hoy">
+    <section className="card px-3 py-3" aria-label={tr('Línea de tiempo de hoy')}>
       <p className="mb-2 px-1 text-sm">{next
-        ? <><span className="muted">{next.left === 0 ? 'Ahora' : `En ${fmtSpan(next.left)}`}:</span> <span className="font-medium">{next.name}</span></>
-        : <span className="muted">No queda nada con hora por hoy.</span>}</p>
+        ? <><span className="muted">{next.left === 0 ? tr('Ahora') : tr('En {left}', { left: fmtSpan(next.left) })}:</span> <span className="font-medium">{next.name}</span></>
+        : <span className="muted">{tr('No queda nada con hora por hoy.')}</span>}</p>
       {/* La vertical pasa por el centro de los puntos: 4.5rem de la hora + .75rem de hueco + medio punto. */}
       <ol className="relative before:absolute before:bottom-2 before:left-[5.5625rem] before:top-2 before:w-px before:-translate-x-1/2 before:bg-slate-200 dark:before:bg-ink-700">
         {rows.slice(0, cut).map(row)}{mark}{rows.slice(cut).map(row)}

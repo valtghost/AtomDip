@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Trash2 } from 'lucide-react'
 import { cssMs } from '../lib/motion.js'
+import { tr } from '../lib/i18n.js'
 
 // ---------- hold-to-delete ----------
 // Botón de borrar que se confirma manteniéndolo pulsado --hold-dur (1,5 s): un relleno rojo claro
@@ -24,7 +25,7 @@ import { cssMs } from '../lib/motion.js'
 export default function HoldToDeleteButton({
   onConfirm,
   label, // aria-label, p. ej. "Eliminar Gym"
-  hint = 'Mantén pulsado para eliminar',
+  hint = tr('Mantén pulsado para eliminar'),
   confirmText, // texto del diálogo de respaldo (clic sin pulsación)
   variant = 'icon',
   iconSize = 15,
@@ -117,7 +118,7 @@ export default function HoldToDeleteButton({
   const onClick = (e) => {
     e.preventDefault()
     if (t.current.by || phase !== 'idle' || performance.now() - t.current.end < 500) return
-    if (e.detail === 0 && window.confirm(confirmText || `¿${label}?`)) finish()
+    if (e.detail === 0 && window.confirm(confirmText || tr('¿{label}?', { label }))) finish()
   }
 
   const handlers = {
@@ -141,7 +142,7 @@ export default function HoldToDeleteButton({
     </span>
   )
   const status = (
-    <span className="sr-only" role="status" aria-live="polite">{phase === 'done' ? 'Eliminado' : tip ? hint : ''}</span>
+    <span className="sr-only" role="status" aria-live="polite">{phase === 'done' ? tr('Eliminado') : tip ? hint : ''}</span>
   )
   const tipEl = (
     <span className="hold-tip rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs text-slate-700 shadow-lg dark:border-ink-700 dark:bg-ink-900 dark:text-frost" aria-hidden="true">{hint}</span>
@@ -154,7 +155,7 @@ export default function HoldToDeleteButton({
           className={`hold-btn hold-btn-label ${className}`} {...handlers}>
           {layers}
           <span className="hold-face-std">{children}</span>
-          <span className="hold-face-done text-on-danger" aria-hidden="true"><Trash2 size={iconSize} />Eliminado</span>
+          <span className="hold-face-done text-on-danger" aria-hidden="true"><Trash2 size={iconSize} />{tr('Eliminado')}</span>
           {tipEl}
         </button>
         {status}
@@ -169,8 +170,8 @@ export default function HoldToDeleteButton({
         <Trash2 size={iconSize} />
         <span className="hold-pill" aria-hidden="true">
           {layers}
-          <span className="hold-face hold-face-hold text-slate-900 dark:text-frost">Mantén pulsado<span className="hold-face-icon"><Trash2 size={iconSize} /></span></span>
-          <span className="hold-face hold-face-done text-on-danger">Eliminado<span className="hold-face-icon"><Trash2 size={iconSize} /></span></span>
+          <span className="hold-face hold-face-hold text-slate-900 dark:text-frost">{tr('Mantén pulsado')}<span className="hold-face-icon"><Trash2 size={iconSize} /></span></span>
+          <span className="hold-face hold-face-done text-on-danger">{tr('Eliminado')}<span className="hold-face-icon"><Trash2 size={iconSize} /></span></span>
         </span>
         {tipEl}
       </button>

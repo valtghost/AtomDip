@@ -1,7 +1,7 @@
 // Service worker de AtomDip: cachea la app shell para uso offline.
 // Rutas relativas al scope, así funciona en cualquier subruta (GitHub Pages).
-const VERSION = 'atomdip-v2'
-const SHELL = ['./', './index.html', './manifest.webmanifest', './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png']
+const VERSION = 'atomdip-v3'
+const SHELL = ['./', './index.html', './manifest.webmanifest', './manifest.en.webmanifest', './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png']
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -12,6 +12,9 @@ self.addEventListener('install', (event) => {
         const html = await (await fetch('./index.html', { cache: 'no-cache' })).text()
         const assets = [...html.matchAll(/(?:src|href)="(\.\/assets\/[^"]+)"/g)].map((m) => m[1])
         await cache.addAll(assets)
+        // Los diccionarios de idioma (en-<hash>.json) los nombra el JS, no el HTML: así cambiar de idioma funciona sin conexión.
+        const code = await Promise.all(assets.filter((a) => a.endsWith('.js')).map((a) => cache.match(a).then((r) => r.text())))
+        await cache.addAll([...new Set(code.join('\n').match(/\b[a-z]{2}-[\w-]{8}\.json\b/g))].map((n) => `./assets/${n}`))
       } catch {}
     })
   )

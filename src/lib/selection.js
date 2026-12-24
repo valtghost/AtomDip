@@ -1,6 +1,7 @@
 // Selección múltiple de hábitos (lógica pura). Una selección es un Set de ids.
 import { isFolder } from './folders.js'
 import { isQuit } from './quit.js'
+import { tr, listAnd, trn } from './i18n.js'
 
 export function toggleId(selected, id) {
   const next = new Set(selected)
@@ -16,7 +17,6 @@ export function prune(selected, habits) {
   return [...selected].every((id) => ids.has(id)) ? selected : new Set([...selected].filter((id) => ids.has(id)))
 }
 
-const n = (count, one, many) => count > 0 && `${count} ${count === 1 ? one : many}`
 // Qué se va a eliminar: { list, text: «2 hábitos, 1 carpeta (4 subtareas) y 1 por dejar o moderar», goals: metas abiertas que los usan }
 export function deletionSummary(selected, habits, goals, today) {
   const list = habits.filter((h) => selected.has(h.id))
@@ -24,11 +24,11 @@ export function deletionSummary(selected, habits, goals, today) {
   const events = list.filter((h) => !isFolder(h) && h.freq.type === 'once').length
   const subs = folders.reduce((a, f) => a + f.items.length, 0)
   const parts = [
-    n(list.length - folders.length - quits.length - events, 'hábito', 'hábitos'), folders.length > 0 && `${n(folders.length, 'carpeta', 'carpetas')} (${n(subs, 'subtarea', 'subtareas')})`,
-    n(quits.length, 'hábito a dejar o moderar', 'hábitos a dejar o moderar'), n(events, 'evento de un día', 'eventos de un día'),
+    (list.length - folders.length - quits.length - events) > 0 && trn(list.length - folders.length - quits.length - events, '{n} hábito', '{n} hábitos'), folders.length > 0 && `${trn(folders.length, '{n} carpeta', '{n} carpetas')} (${trn(subs, '{n} subtarea', '{n} subtareas')})`,
+    quits.length > 0 && trn(quits.length, '{n} hábito a dejar o moderar', '{n} hábitos a dejar o moderar'), events > 0 && trn(events, '{n} evento de un día', '{n} eventos de un día'),
   ].filter(Boolean)
   return {
-    list, text: parts.length > 1 ? `${parts.slice(0, -1).join(', ')} y ${parts.at(-1)}` : parts[0] || '',
+    list, text: listAnd(parts),
     goals: goals.items.filter((g) => g.type === 'habits' && g.state === 'open' && g.targetDate >= today && g.links.some((l) => selected.has(l.id))).map((g) => g.title),
   }
 }

@@ -30,6 +30,7 @@ import { periodAt, periodOf, shiftDay, shiftMonth } from './periods.js'
 import { failedDays, strictRuns } from './quit.js'
 import { spans, walkDays } from './stats.js'
 import { noteOf } from './times.js'
+import { m, opts, tr } from './i18n.js'
 
 export const RATE = 85
 export { MIN_TIMES }
@@ -48,57 +49,65 @@ export const DEEP_DAYS = 30
 export const BALANCE_ACTS = 3
 export const NOTED_DAYS = { ledger: 30, auditor: 120 }
 
-export const CATEGORIES = [['steady', 'Constancia'], ['habit', 'Hábitos y bienestar'], ['money', 'Finanzas'], ['study', 'Estudios'], ['sport', 'Deportes'], ['hobby', 'Hobbys']]
-const activity = (cat, id, name) => ({ id, cat, name, xp: 50, how: `Un ciclo completo con un hábito de ${wordOf(id)} al ${RATE} % o más y al menos ${minTimes(id)} días programados${minTimes(id) < MIN_TIMES ? ' (basta uno por semana)' : ''}. Nómbralo, por ejemplo: ${examplesOf(id)}.` })
+export const CATEGORIES = opts([['steady', m('Constancia')], ['habit', m('Hábitos y bienestar')], ['money', m('Finanzas')], ['study', m('Estudios')], ['sport', m('Deportes')], ['hobby', m('Hobbys')]])
+const activity = (cat, id, name) => ({
+  id, cat, get name() { return tr(name) }, xp: 50,
+  get how() {
+    const x = { word: wordOf(id), rate: RATE, times: minTimes(id), examples: examplesOf(id) }
+    return x.times < MIN_TIMES
+      ? tr('Un ciclo completo con un hábito de {word} al {rate} % o más y al menos {times} días programados (basta uno por semana). Nómbralo, por ejemplo: {examples}.', x)
+      : tr('Un ciclo completo con un hábito de {word} al {rate} % o más y al menos {times} días programados. Nómbralo, por ejemplo: {examples}.', x)
+  },
+})
 export const BADGES = [
-  { id: 'economist', cat: 'money', name: 'Economista disciplinado', xp: 250, how: `Un ciclo de Finanzas completo dentro del 50/30/20: Necesidades y Gustos sin excederse, 20 % apartado en Ahorro / Inversión y gastos anotados en al menos ${MIN_SPEND_DAYS} días.` },
-  { id: 'reader', cat: 'study', name: 'Lector habitual', xp: 250, how: `Un ciclo completo con un hábito de lectura cumplido al ${RATE} % o más, con al menos ${MIN_TIMES} días programados.` },
-  { id: 'gym', cat: 'sport', name: 'Gym bro', xp: 250, how: `Un ciclo completo con un hábito de gym o entrenamiento cumplido al ${RATE} % o más, con al menos ${MIN_TIMES} días programados.` },
-  { id: 'investor', cat: 'money', name: 'Inversor frío', xp: 250, how: 'Recuperar el 100 % de lo que costó una inversión y terminarla con ganancia. Se confirma al día siguiente.' },
-  { id: 'unbreakable', cat: 'steady', name: 'Inquebrantable', xp: 250, how: `${STRICT_DAYS} días seguidos sin recaída en un hábito que quieres dejar del todo.` },
-  { id: 'architect', cat: 'steady', name: 'Arquitecto del tiempo', xp: 250, how: `${FOCUS_DAYS} días seguidos con al menos un temporizador de ${MIN_FOCUS / 60} minutos o más terminado hasta el final. Cuenta desde que existe esta insignia: antes no se guardaban.` },
-  { id: 'sniper', cat: 'steady', name: 'Francotirador de metas', xp: 250, how: `${GOALS_NEEDED} metas cumplidas a tiempo, cada una al menos ${GOAL_DAYS} días después de crearla. Se confirma al día siguiente.` },
-  { id: 'iron', cat: 'steady', name: 'Año de hierro', xp: 500, how: `Los 12 meses de un año cerrados en Hábitos, con un promedio de ${YEAR_AVG} % o más.` },
-  activity('sport', 'swim', 'Nadador constante'),
-  activity('sport', 'tennis', 'Tenista de fondo'),
-  activity('sport', 'football', 'Cancha maestra'),
-  activity('sport', 'golf', 'Precisión en green'),
-  activity('sport', 'climb', 'Muro firme'),
-  activity('sport', 'fronton', 'Reflejo de frontón'),
-  activity('sport', 'basket', 'Tiro en suspensión'),
-  activity('sport', 'volley', 'Remate en la red'),
-  activity('sport', 'athletics', 'Zancada firme'),
-  activity('sport', 'cycling', 'Cadencia constante'),
-  activity('sport', 'martial', 'Guardia alta'),
-  activity('hobby', 'art', 'Trazo vivo'),
-  activity('hobby', 'photo', 'Mirada de autor'),
-  activity('hobby', 'cooking', 'Fogón constante'),
-  activity('study', 'class', 'Aula al día'),
+  { id: 'economist', cat: 'money', get name() { return tr('Economista disciplinado') }, xp: 250, get how() { return tr('Un ciclo de Finanzas completo dentro del 50/30/20: Necesidades y Gustos sin excederse, 20 % apartado en Ahorro / Inversión y gastos anotados en al menos {days} días.', { days: MIN_SPEND_DAYS }) } },
+  { id: 'reader', cat: 'study', get name() { return tr('Lector habitual') }, xp: 250, get how() { return tr('Un ciclo completo con un hábito de lectura cumplido al {rate} % o más, con al menos {times} días programados.', { rate: RATE, times: MIN_TIMES }) } },
+  { id: 'gym', cat: 'sport', get name() { return tr('Gym bro') }, xp: 250, get how() { return tr('Un ciclo completo con un hábito de gym o entrenamiento cumplido al {rate} % o más, con al menos {times} días programados.', { rate: RATE, times: MIN_TIMES }) } },
+  { id: 'investor', cat: 'money', get name() { return tr('Inversor frío') }, xp: 250, get how() { return tr('Recuperar el 100 % de lo que costó una inversión y terminarla con ganancia. Se confirma al día siguiente.') } },
+  { id: 'unbreakable', cat: 'steady', get name() { return tr('Inquebrantable') }, xp: 250, get how() { return tr('{days} días seguidos sin recaída en un hábito que quieres dejar del todo.', { days: STRICT_DAYS }) } },
+  { id: 'architect', cat: 'steady', get name() { return tr('Arquitecto del tiempo') }, xp: 250, get how() { return tr('{days} días seguidos con al menos un temporizador de {minutes} minutos o más terminado hasta el final. Cuenta desde que existe esta insignia: antes no se guardaban.', { days: FOCUS_DAYS, minutes: MIN_FOCUS / 60 }) } },
+  { id: 'sniper', cat: 'steady', get name() { return tr('Francotirador de metas') }, xp: 250, get how() { return tr('{goals} metas cumplidas a tiempo, cada una al menos {days} días después de crearla. Se confirma al día siguiente.', { goals: GOALS_NEEDED, days: GOAL_DAYS }) } },
+  { id: 'iron', cat: 'steady', get name() { return tr('Año de hierro') }, xp: 500, get how() { return tr('Los 12 meses de un año cerrados en Hábitos, con un promedio de {avg} % o más.', { avg: YEAR_AVG }) } },
+  activity('sport', 'swim', m('Nadador constante')),
+  activity('sport', 'tennis', m('Tenista de fondo')),
+  activity('sport', 'football', m('Cancha maestra')),
+  activity('sport', 'golf', m('Precisión en green')),
+  activity('sport', 'climb', m('Muro firme')),
+  activity('sport', 'fronton', m('Reflejo de frontón')),
+  activity('sport', 'basket', m('Tiro en suspensión')),
+  activity('sport', 'volley', m('Remate en la red')),
+  activity('sport', 'athletics', m('Zancada firme')),
+  activity('sport', 'cycling', m('Cadencia constante')),
+  activity('sport', 'martial', m('Guardia alta')),
+  activity('hobby', 'art', m('Trazo vivo')),
+  activity('hobby', 'photo', m('Mirada de autor')),
+  activity('hobby', 'cooking', m('Fogón constante')),
+  activity('study', 'class', m('Aula al día')),
   // Desde aquí, las del segundo catálogo. Al final: BASE_IDS son las que ya admitía el SQL anterior.
-  activity('sport', 'pingpong', 'Reflejos de mesa'),
-  activity('sport', 'yoga', 'Cuerpo en calma'),
-  activity('sport', 'dance', 'Pulso propio'),
-  activity('sport', 'hike', 'Paso largo'),
-  activity('sport', 'skate', 'Equilibrio rodante'),
-  activity('study', 'language', 'Segunda voz'),
-  activity('study', 'code', 'Lógica limpia'),
-  activity('study', 'writing', 'Tinta diaria'),
-  activity('study', 'study', 'Mente en forma'),
-  activity('hobby', 'music', 'Oído fino'),
-  activity('habit', 'meditate', 'Aire quieto'),
-  activity('habit', 'hydrate', 'Fuente propia'),
-  activity('habit', 'sleep', 'Noche cumplida'),
-  { id: 'rooted', cat: 'habit', name: 'Raíz firme', xp: 0, how: `El mismo hábito cumplido ${ROOT_TIMES} veces seguidas, contando solo los días en que tocaba.` },
-  { id: 'balance', cat: 'habit', name: 'Vida en equilibrio', xp: 0, how: `${BALANCE_ACTS} actividades distintas de estas insignias al ${RATE} % o más en un mismo ciclo completo.` },
-  { id: 'spark', cat: 'steady', name: 'Primera semana', xp: 0, how: `Racha global de ${GLOBAL_DAYS.spark} días.` },
-  { id: 'tide', cat: 'steady', name: 'Marea constante', xp: 0, how: `Racha global de ${GLOBAL_DAYS.tide} días.` },
-  { id: 'century', cat: 'steady', name: 'Cien al hilo', xp: 0, how: `Racha global de ${GLOBAL_DAYS.century} días.` },
-  { id: 'comeback', cat: 'steady', name: 'De vuelta', xp: 0, how: `Perder una racha global de ${COMEBACK.lost} días o más y volver a sumar ${COMEBACK.back} seguidos.` },
-  { id: 'freedom', cat: 'steady', name: 'Página nueva', xp: 0, how: `${FREE_DAYS} días seguidos sin recaída en un hábito que quieres dejar del todo.` },
-  { id: 'deep', cat: 'steady', name: 'Foco profundo', xp: 0, how: `${DEEP_DAYS} días seguidos con al menos un temporizador de ${MIN_FOCUS / 60} minutos o más terminado hasta el final.` },
-  { id: 'nest', cat: 'money', name: 'Nido propio', xp: 0, how: `Una meta de ahorro cumplida a tiempo, al menos ${GOAL_DAYS} días después de crearla.` },
-  { id: 'ledger', cat: 'money', name: 'Cuentas claras', xp: 50, how: `${NOTED_DAYS.ledger} días distintos con un movimiento anotado a mano ese mismo día. Los de fechas pasadas no cuentan.` },
-  { id: 'auditor', cat: 'money', name: 'Libro mayor', xp: 50, how: `${NOTED_DAYS.auditor} días distintos con un movimiento anotado a mano ese mismo día. Los de fechas pasadas no cuentan.` },
+  activity('sport', 'pingpong', m('Reflejos de mesa')),
+  activity('sport', 'yoga', m('Cuerpo en calma')),
+  activity('sport', 'dance', m('Pulso propio')),
+  activity('sport', 'hike', m('Paso largo')),
+  activity('sport', 'skate', m('Equilibrio rodante')),
+  activity('study', 'language', m('Segunda voz')),
+  activity('study', 'code', m('Lógica limpia')),
+  activity('study', 'writing', m('Tinta diaria')),
+  activity('study', 'study', m('Mente en forma')),
+  activity('hobby', 'music', m('Oído fino')),
+  activity('habit', 'meditate', m('Aire quieto')),
+  activity('habit', 'hydrate', m('Fuente propia')),
+  activity('habit', 'sleep', m('Noche cumplida')),
+  { id: 'rooted', cat: 'habit', get name() { return tr('Raíz firme') }, xp: 0, get how() { return tr('El mismo hábito cumplido {times} veces seguidas, contando solo los días en que tocaba.', { times: ROOT_TIMES }) } },
+  { id: 'balance', cat: 'habit', get name() { return tr('Vida en equilibrio') }, xp: 0, get how() { return tr('{acts} actividades distintas de estas insignias al {rate} % o más en un mismo ciclo completo.', { acts: BALANCE_ACTS, rate: RATE }) } },
+  { id: 'spark', cat: 'steady', get name() { return tr('Primera semana') }, xp: 0, get how() { return tr('Racha global de {days} días.', { days: GLOBAL_DAYS.spark }) } },
+  { id: 'tide', cat: 'steady', get name() { return tr('Marea constante') }, xp: 0, get how() { return tr('Racha global de {days} días.', { days: GLOBAL_DAYS.tide }) } },
+  { id: 'century', cat: 'steady', get name() { return tr('Cien al hilo') }, xp: 0, get how() { return tr('Racha global de {days} días.', { days: GLOBAL_DAYS.century }) } },
+  { id: 'comeback', cat: 'steady', get name() { return tr('De vuelta') }, xp: 0, get how() { return tr('Perder una racha global de {lost} días o más y volver a sumar {back} seguidos.', { lost: COMEBACK.lost, back: COMEBACK.back }) } },
+  { id: 'freedom', cat: 'steady', get name() { return tr('Página nueva') }, xp: 0, get how() { return tr('{days} días seguidos sin recaída en un hábito que quieres dejar del todo.', { days: FREE_DAYS }) } },
+  { id: 'deep', cat: 'steady', get name() { return tr('Foco profundo') }, xp: 0, get how() { return tr('{days} días seguidos con al menos un temporizador de {minutes} minutos o más terminado hasta el final.', { days: DEEP_DAYS, minutes: MIN_FOCUS / 60 }) } },
+  { id: 'nest', cat: 'money', get name() { return tr('Nido propio') }, xp: 0, get how() { return tr('Una meta de ahorro cumplida a tiempo, al menos {days} días después de crearla.', { days: GOAL_DAYS }) } },
+  { id: 'ledger', cat: 'money', get name() { return tr('Cuentas claras') }, xp: 50, get how() { return tr('{days} días distintos con un movimiento anotado a mano ese mismo día. Los de fechas pasadas no cuentan.', { days: NOTED_DAYS.ledger }) } },
+  { id: 'auditor', cat: 'money', get name() { return tr('Libro mayor') }, xp: 50, get how() { return tr('{days} días distintos con un movimiento anotado a mano ese mismo día. Los de fechas pasadas no cuentan.', { days: NOTED_DAYS.auditor }) } },
 ]
 export const BADGE_IDS = BADGES.map((b) => b.id)
 export const BASE_IDS = BADGE_IDS.slice(0, 23) // las que admite una base de datos sin el schema.sql nuevo (social/remote.js)
@@ -168,7 +177,7 @@ function activities({ habits, completions, archive, stats, today }) {
       const act = k.slice(0, k.indexOf('|'))
       if (r.total < minTimes(act) || (r.done / r.total) * 100 < RATE || !whole(k, p)) continue
       met.add(act)
-      result[act] ||= { on: p.end, value: r.done, goal: Math.ceil((r.total * RATE) / 100), text: `${r.done} de ${r.total} días` }
+      result[act] ||= { on: p.end, value: r.done, goal: Math.ceil((r.total * RATE) / 100), text: tr('{done} de {goal} días', { done: r.done, goal: r.total }) }
     }
     best3 = Math.max(best3, met.size)
     if (met.size >= BALANCE_ACTS) balanced ||= p.end
@@ -190,10 +199,10 @@ function activities({ habits, completions, archive, stats, today }) {
   for (const act of ACTIVITY_IDS) {
     const b = best[act]
     if (result[act]) continue
-    const text = !b ? `Aún no tienes un hábito de ${wordOf(act)}.` : b.late ? 'Contará desde el próximo ciclo completo.' : b.over ? `Este ciclo ya no llega al ${RATE} %; el próximo empieza de cero.` : `${b.done} de ${b.goal} días este ciclo.`
+    const text = !b ? tr('Aún no tienes un hábito de {word}.', { word: wordOf(act) }) : b.late ? tr('Contará desde el próximo ciclo completo.') : b.over ? tr('Este ciclo ya no llega al {rate} %; el próximo empieza de cero.', { rate: RATE }) : tr('{done} de {goal} días este ciclo.', { done: b.done, goal: b.goal })
     result[act] = { on: '', value: !b || b.late || b.over ? 0 : b.done, goal: b?.goal || 1, text }
   }
-  result.balance = { on: balanced, value: Math.min(BALANCE_ACTS, best3), goal: BALANCE_ACTS, text: `Tu mejor ciclo: ${best3} de ${BALANCE_ACTS} actividades.` }
+  result.balance = { on: balanced, value: Math.min(BALANCE_ACTS, best3), goal: BALANCE_ACTS, text: tr('Tu mejor ciclo: {best} de {acts} actividades.', { best: best3, acts: BALANCE_ACTS }) }
   return result
 }
 
@@ -213,9 +222,9 @@ function economist({ finance, stats, today }) {
   }
   for (const p of finished(first, o, today)) if (look(p).ok) return { on: p.end, value: 1, goal: 1, text: '' }
   const c = look(periodAt(today, o))
-  if (!c.income) return { on: '', value: 0, goal: 100, text: 'Registra tus ingresos de este ciclo.' }
-  if (c.over) return { on: '', value: 0, goal: 100, text: 'Este ciclo ya se pasó del 50/30/20; el próximo empieza de cero.' }
-  return { on: '', value: Math.floor(100 * Math.min(c.saved, c.days / MIN_SPEND_DAYS)), goal: 100, text: `Este ciclo: ${Math.floor(c.saved * 100)} % del ahorro y gastos en ${Math.min(c.days, MIN_SPEND_DAYS)} de ${MIN_SPEND_DAYS} días.` }
+  if (!c.income) return { on: '', value: 0, goal: 100, text: tr('Registra tus ingresos de este ciclo.') }
+  if (c.over) return { on: '', value: 0, goal: 100, text: tr('Este ciclo ya se pasó del 50/30/20; el próximo empieza de cero.') }
+  return { on: '', value: Math.floor(100 * Math.min(c.saved, c.days / MIN_SPEND_DAYS)), goal: 100, text: tr('Este ciclo: {pct} % del ahorro y gastos en {noted} de {days} días.', { pct: Math.floor(c.saved * 100), noted: Math.min(c.days, MIN_SPEND_DAYS), days: MIN_SPEND_DAYS }) }
 }
 
 function investor({ investments, finance, today }) {
@@ -229,7 +238,7 @@ function investor({ investments, finance, today }) {
       else if (f.result > 0) best = 99
     } else best = Math.max(best, Math.min(99, Math.floor((returnsOf(finance, x.id).reduce((a, r) => a + r.amount, 0) / costOf(x)) * 100)))
   }
-  return { on, value: best, goal: 100, text: investments.items.length ? `Lo más cerca: ${best} % recuperado.` : 'Aún no registras inversiones.' }
+  return { on, value: best, goal: 100, text: investments.items.length ? tr('Lo más cerca: {best} % recuperado.', { best }) : tr('Aún no registras inversiones.') }
 }
 
 // Rachas al terminar cada día, hasta ayer. La global es la misma que da XP (habitHistory en progress.js).
@@ -254,11 +263,11 @@ function steady({ habits, completions, archive, slips, purged, stats, today }) {
   })
   if (breaks[f] < today) stop()
   const root = Math.max(0, ...habits.map((h) => runs[h.id] || 0))
-  const global = (n) => ({ value: Math.min(n, run), goal: n, text: `Racha global hasta ayer: ${Math.min(n, run)} de ${n} días.` })
+  const global = (n) => ({ value: Math.min(n, run), goal: n, text: tr('Racha global hasta ayer: {done} de {goal} días.', { done: Math.min(n, run), goal: n }) })
   return {
     ...Object.fromEntries(Object.entries(GLOBAL_DAYS).map(([id, n]) => [id, { on: on[id] || '', ...global(n) }])),
-    comeback: { on: on.comeback || '', ...(lost >= COMEBACK.lost ? global(COMEBACK.back) : { value: 0, goal: COMEBACK.back, text: `Solo cuenta después de perder una racha de ${COMEBACK.lost} días o más.` }) },
-    rooted: { on: on.rooted || '', value: Math.min(ROOT_TIMES, root), goal: ROOT_TIMES, text: `Tu hábito más firme: ${Math.min(ROOT_TIMES, root)} de ${ROOT_TIMES} veces.` },
+    comeback: { on: on.comeback || '', ...(lost >= COMEBACK.lost ? global(COMEBACK.back) : { value: 0, goal: COMEBACK.back, text: tr('Solo cuenta después de perder una racha de {lost} días o más.', { lost: COMEBACK.lost }) }) },
+    rooted: { on: on.rooted || '', value: Math.min(ROOT_TIMES, root), goal: ROOT_TIMES, text: tr('Tu hábito más firme: {value} de {times} veces.', { value: Math.min(ROOT_TIMES, root), times: ROOT_TIMES }) },
   }
 }
 
@@ -266,7 +275,7 @@ function unbreakable({ habits, archive, slips, purged, today }, days = STRICT_DA
   const runs = strictRuns(habits, archive, slips, today, days, purged?.quits)
   const on = runs.map((r) => r.reached).filter(Boolean).sort()[0] || ''
   const top = runs.reduce((a, r) => (r.current > (a?.current ?? -1) ? r : a), null)
-  return { on, value: Math.min(days, top?.current || 0), goal: days, text: top ? `«${top.name}»: ${top.current} de ${days} días.` : 'Aún no tienes un hábito que dejar del todo.' }
+  return { on, value: Math.min(days, top?.current || 0), goal: days, text: top ? tr('«{name}»: {done} de {goal} días.', { name: top.name, done: top.current, goal: days }) : tr('Aún no tienes un hábito que dejar del todo.') }
 }
 
 // La racha de días con un temporizador terminado. days: fechas en orden.
@@ -284,27 +293,27 @@ export function focusRun(days, today, need = FOCUS_DAYS) {
 }
 function focused({ timers, today }, need) {
   const { on, current } = focusRun(timers, today, need)
-  return { on, value: Math.min(need, current), goal: need, text: `${Math.min(need, current)} de ${need} días seguidos.` }
+  return { on, value: Math.min(need, current), goal: need, text: tr('{done} de {goal} días seguidos.', { done: Math.min(need, current), goal: need }) }
 }
 
 // Metas que cuentan: a tiempo, con GOAL_DAYS días o más de trabajo y en un día ya terminado. -> [{ id, on }] por fecha
 export const solidGoals = (goals, today) => goals.items.filter((g) => goalOutcome(g, today) === 'met' && g.on < today && daysBetween(g.createdAt, g.on) >= GOAL_DAYS).map(({ id, on }) => ({ id, on })).sort((a, b) => (a.on + a.id < b.on + b.id ? -1 : 1))
 function sniper({ goals, today }) {
   const met = solidGoals(goals, today)
-  return { on: met[GOALS_NEEDED - 1]?.on || '', value: Math.min(GOALS_NEEDED, met.length), goal: GOALS_NEEDED, text: `${met.length} de ${GOALS_NEEDED} metas.` }
+  return { on: met[GOALS_NEEDED - 1]?.on || '', value: Math.min(GOALS_NEEDED, met.length), goal: GOALS_NEEDED, text: tr('{done} de {goal} metas.', { done: met.length, goal: GOALS_NEEDED }) }
 }
 
 function nest({ goals, today }) {
   const saving = goals.items.filter((g) => g.type === 'saving')
   const [met] = solidGoals({ items: saving }, today)
-  return { on: met?.on || '', value: met ? 1 : 0, goal: 1, text: saving.some((g) => g.state === 'open') ? 'Tienes una meta de ahorro en marcha.' : 'Crea una meta de ahorro para empezar.' }
+  return { on: met?.on || '', value: met ? 1 : 0, goal: 1, text: saving.some((g) => g.state === 'open') ? tr('Tienes una meta de ahorro en marcha.') : tr('Crea una meta de ahorro para empezar.') }
 }
 
 // Días terminados con algo anotado a mano ese mismo día: `createdAt` lo pone la app y editar el movimiento no lo cambia.
 export const notedDays = (finance, today) => [...new Set([...finance.extras, ...finance.expenses].filter((m) => !m.ruleId && m.date < today && m.createdAt && toKey(new Date(m.createdAt)) === m.date).map((m) => m.date))].sort()
 function noted({ finance, today }) {
   const days = notedDays(finance, today)
-  return Object.fromEntries(Object.entries(NOTED_DAYS).map(([id, n]) => [id, { on: days[n - 1] || '', value: Math.min(n, days.length), goal: n, text: `${Math.min(n, days.length)} de ${n} días.` }]))
+  return Object.fromEntries(Object.entries(NOTED_DAYS).map(([id, n]) => [id, { on: days[n - 1] || '', value: Math.min(n, days.length), goal: n, text: tr('{done} de {goal} días.', { done: Math.min(n, days.length), goal: n }) }]))
 }
 
 function iron({ stats, today }) {
@@ -314,7 +323,7 @@ function iron({ stats, today }) {
   const year = today.slice(0, 4)
   const on = Object.keys(by).sort().find((y) => y < year && by[y].length === 12 && avg(by[y]) >= YEAR_AVG)
   const mine = by[year] || []
-  return { on: on ? `${on}-12-31` : '', value: mine.length, goal: 12, text: mine.length ? `${year}: ${mine.length} de 12 meses cerrados, promedio ${Math.floor(avg(mine))} %.` : `${year}: ningún mes cerrado todavía.` }
+  return { on: on ? `${on}-12-31` : '', value: mine.length, goal: 12, text: mine.length ? tr('{year}: {closed} de 12 meses cerrados, promedio {avg} %.', { year, closed: mine.length, avg: Math.floor(avg(mine)) }) : tr('{year}: ningún mes cerrado todavía.', { year }) }
 }
 
 // Por partes, para recalcular solo lo que cambió: { id: { on, value, goal, text } }.

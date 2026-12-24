@@ -48,6 +48,7 @@ import { buildGoalProposal, goalGuard, validateGoalInput } from './goaling.js'
 import { buildPaymentProposal, debtGuard, debtsBrief, debtsReport, validatePayment } from './debting.js'
 import { buildCloseProposal, investGuard, investmentsReport, validateClose, validateReturn } from './investing.js'
 import { buildClosingDayProposal, buildClosingProposal, financeReport, monthReport, planReport, StatsError } from './monthly.js'
+import { langOf, locale, tr, trSaved, trn, quoted } from '../i18n.js'
 
 // ---------- Definiciones para la API (tools) ----------
 
@@ -701,6 +702,14 @@ export function checkPurchase(finance, todayKey, { amount, block, tag, descripti
 
 // ---------- Propuestas (escritura con confirmación) ----------
 
+// Al confirmar, un dato ya no vale. Los validadores escriben para el modelo y en español: se quitan sus indicaciones y, en otro idioma, si la
+// frase no tiene traducción se dice en general.
+function rejected(error) {
+  const text = error.replace(/ (?:Si el usuario|Usa los ids|No propongas).*$/, '')
+  const shown = trSaved(text)
+  return new Error(langOf() !== 'es' && shown === text ? tr('Eso ya no se puede aplicar con tus datos de ahora. Pídemelo de nuevo.') : shown)
+}
+
 let seq = 0
 const itemKey = () => `i${Date.now().toString(36)}${(seq++).toString(36)}`
 
@@ -712,7 +721,7 @@ const twinEvents = (e, habits) => habits.filter((h) => h.freq.type === 'once' &&
 const isDupEvent = (e, habits) => twinEvents(e, habits).some((h) => !e.time || timeOf(h) === e.time)
 export const eventWarning = (e, habits) => {
   const other = twinEvents(e, habits)[0]
-  return !other ? '' : isDupEvent(e, habits) ? 'Ya está agendado ese día.' : `Ya tienes otro igual ese día${timeOf(other) ? ` (${showTime(timeOf(other))})` : ', sin hora'}: este será aparte.`
+  return !other ? '' : isDupEvent(e, habits) ? tr('Ya está agendado ese día.') : timeOf(other) ? tr('Ya tienes otro igual ese día ({time}): este será aparte.', { time: showTime(timeOf(other)) }) : tr('Ya tienes otro igual ese día, sin hora: este será aparte.')
 }
 
 // Eventos: marca los que ya existen idénticos (mismo nombre y fecha) para que no se dupliquen.
@@ -755,16 +764,16 @@ export function buildHabitsProposal(items, habits) {
       const apart = (x) => !isQuit(x) && !isQuit(h) && h.time && timeOf(x) && timeOf(x) !== h.time && !allDays(x.freq).some((d) => allDays(h.freq).includes(d))
       const ex = twins.find((x) => h.time && timeOf(x) === h.time) || twins.find((x) => !apart(x))
       if (ex) used.add(ex.id)
-      if (ex && (isQuit(ex) || isQuit(h))) return { key: itemKey(), ...h, include: false, action: 'skip', existing: { id: ex.id, name: ex.name, freq: isQuit(ex) ? limitText(ex) : freqLabel(ex.freq) }, warning: `Ya existe «${ex.name}»: se omitirá. Su tipo y su límite se cambian en Hábitos.` }
-      if (!ex) return { key: itemKey(), ...h, include: true, action: 'create', ...(twins.length ? { warning: `Ya tienes «${twins[0].name}» (${slotText(twins[0])}); este será aparte.` } : {}) }
+      if (ex && (isQuit(ex) || isQuit(h))) return { key: itemKey(), ...h, include: false, action: 'skip', existing: { id: ex.id, name: ex.name, freq: isQuit(ex) ? limitText(ex) : freqLabel(ex.freq) }, warning: tr('Ya existe «{name}»: se omitirá. Su tipo y su límite se cambian en Hábitos.', { name: ex.name }) }
+      if (!ex) return { key: itemKey(), ...h, include: true, action: 'create', ...(twins.length ? { warning: tr('Ya tienes «{name}» ({when}); este será aparte.', { name: twins[0].name, when: slotText(twins[0]) }) } : {}) }
       const sameTimer = !h.timer || h.timer === ex.timer
       const sameTime = !h.time || h.time === timeOf(ex)
       const same = sameFreq(ex.freq, h.freq) && sameTimer && sameTime
-      const changes = [!sameFreq(ex.freq, h.freq) && 'sus días', !sameTime && 'su hora', !sameTimer && `su temporizador${ex.timer ? ` (ahora: ${fmtDuration(ex.timer)})` : ''}`].filter(Boolean)
+      const changes = [!sameFreq(ex.freq, h.freq) && tr('sus días'), !sameTime && tr('su hora'), !sameTimer && (ex.timer ? tr('su temporizador (ahora: {timer})', { timer: fmtDuration(ex.timer) }) : tr('su temporizador'))].filter(Boolean)
       return {
         key: itemKey(), ...h, include: !same, action: same ? 'skip' : 'update',
         existing: { id: ex.id, name: ex.name, freq: slotText(ex) },
-        warning: same ? `Ya existe «${ex.name}» con los mismos días: se omitirá.` : `Ya existe «${ex.name}» (${slotText(ex)}): se actualizará${changes.length > 1 ? 'n' : ''} ${changes.join(' y ')}.`,
+        warning: same ? tr('Ya existe «{name}» con los mismos días: se omitirá.', { name: ex.name }) : trn(changes.length, 'Ya existe «{name}» ({when}): se actualizará {what}.', 'Ya existe «{name}» ({when}): se actualizarán {what}.', { name: ex.name, when: slotText(ex), what: changes.join(tr(' y ')) }),
       }
     }),
   }
@@ -780,12 +789,12 @@ export function proposalOps(proposal, habits, todayKey) {
   const chosen = proposal.items.filter((i) => i.include)
   if (proposal.kind === 'events') {
     const v = validateEvents({ events: chosen.map((i) => ({ title: i.title, date: i.date, note: i.note, color: i.color, ...timingInput(i) })) }, todayKey, { keep: asIs })
-    if (!v.ok) throw new Error(v.error)
+    if (!v.ok) throw rejected(v.error)
     const ops = v.value.map((e) => ({ name: e.title, goal: e.note, color: e.color, freq: { type: 'once', date: e.date }, ...timing(e) }))
     return { ops, summary: { scheduled: v.value.map((e) => ({ title: e.title, date: e.date, ...(e.time ? { time: e.time } : {}) })), skipped: proposal.items.filter((i) => !i.include).map((i) => i.title) } }
   }
   const v = validateHabits({ habits: chosen.map((i) => ({ name: i.name, goal: i.goal, color: i.color, ...(i.habitKind ? { kind: i.habitKind, monthly_limit: i.monthlyLimit, max_monthly_limit: i.maxMonthlyLimit } : i.freq.type === 'daily' ? { daily: true } : { days: i.freq.days }), ...timingInput(i) })) }, { keep: asIs })
-  if (!v.ok) throw new Error(v.error)
+  if (!v.ok) throw rejected(v.error)
   const ops = []
   const created = []
   const updated = []
@@ -793,7 +802,7 @@ export function proposalOps(proposal, habits, todayKey) {
   v.value.forEach((h, idx) => {
     const item = chosen[idx]
     const ex = item.existing && habits.find((x) => x.id === item.existing.id)
-    if (ex && (isQuit(ex) || isQuit(h))) throw new Error(`Ya existe «${ex.name}»: su tipo y su límite se cambian en Hábitos.`)
+    if (ex && (isQuit(ex) || isQuit(h))) throw new Error(tr('Ya existe «{name}»: su tipo y su límite se cambian en Hábitos.', { name: ex.name }))
     if (ex) {
       ops.push({ id: ex.id, freq: h.freq, ...(h.goal ? { goal: h.goal } : {}), ...timing(h) })
       updated.push({ name: ex.name, days: when(h) })
@@ -827,9 +836,9 @@ export function buildFoldersProposal(list, habits) {
       const news = ex ? [...d.fresh, ...d.retimed] : f.items
       const action = !ex ? 'create' : news.length || d.time ? 'update' : 'skip'
       const other = !ex && habits.find((h) => isFolder(h) && normName(h.name) === normName(f.name))
-      const warning = action === 'skip' ? 'Ya la tienes con esas subtareas: se omitirá.'
-        : ex ? `Ya existe: ${[d.fresh.length && `solo se añade${d.fresh.length === 1 ? ' la subtarea que falta' : 'n las que faltan'}`, d.retimed.length && 'se actualiza la hora de las que ya estaban', d.time && 'cambia su hora'].filter(Boolean).join(' y ')}.`
-        : other ? `Ya tienes otra carpeta «${other.name}» (${freqLabel(other.freq)}); esta será aparte.` : ''
+      const warning = action === 'skip' ? tr('Ya la tienes con esas subtareas: se omitirá.')
+        : ex ? tr('Ya existe: {what}.', { what: [d.fresh.length && trn(d.fresh.length, 'solo se añade la subtarea que falta', 'solo se añaden las que faltan'), d.retimed.length && tr('se actualiza la hora de las que ya estaban'), d.time && tr('cambia su hora')].filter(Boolean).join(tr(' y ')) })
+        : other ? tr('Ya tienes otra carpeta «{name}» ({freq}); esta será aparte.', { name: other.name, freq: freqLabel(other.freq) }) : ''
       return {
         key: itemKey(), name: ex?.name || f.name, color: ex?.color || f.color, freq: f.freq, ...(f.time ? { time: f.time } : {}), include: action !== 'skip', action,
         subs: sortItems(news.length ? news : f.items).map((x) => ({ key: itemKey(), name: x.name, ...(x.time ? { time: x.time } : {}), ...(x.assumed ? { assumed: true } : {}), ...(x.doubt ? { doubt: true } : {}), include: true })), ...(warning ? { warning } : {}),
@@ -841,11 +850,11 @@ export function buildFoldersProposal(list, habits) {
 export function folderOps(proposal, habits, todayKey) {
   const chosen = proposal.items.filter((i) => i.include)
   const empty = chosen.find((i) => !i.subs.some((s) => s.include))
-  if (empty) throw new Error(`«${empty.name}» no tiene subtareas marcadas: marca alguna o desmarca la carpeta.`)
+  if (empty) throw new Error(tr('«{name}» no tiene subtareas marcadas: marca alguna o desmarca la carpeta.', { name: empty.name }))
   const v = validateFolders({
     folders: chosen.map((i) => ({ name: i.name, color: i.color, ...(i.time ? { time: i.time } : {}), items: i.subs.filter((s) => s.include).map((s) => ({ name: s.name, time: s.time || '' })), ...(i.freq.type === 'once' ? { date: i.freq.date } : i.freq.type === 'daily' ? { daily: true } : { days: i.freq.days }) })),
   }, todayKey)
-  if (!v.ok) throw new Error(v.error.replace(/ Si el usuario no lo dijo.*$/, ''))
+  if (!v.ok) throw rejected(v.error)
   const ops = []
   const summary = { carpetas_creadas: [], carpetas_ampliadas: [], omitidas: proposal.items.filter((i) => !i.include).map((i) => i.name) }
   for (const f of v.value) {
@@ -856,13 +865,13 @@ export function folderOps(proposal, habits, todayKey) {
       continue
     }
     const { fresh, retimed, time } = folderDiff(ex, f)
-    if (ex.items.length + fresh.length > MAX_SUBTASKS) throw new Error(`«${ex.name}» pasaría de ${MAX_SUBTASKS} subtareas.`)
+    if (ex.items.length + fresh.length > MAX_SUBTASKS) throw new Error(tr('«{name}» pasaría de {max} subtareas.', { name: ex.name, max: MAX_SUBTASKS }))
     if (!fresh.length && !retimed.length && !time) { summary.omitidas.push(ex.name); continue }
     const hour = (i) => retimed.find((n) => normName(n.name) === normName(i.name))?.time
     ops.push({ id: ex.id, ...(time ? { time } : {}), items: [...ex.items.map((i) => (hour(i) ? { ...i, time: hour(i) } : i)), ...fresh] })
     summary.carpetas_ampliadas.push({ nombre: ex.name, subtareas_nuevas: fresh.length, ...(retimed.length ? { horas_cambiadas: retimed.length } : {}) })
   }
-  if (!ops.length) throw new Error('no hay nada nuevo que guardar.')
+  if (!ops.length) throw new Error(tr('no hay nada nuevo que guardar.'))
   return { ops, summary }
 }
 
@@ -887,7 +896,7 @@ export function buildTimerProposal(v, habits, todayKey) {
     kind: 'timer',
     items: [{
       key: itemKey(), id: habit?.id || '', name: habit?.name || v.name, color: habit?.color || DEFAULT_COLOR, freq, seconds: v.seconds, prev: habit?.timer || 0, include: true, now: today, start: today,
-      ...(habit && !today && v.date === todayKey ? { warning: 'Hoy no te toca: el temporizador queda listo para sus días.' } : {}),
+      ...(habit && !today && v.date === todayKey ? { warning: tr('Hoy no te toca: el temporizador queda listo para sus días.') } : {}),
     }],
   }
 }
@@ -897,9 +906,9 @@ export function timerOps(proposal, habits, todayKey) {
   const item = proposal.items.find((i) => i.include)
   if (!item) return { ops: [], start: null, summary: null }
   const habit = item.id ? habits.find((h) => h.id === item.id) : null
-  if (item.id && !habit) throw new Error(`«${item.name}» ya no existe.`)
+  if (item.id && !habit) throw new Error(tr('«{name}» ya no existe.', { name: item.name }))
   const v = validateTimer({ ...(habit ? { id: habit.id } : { name: item.name, date: item.freq.date }), seconds: item.seconds }, habits, todayKey)
-  if (!v.ok) throw new Error(v.error.replace(/ Si el usuario no la dijo.*$/, ''))
+  if (!v.ok) throw rejected(v.error)
   const id = habit?.id || uid()
   const op = habit ? { id, timer: item.seconds } : { newId: id, name: v.value.name, goal: '', color: item.color, freq: item.freq, timer: item.seconds }
   const start = item.start && isScheduled(habit || { freq: item.freq }, fromKey(todayKey)) ? { id, seconds: item.seconds } : null
@@ -923,7 +932,7 @@ export function buildRenameProposal({ habit, newName }, habits) {
   const dup = habits.some((h) => h.id !== habit.id && normName(h.name) === normName(newName) && (h.freq.type === 'once') === (habit.freq.type === 'once'))
   return {
     kind: 'rename',
-    items: [{ key: itemKey(), id: habit.id, name: habit.name, newName, freq: habit.freq, color: habit.color, include: true, ...(isFolder(habit) ? { folder: true } : {}), ...(dup ? { warning: 'Ya tienes otro con ese nombre.' } : {}) }],
+    items: [{ key: itemKey(), id: habit.id, name: habit.name, newName, freq: habit.freq, color: habit.color, include: true, ...(isFolder(habit) ? { folder: true } : {}), ...(dup ? { warning: tr('Ya tienes otro con ese nombre.') } : {}) }],
   }
 }
 
@@ -943,7 +952,7 @@ export function renameOps(proposal, habits, todayKey) {
   const item = proposal.items.find((i) => i.include)
   if (!item) return { ops: [], summary: null }
   const v = validateRename({ id: item.id, new_name: item.newName }, habits, todayKey)
-  if (!v.ok) throw new Error(habits.some((h) => h.id === item.id) ? v.error : `«${item.name}» ya no existe.`)
+  if (!v.ok) throw habits.some((h) => h.id === item.id) ? rejected(v.error) : new Error(tr('«{name}» ya no existe.', { name: item.name }))
   return { ops: [{ id: v.value.habit.id, name: v.value.newName }], summary: { renombrado: { antes: v.value.habit.name, ahora: v.value.newName } } }
 }
 
@@ -951,7 +960,7 @@ export function moveOps(proposal, habits, todayKey) {
   const chosen = proposal.items.filter((i) => i.include)
   if (!chosen.length) return { ops: [], summary: null }
   const gone = chosen.find((i) => !habits.some((h) => h.id === i.id))
-  if (gone) throw new Error(`«${gone.name}» ya no existe${chosen.length > 1 ? ': desmárcalo para seguir' : ''}.`)
+  if (gone) throw new Error(chosen.length > 1 ? tr('«{name}» ya no existe: desmárcalo para seguir.', { name: gone.name }) : tr('«{name}» ya no existe.', { name: gone.name }))
   const v = validateMove({
     items: chosen.map((i) => ({
       id: i.id,
@@ -960,10 +969,10 @@ export function moveOps(proposal, habits, todayKey) {
       ...(typeof i.newTime === 'string' ? { time: i.newTime } : {}), // las tarjetas antiguas la llevan en la nota
     })),
   }, habits, todayKey)
-  if (!v.ok) throw new Error(v.error)
+  if (!v.ok) throw rejected(v.error)
   return {
     ops: v.value.map(({ habit, freq, goal, time }) => ({ id: habit.id, freq, goal, time })),
-    summary: { movido: v.value.map(({ habit, freq, goal, time }) => ({ nombre: habit.name, antes: whenOf(habit.freq), ahora: [whenOf(freq), time !== timeOf(habit) && (time ? showTime(time) : 'sin hora'), goal !== noteOf(habit) && goal].filter(Boolean).join(' · ') })) },
+    summary: { movido: v.value.map(({ habit, freq, goal, time }) => ({ nombre: habit.name, antes: whenOf(habit.freq), ahora: [whenOf(freq), time !== timeOf(habit) && (time ? showTime(time) : tr('sin hora')), goal !== noteOf(habit) && goal].filter(Boolean).join(' · ') })) },
   }
 }
 
@@ -991,7 +1000,7 @@ export function countDone(completions, id) {
   return n
 }
 
-export const historyWarning = (n) => (n > 0 ? `Se elimina desde hoy: ${n === 1 ? 'el día que cumpliste se conserva' : `los ${n} días que cumpliste se conservan`} en el Calendario y en tu nota.` : '')
+export const historyWarning = (n) => (n > 0 ? trn(n, 'Se elimina desde hoy: el día que cumpliste se conserva en el Calendario y en tu nota.', 'Se elimina desde hoy: los {n} días que cumpliste se conservan en el Calendario y en tu nota.') : '')
 
 export function findItems(habits, completions, { query, date }) {
   const r = findMatches(habits, query, { date })
@@ -1015,7 +1024,7 @@ export function buildDeleteProposal(list, completions, date = '') {
     items: list.map((h) => {
       const doneCount = countDone(completions, h.id)
       const notes = []
-      if (date && h.freq.type !== 'once') notes.push(`Se repite: se elimina entero (todos sus días), no solo el ${fromKey(date).toLocaleDateString('es', { weekday: 'long', day: 'numeric', month: 'long' })}.`)
+      if (date && h.freq.type !== 'once') notes.push(tr('Se repite: se elimina entero (todos sus días), no solo el {date}.', { date: fromKey(date).toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long' }) }))
       const hist = historyWarning(doneCount)
       if (hist) notes.push(hist)
       return {
@@ -1044,13 +1053,11 @@ export function deleteOps(proposal, habits) {
 export const isDuplicateExtra = (finance, { amount, date, description }) =>
   (finance?.extras || []).some((x) => x.date === date && x.amount === amount && normName(x.description) === normName(description))
 
-export const DUPLICATE_WARNING = 'Ya registraste uno igual ese día (mismo monto y concepto).'
-
 export function buildIncomeProposal(value, finance) {
   const dup = isDuplicateExtra(finance, value)
   return {
     kind: 'income',
-    items: [{ key: itemKey(), amount: value.amount, description: value.description, date: value.date, currency: finance?.currency, include: true, ...(value.inv ? { investmentId: value.inv.id, investment: value.inv.name } : {}), ...(dup ? { warning: DUPLICATE_WARNING } : {}) }],
+    items: [{ key: itemKey(), amount: value.amount, description: value.description, date: value.date, currency: finance?.currency, include: true, ...(value.inv ? { investmentId: value.inv.id, investment: value.inv.name } : {}), ...(dup ? { warning: tr('Ya registraste uno igual ese día (mismo monto y concepto).') } : {}) }],
   }
 }
 
@@ -1081,7 +1088,7 @@ export function incomeOps(proposal, finance, todayKey, investments = { items: []
   const item = proposal.items.find((i) => i.include)
   if (!item) return { extra: null, summary: null }
   const v = validateExtraIncome({ amount: item.amount / 100, description: item.description, date: item.date }, todayKey)
-  if (!v.ok) throw new Error(v.error.replace(/ Si el usuario no lo dijo.*$/, ''))
+  if (!v.ok) throw rejected(v.error)
   if (dateError(finance, v.value.date)) throw new Error(dateError(finance, v.value.date))
   const extra = { amount: v.value.amount, date: v.value.date, description: v.value.description, ...(item.investmentId ? { investmentId: item.investmentId } : {}) }
   const link = linkError(null, extra, investments, todayKey)
@@ -1098,7 +1105,7 @@ export function buildExpenseProposal(v, finance, { text = '', suggested = null }
     kind: 'expense',
     items: [{
       key: itemKey(), amount: v.amount, description: v.description, date: v.date, currency: finance.currency, block, tag, include: true,
-      ...(suggested ? { suggested: `Monto sugerido: ${suggested.amount === suggested.total && v.amount === suggested.total ? 'es' : 'sale de'} tu ingreso «${suggested.description}» de ${formatMoney(suggested.total, finance.currency)}.` } : {}),
+      ...(suggested ? { suggested: suggested.amount === suggested.total && v.amount === suggested.total ? tr('Monto sugerido: es tu ingreso «{name}» de {amount}.', { name: suggested.description, amount: formatMoney(suggested.total, finance.currency) }) : tr('Monto sugerido: sale de tu ingreso «{name}» de {amount}.', { name: suggested.description, amount: formatMoney(suggested.total, finance.currency) }) } : {}),
       ...(note ? { warning: note } : {}),
     }],
   }
@@ -1109,8 +1116,8 @@ export function expenseOps(proposal, finance, todayKey) {
   const item = proposal.items.find((i) => i.include)
   if (!item) return { expense: null, summary: null }
   const v = validateExpense({ amount: item.amount / 100, description: item.description, date: item.date }, todayKey)
-  if (!v.ok) throw new Error(v.error.replace(/ Si el usuario no lo dijo.*$/, ''))
-  if (!BLOCK_IDS.includes(item.block)) throw new Error('Elige un bloque para el gasto.')
+  if (!v.ok) throw rejected(v.error)
+  if (!BLOCK_IDS.includes(item.block)) throw new Error(tr('Elige un bloque para el gasto.'))
   if (dateError(finance, v.value.date)) throw new Error(dateError(finance, v.value.date))
   const tag = cleanTag(item.tag)
   const { amount, date, description } = v.value
@@ -1186,17 +1193,17 @@ export function buildFixedProposal(v, finance, habits, todayKey) {
   const twin = !rule && finance.fixedIncomes.some((r) => normName(r.name) === normName(name))
   const fixed = {
     key: itemKey(), type: 'fixed', id: rule?.id || '', name, day, amount, prevDay: rule?.day || 0, prevAmount: rule?.amount || 0,
-    startDate, skipSecond: false, currency: finance.currency, include: true, ...(twin ? { warning: 'Ya tienes otro ingreso fijo con ese nombre.' } : {}),
+    startDate, skipSecond: false, currency: finance.currency, include: true, ...(twin ? { warning: tr('Ya tienes otro ingreso fijo con ese nombre.') } : {}),
   }
   const items = [fixed]
   // Un pago suelto que no es el próximo abono: solo recordatorio, porque ese dinero aún no llega.
-  if (payment && payment !== fixedPreview(finance, todayKey, fixed)?.next) items.push(eventItem(`Cobro de ${name}`, payment, formatMoney(amount, finance.currency), habits))
+  if (payment && payment !== fixedPreview(finance, todayKey, fixed)?.next) items.push(eventItem(tr('Cobro de {name}', { name }), payment, formatMoney(amount, finance.currency), habits))
   return { kind: 'finance', items }
 }
 
 export function buildLoanProposal(v, finance, habits) {
-  const dup = { amount: v.amount, date: v.received, description: `Préstamo${v.lender ? ` de ${v.lender}` : ''}` }
-  const event = () => eventItem(`Devolver préstamo${v.lender ? ` a ${v.lender}` : ''}`, v.due, formatMoney(v.repay, finance.currency), habits)
+  const dup = { amount: v.amount, date: v.received, description: v.lender ? tr('Préstamo de {lender}', { lender: v.lender }) : tr('Préstamo') }
+  const event = () => eventItem(v.lender ? tr('Devolver préstamo a {lender}', { lender: v.lender }) : tr('Devolver préstamo'), v.due, formatMoney(v.repay, finance.currency), habits)
   if (v.addDebt) {
     const debt = { key: itemKey(), type: 'debt', include: true, name: dup.description, amount: v.repay, date: v.due, currency: finance.currency, debtType: 'bad' }
     return { kind: 'finance', items: [...(v.addMoney ? [{ ...buildIncomeProposal(dup, finance).items[0], loan: true, type: 'extra' }] : []), debt] }
@@ -1211,26 +1218,25 @@ export function buildLoanProposal(v, finance, habits) {
 // -> { rule, extra, events, debt, done: [textos] } o lanza Error.
 export function financeOps(proposal, finance, habits, todayKey) {
   const out = { rule: null, extra: null, events: [], debt: null, done: [] }
-  const clean = (msg) => new Error(msg.replace(/ (?:Si el usuario|Usa los ids|No propongas).*$/, ''))
   for (const i of proposal.items.filter((x) => x.include)) {
     if (i.type === 'fixed') {
       const current = i.id && finance.fixedIncomes.find((r) => r.id === i.id)
-      if (i.id && !current) throw new Error(`El ingreso fijo «${i.name}» ya no existe.`)
+      if (i.id && !current) throw new Error(tr('El ingreso fijo «{name}» ya no existe.', { name: i.name }))
       const start = i.startDate > todayKey ? i.startDate : '' // una fecha de inicio que ya pasó no cambia nada
       const v = validateFixedIncome({ ...(i.id ? { id: i.id } : { name: i.name, separate: true }), day: i.day, amount: i.amount / 100, ...(start ? { start_date: start } : {}) }, finance.fixedIncomes, todayKey)
-      if (!v.ok) throw clean(v.error)
+      if (!v.ok) throw rejected(v.error)
       out.rule = { ...(current ? { id: current.id, ...(start ? { startDate: start } : {}) } : { startDate: start || todayKey }), name: v.value.name, amount: v.value.amount, day: v.value.day }
-      const changes = [i.prevDay !== i.day && `día ${i.prevDay} → ${i.day}`, i.prevAmount !== i.amount && `${formatMoney(i.prevAmount, finance.currency)} → ${formatMoney(i.amount, finance.currency)}`].filter(Boolean)
+      const changes = [i.prevDay !== i.day && tr('día {before} → {day}', { before: i.prevDay, day: i.day }), i.prevAmount !== i.amount && `${formatMoney(i.prevAmount, finance.currency)} → ${formatMoney(i.amount, finance.currency)}`].filter(Boolean)
       const next = fixedPreview(finance, todayKey, { ...i, startDate: start })?.next
-      out.done.push(`${current ? `«${v.value.name}»: ${changes.join(', ') || 'actualizado'}` : `ingreso fijo «${v.value.name}», día ${i.day}, ${formatMoney(i.amount, finance.currency)}`}${next ? ` (próximo abono: ${longDate(next)})` : ''}`)
+      out.done.push(`${current ? `${quoted(v.value.name)}: ${changes.join(', ') || tr('actualizado')}` : tr('ingreso fijo «{name}», día {day}, {amount}', { name: v.value.name, day: i.day, amount: formatMoney(i.amount, finance.currency) })}${next ? ` ${tr('(próximo abono: {date})', { date: longDate(next) })}` : ''}`)
     } else if (i.type === 'debt') {
-      if (i.currency !== finance.currency) throw new Error('Tu moneda principal cambió desde esta propuesta. Pídemelo de nuevo.')
-      if (i.date < todayKey) throw new Error('La fecha de devolución ya pasó. Pídemelo de nuevo con otra fecha.')
+      if (i.currency !== finance.currency) throw new Error(tr('Tu moneda principal cambió desde esta propuesta. Pídemelo de nuevo.'))
+      if (i.date < todayKey) throw new Error(tr('La fecha de devolución ya pasó. Pídemelo de nuevo con otra fecha.'))
       const draft = { name: i.name, principal: i.amount, currency: finance.currency, interestRate: 0, ratePeriod: 'annual', installmentsTotal: 1, installmentsPaid: 0, nextDueDate: i.date, debtType: i.debtType, block: DEFAULT_BLOCK[i.debtType] }
       const wrong = debtError(draft, { finance })
       if (wrong) throw new Error(wrong)
       out.debt = draft
-      out.done.push(`deuda «${i.name}» de ${formatMoney(i.amount, finance.currency)}, vence el ${longDate(i.date)}`)
+      out.done.push(tr('deuda «{name}» de {amount}, vence el {date}', { name: i.name, amount: formatMoney(i.amount, finance.currency), date: longDate(i.date) }))
     } else if (i.type === 'extra') {
       const r = incomeOps({ items: [i] }, finance, todayKey)
       out.extra = r.extra
@@ -1238,7 +1244,7 @@ export function financeOps(proposal, finance, habits, todayKey) {
     } else {
       const { ops } = proposalOps({ kind: 'events', items: [i] }, habits, todayKey)
       out.events.push(...ops)
-      out.done.push(`recordatorio «${ops[0].name}» el ${longDate(ops[0].freq.date)}`)
+      out.done.push(tr('recordatorio «{name}» el {date}', { name: ops[0].name, date: longDate(ops[0].freq.date) }))
     }
   }
   return out

@@ -1,6 +1,7 @@
 // Qué motor atiende y qué pasa si falla (lógica pura; la usa useDipas.js).
 import { DEFAULT_PROVIDER, proxyModel, PROXY_URL } from './providers/config.js'
 import { RETRY_LOCAL_KINDS } from './providers/errors.js'
+import { tr } from '../i18n.js'
 
 // Motor en uso. La elección explícita (settings.provider) manda, también si es Local. Sin elección
 // (null): Gemini si hay clave guardada o proxy; si no, Local. La clave propia tiene prioridad.
@@ -21,7 +22,7 @@ export function routeFor(settings, { provider, via }, proxyUrl = PROXY_URL) {
 }
 
 // Cuota, red o servicio caído: con Gemini se responde en Local sin preguntar.
-const FALLBACK_REASON = { rate: 'cuota', network: 'red', overloaded: 'servicio saturado' }
+const FALLBACK_REASON = { get rate() { return tr('cuota') }, get network() { return tr('red') }, get overloaded() { return tr('servicio saturado') } }
 
 // Tras un error: 'local' (responder en Local ya), 'offer' (botón «Reintentar en modo local») o 'none'.
 // - Si ya se vio texto, no se relanza solo: podría duplicar la respuesta.
@@ -32,4 +33,4 @@ export function afterFailure({ provider, kind, sawText, resumed }) {
   return provider === 'gemini' && FALLBACK_REASON[kind] && !sawText ? 'local' : 'offer'
 }
 
-export const fallbackLine = (kind) => `Gemini no respondió (${FALLBACK_REASON[kind]}). Respondí en modo Local.`
+export const fallbackLine = (kind) => tr('Gemini no respondió ({x}). Respondí en modo Local.', { x: FALLBACK_REASON[kind] })

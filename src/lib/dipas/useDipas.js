@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { toKey } from '../dates.js'
 import { uid } from '../habits.js'
 import { callStreaming, resumeState, runToolLoop, webStreaming } from './client.js'
+import { forRules, toSpanish } from './english.js'
 import { nameForTurn } from './name.js'
 import { buildSystemPrompt, buildWebPrompt } from './prompt.js'
 import { createToolRunner, deleteFixedOps, deleteOps, expenseOps, financeOps, folderOps, incomeOps, incomePreview, moveOps, proposalOps, renameOps, timerOps, TOOL_DEFS } from './tools.js'
@@ -34,10 +35,11 @@ import { readSchedule } from './media/schedule.js'
 import { mediaFailLine, readPhoto, transcribe } from './media/turns.js'
 import { MediaError } from './media/files.js'
 import { markSuspect } from '../cloud/suspect.js'
+import { asIn, langOf, m, tr, trn, quoted } from '../i18n.js'
 
 // Petición inequívoca de buscar en la web dentro del propio mensaje (además del botón Web).
 export const WEB_REQUEST = /\b(?:busca(?:me)?|buscar|investiga|consulta)\s+(?:en\s+)?(?:internet|la\s+web|google)\b|\b(?:en|de)\s+internet\b/
-export const wantsWeb = (text) => WEB_REQUEST.test(fold(String(text || '')))
+export const wantsWeb = (text) => WEB_REQUEST.test(fold(forRules(String(text || ''))))
 
 // Agrupa los trozos que llegan por streaming y los pinta como mucho una vez por fotograma.
 const raf = (fn) => (typeof requestAnimationFrame === 'function' ? requestAnimationFrame(fn) : setTimeout(fn, 16))
@@ -48,7 +50,7 @@ function readStorage() {
   try {
     raw = localStorage.getItem(DIPAS_KEY)
   } catch {
-    return { state: defaultDipas(), error: 'No se puede acceder al almacenamiento del navegador. Dipas no guardará las claves ni la conversación.' }
+    return { state: defaultDipas(), error: tr('No se puede acceder al almacenamiento del navegador. Dipas no guardará las claves ni la conversación.') }
   }
   if (!raw) return { state: defaultDipas(), error: null }
   try {
@@ -56,19 +58,19 @@ function readStorage() {
   } catch {
     markSuspect()
     // Datos dañados: se empieza de cero (no se guarda copia: podría contener claves).
-    return { state: defaultDipas(), error: 'Los datos de Dipas estaban dañados y se reiniciaron (vuelve a guardar tus claves si usabas un proveedor de IA).' }
+    return { state: defaultDipas(), error: tr('Los datos de Dipas estaban dañados y se reiniciaron (vuelve a guardar tus claves si usabas un proveedor de IA).') }
   }
 }
 
-const PENDING_ERROR = 'Confirma o cancela la propuesta antes de seguir (o corrígela, p. ej. «pásalo para mañana»).'
+const PENDING_ERROR = m('Confirma o cancela la propuesta antes de seguir (o corrígela, p. ej. «pásalo para mañana»).')
 
 // Tras presentar una rutina de la web. El «sí» va en un turno normal, sin web y con herramientas.
-const WEB_ROUTINE_ASK = '¿La agrego como carpetas, una por día, con sus ejercicios o pasos dentro? Responde «sí» y te muestro una tarjeta para confirmar.'
+const WEB_ROUTINE_ASK = m('¿La agrego como carpetas, una por día, con sus ejercicios o pasos dentro? Responde «sí» y te muestro una tarjeta para confirmar.')
 const NO_WEB_NOTE = '\n\n[Nota de AtomDip: en este turno no hay búsqueda web.]'
 
 // Consulta web de un plan: temas genéricos escritos en código (lib/plans.js). Nunca lleva el mensaje del usuario,
 // nombres de sus hábitos, meses ni cifras.
-export const planQuery = (topics) => `Consejos prácticos con respaldo de fuentes confiables sobre: ${topics.join('; y ')}. Indica qué principio de cambio de conducta respalda cada uno.`
+export const planQuery = (topics) => tr('Consejos prácticos con respaldo de fuentes confiables sobre: {topics}. Indica qué principio de cambio de conducta respalda cada uno.', { topics: topics.join(tr('; y ')) })
 
 const newMsg = (role, fields) => ({ id: uid(), role, ts: Date.now(), ...fields })
 
@@ -107,7 +109,7 @@ export function useDipas(store) {
       localStorage.setItem(DIPAS_KEY, JSON.stringify({ settings, messages: messages.slice(-MAX_MESSAGES) }))
     } catch (e) {
       const full = e && (e.name === 'QuotaExceededError' || e.code === 22)
-      setStorageError(full ? 'El almacenamiento del navegador está lleno; la conversación de Dipas no se guardó.' : 'No se pudo guardar la conversación de Dipas en este navegador.')
+      setStorageError(full ? tr('El almacenamiento del navegador está lleno; la conversación de Dipas no se guardó.') : tr('No se pudo guardar la conversación de Dipas en este navegador.'))
     }
   }, [settings, messages])
 
@@ -158,11 +160,11 @@ export function useDipas(store) {
     quoteOf: (inv) => quoteFor(inv, loadPrices()), // lo ya guardado: Dipas no consulta precios
     getToday: () => toKey(new Date()),
     getStats: () => storeRef.current.stats.current(),
-    getTurnText: () => turnTextRef.current,
+    getTurnText: () => forRules(turnTextRef.current),
     getPicked: () => dialogRef.current.picked,
     getRecentIncome: () => recentIncome(messagesRef.current, storeRef.current.finance),
     // Para respetar los títulos que el usuario puso entre comillas (los demás no pueden ser órdenes).
-    getUserText: () => messagesRef.current.filter((m) => m.role === 'user').slice(-10).map((m) => m.text).join('\n'),
+    getUserText: () => messagesRef.current.filter((m) => m.role === 'user').slice(-10).map((m) => forRules(m.text)).join('\n'),
   }), [])
 
   // ---------- Mensaje en vivo (streaming) ----------
@@ -197,7 +199,7 @@ export function useDipas(store) {
   const failLive = useCallback((err, provider, extra = {}) => {
     const kept = endLive({ interrupted: true })
     if (err.kind === 'aborted') {
-      if (!kept) push(newMsg('notice', { tone: 'info', text: 'Detenido.', provider }))
+      if (!kept) push(newMsg('notice', { tone: 'info', text: tr('Detenido.'), provider }))
       return
     }
     push(newMsg('notice', { tone: 'error', text: err.message, provider, ...extra }))
@@ -251,7 +253,8 @@ export function useDipas(store) {
             },
           },
         }),
-        execute: runner,
+        // Local solo habla español: todo su turno, también los avisos de la tarjeta que prepara, va en español.
+        execute: provider === 'local' ? (...a) => asIn('es', () => runner(...a)) : runner,
         onToken: (delta, iteration) => {
           if (liveIteration !== null && liveIteration !== iteration) endLive()
           liveIteration = iteration
@@ -261,7 +264,7 @@ export function useDipas(store) {
         onText: (raw, { streamed }) => {
           // Sin búsqueda en este turno: un enlace que no venga del usuario ni de fuentes ya mostradas no es de fiar.
           const text = provider === 'local' ? raw : keepKnownUrls(raw, [userText, ...(job.history || []).filter((m) => m.role === 'user').map((m) => m.text)].flatMap(urlsIn).concat((job.history || []).flatMap((m) => (m.sources || []).map((x) => x.url))))
-          if (/sin fuente web verificada/i.test(text)) saidGeneral = true
+          if (/sin fuente web verificada|without a verified web source/i.test(text)) saidGeneral = true
           if (text.trim()) gotText = sawText = true
           if (streamed) endLive({ text })
           else if (text) push(newMsg('assistant', { text, provider }))
@@ -273,17 +276,17 @@ export function useDipas(store) {
         loopRef.current = { awaiting: out, results: new Map(out.proposals.map((p) => [p.toolUseId, null])), job }
         push(...out.proposals.map((p) => newMsg('proposal', { kind: p.proposal.kind, items: p.proposal.items, toolUseId: p.toolUseId, status: 'pending', resultText: '', provider })))
       } else if (out.type === 'limit') {
-        push(newMsg('notice', { tone: 'info', text: 'Dipas alcanzó el máximo de pasos para esta petición. Prueba a pedirlo en partes.', provider }))
+        push(newMsg('notice', { tone: 'info', text: tr('Dipas alcanzó el máximo de pasos para esta petición. Prueba a pedirlo en partes.'), provider }))
       } else if (out.stopReason === 'refusal') {
-        push(newMsg('notice', { tone: 'info', text: `${PROVIDERS[provider].short} no puede ayudar con esa solicitud.`, provider }))
+        push(newMsg('notice', { tone: 'info', text: tr('{short} no puede ayudar con esa solicitud.', { short: PROVIDERS[provider].short }), provider }))
       } else if (out.stopReason === 'max_tokens') {
-        push(newMsg('notice', { tone: 'info', text: 'La respuesta se cortó por ser demasiado larga.', provider }))
+        push(newMsg('notice', { tone: 'info', text: tr('La respuesta se cortó por ser demasiado larga.'), provider }))
       } else if (!gotText) {
-        push(newMsg('notice', { tone: 'info', text: 'Dipas no devolvió texto.', provider }))
-      } else if (job.plan && provider !== 'local' && !saidGeneral) push(newMsg('notice', { tone: 'info', text: GENERAL_NOTE, provider }))
+        push(newMsg('notice', { tone: 'info', text: tr('Dipas no devolvió texto.'), provider }))
+      } else if (job.plan && provider !== 'local' && !saidGeneral) push(newMsg('notice', { tone: 'info', text: tr(GENERAL_NOTE), provider }))
     } catch (e) {
       loopRef.current = null
-      const err = e instanceof DipasError ? e : new DipasError('bad_response', 'Ocurrió un error inesperado con Dipas.')
+      const err = e instanceof DipasError ? e : new DipasError('bad_response', tr('Ocurrió un error inesperado con Dipas.'))
       const next = controller.signal.aborted ? 'none' : afterFailure({ provider, kind: err.kind, sawText, resumed: job.resumed })
       if (next === 'local') {
         endLive({}, true)
@@ -326,15 +329,15 @@ export function useDipas(store) {
       const sources = job.query ? res.verified || res.sources : res.sources
       if (!sources.length || !res.text.trim()) {
         endLive({}, true)
-        push(newMsg('notice', { tone: 'info', text: res.text.trim() ? 'La búsqueda web no devolvió fuentes; no muestro contenido sin verificar.' : 'La búsqueda web no devolvió resultados.', provider }))
+        push(newMsg('notice', { tone: 'info', text: res.text.trim() ? tr('La búsqueda web no devolvió fuentes; no muestro contenido sin verificar.') : tr('La búsqueda web no devolvió resultados.'), provider }))
         failed = true
         return
       }
       const final = { text: keepKnownUrls(res.text, sources.map((x) => x.url)), web: true, sources, ...(res.entryHtml ? { searchHtml: res.entryHtml } : {}) }
       if (!endLive(final)) push(newMsg('assistant', { ...final, provider }))
-      if (job.routine) push(newMsg('assistant', { text: WEB_ROUTINE_ASK, provider }))
+      if (job.routine) push(newMsg('assistant', { text: tr(WEB_ROUTINE_ASK), provider }))
     } catch (e) {
-      const err = e instanceof DipasError ? e : new DipasError('bad_response', 'Respuesta inesperada.')
+      const err = e instanceof DipasError ? e : new DipasError('bad_response', tr('Respuesta inesperada.'))
       if (err.kind === 'aborted') failLive(err, provider)
       else {
         endLive({}, true) // sin fuentes verificadas no se deja texto web a medias
@@ -345,7 +348,7 @@ export function useDipas(store) {
       const mine = controllerRef.current === controller
       if (mine) controllerRef.current = null
       setBusy(false)
-      if (failed && job.query) push(newMsg('assistant', { text: GENERAL_NOTE, provider }))
+      if (failed && job.query) push(newMsg('assistant', { text: tr(GENERAL_NOTE), provider }))
       if (failed && mine && job.fallback) job.fallback()
     }
   }, [push, liveToken, endLive, failLive])
@@ -359,9 +362,9 @@ export function useDipas(store) {
     if (!text) return { ok: false }
     const s = settingsRef.current
     if (controllerRef.current) return { ok: false }
-    if (looksLikeKey(text)) return { ok: false, error: 'Eso parece una clave API: no la envíes en el chat. Guárdala en Ajustes de Dipas.' }
+    if (looksLikeKey(text)) return { ok: false, error: tr('Eso parece una clave API: no la envíes en el chat. Guárdala en Ajustes de Dipas.') }
     const { provider, via, ready, needsNotice } = resolveEngine(s)
-    if (!ready) return { ok: false, error: `Primero guarda tu clave de ${PROVIDERS[provider].label} en Ajustes o elige el modo Local.` }
+    if (!ready) return { ok: false, error: tr('Primero guarda tu clave de {label} en Ajustes o elige el modo Local.', { label: PROVIDERS[provider].label }) }
     const history = messagesRef.current
     const attach = opts.attach === 'audio' ? { attach: 'audio' } : {}
     const pendingMsg = history.findLast((m) => m.role === 'proposal' && m.status === 'pending')
@@ -369,20 +372,20 @@ export function useDipas(store) {
       // Con una tarjeta pendiente solo se aceptan correcciones de ESA tarjeta («pásalo para mañana»):
       // se interpretan aquí, sin red, y no guardan nada. La tarjeta corregida baja al final del chat.
       const fix = opts.web || text.length > 300 ? null : amendProposal(pendingMsg, text, { today: toKey(new Date()), habits: storeRef.current.habits || [] })
-      if (!fix) return { ok: false, error: PENDING_ERROR }
+      if (!fix) return { ok: false, error: tr(PENDING_ERROR) }
       const card = { ...pendingMsg, ...(fix.items ? { items: fix.items } : {}) }
       setMessages((list) => [...list.filter((m) => m.id !== card.id), newMsg('user', { text, ...attach }), newMsg('assistant', { text: fix.text, provider }), card].slice(-MAX_MESSAGES))
       return { ok: true }
     }
-    if (needsNotice) return { ok: false, error: 'Antes de enviar, elige arriba: usar Gemini o usar Local.' }
+    if (needsNotice) return { ok: false, error: tr('Antes de enviar, elige arriba: usar Gemini o usar Local.') }
     const truncated = text.length > MAX_INPUT
     const clean = text.slice(0, MAX_INPUT)
     // Una rutina se busca en la web si el motor puede, aunque el globo esté apagado.
     const asked = !!opts.web || wantsWeb(clean)
-    const routine = wantsRoutine(clean)
+    const routine = wantsRoutine(forRules(clean))
     const sup = webSupport(provider, s.models[provider], via)
     // Un plan de mejora sale de la app (lib/plans.js) y, si el motor puede, se busca respaldo en la web.
-    const plan = !asked && !routine && provider !== 'local' ? parsePlan(clean, new Date(), { habits: storeRef.current.habits || [], current: storeRef.current.stats.metrics.period.month }) : null
+    const plan = !asked && !routine && provider !== 'local' ? parsePlan(langOf() === 'es' ? clean : toSpanish(clean), new Date(), { habits: storeRef.current.habits || [], current: storeRef.current.stats.metrics.period.month }) : null
     const planned = plan && sup.ok ? planReport(storeRef.current.stats.current(), plan) : null
     const web = asked || (routine && sup.ok)
     const userMsg = newMsg('user', { text: clean, ...attach, ...(truncated ? { truncated: true } : {}), ...(web ? { web: true } : {}) })
@@ -411,8 +414,8 @@ export function useDipas(store) {
     const sup = mediaSupport(provider)
     if (controllerRef.current) return { ok: false }
     if (!sup.ok) return { ok: false, error: sup.line }
-    if (!ready) return { ok: false, error: 'Primero guarda tu clave de Gemini en Ajustes.' }
-    if (needsNotice || !s[`${kind}Ok`]) return { ok: false, error: 'Antes de enviar, acepta el aviso de privacidad.' }
+    if (!ready) return { ok: false, error: tr('Primero guarda tu clave de Gemini en Ajustes.') }
+    if (needsNotice || !s[`${kind}Ok`]) return { ok: false, error: tr('Antes de enviar, acepta el aviso de privacidad.') }
     const controller = new AbortController()
     controllerRef.current = controller
     setBusy(true)
@@ -440,16 +443,16 @@ export function useDipas(store) {
 
   // Foto de un horario: el turno acaba en la tarjeta (al confirmarla no se vuelve a llamar al modelo).
   const sendImage = useCallback(async (blob, caption = '') => {
-    if (messagesRef.current.some((m) => m.role === 'proposal' && m.status === 'pending')) return { ok: false, error: 'Confirma o cancela la propuesta antes de enviar una foto.' }
+    if (messagesRef.current.some((m) => m.role === 'proposal' && m.status === 'pending')) return { ok: false, error: tr('Confirma o cancela la propuesta antes de enviar una foto.') }
     const note = String(caption).trim().slice(0, 500)
-    if (looksLikeKey(note)) return { ok: false, error: 'Eso parece una clave API: no la envíes en el chat. Guárdala en Ajustes de Dipas.' }
+    if (looksLikeKey(note)) return { ok: false, error: tr('Eso parece una clave API: no la envíes en el chat. Guárdala en Ajustes de Dipas.') }
     const r = await mediaTurn('image', (o) => readPhoto(o, blob, note))
     if (!r.ok) return r
     const { provider } = r
     const out = readSchedule(r.value, storeRef.current.habits || [], toKey(new Date()))
     loopRef.current = null
     push(
-      newMsg('user', { text: note || 'Lee este horario', attach: 'image' }),
+      newMsg('user', { text: note || tr('Lee este horario'), attach: 'image' }),
       newMsg('assistant', { text: out.text, provider }),
       ...(out.type === 'proposal' ? [newMsg('proposal', { kind: 'folders', items: out.proposal.items, toolUseId: 'foto', status: 'pending', resultText: '', provider })] : []),
     )
@@ -460,7 +463,7 @@ export function useDipas(store) {
   const retryLocal = useCallback((noticeId) => {
     if (controllerRef.current) return { ok: false }
     const list = messagesRef.current
-    if (list.some((m) => m.role === 'proposal' && m.status === 'pending')) return { ok: false, error: PENDING_ERROR }
+    if (list.some((m) => m.role === 'proposal' && m.status === 'pending')) return { ok: false, error: tr(PENDING_ERROR) }
     const notice = list.find((m) => m.id === noticeId)
     const user = notice?.retryOf && list.find((m) => m.id === notice.retryOf && m.role === 'user')
     if (!notice || notice.retryUsed || !user) return { ok: false }
@@ -506,25 +509,25 @@ export function useDipas(store) {
     if (confirm) {
       const proposal = { kind: msg.kind, items: items || msg.items }
       const today = toKey(new Date())
-      if (!proposal.items.some((i) => i.include)) return { ok: false, error: 'No hay nada marcado.' }
+      if (!proposal.items.some((i) => i.include)) return { ok: false, error: tr('No hay nada marcado.') }
       if (msg.kind === 'delete') {
         // Revalida al confirmar: solo se borra lo que sigue existiendo (deleteHabit, el mismo de la app).
         const { ids, summary } = deleteOps(proposal, storeRef.current.habits)
         resolvedRef.current.add(id)
         for (const hid of ids) storeRef.current.deleteHabit(hid)
-        const names = summary.deleted.map((d) => `«${d.name}»`).join(', ')
-        resultText = ids.length ? `Eliminado: ${names}.${summary.missing.length ? ` Ya no existía: ${summary.missing.map((n) => `«${n}»`).join(', ')}.` : ''}` : 'No se eliminó nada: ya no existía.'
+        const names = summary.deleted.map((d) => quoted(d.name)).join(', ')
+        resultText = ids.length ? (summary.missing.length ? tr('Eliminado: {names}. Ya no existía: {x}.', { names, x: summary.missing.map((n) => quoted(n)).join(', ') }) : tr('Eliminado: {names}.', { names })) : tr('No se eliminó nada: ya no existía.')
         content = { estado: 'confirmado', tipo: 'delete', ...summary }
       } else if (msg.kind === 'delete_fixed') {
         // Misma acción que la papelera de Finanzas › Gastos fijos: el historial no se toca.
         const { ids, summary } = deleteFixedOps(proposal, storeRef.current.finance, today)
         resolvedRef.current.add(id)
         for (const rid of ids) storeRef.current.deleteFixedExpense(rid)
-        const q = (list) => list.map((n) => `«${n}»`).join(', ')
+        const q = (list) => list.map((n) => quoted(n)).join(', ')
         resultText = [
-          ids.length ? `Gasto fijo eliminado: ${q(summary.fijos_eliminados)}.` : 'No se borró nada.',
-          summary.ya_no_existian.length && `Ya no existía: ${q(summary.ya_no_existian)}.`,
-          summary.cambiaron.length && `Cambió desde la propuesta: ahora es ${q(summary.cambiaron)}.`,
+          ids.length ? tr('Gasto fijo eliminado: {fijoseliminados}.', { fijoseliminados: q(summary.fijos_eliminados) }) : tr('No se borró nada.'),
+          summary.ya_no_existian.length && tr('Ya no existía: {yanoexistian}.', { yanoexistian: q(summary.ya_no_existian) }),
+          summary.cambiaron.length && tr('Cambió desde la propuesta: ahora es {cambiaron}.', { cambiaron: q(summary.cambiaron) }),
         ].filter(Boolean).join(' ')
         if (!ids.length) status = 'cancelled'
         content = { estado: ids.length ? 'confirmado' : 'sin_cambios', tipo: 'delete_fixed', ...summary }
@@ -540,7 +543,7 @@ export function useDipas(store) {
         if (saved?.ok === false) return { ok: false, error: saved.error } // año archivado, o sin moneda principal
         resolvedRef.current.add(id)
         const g = res.summary.gasto
-        resultText = `Registrado: −${g.amount_text} · ${g.description} · ${g.block}${g.tag ? ` · ${g.tag}` : ''} · ${g.date === today ? 'hoy' : fmtOnceLong(g.date)}.`
+        resultText = g.date === today ? tr('Registrado: −{amounttext} · {description} · {block}{x} · hoy.', { amounttext: g.amount_text, description: g.description, block: g.block, x: g.tag ? ` · ${g.tag}` : '' }) : tr('Registrado: −{amounttext} · {description} · {block}{x} · {date}.', { amounttext: g.amount_text, description: g.description, block: g.block, x: g.tag ? ` · ${g.tag}` : '', date: fmtOnceLong(g.date) })
         content = { estado: 'confirmado', tipo: 'expense', ...res.summary }
       } else if (msg.kind === 'income') {
         // Misma acción que Finanzas › Ingreso extra: el disponible, el presupuesto y el historial se
@@ -555,7 +558,7 @@ export function useDipas(store) {
         if (saved?.ok === false) return { ok: false, error: saved.error }
         resolvedRef.current.add(id)
         const r = res.summary.registrado
-        resultText = `Registrado: +${r.amount_text} · ${r.description} · ${r.date === today ? 'hoy' : fmtOnceLong(r.date)}${r.inversion ? ` · retorno de «${r.inversion}»` : ''}.`
+        resultText = r.date === today ? r.inversion ? tr('Registrado: +{amounttext} · {description} · hoy · retorno de «{inversion}».', { amounttext: r.amount_text, description: r.description, inversion: r.inversion }) : tr('Registrado: +{amounttext} · {description} · hoy.', { amounttext: r.amount_text, description: r.description }) : r.inversion ? tr('Registrado: +{amounttext} · {description} · {date} · retorno de «{inversion}».', { amounttext: r.amount_text, description: r.description, date: fmtOnceLong(r.date), inversion: r.inversion }) : tr('Registrado: +{amounttext} · {description} · {date}.', { amounttext: r.amount_text, description: r.description, date: fmtOnceLong(r.date) })
         content = { estado: 'confirmado', tipo: 'income', ...res.summary }
       } else if (msg.kind === 'finance') {
         // Se valida todo antes de guardar nada; se usan las mismas acciones que Finanzas y Hábitos.
@@ -563,7 +566,7 @@ export function useDipas(store) {
         try {
           res = financeOps(proposal, storeRef.current.finance, storeRef.current.habits, today)
         } catch (e) {
-          return { ok: false, error: `No se pudo aplicar: ${e.message}` }
+          return { ok: false, error: tr('No se pudo aplicar: {message}', { message: e.message }) }
         }
         // Primero el movimiento: es lo único que puede rechazar la fecha, y así no queda nada a medias.
         // La deuda va antes y se retira si lo demás no se pudo guardar.
@@ -578,7 +581,7 @@ export function useDipas(store) {
         }
         resolvedRef.current.add(id)
         if (res.events.length) storeRef.current.saveHabits(res.events)
-        resultText = `Guardado: ${res.done.join('; ')}.`
+        resultText = tr('Guardado: {done}.', { done: res.done.join('; ') })
         content = { estado: 'confirmado', tipo: 'finance', aplicado: res.done, desmarcado: proposal.items.filter((i) => !i.include).map((i) => i.title || i.name || i.description) }
       } else if (msg.kind === 'goal') {
         // Misma acción que Hábitos › Metas › Crear meta.
@@ -588,7 +591,7 @@ export function useDipas(store) {
         const r = goals.create(draft, habits)
         if (!r.ok) return { ok: false, error: r.error }
         resolvedRef.current.add(id)
-        resultText = `Meta creada: «${draft.title}», hasta el ${fmtOnceLong(draft.targetDate)}.`
+        resultText = tr('Meta creada: «{title}», hasta el {targetDate}.', { title: draft.title, targetDate: fmtOnceLong(draft.targetDate) })
         content = { estado: 'confirmado', tipo: 'goal', meta_creada: { titulo: draft.title, detalle: goalText(proposal.items[0]), fecha_limite: draft.targetDate } }
       } else if (msg.kind === 'debt') {
         // Misma acción que Deudas › Registrar abono: guarda un gasto y la deuda se recalcula.
@@ -605,7 +608,7 @@ export function useDipas(store) {
           return { ok: false, error: e.message }
         }
         resolvedRef.current.add(id)
-        resultText = `Abono de ${abono.monto} a «${abono.deuda}». ${abono.resumen}.`
+        resultText = tr('Abono de {monto} a «{deuda}». {resumen}.', { monto: abono.monto, deuda: abono.deuda, resumen: abono.resumen })
         content = { estado: 'confirmado', tipo: 'debt', abono }
       } else if (msg.kind === 'investment') {
         // Misma acción que Inversiones › Terminar inversión.
@@ -619,7 +622,7 @@ export function useDipas(store) {
         if (!r.ok) return { ok: false, error: r.error }
         resolvedRef.current.add(id)
         const end = { nombre: proposal.items[0].name, resultado: investmentResult(r.final.result, storeRef.current.finance.currency) }
-        resultText = `«${end.nombre}» terminada. ${end.resultado}.`
+        resultText = tr('«{nombre}» terminada. {resultado}.', { nombre: end.nombre, resultado: end.resultado })
         content = { estado: 'confirmado', tipo: 'investment', inversion_terminada: end }
       } else if (msg.kind === 'stats') {
         // Mismas acciones que Estadísticas: se calcula todo de nuevo al confirmar.
@@ -630,11 +633,11 @@ export function useDipas(store) {
         resolvedRef.current.add(id)
         if (item.type === 'day') {
           const p = periodAt(today, r.stats)
-          resultText = `Tu mes cierra el ${closingDayText(item.day)}.`
+          resultText = tr('Tu mes cierra el {day}.', { day: closingDayText(item.day) })
           content = { estado: 'confirmado', tipo: 'stats', dia_de_cierre: closingDayText(item.day), periodo_en_curso: { mes: p.month, desde: p.start, hasta: p.end } }
         } else {
           const c = r.closing
-          resultText = `${c.recalculatedAt ? 'Recalculado' : 'Cerrado'}: ${monthName(c.month)}${item.scope ? ' en Finanzas' : ''}, ${c.pct} %.`
+          resultText = c.recalculatedAt ? item.scope ? tr('Recalculado: {month} en Finanzas, {pct} %.', { month: monthName(c.month), pct: c.pct }) : tr('Recalculado: {month}, {pct} %.', { month: monthName(c.month), pct: c.pct }) : item.scope ? tr('Cerrado: {month} en Finanzas, {pct} %.', { month: monthName(c.month), pct: c.pct }) : tr('Cerrado: {month}, {pct} %.', { month: monthName(c.month), pct: c.pct })
           content = { estado: 'confirmado', tipo: 'stats', mes_cerrado: { mes: c.month, porcentaje: c.pct, rango: rangeOf(c.pct).phrase, racha: c.streak, ...(item.scope ? { alcance: 'finanzas' } : {}), ...(c.recalculatedAt ? { recalculado: true } : {}) } }
         }
       } else if (msg.kind === 'folders' || msg.kind === 'timer') {
@@ -642,14 +645,14 @@ export function useDipas(store) {
         try {
           res = msg.kind === 'folders' ? folderOps(proposal, storeRef.current.habits, today) : timerOps(proposal, storeRef.current.habits, today)
         } catch (e) {
-          return { ok: false, error: `No se pudo aplicar: ${e.message}` }
+          return { ok: false, error: tr('No se pudo aplicar: {message}', { message: e.message }) }
         }
         resolvedRef.current.add(id)
         storeRef.current.saveHabits(res.ops)
         // Confirmar es un toque del usuario: aquí sí se puede desbloquear el audio de la alarma.
         if (res.start) storeRef.current.startTimer(res.start.id, res.start.seconds)
         const { carpetas_creadas: made, carpetas_ampliadas: grown, temporizador: t } = res.summary
-        resultText = t ? `«${t.actividad}»: temporizador de ${t.duracion}${t.en_marcha ? ', en marcha' : ''}.` : `Carpetas: ${[made.length && `${made.length} creada(s)`, grown.length && `${grown.length} ampliada(s)`].filter(Boolean).join(', ')}.`
+        resultText = t ? (t.en_marcha ? tr('«{actividad}»: temporizador de {duracion}, en marcha.', { actividad: t.actividad, duracion: t.duracion }) : tr('«{actividad}»: temporizador de {duracion}.', { actividad: t.actividad, duracion: t.duracion })) : tr('Carpetas: {x}.', { x: [made.length && trn(made.length, '{n} creada', '{n} creadas'), grown.length && trn(grown.length, '{n} ampliada', '{n} ampliadas')].filter(Boolean).join(', ') })
         content = { estado: 'confirmado', tipo: msg.kind, ...res.summary }
       } else if (msg.kind === 'rename' || msg.kind === 'move') {
         // saveHabits con id: cambia solo el nombre, o la fecha/días; historial y color se conservan.
@@ -657,34 +660,34 @@ export function useDipas(store) {
         try {
           res = msg.kind === 'rename' ? renameOps(proposal, storeRef.current.habits, today) : moveOps(proposal, storeRef.current.habits, today)
         } catch (e) {
-          return { ok: false, error: `No se pudo aplicar: ${e.message}` }
+          return { ok: false, error: tr('No se pudo aplicar: {message}', { message: e.message }) }
         }
         resolvedRef.current.add(id)
         storeRef.current.saveHabits(res.ops)
         const { renombrado, movido } = res.summary
-        resultText = renombrado ? `Renombrado: «${renombrado.antes}» → «${renombrado.ahora}».` : `Movido: ${movido.map((m) => `«${m.nombre}» → ${m.ahora}`).join('; ')}.`
+        resultText = renombrado ? tr('Renombrado: «{antes}» → «{ahora}».', { antes: renombrado.antes, ahora: renombrado.ahora }) : tr('Movido: {x}.', { x: movido.map((m) => `${quoted(m.nombre)} → ${m.ahora}`).join('; ') })
         content = { estado: 'confirmado', tipo: msg.kind, ...res.summary }
       } else {
         let res
         try {
           res = proposalOps(proposal, storeRef.current.habits, today)
         } catch (e) {
-          return { ok: false, error: `No se pudo aplicar: ${e.message}` }
+          return { ok: false, error: tr('No se pudo aplicar: {message}', { message: e.message }) }
         }
-        if (!res.ops.length) return { ok: false, error: 'No hay nada marcado.' }
+        if (!res.ops.length) return { ok: false, error: tr('No hay nada marcado.') }
         resolvedRef.current.add(id)
         storeRef.current.saveHabits(res.ops)
         const s = res.summary
         resultText = msg.kind === 'events'
-          ? `Agendado: ${s.scheduled.length} evento(s).`
-          : `Hábitos: ${s.created.length} creado(s), ${s.updated.length} actualizado(s)${s.skipped.length ? `, ${s.skipped.length} omitido(s)` : ''}.`
+          ? tr('Agendado: {length} evento(s).', { length: s.scheduled.length })
+          : (s.skipped.length ? tr('Hábitos: {length} creado(s), {length2} actualizado(s), {length3} omitido(s).', { length: s.created.length, length2: s.updated.length, length3: s.skipped.length }) : tr('Hábitos: {length} creado(s), {length2} actualizado(s).', { length: s.created.length, length2: s.updated.length }))
         content = { estado: 'confirmado', ...s }
       }
       patchMsg(id, { status, items: proposal.items, resultText })
     } else {
       resolvedRef.current.add(id)
-      const what = msg.kind === 'delete' || msg.kind === 'delete_fixed' ? 'no se borró nada' : ['rename', 'move', 'stats'].includes(msg.kind) ? 'no se cambió nada' : 'no se guardó nada'
-      resultText = `Cancelado: ${what}.`
+      const what = msg.kind === 'delete' || msg.kind === 'delete_fixed' ? tr('no se borró nada') : ['rename', 'move', 'stats'].includes(msg.kind) ? tr('no se cambió nada') : tr('no se guardó nada')
+      resultText = tr('Cancelado: {what}.', { what })
       content = { estado: 'cancelado', tipo: msg.kind, mensaje: `El usuario canceló la propuesta; ${what}.` }
       patchMsg(id, { status: 'cancelled', resultText })
     }
@@ -712,7 +715,7 @@ export function useDipas(store) {
   }, [])
 
   const saveKey = useCallback((provider, raw) => {
-    if (!AI_PROVIDERS.includes(provider)) return { ok: false, error: 'Proveedor no válido.' }
+    if (!AI_PROVIDERS.includes(provider)) return { ok: false, error: tr('Proveedor no válido.') }
     const v = validateApiKey(raw, provider)
     if (!v.ok) return v
     setSettings((s) => ({ ...s, keys: { ...s.keys, [provider]: v.value } }))

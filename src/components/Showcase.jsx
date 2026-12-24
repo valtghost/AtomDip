@@ -3,14 +3,15 @@ import { BadgeIcon } from './BadgeMedal.jsx'
 import StreakEmblem from './StreakEmblem.jsx'
 import { showcase } from '../lib/badges.js'
 import { tierOf } from '../lib/level.js'
+import { tr, trn } from '../lib/i18n.js'
 
 // Lo que va junto al nombre: insignias desbloqueadas en pequeño y la racha en curso. Solo recibe ids ya ganados: nunca bloqueadas ni avance.
-export const STREAK_LABEL = { global: 'Racha global', habit: 'Racha de hábito', clean: 'Racha limpia', money: 'Racha financiera' }
+export const STREAK_LABEL = { get global() { return tr('Racha global') }, get habit() { return tr('Racha de hábito') }, get clean() { return tr('Racha limpia') }, get money() { return tr('Racha financiera') } }
 const TEXT = {
-  badges: 'Insignias desbloqueadas',
-  more: (n) => `Ver ${n} insignias más`,
-  less: 'Ver menos insignias',
-  streak: (kind, n) => `${STREAK_LABEL[kind]}: ${n} ${n === 1 ? 'día' : 'días'}, ${tierOf(n).name}`,
+  get badges() { return tr('Insignias desbloqueadas') },
+  more: (n) => tr('Ver {n} insignias más', { n }),
+  get less() { return tr('Ver menos insignias') },
+  streak: (kind, n) => `${STREAK_LABEL[kind]}: ${trn(n, '{n} día', '{n} días')}, ${tierOf(n).name}`,
 }
 const chip = 'inline-flex h-7 items-center justify-center rounded-lg text-xs font-medium tabular-nums'
 

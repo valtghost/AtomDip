@@ -2,6 +2,7 @@
 // persona: manda lo que dicen los bytes, nunca el nombre ni el tipo declarado. Ni SVG ni HTML.
 import { baseType, sniffImage } from '../dipas/media/files.js'
 import { coverBlob, openImage } from '../photo.js'
+import { tr } from '../i18n.js'
 
 export const MB = 1024 * 1024
 export const MAX_FILE = 3 * MB // el mismo tope que el bucket (supabase/schema.sql)
@@ -21,7 +22,7 @@ export const isGif = (b) => /^GIF8[79]a$/.test(ascii(b, 0, 6))
 // Quedan fuera los comentarios, XMP y otros datos de aplicación, y lo que haya después del final. Lanza Error legible si está dañado.
 // -> { bytes, width, height, frames }
 export function cleanGif(b) {
-  const bad = () => new Error('Ese GIF está dañado o no se puede leer.')
+  const bad = () => new Error(tr('Ese GIF está dañado o no se puede leer.'))
   if (!isGif(b) || b.length < 14) throw bad()
   const [width, height] = [u16(b, 6), u16(b, 8)]
   const keep = []
@@ -77,23 +78,23 @@ const fits = ({ width, height }) => width > 0 && height > 0 && width <= MAX_SIDE
 
 // Bytes -> Blob que se puede mostrar, con el tipo comprobado, o lanza. Para lo descargado, sea de quien sea.
 export function safeMedia(bytes) {
-  if (!bytes.length || bytes.length > MAX_FILE) throw new Error('Imagen no admitida.')
+  if (!bytes.length || bytes.length > MAX_FILE) throw new Error(tr('Imagen no admitida.'))
   if (isGif(bytes)) {
     const g = cleanGif(bytes)
-    if (!fits(g) || g.frames > MAX_FRAMES) throw new Error('Imagen no admitida.')
+    if (!fits(g) || g.frames > MAX_FRAMES) throw new Error(tr('Imagen no admitida.'))
     return new Blob([g.bytes], { type: 'image/gif' })
   }
   const size = imageSize(bytes)
-  if (!size || size.animated || !fits(size)) throw new Error('Imagen no admitida.')
+  if (!size || size.animated || !fits(size)) throw new Error(tr('Imagen no admitida.'))
   return new Blob([bytes], { type: sniffImage(bytes) })
 }
 
 // GIF elegido -> Blob limpio, o lanza Error legible. kind: 'avatar' | 'banner'
 export function gifBlob(bytes, kind) {
-  if (bytes.length > MAX_GIF[kind]) throw new Error(`Ese GIF pasa de ${MAX_GIF[kind] / MB} MB. Elige uno más ligero.`)
+  if (bytes.length > MAX_GIF[kind]) throw new Error(tr('Ese GIF pasa de {x} MB. Elige uno más ligero.', { x: MAX_GIF[kind] / MB }))
   const g = cleanGif(bytes)
-  if (!fits(g)) throw new Error(`Ese GIF es demasiado grande: como mucho ${MAX_SIDE} × ${MAX_SIDE} píxeles.`)
-  if (g.frames > MAX_FRAMES) throw new Error('Ese GIF tiene demasiados fotogramas. Elige uno más corto.')
+  if (!fits(g)) throw new Error(tr('Ese GIF es demasiado grande: como mucho {maxSide} × {maxSide} píxeles.', { maxSide: MAX_SIDE }))
+  if (g.frames > MAX_FRAMES) throw new Error(tr('Ese GIF tiene demasiados fotogramas. Elige uno más corto.'))
   return new Blob([g.bytes], { type: 'image/gif' })
 }
 
@@ -106,7 +107,7 @@ export async function bannerBlob(file) {
       if (blob && blob.size <= MAX_STATIC) return blob
     }
   } finally { bitmap.close() }
-  throw new Error('No se pudo reducir esa imagen lo suficiente. Prueba con otra.')
+  throw new Error(tr('No se pudo reducir esa imagen lo suficiente. Prueba con otra.'))
 }
 
 // Primer fotograma de un GIF, para quien prefiere menos movimiento.

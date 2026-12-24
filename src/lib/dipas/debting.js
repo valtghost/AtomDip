@@ -14,6 +14,7 @@ import { fold } from './local/text.js'
 import { matchInvestments as matchNames, withoutNames } from './local/invest.js'
 import { parseDebt } from './local/debt.js'
 import { toCents } from './schemas.js'
+import { tr, fmtDate } from '../i18n.js'
 
 export const MAX_ACTIVE = 20
 const MAX_PAID = 5
@@ -23,7 +24,7 @@ const NONE = { items: [] }
 export function debtsReport(debts, finance, investments, today, { summary, period } = {}) {
   const active = activeDebts(debts, finance, today).sort((a, b) => (a.status.next.date < b.status.next.date ? -1 : 1))
   const paid = (debts || NONE).items.filter((d) => !debtStatus(d, finance, today).active)
-  if (!active.length) return { activas: [], mensaje: NO_DEBTS, pagadas: paid.slice(-MAX_PAID).map((d) => d.name) }
+  if (!active.length) return { activas: [], mensaje: tr(NO_DEBTS), pagadas: paid.slice(-MAX_PAID).map((d) => d.name) }
   const base = (c) => formatMoney(c, finance.currency)
   const t = debtTotals(debts, finance, today)
   const row = ({ debt: d, status: s }) => {
@@ -86,17 +87,17 @@ export const buildPaymentProposal = ({ debt, amount, date, rate }, key) => ({ ki
 // Efecto con los datos de ahora, para la tarjeta. -> { error } o { rows: [[etiqueta, valor]], after, baseText }
 export function paymentCard(item, debts, finance, today) {
   const d = (debts || NONE).items.find((x) => x.id === item.id)
-  if (!d) return { error: 'Esa deuda ya no existe.' }
+  if (!d) return { error: tr('Esa deuda ya no existe.') }
   const p = paymentPreview(d, item, debts, finance, today)
   if (p.error) return p
   const money = (c) => formatMoney(c, d.currency)
   const { before, after } = p
   return {
-    after, baseText: item.rate ? `${formatMoney(p.amount, finance.currency)}, con 1 ${d.currency} = ${rateText(item.rate)} ${finance.currency}, el tipo que tienes en Finanzas. Si te aplicaron otro, regístralo allí.` : '', block: blockOf(d.block).label,
+    after, baseText: item.rate ? tr('{amount}, con 1 {currency} = {rate} {base}, el tipo que tienes en Finanzas. Si te aplicaron otro, regístralo allí.', { amount: formatMoney(p.amount, finance.currency), currency: d.currency, rate: rateText(item.rate), base: finance.currency }) : '', block: blockOf(d.block).label,
     rows: [
-      ['Cuotas pagadas', `${before.installmentsPaid} → ${after.installmentsPaid} de ${after.installmentsTotal}`],
-      ['Falta por pagar', `${money(before.remaining)} → ${money(after.remaining)}`],
-      ['Próximo pago', after.next ? `${after.next.date.split('-').reverse().join('/')} · ${money(after.next.missing)}` : 'Ninguno: deuda pagada'],
+      [tr('Cuotas pagadas'), tr('{before} → {after} de {total}', { before: before.installmentsPaid, after: after.installmentsPaid, total: after.installmentsTotal })],
+      [tr('Falta por pagar'), `${money(before.remaining)} → ${money(after.remaining)}`],
+      [tr('Próximo pago'), after.next ? `${fmtDate(fromKey(after.next.date), { day: '2-digit', month: '2-digit', year: 'numeric' })} · ${money(after.next.missing)}` : tr('Ninguno: deuda pagada')],
     ],
   }
 }
@@ -104,7 +105,7 @@ export function paymentCard(item, debts, finance, today) {
 // Al confirmar. -> { id, input: { amount, date, rate? } } o lanza Error.
 export function paymentOps(proposal, debts, finance, today) {
   const item = proposal.items.find((i) => i.include)
-  const p = item ? paymentCard(item, debts, finance, today) : { error: 'No hay nada que registrar.' }
+  const p = item ? paymentCard(item, debts, finance, today) : { error: tr('No hay nada que registrar.') }
   if (p.error) throw new Error(p.error)
   return { id: item.id, input: { amount: item.amount, date: item.date, ...(item.rate ? { rate: item.rate } : {}) } }
 }

@@ -16,6 +16,13 @@
     <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
     <link rel="manifest" href="./manifest.webmanifest" />
     <script>
+      // Idioma elegido (src/lib/useLang.js): el de la página y el del manifiesto, antes de que el navegador lo lea.
+      try {
+        if (localStorage.getItem('atomdip:lang') === 'en') {
+          document.documentElement.lang = 'en';
+          document.querySelector('link[rel="manifest"]').setAttribute('href', './manifest.en.webmanifest');
+        }
+      } catch (e) {}
       // Antes del primer pintado, para que no parpadee. Igual que readLook y paintLook (src/lib/look.js).
       try {
         // familia: [tema, barra del navegador en oscuro, en claro]

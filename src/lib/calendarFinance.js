@@ -9,6 +9,7 @@
 import { dueBetween } from './debts.js'
 import { expenseTitle, inRange } from './finance.js'
 import { expenseRule, incomeRule, occurrenceKey, projectedBetween } from './recurrence.js'
+import { tr, m, opts } from './i18n.js'
 
 // Ítem: { key, kind: 'income'|'expense', source: 'fixed'|'extra'|'expense'|'debt', name, amount (centavos),
 //         date, scheduled, targetId (id del movimiento o, si está programado, de la regla o la deuda) }
@@ -25,8 +26,8 @@ export function financeByDay(state, { from, to, today, debts = null }) {
     }
   }
   // Sin descripción: el mismo título que en las listas de Finanzas (MovementList).
-  addMovements(state.incomes, 'income', () => 'fixed', () => 'Ingreso fijo')
-  addMovements(state.extras, 'income', () => 'extra', () => 'Ingreso extra')
+  addMovements(state.incomes, 'income', () => 'fixed', () => tr('Ingreso fijo'))
+  addMovements(state.extras, 'income', () => 'extra', () => tr('Ingreso extra'))
   addMovements(state.expenses, 'expense', (x) => (x.ruleId ? 'fixed' : 'expense'), expenseTitle)
 
   const addRules = (rules, toRule) => {
@@ -67,7 +68,7 @@ export function compactOrder(items) {
 
 // ---------- Filtro Todo / Hábitos / Finanzas ----------
 
-export const CALENDAR_FILTERS = [['all', 'Todo'], ['habits', 'Hábitos'], ['finance', 'Finanzas']]
+export const CALENDAR_FILTERS = opts([['all', m('Todo')], ['habits', m('Hábitos')], ['finance', m('Finanzas')]])
 export const normalizeFilter = (f) => (CALENDAR_FILTERS.some(([id]) => id === f) ? f : 'all')
 export const showsHabits = (filter) => filter !== 'finance'
 export const showsFinance = (filter) => filter !== 'habits'

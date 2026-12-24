@@ -2,6 +2,7 @@
 // se redibuja en un lienzo, así que no quedan EXIF (ubicación, cámara) ni otros metadatos, ni se guarda el archivo original.
 import { baseType, IMAGE_TYPES, sniffImage, toInline } from './dipas/media/files.js'
 import { isPhoto } from './profile.js'
+import { tr } from './i18n.js'
 
 export const PHOTO_SIDE = 256
 export const MAX_PHOTO_FILE = 15 * 1024 * 1024
@@ -17,13 +18,13 @@ export function cropCover(w, h, tw, th) {
 
 // Motivo por el que el archivo no sirve, o ''. head: sus primeros 24 bytes.
 export function photoError(file, head) {
-  if (!file?.size) return 'Ese archivo está vacío.'
-  if (file.size > MAX_PHOTO_FILE) return 'La imagen pasa de 15 MB. Elige una más ligera.'
+  if (!file?.size) return tr('Ese archivo está vacío.')
+  if (file.size > MAX_PHOTO_FILE) return tr('La imagen pasa de 15 MB. Elige una más ligera.')
   const kind = sniffImage(head)
-  if (!IMAGE_TYPES.includes(baseType(file.type)) || !kind) return 'Elige una imagen PNG, JPG, WebP o GIF.'
+  if (!IMAGE_TYPES.includes(baseType(file.type)) || !kind) return tr('Elige una imagen PNG, JPG, WebP o GIF.')
   // Un PNG declara sus medidas al principio: se descarta uno gigante antes de abrirlo.
   const size = (at) => ((head[at] << 24) | (head[at + 1] << 16) | (head[at + 2] << 8) | head[at + 3]) >>> 0
-  return kind === 'image/png' && head.length >= 24 && size(16) * size(20) > MAX_PIXELS ? 'La imagen es demasiado grande. Elige una con menos resolución.' : ''
+  return kind === 'image/png' && head.length >= 24 && size(16) * size(20) > MAX_PIXELS ? tr('La imagen es demasiado grande. Elige una con menos resolución.') : ''
 }
 
 // Archivo elegido -> bitmap (hay que cerrarlo), o lanza Error legible.
@@ -34,8 +35,8 @@ export async function openImage(file) {
 }
 async function decode(blob) {
   let bitmap
-  try { bitmap = await createImageBitmap(blob, { imageOrientation: 'from-image' }) } catch { throw new Error('No se pudo abrir esa imagen. Prueba con otra.') }
-  if (bitmap.width * bitmap.height > MAX_PIXELS) { bitmap.close(); throw new Error('La imagen es demasiado grande. Elige una con menos resolución.') }
+  try { bitmap = await createImageBitmap(blob, { imageOrientation: 'from-image' }) } catch { throw new Error(tr('No se pudo abrir esa imagen. Prueba con otra.')) }
+  if (bitmap.width * bitmap.height > MAX_PIXELS) { bitmap.close(); throw new Error(tr('La imagen es demasiado grande. Elige una con menos resolución.')) }
   return bitmap
 }
 
@@ -46,7 +47,7 @@ export async function coverBlob(bitmap, [w, h], type, quality) {
     canvas.width = w
     canvas.height = h
     const g = canvas.getContext('2d')
-    if (!g) throw new Error('Este navegador no puede preparar la foto.')
+    if (!g) throw new Error(tr('Este navegador no puede preparar la foto.'))
     g.fillStyle = '#1E293B' // detrás de una imagen transparente
     g.fillRect(0, 0, w, h)
     g.imageSmoothingQuality = 'high'
@@ -70,7 +71,7 @@ export async function makePhoto(file, { checked = false } = {}) {
       const url = `data:${mimeType};base64,${data}`
       if (isPhoto(url)) return url
     }
-    throw new Error('No se pudo reducir esa imagen lo suficiente. Prueba con otra.')
+    throw new Error(tr('No se pudo reducir esa imagen lo suficiente. Prueba con otra.'))
   } finally {
     bitmap.close()
   }

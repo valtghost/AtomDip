@@ -14,6 +14,7 @@ import { closeMonth, closingDayText, monthName, monthStats, pctOf, periodAt, per
 import { goalsPenalty } from '../goals.js'
 import { activeGoals, goalAlerts, profile } from '../goalLinks.js'
 import { cleanText } from './schemas.js'
+import { tr } from '../i18n.js'
 
 export class StatsError extends Error {}
 const attempt = (fn) => { try { return fn() } catch (e) { throw new StatsError(e.message) } }
@@ -139,7 +140,7 @@ export function buildClosingProposal(ctx, month, recalc, scope = 'habits') {
   const m = money ? moneyOf(ctx) : metricsOf(ctx)
   const closings = money ? m.closings : ctx.stats.closings
   const target = month || (recalc ? m.last?.month : m.due?.month) || ''
-  if (!target) throw new StatsError(recalc ? 'Todavía no hay ningún mes cerrado que recalcular.' : `No hay ningún mes por cerrar. El periodo en curso (${monthName(m.period.month)}) termina el ${m.period.end}; se puede cerrar desde el día siguiente.`)
+  if (!target) throw new StatsError(recalc ? tr('Todavía no hay ningún mes cerrado que recalcular.') : `No hay ningún mes por cerrar. El periodo en curso (${monthName(m.period.month)}) termina el ${m.period.end}; se puede cerrar desde el día siguiente.`)
   const old = closings[target]
   if (old && !recalc) throw new StatsError(`${monthName(target)} ya está cerrado con ${old.pct} %. Se consulta con get_month_stats; solo se recalcula si el usuario lo pide expresamente.`)
   const next = attempt(() => closed(ctx, target, recalc, money))

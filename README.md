@@ -12,6 +12,7 @@ Guía personal de hábitos con calendario. Muestra exactamente qué te toca hace
 - **Dejar y moderar**: hábitos que quieres dejar del todo o limitar al mes, con su propia racha (ver *Dejar y moderar*).
 - **Estadísticas**: tu nota del mes en Hábitos y en Finanzas (0-100 %), racha, lo que más te cuesta con un ancla concreta para cada caso, y cierre mensual con historial (ver *Estadísticas*).
 - Modo oscuro por defecto o claro, con ocho temas (cuatro neón y cuatro sobrios) en *Ajustes › Apariencia*. Diseño responsivo.
+- En español (por defecto) o inglés, en *Ajustes › Idioma* ([detalle](#idioma)).
 - **Dipas**: asistente básico (modo Local gratis sin IA, o IA con tu clave gratuita de Gemini o Groq; Anthropic opcional) que agenda actividades, convierte un horario en hábitos, crea carpetas con subtareas, pone temporizadores, responde si te alcanza para una compra, renombra, mueve o elimina hábitos y eventos, registra gastos, ingresos extra y préstamos, elimina gastos fijos y crea ingresos fijos o les cambia el día, siempre con tu confirmación (ver abajo).
 - **PWA**: se puede instalar en el celular o el escritorio y funciona sin conexión.
 - **Respaldo**: exporta e importa tus datos (hábitos, carpetas, estadísticas y finanzas) como JSON desde el menú *Más opciones* (⋮) de la cabecera.
@@ -362,6 +363,8 @@ Botón flotante **Dipas** (abajo a la derecha). En el móvil abre una hoja casi 
 
 ### Modo Local (sin IA)
 
+Solo en español, aunque la app esté en inglés (ahí lo avisa y no interpreta el mensaje).
+
 Reglas en código (`src/lib/dipas/local/`), sin llamar a ninguna API. Usa las mismas herramientas, validaciones y tarjetas que los modelos.
 
 - **Diálogo** (`local/dialog.js`, antes del parser): responde en una línea a saludos y cortesías (hola, buenas, gracias, ok, adiós) y en 1–2 líneas a «¿qué puedes hacer?». Si el mensaje es corto o le falta un dato, hace **una** pregunta y recuerda lo que falta para el mensaje siguiente: «agenda» → *¿Qué agendo?* → «dentista» → *¿Para qué día agendo «Dentista»?* → «el viernes a las 10» → tarjeta. Igual con «mañana» (*¿Qué agendo para mañana?*), «compra» (*¿De cuánto es la compra?*) u «horario» (*Pégame el horario…*). Se cancela con «no», «olvídalo» o «cancela»; el dato pendiente caduca tras 3 mensajes o 2 respuestas que no lo completan, y una petición completa nueva siempre gana. «¿Y el sábado?» (fecha con signo de pregunta) consulta la agenda de ese día.
@@ -481,6 +484,21 @@ El modo claro usa variantes más oscuras porque el neón no se lee sobre blanco.
 
 **Colores de hábitos y carpetas** (`--hue-*`): se guarda una clave, no el tono, así que los datos, respaldos y copias de antes siguen valiendo y se ven con el neón de su mismo matiz: `teal` cian (por defecto), `emerald` menta, `violet` violeta, `rose` magenta, `amber` ámbar, `orange` naranja, `sky` azul, `slate` acero. Una casilla hecha se pinta en el color de éxito del tema; el color propio sigue en el aro pendiente, la lista de Hábitos y el Calendario.
 
+## Idioma
+
+*Más opciones › Ajustes › Idioma*: español (por defecto) o inglés. Se aplica al elegirlo, sin recargar, y cambia textos, avisos, etiquetas para lectores de pantalla, fechas, números, plurales y el resumen anual descargable.
+
+- **Solo cambia lo que se ve.** Lo que escribiste (hábitos, notas, etiquetas) y lo guardado (ids, bloques, cierres, consejos de cierres, nombres predefinidos) se queda en español y se traduce al mostrarlo. Los cálculos, la sincronización y los respaldos no dependen del idioma.
+- **Dónde se guarda**: `atomdip:lang`, en cada navegador, como el formato de hora. No va en la cuenta ni en los respaldos. *Empezar de 0* lo conserva.
+- **Sin conexión**: el español va en la app; el inglés (`src/lang/en.json`) se descarga aparte y el service worker lo guarda al instalarse. Si no se puede descargar, se sigue en español con un aviso.
+- **Palabras de confirmación**: se escribe la que se muestra (`START`, `DELETE 2025`); las españolas también valen siempre.
+- **Dipas**: con IA responde en el idioma elegido, con las mismas confirmaciones y la misma regla de no inventar montos ni fechas. El **modo Local solo entiende y responde en español**: en inglés lo avisa en el chat y en sus ajustes, y no actúa. El proxy no cambia.
+- **Sigue en español**: los nombres de los archivos descargados (`atomdip-respaldo-…`), los errores de instalación para quien despliega, y las sugerencias de bloque o los consejos según palabras del gasto, que reconocen sobre todo palabras en español.
+
+**Cómo está hecho** (`src/lib/i18n.js`): la clave es el propio texto en español. `tr('Hola {x}', { x })`, `trn(n, '{n} día', '{n} días')` y, si lleva elementos dentro, `trx()` (`components/trx.js`). En constantes de módulo, `m()` marca el texto y `tr()` lo traduce al mostrarlo. Dos sentidos de una palabra se separan con `§`: `m('Diario§frecuencia')`.
+
+**Añadir un idioma**: su entrada en `LANGS` (`i18n.js`), `src/lang/<id>.json` con las mismas claves que `en.json`, su línea en `FILES` (`useLang.js`), su instrucción para la IA en `langBlock` y, si quieres, su manifiesto. `tests/i18n.test.js` avisa de claves o parámetros que falten o sobren y de textos en español fuera de `tr()`; las excepciones están escritas ahí.
+
 ## Animaciones
 
 Solo se animan `opacity`, `transform` y `translate`, que el navegador compone sin recolocar ni repintar; los cambios de color son inmediatos y las barras de progreso usan `scaleX`. Duran 160–220 ms, salvo mantener para eliminar, el fuego de las rachas, las alas del escudo y el resalte de una fila de Finanzas. `tests/motion.test.js` lo comprueba en las transiciones, los `@keyframes`, las clases y las animaciones por código. Todo se ajusta en las variables de `:root` de la sección *Animaciones* de `src/index.css`:
@@ -530,10 +548,10 @@ Todo se guarda en `localStorage` del navegador y del dispositivo que uses. Si ad
 
 ## Empezar de 0
 
-*Más opciones › Ajustes › Empezar de 0*. Dos advertencias, la opción de descargar antes un respaldo y escribir `EMPEZAR`.
+*Más opciones › Ajustes › Empezar de 0*. Dos advertencias, la opción de descargar antes un respaldo y escribir `EMPEZAR` (`START` en inglés).
 
 - **Borra**: hábitos, carpetas, eventos y lo marcado en el calendario; movimientos, ingresos y gastos fijos, suscripciones y etiquetas; inversiones, deudas y metas; cierres, rachas y resúmenes anuales; conversaciones con Dipas, temporizadores en curso y las copias automáticas. El nivel vuelve a 1.
-- **Conserva**: foto o GIF, banner, @username, nombre, insignias ya desbloqueadas (sin volver a dar XP), socios, tema, moneda, porcentajes, día de cierre y claves de IA. Notas y diario también, salvo que marques su casilla.
+- **Conserva**: foto o GIF, banner, @username, nombre, insignias ya desbloqueadas (sin volver a dar XP), socios, tema, idioma, moneda, porcentajes, día de cierre y claves de IA. Notas y diario también, salvo que marques su casilla.
 - **Otros dispositivos**: se ponen a cero al conectarse. Lo que tuvieran sin subir no se une: queda como copia en *Ajustes › Copias de seguridad* de ese dispositivo.
 - **Con sesión** hace falta conexión y estar sincronizado. **Sin sesión**, se aplica a este navegador.
 - **Importar después un respaldo anterior** devuelve los datos, pero no el nivel ni la XP; la app lo avisa antes.
@@ -640,7 +658,9 @@ AtomDip/
 │   ├── App.jsx                    # Layout, pestañas, tema, exportar/importar
 │   ├── main.jsx                   # Punto de entrada; registra el service worker en producción
 │   ├── index.css                  # Paleta (:root claro, .dark oscuro, [data-theme]), estilos base y animaciones
+│   ├── lang/                      # Diccionarios: en.json (la clave es el texto en español)
 │   ├── components/
+│   │   ├── LanguageSettings.jsx, trx.js  # Ajustes › Idioma; textos traducidos con elementos dentro
 │   │   ├── CrossfadePanels.jsx    # Crossfade entre pestañas
 │   │   ├── SlidingPill.jsx        # Pastilla deslizante de pestañas y controles segmentados
 │   │   ├── HoldToDeleteButton.jsx # Botón "mantener para eliminar"
@@ -699,6 +719,7 @@ AtomDip/
 │       ├── purge.js               # Borrado manual de un año y sus comprobaciones (yearActions.js: acciones de la interfaz)
 │       ├── marks.js, merge.js, digest.js, section.js  # Marcas de años borrados, unión, huellas y lectura de secciones
 │       ├── useStore.js            # Estado, persistencia en localStorage, validación y respaldo
+│       ├── i18n.js                # Idioma: traducción, plurales, fechas y números (useLang.js: preferencia y carga del diccionario)
 │       ├── look.js                # Apariencia (modo, familia y tema): lista, validación, unión y pintado (useLook.js: preferencia)
 │       ├── timeline.js            # Integridad temporal: cómo era cada hábito en un día pasado y textos de día cerrado
 │       ├── stats.js               # Estadísticas: periodos, porcentaje, racha, cierres, validación y unión (useStats.js: estado y guardado)

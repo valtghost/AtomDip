@@ -12,6 +12,7 @@ import { goalsUndone } from '../../lib/goals.js'
 import { savingLink } from '../../lib/marks.js'
 import { purchaseId } from '../../lib/investments.js'
 import { toKey } from '../../lib/dates.js'
+import { tr, trn, quoted } from '../../lib/i18n.js'
 
 // Crear / editar un gasto (kind="expense"), un ingreso extra (kind="extra") o editar un abono de
 // ingreso fijo ya registrado (kind="income"). Editar un movimiento automático no lo duplica:
@@ -52,20 +53,20 @@ export default function MovementModal({ kind, item, defaultDate, finance, invest
 
   const submit = (e) => {
     e.preventDefault()
-    const errs = money.errors('250 o 250.50')
-    if (!DATE_RE.test(date)) errs.date = 'Elige una fecha válida.'
-    if (isExpense && !block) errs.block = 'Elige a qué bloque pertenece.'
-    if (asksSaving && !saving.subtype && (!item || item.block !== 'savings')) errs.subtype = 'Elige si es ahorro o inversión.'
-    if (isReturn && !locked && !returnOf) errs.investment = 'Elige la inversión.'
-    if (isPayment && !paymentOf) errs.debt = 'Elige la deuda.'
-    if (kind === 'extra' && !description.trim() && !returnOf) errs.description = 'Describe de dónde viene este ingreso.'
+    const errs = money.errors(tr('250 o 250.50'))
+    if (!DATE_RE.test(date)) errs.date = tr('Elige una fecha válida.')
+    if (isExpense && !block) errs.block = tr('Elige a qué bloque pertenece.')
+    if (asksSaving && !saving.subtype && (!item || item.block !== 'savings')) errs.subtype = tr('Elige si es ahorro o inversión.')
+    if (isReturn && !locked && !returnOf) errs.investment = tr('Elige la inversión.')
+    if (isPayment && !paymentOf) errs.debt = tr('Elige la deuda.')
+    if (kind === 'extra' && !description.trim() && !returnOf) errs.description = tr('Describe de dónde viene este ingreso.')
     setErrors(errs)
     if (Object.keys(errs).length) return
     const r = onSave({
       ...(item?.id ? { id: item.id } : {}),
       ...money.payload(),
       date,
-      description: description.trim() || (returnOf ? `Retorno: ${returnOf.name}` : paymentOf ? `Abono: ${paymentOf.name}` : ''),
+      description: description.trim() || (returnOf ? tr('Retorno: {name}', { name: returnOf.name }) : paymentOf ? tr('Abono: {name}', { name: paymentOf.name }) : ''),
       ...(paymentOf ? { debtId: paymentOf.id } : owed ? { debtId: null } : {}),
       ...(returnOf ? { investmentId: returnOf.id } : linked && !locked ? { investmentId: null } : {}),
       ...(isExpense ? { block, tag } : {}),
@@ -76,7 +77,7 @@ export default function MovementModal({ kind, item, defaultDate, finance, invest
   }
   const clear = (k) => setErrors((x) => ({ ...x, [k]: '', form: '' }))
 
-  const title = isIncome ? 'Abono de ingreso fijo' : isExpense ? (item ? 'Editar gasto' : 'Nuevo gasto') : (item ? 'Editar ingreso extra' : 'Nuevo ingreso extra')
+  const title = isIncome ? tr('Abono de ingreso fijo') : isExpense ? (item ? tr('Editar gasto') : tr('Nuevo gasto')) : (item ? tr('Editar ingreso extra') : tr('Nuevo ingreso extra'))
 
   return (
     <>
@@ -89,24 +90,21 @@ export default function MovementModal({ kind, item, defaultDate, finance, invest
         <ModalFooter
           onClose={onClose}
           left={item && onDelete && (
-            <HoldToDeleteButton variant="label" exitTarget={null} onConfirm={() => { const r = onDelete(item.id); if (r.ok) onClose(); else setErrors({ form: r.error }) }} label="Eliminar este movimiento"
-              hint={item.ruleId ? 'Mantén pulsado para eliminar (automático: no se volverá a generar)' : undefined}
-              confirmText="¿Eliminar este movimiento?"
+            <HoldToDeleteButton variant="label" exitTarget={null} onConfirm={() => { const r = onDelete(item.id); if (r.ok) onClose(); else setErrors({ form: r.error }) }} label={tr('Eliminar este movimiento')}
+              hint={item.ruleId ? tr('Mantén pulsado para eliminar (automático: no se volverá a generar)') : undefined}
+              confirmText={tr('¿Eliminar este movimiento?')}
               className="inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm text-danger hover:bg-danger/10">
-              <Trash2 size={15} />Eliminar
-            </HoldToDeleteButton>
+              <Trash2 size={15} />{tr('Eliminar')}</HoldToDeleteButton>
           )}
         />
       }
     >
       {item?.ruleId && (
-        <p className="rounded-lg bg-slate-100 px-3 py-2.5 text-xs leading-relaxed muted dark:bg-ink-800">
-          Registrado automáticamente{isIncome ? ' por un ingreso fijo' : ' por un gasto fijo'}. Puedes ajustarlo o eliminarlo; no se volverá a generar.
-        </p>
+        <p className="rounded-lg bg-slate-100 px-3 py-2.5 text-xs leading-relaxed muted dark:bg-ink-800">{isIncome ? tr('Registrado automáticamente por un ingreso fijo. Puedes ajustarlo o eliminarlo; no se volverá a generar.') : tr('Registrado automáticamente por un gasto fijo. Puedes ajustarlo o eliminarlo; no se volverá a generar.')}</p>
       )}
 
       <MoneyFields money={money} finance={finance} errors={errors} clear={clear} autoFocus amountClass="!text-base" />
-      {item?.fx?.est && <p className="text-xs text-warn">Tipo por confirmar: si cambias el monto o el tipo queda confirmado; o confírmalo en «Tipos por confirmar».</p>}
+      {item?.fx?.est && <p className="text-xs text-warn">{tr('Tipo por confirmar: si cambias el monto o el tipo queda confirmado; o confírmalo en «Tipos por confirmar».')}</p>}
 
       {kind === 'extra' && (
         <ReturnLink investments={investments} linked={linked} finance={finance} checked={isReturn} value={investmentId} error={errors.investment}
@@ -124,22 +122,22 @@ export default function MovementModal({ kind, item, defaultDate, finance, invest
         <SavingLink box={savingBox} value={saving} linked={item} date={date} goals={goals} investments={investments} expenses={finance.expenses} error={errors.subtype}
           onChange={(x) => { setSaving((s) => ({ ...s, ...x })); clear('subtype') }} onAdd={setAdding} />
       )}
-      {purchaseOf && block === 'savings' && <p className="text-xs muted">Es la compra de «{purchaseOf.name}». Para corregir su costo, edita la inversión: este gasto se corrige con ella.</p>}
+      {purchaseOf && block === 'savings' && <p className="text-xs muted">{tr('Es la compra de «{name}». Para corregir su costo, edita la inversión: este gasto se corrige con ella.', { name: purchaseOf.name })}</p>}
       {isExpense && <TagField finance={finance} block={block} value={tag} onChange={setTag} />}
 
-      <Field label="Fecha" error={errors.date}>
+      <Field label={tr('Fecha')} error={errors.date}>
         <input type="date" required className={fieldCls} value={date} aria-invalid={!!errors.date} onChange={(e) => setDate(e.target.value)} />
       </Field>
 
       {/* Un gasto nuevo no lleva detalle; los que ya lo tienen (antiguos, automáticos o de Dipas) lo conservan. */}
       {(!isExpense || item?.description) && (
-        <Field label={kind === 'extra' ? 'Descripción' : isExpense ? 'Detalle' : 'Descripción (opcional)'} error={errors.description}>
+        <Field label={kind === 'extra' ? tr('Descripción') : isExpense ? tr('Detalle') : tr('Descripción (opcional)')} error={errors.description}>
           <input className={fieldCls} value={description} maxLength={120} aria-invalid={!!errors.description}
-            placeholder={isExpense ? '' : isIncome ? 'Ingreso fijo' : returnOf ? `Retorno: ${returnOf.name}` : 'Ej. Proyecto freelance'}
+            placeholder={isExpense ? '' : isIncome ? tr('Ingreso fijo') : returnOf ? tr('Retorno: {name}', { name: returnOf.name }) : tr('Ej. Proyecto freelance')}
             onChange={(e) => { setDescription(e.target.value); setErrors((x) => ({ ...x, description: '' })) }} />
         </Field>
       )}
-      {undone.length > 0 && <p className="text-xs text-warn" role="status">Al guardar, {undone.map((t) => `«${t}»`).join(' y ')} dejaría{undone.length > 1 ? 'n' : ''} de estar cumplida{undone.length > 1 ? 's' : ''}.</p>}
+      {undone.length > 0 && <p className="text-xs text-warn" role="status">{trn(undone.length, 'Al guardar, {names} dejaría de estar cumplida.', 'Al guardar, {names} dejarían de estar cumplidas.', { names: undone.map((t) => quoted(t)).join(tr(' y ')) })}</p>}
       {errors.form && <p className="text-sm text-danger" role="alert">{errors.form}</p>}
     </Modal>
     {adding && addForms[adding]?.({

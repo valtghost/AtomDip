@@ -9,6 +9,7 @@ import { padTime, untilText } from '../../times.js'
 import { isInstructionTitle } from '../local/titles.js'
 import { checkDate, cleanText, MAX_FOLDERS, MAX_TITLE, normName, validateFolders } from '../schemas.js'
 import { buildFoldersProposal } from '../tools.js'
+import { tr, trn, quoted } from '../../i18n.js'
 
 export const MAX_BLOCKS = 60
 
@@ -49,15 +50,14 @@ export const SCHEDULE_TOOL = {
 // Lo que dice el modelo que es la foto acaba en el chat: solo unas pocas palabras, sin enlaces ni signos.
 const what = (raw) => {
   const s = cleanText(raw, 60).replace(/[.!]+$/, '')
-  return /^un(?:a|os|as)? [\p{L}\d ,-]{2,40}$/iu.test(s) ? s.charAt(0).toLowerCase() + s.slice(1) : ''
+  return /^(?:un(?:a|os|as)?|an?) [\p{L}\d ,-]{2,40}$/iu.test(s) ? s.charAt(0).toLowerCase() + s.slice(1) : ''
 }
 export function rejectText(raw) {
   const w = what(raw)
-  return `${w ? `Veo ${w}, no un horario` : 'Esto no es un horario'}, así que no agrego nada. Mándame la foto de tus clases, turnos o cronograma y lo ordenamos.`
+  return w ? tr('Veo {what}, no un horario, así que no agrego nada. Mándame la foto de tus clases, turnos o cronograma y lo ordenamos.', { what: w }) : tr('Esto no es un horario, así que no agrego nada. Mándame la foto de tus clases, turnos o cronograma y lo ordenamos.')
 }
 
-const quote = (names, max) => { const u = [...new Set(names)]; return u.slice(0, max).map((n) => `«${n}»`).join(', ') + (u.length > max ? ` y ${u.length - max} más` : '') }
-const count = (n, one, many) => `${n} ${n === 1 ? one : many}`
+const quote = (names, max) => { const u = [...new Set(names)]; return u.slice(0, max).map((n) => quoted(n)).join(', ') + (u.length > max ? tr(' y {n} más', { n: u.length - max }) : '') }
 
 // Nombre de la subtarea con lo que quepa: «Cálculo · A301 (hasta las 10:00)».
 function subName(name, place, end) {
@@ -107,26 +107,26 @@ export function readSchedule(input, habits, todayKey) {
   const kept = order.slice(0, MAX_FOLDERS)
 
   if (!kept.length) {
-    if (noDay.length) return { type: 'ask', text: `Reconozco el horario, pero no qué día va cada cosa: ${quote(noDay, 20)}. Dime los días y las horas, y te preparo la carpeta.` }
-    if (past) return { type: 'ask', text: 'Todas las fechas de este cronograma ya pasaron, y un día cerrado no se reescribe. Si tienes el siguiente, mándamelo.' }
-    return { type: 'ask', text: 'Parece un horario, pero no logro leer lo que dice. Prueba con una foto más nítida, de frente y con buena luz.' }
+    if (noDay.length) return { type: 'ask', text: tr('Reconozco el horario, pero no qué día va cada cosa: {names}. Dime los días y las horas, y te preparo la carpeta.', { names: quote(noDay, 20) }) }
+    if (past) return { type: 'ask', text: tr('Todas las fechas de este cronograma ya pasaron, y un día cerrado no se reescribe. Si tienes el siguiente, mándamelo.') }
+    return { type: 'ask', text: tr('Parece un horario, pero no logro leer lo que dice. Prueba con una foto más nítida, de frente y con buena luz.') }
   }
   const title = cleanText(input.nombre, MAX_TITLE)
   const v = validateFolders({
-    folders: kept.map((d) => ({ name: title && !isInstructionTitle(title) ? title : 'Horario', items: days.get(d), ...(d.length === 1 ? { days: [Number(d)] } : { date: d }) })),
+    folders: kept.map((d) => ({ name: title && !isInstructionTitle(title) ? title : tr('Horario'), items: days.get(d), ...(d.length === 1 ? { days: [Number(d)] } : { date: d }) })),
   }, todayKey)
-  if (!v.ok) return { type: 'ask', text: 'Leí el horario, pero algo no cuadra y prefiero no adivinar. Prueba con una foto más nítida o escríbemelo.' }
+  if (!v.ok) return { type: 'ask', text: tr('Leí el horario, pero algo no cuadra y prefiero no adivinar. Prueba con una foto más nítida o escríbemelo.') }
   const proposal = buildFoldersProposal(v.value, habits)
   // Sin hora legible: queda vacía y a la vista, para ponerla en la tarjeta.
   proposal.items = proposal.items.map((i) => ({ ...i, subs: i.subs.map((s) => ({ ...s, time: s.time || '' })) }))
   sessions = v.value.reduce((n, f) => n + f.items.length, 0)
   const text = [
-    `Leí ${count(sessions, 'sesión', 'sesiones')} en ${count(kept.length, 'día', 'días')}. Revísalas en la tarjeta antes de confirmar: puedes desmarcar o cambiar la hora.`,
-    noTime.length && `Sin hora legible: ${quote(noTime, 5)}. Quedan sin hora si no la pones.`,
-    noDay.length && `No vi el día de ${quote(noDay, 5)}: no va en la tarjeta. Dímelo después y lo agregamos.`,
-    past > 0 && `Dejé fuera ${count(past, 'fecha que ya pasó', 'fechas que ya pasaron')}.`,
-    cut && 'La foto traía más de lo que cabe en una tarjeta: mándame el resto en otra foto.',
-    input.incompleto === true && !cut && 'Hay partes que no se leen: compara con el original.',
+    tr('Leí {sessions} en {days}. Revísalas en la tarjeta antes de confirmar: puedes desmarcar o cambiar la hora.', { sessions: trn(sessions, '{n} sesión', '{n} sesiones'), days: trn(kept.length, '{n} día', '{n} días') }),
+    noTime.length && tr('Sin hora legible: {names}. Quedan sin hora si no la pones.', { names: quote(noTime, 5) }),
+    noDay.length && tr('No vi el día de {names}: no va en la tarjeta. Dímelo después y lo agregamos.', { names: quote(noDay, 5) }),
+    past > 0 && trn(past, 'Dejé fuera {n} fecha que ya pasó.', 'Dejé fuera {n} fechas que ya pasaron.'),
+    cut && tr('La foto traía más de lo que cabe en una tarjeta: mándame el resto en otra foto.'),
+    input.incompleto === true && !cut && tr('Hay partes que no se leen: compara con el original.'),
   ].filter(Boolean).join(' ')
   return { type: 'proposal', text, proposal }
 }

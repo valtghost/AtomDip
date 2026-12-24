@@ -1,6 +1,7 @@
 import { createContext, useEffect, useId, useRef } from 'react'
 import { X } from 'lucide-react'
 import PillGroup from '../SlidingPill.jsx'
+import { tr } from '../../lib/i18n.js'
 
 // Contenedor de modal con el mismo estilo que HabitModal (hoja inferior en móvil).
 // Si se pasa onSubmit, el contenido es un <form>. Con un modal encima de otro (van uno tras otro en el DOM, nunca anidados),
@@ -33,7 +34,7 @@ export default function Modal({ title, onClose, onSubmit, children, footer, behi
       >
         <div className="flex items-center justify-between">
           <h2 id={titleId} className="text-lg font-semibold">{title}</h2>
-          <button type="button" className="icon-btn" onClick={onClose} aria-label="Cerrar"><X size={18} /></button>
+          <button type="button" className="icon-btn" onClick={onClose} aria-label={tr('Cerrar')}><X size={18} /></button>
         </div>
         {children}
         {footer}
@@ -61,11 +62,11 @@ export function Field({ label, error, hint, children }) {
   )
 }
 
-export function ModalFooter({ onClose, submitLabel = 'Guardar', left }) {
+export function ModalFooter({ onClose, submitLabel = tr('Guardar'), left }) {
   return (
     <div className="flex items-center justify-end gap-2 pt-1">
       {left && <div className="mr-auto">{left}</div>}
-      <button type="button" onClick={onClose} className="rounded-lg px-4 py-2 text-sm muted hover:bg-slate-100 dark:hover:bg-ink-700">Cancelar</button>
+      <button type="button" onClick={onClose} className="rounded-lg px-4 py-2 text-sm muted hover:bg-slate-100 dark:hover:bg-ink-700">{tr('Cancelar')}</button>
       <button type="submit" className="rounded-lg btn-primary px-4 py-2 text-sm font-medium">{submitLabel}</button>
     </div>
   )
@@ -83,7 +84,7 @@ export function Switch({ checked, onChange, label, className = '' }) {
 
 // Etiqueta discreta para movimientos generados por una regla recurrente.
 export function AutoBadge() {
-  return <span className="ml-1.5 inline-block rounded border border-slate-300 px-1 py-px align-middle text-[10px] font-normal lg:text-[.625rem] leading-none muted dark:border-ink-600">Automático</span>
+  return <span className="ml-1.5 inline-block rounded border border-slate-300 px-1 py-px align-middle text-[10px] font-normal lg:text-[.625rem] leading-none muted dark:border-ink-600">{tr('Automático')}</span>
 }
 
 // Control segmentado con pastilla deslizante (SlidingPill). `magnet`: el grupo entero lleva imán y

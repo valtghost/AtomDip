@@ -6,6 +6,7 @@ import { purgeStatus, purgeYear, restoreYear, yearView } from './purge.js'
 import { buildBackup } from './useStore.js'
 import { dueYear, summaryFrom, yearVerdict } from './years.js'
 import { yearReport } from './yearReport.js'
+import { tr } from './i18n.js'
 
 const CHANGED = ['habits', 'finance', 'stats', 'years']
 
@@ -23,7 +24,7 @@ export function createYearActions({ local, lock = (fn) => fn(), synced = async (
     try {
       return { ok: true, ...(await fn()) }
     } catch (e) {
-      return { ok: false, error: e.kind === 'quota' ? 'No queda espacio en este navegador. No se cambió nada.' : e.kind ? 'No se pueden leer los datos de este navegador. No se cambió nada.' : e.message }
+      return { ok: false, error: e.kind === 'quota' ? tr('No queda espacio en este navegador. No se cambió nada.') : e.kind ? tr('No se pueden leer los datos de este navegador. No se cambió nada.') : e.message }
     }
   }
   return {
@@ -34,7 +35,7 @@ export function createYearActions({ local, lock = (fn) => fn(), synced = async (
     report: (year) => ({ name: `atomdip-resumen-${year}.html`, text: yearReport(yearView(local.read(), year, today())), type: 'text/html;charset=utf-8' }),
     // file: texto leído del archivo que el usuario eligió en su disco (nunca el que se acaba de generar).
     purge: (year, { file, confirm }) => attempt(async () => {
-      if (!(await synced())) throw new Error('Primero hay que sincronizar: así no se borra nada que otro dispositivo haya cambiado. Revisa tu conexión y prueba de nuevo.')
+      if (!(await synced())) throw new Error(tr('Primero hay que sincronizar: así no se borra nada que otro dispositivo haya cambiado. Revisa tu conexión y prueba de nuevo.'))
       await lock(() => {
         const doc = local.read()
         const next = purgeYear(doc, { year, today: today(), file, confirm })

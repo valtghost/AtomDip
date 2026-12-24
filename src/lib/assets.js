@@ -6,6 +6,7 @@
 // La tabla local no usa la red. Lo que no esté ahí: en cripto se descarga la lista pública de Coinbase y se busca aquí (lo escrito no sale del
 // navegador); en acciones se pregunta a Twelve Data, solo con la clave del usuario. Mercadería o proyecto propio: nada.
 import { CRYPTO, fetchJson, stockHeaders, STOCKS } from './prices.js'
+import { tr } from './i18n.js'
 
 // [símbolo, nombre, otros nombres]
 const LOCAL = {
@@ -47,7 +48,7 @@ export function resolveLocal(type, text) {
 }
 
 // Nombre conocido de un símbolo, para mostrarlo.
-export const nameOf = (type, symbol) => LOCAL[type]?.find(([s]) => s === symbol)?.[1] || ''
+export const nameOf = (type, symbol) => tr(LOCAL[type]?.find(([s]) => s === symbol)?.[1] || '')
 
 // Lo escrito es claramente de otro tipo («oro» con Cripto elegido): [tipo, activo] o null.
 export function otherType(type, text) {

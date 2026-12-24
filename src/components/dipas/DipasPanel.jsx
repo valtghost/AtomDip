@@ -5,26 +5,30 @@ import ProposalCard from './ProposalCard.jsx'
 import DipasSettings from './DipasSettings.jsx'
 import { FileInput, ImageChip, useAttach, VoiceBar } from './Attach.jsx'
 import HoldToDeleteButton from '../HoldToDeleteButton.jsx'
+import { tr, asIn, langOf } from '../../lib/i18n.js'
 
 // Sugerencias: acciones reales y rápidas, dichas como las diría el usuario. Las que no necesitan
-// más datos se envían al pulsarlas; las demás precargan una plantilla editable (caret: dónde queda
-// el cursor).
+// más datos se envían al pulsarlas; las demás precargan una plantilla editable y el cursor queda en su
+// doble espacio, donde va el dato.
 const CHIPS = [
-  { label: '¿Qué tengo hoy?', send: '¿Qué tengo hoy?' },
-  { label: '¿En qué me fue mal este mes?', send: '¿En qué me fue mal este mes?' },
-  { label: 'Dame un plan de mejora', send: 'Dame un plan para mejorar mis hábitos de este mes' },
-  { label: 'Agenda algo para mañana', template: 'Mañana tengo ' },
-  { label: '¿Me alcanza para una compra?', template: '¿Me alcanza para  en gustos?', caret: 17 },
-  { label: 'Convertir mi horario en hábitos', template: 'Mi horario:\n' },
-  { label: 'Rutina de gym en carpetas', send: 'Dame una rutina de gym de lunes a viernes' },
-  { label: 'Poner un temporizador', template: 'Temporizador de  para leer', caret: 16 },
-  { label: 'Registrar un ingreso extra', template: 'Hoy gané  de una venta', caret: 9 },
-  { label: 'Registrar un gasto', template: 'Gasté  en ', caret: 6 },
-  { label: 'Eliminar un gasto fijo', template: 'Elimina el gasto fijo de ' },
-  { label: 'Cambiar el día de mi sueldo', template: 'Cambia mi sueldo a los  de cada mes', caret: 23 },
-  { label: 'Eliminar un hábito', template: 'Elimina el hábito de ' },
-  { label: 'Cómo voy este mes', send: 'Cómo voy este mes' },
+  { get label() { return tr('¿Qué tengo hoy?') }, get send() { return tr('¿Qué tengo hoy?') } },
+  { get label() { return tr('¿En qué me fue mal este mes?') }, get send() { return tr('¿En qué me fue mal este mes?') } },
+  { get label() { return tr('Dame un plan de mejora') }, get send() { return tr('Dame un plan para mejorar mis hábitos de este mes') } },
+  { get label() { return tr('Agenda algo para mañana') }, get template() { return tr('Mañana tengo ') } },
+  { get label() { return tr('¿Me alcanza para una compra?') }, get template() { return tr('¿Me alcanza para  en gustos?') } },
+  { get label() { return tr('Convertir mi horario en hábitos') }, get template() { return tr('Mi horario:\n') } },
+  { get label() { return tr('Rutina de gym en carpetas') }, get send() { return tr('Dame una rutina de gym de lunes a viernes') } },
+  { get label() { return tr('Poner un temporizador') }, get template() { return tr('Temporizador de  para leer') } },
+  { get label() { return tr('Registrar un ingreso extra') }, get template() { return tr('Hoy gané  de una venta') } },
+  { get label() { return tr('Registrar un gasto') }, get template() { return tr('Gasté  en ') } },
+  { get label() { return tr('Eliminar un gasto fijo') }, get template() { return tr('Elimina el gasto fijo de ') } },
+  { get label() { return tr('Cambiar el día de mi sueldo') }, get template() { return tr('Cambia mi sueldo a los  de cada mes') } },
+  { get label() { return tr('Eliminar un hábito') }, get template() { return tr('Elimina el hábito de ') } },
+  { get label() { return tr('Cómo voy este mes') }, get send() { return tr('Cómo voy este mes') } },
 ]
+
+// En modo Local lo que se envía va en español, que es lo único que entiende; el botón se lee en el idioma elegido.
+const inSpanish = (c) => asIn('es', () => ({ label: c.label, send: c.send, template: c.template }))
 
 const vendor = (id) => (id === 'gemini' ? 'Google' : id === 'groq' ? 'Groq' : 'Anthropic')
 
@@ -34,11 +38,11 @@ function Chips({ dipas, onPick }) {
   const [all, setAll] = useState(false)
   const chip = 'rounded-full border px-2.5 py-1 text-left text-xs muted hover:text-slate-900 dark:hover:text-frost'
   return (
-    <div className="flex flex-wrap gap-1.5" role="group" aria-label="Sugerencias">
+    <div className="flex flex-wrap gap-1.5" role="group" aria-label={tr('Sugerencias')}>
       {(all ? CHIPS : CHIPS.slice(0, FEW)).map((c) => (
-        <button key={c.label} type="button" onClick={() => onPick(c)} disabled={dipas.busy} className={`${chip} border-slate-200 hover:border-accent/50 disabled:opacity-50 dark:border-ink-700`}>{c.label}</button>
+        <button key={c.label} type="button" onClick={() => onPick(dipas.provider === 'local' ? inSpanish(c) : c)} disabled={dipas.busy} className={`${chip} border-slate-200 hover:border-accent/50 disabled:opacity-50 dark:border-ink-700`}>{c.label}</button>
       ))}
-      <button type="button" aria-expanded={all} onClick={() => setAll(!all)} className={`${chip} border-transparent font-medium`}>{all ? 'Menos' : 'Más ideas'}</button>
+      <button type="button" aria-expanded={all} onClick={() => setAll(!all)} className={`${chip} border-transparent font-medium`}>{all ? tr('Menos') : tr('Más ideas')}</button>
     </div>
   )
 }
@@ -47,17 +51,17 @@ function Chips({ dipas, onPick }) {
 // tanto. A la vista queda lo que hay que saber para decidir; el detalle, en «Más información».
 function ProxyNotice({ dipas, synced }) {
   return (
-    <div role="region" aria-label="Aviso de privacidad" className="space-y-2 rounded-xl border border-warn/40 bg-warn/10 p-3 text-sm">
-      <p className="font-medium">Antes de empezar: ¿Gemini o Local?</p>
-      <p>Con Gemini, tus mensajes y los datos de hábitos y finanzas que Dipas use (también tus inversiones y tus deudas, lo que registras para dejar o moderar, tus metas, tus últimas entradas del diario y el nombre que pusiste en tu Perfil) van a Google a través del servidor del autor de AtomDip. Google puede usarlos para mejorar sus productos y personas pueden revisarlos: no escribas nada sensible.</p>
+    <div role="region" aria-label={tr('Aviso de privacidad')} className="space-y-2 rounded-xl border border-warn/40 bg-warn/10 p-3 text-sm">
+      <p className="font-medium">{tr('Antes de empezar: ¿Gemini o Local?')}</p>
+      <p>{tr('Con Gemini, tus mensajes y los datos de hábitos y finanzas que Dipas use (también tus inversiones y tus deudas, lo que registras para dejar o moderar, tus metas, tus últimas entradas del diario y el nombre que pusiste en tu Perfil) van a Google a través del servidor del autor de AtomDip. Google puede usarlos para mejorar sus productos y personas pueden revisarlos: no escribas nada sensible.')}</p>
       <details className="text-xs">
-        <summary className="cursor-pointer rounded font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60">Más información</summary>
-        <p className="mt-1.5">Cada mensaje lleva también el resumen de tu mes: notas de Hábitos y Finanzas, racha, nombres de los hábitos más flojos y lo que registraste en los que quieres dejar o moderar, como fumar o beber; tus metas activas, y hasta 5 entradas del diario de los últimos 7 días. Tu nombre, si lo pusiste, va solo en algunos mensajes. Tus notas no se envían nunca. Lo anterior aplica a la capa gratuita de Gemini.</p>
-        <p className="mt-1.5">Con Local, {synced ? 'los mensajes se interpretan aquí y solo se copian en tu cuenta' : 'nada sale de tu navegador'}. Puedes cambiar en Ajustes.</p>
+        <summary className="cursor-pointer rounded font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60">{tr('Más información')}</summary>
+        <p className="mt-1.5">{tr('Cada mensaje lleva también el resumen de tu mes: notas de Hábitos y Finanzas, racha, nombres de los hábitos más flojos y lo que registraste en los que quieres dejar o moderar, como fumar o beber; tus metas activas, y hasta 5 entradas del diario de los últimos 7 días. Tu nombre, si lo pusiste, va solo en algunos mensajes. Tus notas no se envían nunca. Lo anterior aplica a la capa gratuita de Gemini.')}</p>
+        <p className="mt-1.5">{synced ? tr('Con Local, los mensajes se interpretan aquí y solo se copian en tu cuenta. Puedes cambiar en Ajustes.') : tr('Con Local, nada sale de tu navegador. Puedes cambiar en Ajustes.')}</p>
       </details>
       <div className="flex flex-wrap gap-2">
-        <button type="button" onClick={dipas.acceptProxy} className="rounded-lg btn-primary px-3 py-2 text-sm font-medium">Usar Gemini</button>
-        <button type="button" onClick={() => dipas.setProvider('local')} className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium hover:bg-slate-100 dark:border-ink-600 dark:hover:bg-ink-700">Usar Local</button>
+        <button type="button" onClick={dipas.acceptProxy} className="rounded-lg btn-primary px-3 py-2 text-sm font-medium">{tr('Usar Gemini')}</button>
+        <button type="button" onClick={() => dipas.setProvider('local')} className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium hover:bg-slate-100 dark:border-ink-600 dark:hover:bg-ink-700">{tr('Usar Local')}</button>
       </div>
     </div>
   )
@@ -66,13 +70,14 @@ function ProxyNotice({ dipas, synced }) {
 // Aviso bajo el campo de texto: qué sale del navegador con el proveedor elegido. -> { text, more }
 function footerText(p, web, webOk, viaProxy, synced) {
   if (web) {
-    if (!webOk) return { text: viaProxy ? 'Búsqueda web no disponible con el Gemini compartido.' : p.id === 'local' ? 'Búsqueda web no disponible con Local.' : 'Búsqueda web no disponible con este modelo.' }
-    return { text: `Web: solo este mensaje se envía a ${vendor(p.id)} para buscar; no incluye tus datos de la app.` }
+    if (!webOk) return { text: viaProxy ? tr('Búsqueda web no disponible con el Gemini compartido.') : p.id === 'local' ? tr('Búsqueda web no disponible con Local.') : tr('Búsqueda web no disponible con este modelo.') }
+    return { text: tr('Web: solo este mensaje se envía a {id} para buscar; no incluye tus datos de la app.', { id: vendor(p.id) }) }
   }
-  if (p.id === 'local') return { text: synced ? 'Modo Local: se interpreta aquí; la conversación se copia en tu cuenta.' : 'Modo Local: nada sale de tu navegador.' }
+  if (p.id === 'local' && langOf() !== 'es') return { text: synced ? tr('El modo Local solo entiende y responde en español. Se interpreta aquí; la conversación se copia en tu cuenta.') : tr('El modo Local solo entiende y responde en español. Nada sale de tu navegador.') }
+  if (p.id === 'local') return { text: synced ? tr('Modo Local: se interpreta aquí; la conversación se copia en tu cuenta.') : tr('Modo Local: nada sale de tu navegador.') }
   return {
-    text: `Tus mensajes y datos consultados van a ${vendor(p.id)}.`,
-    more: `Se envían${viaProxy ? ' por el servidor del autor' : ''} tus mensajes, el resumen de tu mes (con lo que registras para dejar o moderar), tus metas activas, tus últimas entradas del diario, a veces tu nombre y los datos que Dipas consulte.${webOk ? ' Busca en la web si activas Web o pides una rutina o un plan de mejora.' : ' Este motor no busca en la web.'}${synced ? ' La conversación se copia en tu cuenta.' : ''}`,
+    text: tr('Tus mensajes y datos consultados van a {id}.', { id: vendor(p.id) }),
+    more: viaProxy ? webOk ? synced ? tr('Se envían por el servidor del autor tus mensajes, el resumen de tu mes (con lo que registras para dejar o moderar), tus metas activas, tus últimas entradas del diario, a veces tu nombre y los datos que Dipas consulte. Busca en la web si activas Web o pides una rutina o un plan de mejora. La conversación se copia en tu cuenta.') : tr('Se envían por el servidor del autor tus mensajes, el resumen de tu mes (con lo que registras para dejar o moderar), tus metas activas, tus últimas entradas del diario, a veces tu nombre y los datos que Dipas consulte. Busca en la web si activas Web o pides una rutina o un plan de mejora.') : synced ? tr('Se envían por el servidor del autor tus mensajes, el resumen de tu mes (con lo que registras para dejar o moderar), tus metas activas, tus últimas entradas del diario, a veces tu nombre y los datos que Dipas consulte. Este motor no busca en la web. La conversación se copia en tu cuenta.') : tr('Se envían por el servidor del autor tus mensajes, el resumen de tu mes (con lo que registras para dejar o moderar), tus metas activas, tus últimas entradas del diario, a veces tu nombre y los datos que Dipas consulte. Este motor no busca en la web.') : webOk ? synced ? tr('Se envían tus mensajes, el resumen de tu mes (con lo que registras para dejar o moderar), tus metas activas, tus últimas entradas del diario, a veces tu nombre y los datos que Dipas consulte. Busca en la web si activas Web o pides una rutina o un plan de mejora. La conversación se copia en tu cuenta.') : tr('Se envían tus mensajes, el resumen de tu mes (con lo que registras para dejar o moderar), tus metas activas, tus últimas entradas del diario, a veces tu nombre y los datos que Dipas consulte. Busca en la web si activas Web o pides una rutina o un plan de mejora.') : synced ? tr('Se envían tus mensajes, el resumen de tu mes (con lo que registras para dejar o moderar), tus metas activas, tus últimas entradas del diario, a veces tu nombre y los datos que Dipas consulte. Este motor no busca en la web. La conversación se copia en tu cuenta.') : tr('Se envían tus mensajes, el resumen de tu mes (con lo que registras para dejar o moderar), tus metas activas, tus últimas entradas del diario, a veces tu nombre y los datos que Dipas consulte. Este motor no busca en la web.'),
   }
 }
 
@@ -159,7 +164,7 @@ export default function DipasPanel({ dipas, synced = false, draft = '', onClose 
     if (dipas.busy) return false // con una tarjeta pendiente, send() solo acepta correcciones de esa tarjeta
     stickRef.current = true
     const r = dipas.send(value, { web })
-    if (r.ok) { setWeb(false); setError(r.truncated ? 'Tu mensaje era muy largo y se recortó.' : ''); return true }
+    if (r.ok) { setWeb(false); setError(r.truncated ? tr('Tu mensaje era muy largo y se recortó.') : ''); return true }
     if (r.error) setError(r.error)
     return false
   }
@@ -176,7 +181,8 @@ export default function DipasPanel({ dipas, synced = false, draft = '', onClose 
   const caretRef = useRef(null)
   const pickChip = (c) => {
     if (c.send) return sendText(c.send)
-    caretRef.current = c.caret ?? c.template.length
+    const gap = c.template.indexOf('  ') // el hueco del dato que falta; si no hay, al final
+    caretRef.current = gap < 0 ? c.template.length : gap + 1
     setText(c.template)
     inputRef.current?.focus()
   }
@@ -195,7 +201,7 @@ export default function DipasPanel({ dipas, synced = false, draft = '', onClose 
     }
   }
 
-  const foot = photo || (voice && attach.item.type !== 'notice') ? { text: `${photo ? 'La foto' : 'La grabación'} va a Google${dipas.viaProxy ? ' por el servidor del autor' : ''}; AtomDip no la guarda.` } : footerText(dipas.providerInfo, web, dipas.web.ok, dipas.viaProxy, synced)
+  const foot = photo || (voice && attach.item.type !== 'notice') ? { text: photo ? dipas.viaProxy ? tr('La foto va a Google por el servidor del autor; AtomDip no la guarda.') : tr('La foto va a Google; AtomDip no la guarda.') : dipas.viaProxy ? tr('La grabación va a Google por el servidor del autor; AtomDip no la guarda.') : tr('La grabación va a Google; AtomDip no la guarda.') } : footerText(dipas.providerInfo, web, dipas.web.ok, dipas.viaProxy, synced)
 
   return (
     <>
@@ -208,26 +214,26 @@ export default function DipasPanel({ dipas, synced = false, draft = '', onClose 
       >
         <header className="flex items-center gap-1 border-b border-slate-200 px-3 py-2.5 dark:border-ink-700">
           {showSettings && dipas.ready ? (
-            <button type="button" className="icon-btn" onClick={() => setView('chat')} aria-label="Volver al chat"><ChevronLeft size={18} /></button>
+            <button type="button" className="icon-btn" onClick={() => setView('chat')} aria-label={tr('Volver al chat')}><ChevronLeft size={18} /></button>
           ) : (
             <span className="flex h-9 w-9 items-center justify-center text-dipas-text"><Sparkles size={18} /></span>
           )}
           <h2 id={titleId} className="flex flex-1 items-baseline gap-2 font-semibold">
-            {showSettings ? 'Ajustes de Dipas' : 'Dipas'}
+            {showSettings ? tr('Ajustes de Dipas') : 'Dipas'}
             {!showSettings && <span className="text-xs font-normal muted">{dipas.providerInfo.short}</span>}
           </h2>
           {!showSettings && dipas.messages.length > 0 && (
             <HoldToDeleteButton className="icon-btn hover:!text-danger" iconSize={16} exitTarget={null} onConfirm={dipas.clear}
-              label="Borrar conversación" hint="Mantén pulsado para borrar la conversación" confirmText="¿Borrar toda la conversación con Dipas?" />
+              label={tr('Borrar conversación')} hint={tr('Mantén pulsado para borrar la conversación')} confirmText={tr('¿Borrar toda la conversación con Dipas?')} />
           )}
-          {!showSettings && <button type="button" className="icon-btn" onClick={() => setView('settings')} aria-label="Ajustes de Dipas"><Settings size={18} /></button>}
-          <button type="button" className="icon-btn" onClick={onClose} aria-label="Cerrar Dipas"><X size={18} /></button>
+          {!showSettings && <button type="button" className="icon-btn" onClick={() => setView('settings')} aria-label={tr('Ajustes de Dipas')}><Settings size={18} /></button>}
+          <button type="button" className="icon-btn" onClick={onClose} aria-label={tr('Cerrar Dipas')}><X size={18} /></button>
         </header>
 
         {dipas.storageError && (
           <div role="alert" className="flex items-start justify-between gap-2 border-b border-warn/30 bg-warn/10 px-4 py-2 text-xs text-warn">
             <span>{dipas.storageError}</span>
-            <button type="button" className="shrink-0 opacity-70 hover:opacity-100" onClick={dipas.dismissStorageError} aria-label="Cerrar aviso"><X size={14} /></button>
+            <button type="button" className="shrink-0 opacity-70 hover:opacity-100" onClick={dipas.dismissStorageError} aria-label={tr('Cerrar aviso')}><X size={14} /></button>
           </div>
         )}
 
@@ -237,10 +243,10 @@ export default function DipasPanel({ dipas, synced = false, draft = '', onClose 
           </div>
         ) : (
           <>
-            <div ref={listRef} onScroll={onScroll} role="log" aria-live="polite" aria-busy={dipas.streaming || undefined} aria-label="Conversación con Dipas" className="flex-1 space-y-3 overflow-y-auto px-4 py-4">
+            <div ref={listRef} onScroll={onScroll} role="log" aria-live="polite" aria-busy={dipas.streaming || undefined} aria-label={tr('Conversación con Dipas')} className="flex-1 space-y-3 overflow-y-auto px-4 py-4">
               {dipas.messages.length === 0 && (
                 <div className="space-y-3 pt-1">
-                  <p className="leading-relaxed">El progreso es coherencia: un acto pequeño, repetido con calma. ¿Cuál es el de hoy?</p>
+                  <p className="leading-relaxed">{tr('El progreso es coherencia: un acto pequeño, repetido con calma. ¿Cuál es el de hoy?')}</p>
                   <Chips dipas={dipas} onPick={pickChip} />
                 </div>
               )}
@@ -253,13 +259,13 @@ export default function DipasPanel({ dipas, synced = false, draft = '', onClose 
                   <span className="flex gap-1" aria-hidden="true">
                     {[0, 1, 2].map((i) => <span key={i} className="h-1.5 w-1.5 animate-pulse rounded-full bg-dipas-text" style={{ animationDelay: `${i * 150}ms` }} />)}
                   </span>
-                  {photo ? 'Dipas está leyendo la foto…' : voice ? 'Dipas está escuchando…' : 'Dipas está pensando…'}
+                  {photo ? tr('Dipas está leyendo la foto…') : voice ? tr('Dipas está escuchando…') : tr('Dipas está pensando…')}
                 </p>
               )}
             </div>
 
             <div className="border-t border-slate-200 px-3 pb-[calc(.75rem+env(safe-area-inset-bottom))] pt-2.5 dark:border-ink-700 sm:pb-3">
-              {(error || blocked) && <p className={`mb-2 px-1 text-xs ${error ? 'text-danger' : 'muted'}`} role={error ? 'alert' : undefined}>{error || `Confirma o cancela la propuesta.${amendable ? ' También puedes corregirla: «pásalo para mañana».' : ''}`}</p>}
+              {(error || blocked) && <p className={`mb-2 px-1 text-xs ${error ? 'text-danger' : 'muted'}`} role={error ? 'alert' : undefined}>{error || (amendable ? tr('Confirma o cancela la propuesta. También puedes corregirla: «pásalo para mañana».') : tr('Confirma o cancela la propuesta.'))}</p>}
               <FileInput attach={attach} />
               {voice ? <VoiceBar attach={attach} dipas={dipas} onSend={submit} /> : (
                 <>
@@ -270,33 +276,33 @@ export default function DipasPanel({ dipas, synced = false, draft = '', onClose 
                     value={text}
                     onChange={(e) => { setText(e.target.value); if (error) setError('') }}
                     onKeyDown={onKeyDown}
-                    placeholder={photo ? 'Nota opcional: «ponle Horario ISIL»' : web ? 'Qué busco en la web…' : 'Escribe a Dipas…'}
-                    aria-label={photo ? 'Nota para la foto' : 'Mensaje para Dipas'}
+                    placeholder={photo ? tr('Nota opcional: «ponle Horario ISIL»') : web ? tr('Qué busco en la web…') : tr('Escribe a Dipas…')}
+                    aria-label={photo ? tr('Nota para la foto') : tr('Mensaje para Dipas')}
                     maxLength={20000}
                     className="block max-h-40 min-h-[2.5rem] w-full resize-none rounded-xl border border-slate-300 bg-transparent px-3 py-2 text-sm placeholder:text-slate-500 dark:placeholder:text-slate-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 dark:border-ink-600"
                   />
                   <div className="mt-2 flex items-center gap-1.5">
                     <button type="button" onClick={() => setWeb((w) => !w)} aria-pressed={web && !photo} disabled={dipas.busy || !!photo}
-                      aria-label="Buscar en la web (solo el próximo mensaje)" title="Buscar en la web (solo el próximo mensaje)"
+                      aria-label={tr('Buscar en la web (solo el próximo mensaje)')} title={tr('Buscar en la web (solo el próximo mensaje)')}
                       className={`${tool} ${web && !photo ? 'border-accent bg-accent/15 text-accent' : toolOff}`}>
                       <Globe size={16} />
                     </button>
-                    <button type="button" onClick={() => attach.begin('image')} disabled={dipas.busy} aria-label="Adjuntar la foto de un horario" title="Adjuntar la foto de un horario"
+                    <button type="button" onClick={() => attach.begin('image')} disabled={dipas.busy} aria-label={tr('Adjuntar la foto de un horario')} title={tr('Adjuntar la foto de un horario')}
                       className={`${tool} ${toolOff} ${dipas.media.ok ? '' : 'opacity-60'}`}>
                       <ImagePlus size={16} />
                     </button>
-                    <button type="button" onClick={() => attach.begin('audio')} disabled={dipas.busy || !!photo} aria-label="Dictar con el micrófono" title="Dictar con el micrófono"
+                    <button type="button" onClick={() => attach.begin('audio')} disabled={dipas.busy || !!photo} aria-label={tr('Dictar con el micrófono')} title={tr('Dictar con el micrófono')}
                       className={`${tool} ${toolOff} ${dipas.media.ok ? '' : 'opacity-60'}`}>
                       <Mic size={16} />
                     </button>
                     <span className="flex-1" />
                     {dipas.busy ? (
-                      <button type="button" onClick={dipas.stop} aria-label="Detener" title="Detener"
+                      <button type="button" onClick={dipas.stop} aria-label={tr('Detener')} title={tr('Detener')}
                         className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-300 hover:bg-slate-100 dark:border-ink-600 dark:hover:bg-ink-700">
                         <Square size={14} fill="currentColor" />
                       </button>
                     ) : (
-                      <button type="button" onClick={submit} disabled={photo ? photo.type !== 'image' : !text.trim()} aria-label="Enviar" title="Enviar (Enter; Shift+Enter: nueva línea)"
+                      <button type="button" onClick={submit} disabled={photo ? photo.type !== 'image' : !text.trim()} aria-label={tr('Enviar')} title={tr('Enviar (Enter; Shift+Enter: nueva línea)')}
                         className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl btn-primary disabled:opacity-40">
                         <ArrowUp size={18} strokeWidth={2.5} />
                       </button>
@@ -307,7 +313,7 @@ export default function DipasPanel({ dipas, synced = false, draft = '', onClose 
               <div className="mt-1.5 px-1 text-[11px] muted lg:text-[.6875rem]">
                 {foot.more ? (
                   <details>
-                    <summary className="cursor-pointer list-none rounded [&::-webkit-details-marker]:hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60">{foot.text} <span className="underline underline-offset-2">Más info</span></summary>
+                    <summary className="cursor-pointer list-none rounded [&::-webkit-details-marker]:hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60">{foot.text} <span className="underline underline-offset-2">{tr('Más info')}</span></summary>
                     <p className="mt-1">{foot.more}</p>
                   </details>
                 ) : foot.text}

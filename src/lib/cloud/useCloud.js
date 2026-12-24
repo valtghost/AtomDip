@@ -16,6 +16,7 @@ import { createYearActions } from '../yearActions.js'
 import { createSocial } from '../social/remote.js'
 import { clearMedia } from '../social/store.js'
 import { normalizeUsername, signupHandle } from '../social/username.js'
+import { tr } from '../i18n.js'
 
 const FOCUS_EVERY = 10000 // al volver a la pestaña, como mucho una consulta cada 10 s
 const link = CLOUD && typeof location !== 'undefined' ? readAuthLink(location.href) : null
@@ -68,7 +69,7 @@ export function useCloud({ data, dipas, clearTimers }) {
         recovering = false
         setRecovery(false)
         engine.setUser(null)
-        if (live.current.user && !mine.current) setNotice({ tone: 'warn', text: 'La sesión se cerró. Tus datos siguen en este navegador, sin sincronizar.' })
+        if (live.current.user && !mine.current) setNotice({ tone: 'warn', text: tr('La sesión se cerró. Tus datos siguen en este navegador, sin sincronizar.') })
         setUser(null)
         return
       }
@@ -80,7 +81,7 @@ export function useCloud({ data, dipas, clearTimers }) {
       // Sin conexión y con el acceso vencido, el SDK no entrega la sesión, pero sigue guardada.
       const saved = local.sessionUser()
       if (saved) return enter(saved)
-      if (live.current.user) setNotice({ tone: 'warn', text: 'Tu sesión venció. Inicia sesión de nuevo; tus datos siguen en este navegador.' })
+      if (live.current.user) setNotice({ tone: 'warn', text: tr('Tu sesión venció. Inicia sesión de nuevo; tus datos siguen en este navegador.') })
       setUser(null)
     }
     return { local, ensure, engine: null, endRecovery: () => { recovering = false } }
@@ -105,7 +106,7 @@ export function useCloud({ data, dipas, clearTimers }) {
       return core.ensure().then(() => {
         if (!link) return
         if (link.error) setNotice({ tone: 'error', text: authError({ code: link.error, status: 400 }) })
-        else if (link.type === 'signup') setNotice({ tone: 'ok', text: 'Correo confirmado: ya iniciaste sesión.' })
+        else if (link.type === 'signup') setNotice({ tone: 'ok', text: tr('Correo confirmado: ya iniciaste sesión.') })
       }).catch(() => { setEntering(false); setSync((s) => ({ ...s, phase: 'pending', error: 'network' })) })
     }
     start()
@@ -157,7 +158,7 @@ export function useCloud({ data, dipas, clearTimers }) {
   // username: el @ con el que se creará su perfil público al entrar (takeUsername). Aquí no se comprueba si está libre: habría que dejar
   // que cualquiera sin sesión preguntara qué nombres existen.
   const signUp = useCallback(async (email, password, currency, name = '', username = '') => {
-    if (!isValidCurrency(currency)) return { ok: false, error: 'Elige tu moneda principal.' }
+    if (!isValidCurrency(currency)) return { ok: false, error: tr('Elige tu moneda principal.') }
     const r = await auth((a) => a.signUp({ email, password, options: { emailRedirectTo: appUrl(location.href), data: { currency, ...(cleanName(name) ? { name: cleanName(name) } : {}), ...(username ? { username: normalizeUsername(username) } : {}) } } }))
     return r.ok ? { ok: true, confirm: !r.data.session } : r
   }, [auth])
@@ -182,7 +183,7 @@ export function useCloud({ data, dipas, clearTimers }) {
     await auth((a) => a.signOut({ scope: 'others' }))
     core.endRecovery()
     setRecovery(false)
-    setNotice({ tone: 'ok', text: 'Contraseña cambiada.' })
+    setNotice({ tone: 'ok', text: tr('Contraseña cambiada.') })
     core.engine.setUser(live.current.user.id)
     return r
   }, [auth, core])
@@ -190,11 +191,11 @@ export function useCloud({ data, dipas, clearTimers }) {
   // Cambiarla con la sesión iniciada: primero se comprueba la actual (una sesión olvidada abierta no basta para quedarse con la cuenta).
   const changePassword = useCallback(async (current, password) => {
     const known = await auth((a) => a.signInWithPassword({ email: live.current.user.email, password: current }))
-    if (!known.ok) return known.code === 'invalid_credentials' ? { ok: false, error: 'La contraseña actual no es correcta.' } : known
+    if (!known.ok) return known.code === 'invalid_credentials' ? { ok: false, error: tr('La contraseña actual no es correcta.') } : known
     const r = await auth((a) => a.updateUser({ password, current_password: current }))
     if (!r.ok) return r
     await auth((a) => a.signOut({ scope: 'others' }))
-    setNotice({ tone: 'ok', text: 'Contraseña cambiada. Se cerró la sesión en tus otros dispositivos.' })
+    setNotice({ tone: 'ok', text: tr('Contraseña cambiada. Se cerró la sesión en tus otros dispositivos.') })
     return r
   }, [auth])
 
@@ -233,7 +234,7 @@ export function useCloud({ data, dipas, clearTimers }) {
       live.current.clearTimers()
       return { ok: true }
     } catch {
-      return { ok: false, error: 'La sesión se cerró, pero no se pudieron quitar los datos de este navegador.' }
+      return { ok: false, error: tr('La sesión se cerró, pero no se pudieron quitar los datos de este navegador.') }
     }
   }, [core, leave, quiet])
 
@@ -250,11 +251,11 @@ export function useCloud({ data, dipas, clearTimers }) {
         core.local.setMeta(null)
       })
       await leave()
-      setNotice({ tone: 'ok', text: 'Tus datos se borraron de la nube. Los de este navegador siguen aquí.' })
+      setNotice({ tone: 'ok', text: tr('Tus datos se borraron de la nube. Los de este navegador siguen aquí.') })
       return { ok: true }
     } catch {
       if (live.current.user) core.engine?.setUser(live.current.user.id)
-      return { ok: false, error: 'No se pudieron borrar los datos de la nube. Revisa tu conexión y prueba de nuevo.' }
+      return { ok: false, error: tr('No se pudieron borrar los datos de la nube. Revisa tu conexión y prueba de nuevo.') }
     }
   }, [core, leave, takeUsername])
 
@@ -283,7 +284,7 @@ export function useCloud({ data, dipas, clearTimers }) {
       return { ok: true }
     } catch {
       refreshBackups()
-      return { ok: false, error: 'No se pudo restaurar: no hay espacio en este navegador. No se cambió nada.' }
+      return { ok: false, error: tr('No se pudo restaurar: no hay espacio en este navegador. No se cambió nada.') }
     }
   }, [core, quiet, refreshBackups])
   // Resumen anual y borrado manual del año (yearActions.js), con o sin cuenta. Con sesión, borrar exige estar al día.
@@ -296,7 +297,7 @@ export function useCloud({ data, dipas, clearTimers }) {
     refreshBackups()
     if (!r.ok) return r
     live.current.clearTimers()
-    setNotice({ tone: 'ok', text: 'Listo: empiezas de 0. Tu perfil y tus insignias siguen aquí.' })
+    setNotice({ tone: 'ok', text: tr('Listo: empiezas de 0. Tu perfil y tus insignias siguen aquí.') })
     if (live.current.user) core.engine.sync()
     return r
   }, [core, quiet, refreshBackups, synced])

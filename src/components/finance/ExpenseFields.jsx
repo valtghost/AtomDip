@@ -2,6 +2,7 @@ import { useId } from 'react'
 import { BLOCKS } from '../../lib/finance.js'
 import { MAX_TAG, suggestTags, tagKey } from '../../lib/tags.js'
 import { fieldCls } from './Modal.jsx'
+import { tr } from '../../lib/i18n.js'
 
 const chip = 'min-h-9 max-w-full truncate rounded-full border px-3 text-xs sm:min-h-7'
 
@@ -10,7 +11,7 @@ export function BlockPicker({ value, onChange, error, hint }) {
   const id = useId()
   return (
     <div className="space-y-1.5" role="radiogroup" aria-labelledby={id}>
-      <span id={id} className="block text-xs muted">Bloque</span>
+      <span id={id} className="block text-xs muted">{tr('Bloque')}</span>
       <div className="grid grid-cols-3 gap-2">
         {BLOCKS.map((b) => {
           const on = value === b.id
@@ -36,16 +37,16 @@ export function TagField({ finance, block, value, onChange }) {
   const isNew = value.trim() && !finance.tags.some((t) => tagKey(t.name) === tagKey(value))
   return (
     <div className="space-y-1.5">
-      <label htmlFor={id} className="block text-xs muted">Etiqueta (opcional)</label>
-      <input id={id} className={fieldCls} value={value} maxLength={MAX_TAG} autoComplete="off" placeholder="Ej. Comida, Taxi, Salud" onChange={(e) => onChange(e.target.value)} />
+      <label htmlFor={id} className="block text-xs muted">{tr('Etiqueta (opcional)')}</label>
+      <input id={id} className={fieldCls} value={value} maxLength={MAX_TAG} autoComplete="off" placeholder={tr('Ej. Comida, Taxi, Salud')} onChange={(e) => onChange(e.target.value)} />
       {options.length > 0 && (
-        <div className="flex flex-wrap gap-1.5" role="group" aria-label="Etiquetas que ya usas">
+        <div className="flex flex-wrap gap-1.5" role="group" aria-label={tr('Etiquetas que ya usas')}>
           {options.map((t) => (
             <button type="button" key={t} onClick={() => onChange(t)} className={`${chip} border-slate-200 muted hover:border-slate-400 hover:text-slate-900 dark:border-ink-600 dark:hover:border-slate-500 dark:hover:text-frost`}>{t}</button>
           ))}
         </div>
       )}
-      {isNew && <span className="block text-xs muted">Etiqueta nueva: se guardará para la próxima vez.</span>}
+      {isNew && <span className="block text-xs muted">{tr('Etiqueta nueva: se guardará para la próxima vez.')}</span>}
     </div>
   )
 }

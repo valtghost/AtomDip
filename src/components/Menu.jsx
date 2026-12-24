@@ -1,5 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { Check } from 'lucide-react'
+import { tr } from '../lib/i18n.js'
 
 // Menú desplegable de controles secundarios. Botones normales dentro de un panel (Tab los recorre); se cierra con
 // Escape (el foco vuelve al botón), al pulsar fuera o al salir con el teclado.
@@ -62,7 +63,7 @@ export function useRowMenu(name) {
   const id = useId()
   return {
     open, id,
-    button: { type: 'button', 'aria-expanded': open, 'aria-controls': open ? id : undefined, 'aria-label': `Opciones de ${name}`, title: 'Opciones', onClick: () => setOpen(!open), className: 'icon-btn h-9 w-9 shrink-0' },
+    button: { type: 'button', 'aria-expanded': open, 'aria-controls': open ? id : undefined, 'aria-label': tr('Opciones de {name}', { name }), title: tr('Opciones'), onClick: () => setOpen(!open), className: 'icon-btn h-9 w-9 shrink-0' },
   }
 }
 export const rowAction = 'inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs muted hover:bg-slate-100 hover:text-slate-900 dark:hover:bg-ink-700 dark:hover:text-frost'

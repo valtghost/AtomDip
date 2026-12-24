@@ -5,9 +5,10 @@
 // nada hacia atrás. Por eso, el mes del cambio puede quedarse sin abono o tener dos: se avisa.
 import { fmtShort, fromKey, toKey } from '../dates.js'
 import { editRule, effectiveDay, incomeRule, nextOccurrence } from '../recurrence.js'
+import { tr } from '../i18n.js'
 
 // «los 20 de cada mes»; 31 = siempre el último día.
-export const paydayText = (day) => (day === 31 ? 'el último día de cada mes' : `los ${day} de cada mes`)
+export const paydayText = (day) => (day === 31 ? tr('el último día de cada mes') : tr('los {day} de cada mes', { day }))
 
 // ¿La fecha cae en ese día de pago? (día 30 -> 28 de febrero)
 export const isPayday = (day, key) => {
@@ -38,15 +39,15 @@ export function fixedPreview(finance, today, item) {
   const notes = []
   let second = false
   if (!prev) {
-    if (next === today) notes.push('Hoy es día de pago: el abono de hoy se registrará al confirmar.')
-    else if (!inMonth && !item.startDate) notes.push('El de este mes ya pasó: no se registra.')
-  } else if (!prev.active) notes.push('Está pausado: no se abonará hasta que lo actives en Finanzas.')
+    if (next === today) notes.push(tr('Hoy es día de pago: el abono de hoy se registrará al confirmar.'))
+    else if (!inMonth && !item.startDate) notes.push(tr('El de este mes ya pasó: no se registra.'))
+  } else if (!prev.active) notes.push(tr('Está pausado: no se abonará hasta que lo actives en Finanzas.'))
   else if (paid.length) {
     second = inMonth && prev.day !== item.day
     notes.push(second
-      ? `Este mes ya se abonó (${short(paid[0].date)}): el ${short(next)} habría un segundo abono.`
-      : `El abono de este mes (${short(paid[0].date)}) ya se registró y no cambia.`)
-  } else if (!inMonth && prev.day !== item.day) notes.push('Este mes no habrá abono automático: ese día ya pasó.')
-  if (item.day === 29 || item.day === 30) notes.push('En meses más cortos, el último día.')
+      ? tr('Este mes ya se abonó ({date}): el {next} habría un segundo abono.', { date: short(paid[0].date), next: short(next) })
+      : tr('El abono de este mes ({date}) ya se registró y no cambia.', { date: short(paid[0].date) }))
+  } else if (!inMonth && prev.day !== item.day) notes.push(tr('Este mes no habrá abono automático: ese día ya pasó.'))
+  if (item.day === 29 || item.day === 30) notes.push(tr('En meses más cortos, el último día.'))
   return { next, notes, second, nextMonth }
 }

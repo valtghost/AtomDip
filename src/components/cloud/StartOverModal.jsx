@@ -1,21 +1,22 @@
 import { useState } from 'react'
 import { Check, Download, Trash2 } from 'lucide-react'
 import Modal, { fieldCls } from '../finance/Modal.jsx'
-import { CONFIRM_WORD, confirms, ERASED, KEPT } from '../../lib/reset.js'
+import { confirmWord, confirms, ERASED, KEPT } from '../../lib/reset.js'
 import { dangerBtn, plainBtn } from './status.js'
+import { tr } from '../../lib/i18n.js'
 
 const TEXT = {
-  title: 'Empezar de 0', sure: '¿Seguro que quieres empezar de 0?',
-  erased: 'Se borra', kept: 'Se conserva', diary: 'Notas y diario',
-  alsoNotes: 'Borrar también notas y diario',
-  backup: 'Descarga antes un respaldo: es la única forma de recuperar los datos.', download: 'Descargar respaldo', downloaded: 'Respaldo descargado',
-  imported: 'Si lo importas más adelante, vuelven los datos, pero no el nivel ni la XP.',
-  last: 'Última advertencia: todo tu historial se borra ahora mismo y no se puede deshacer.',
-  noBackup: 'No has descargado un respaldo.',
-  synced: 'También se borra en tu cuenta y en tus otros dispositivos en cuanto se conecten. Lo que tengan sin subir no se une: queda como copia en ese dispositivo.',
-  pending: 'Los datos de este navegador son de una cuenta con la sesión cerrada: al volver a entrar se borrarán también en ella.',
-  word: `Escribe ${CONFIRM_WORD} para confirmar`,
-  next: 'Continuar', back: 'Volver', cancel: 'Cancelar', go: 'Borrar y empezar de 0', busy: 'Borrando…',
+  get title() { return tr('Empezar de 0') }, get sure() { return tr('¿Seguro que quieres empezar de 0?') },
+  get erased() { return tr('Se borra') }, get kept() { return tr('Se conserva') }, get diary() { return tr('Notas y diario') },
+  get alsoNotes() { return tr('Borrar también notas y diario') },
+  get backup() { return tr('Descarga antes un respaldo: es la única forma de recuperar los datos.') }, get download() { return tr('Descargar respaldo') }, get downloaded() { return tr('Respaldo descargado') },
+  get imported() { return tr('Si lo importas más adelante, vuelven los datos, pero no el nivel ni la XP.') },
+  get last() { return tr('Última advertencia: todo tu historial se borra ahora mismo y no se puede deshacer.') },
+  get noBackup() { return tr('No has descargado un respaldo.') },
+  get synced() { return tr('También se borra en tu cuenta y en tus otros dispositivos en cuanto se conecten. Lo que tengan sin subir no se une: queda como copia en ese dispositivo.') },
+  get pending() { return tr('Los datos de este navegador son de una cuenta con la sesión cerrada: al volver a entrar se borrarán también en ella.') },
+  get word() { return tr('Escribe {confirmWord} para confirmar', { confirmWord: confirmWord() }) },
+  get next() { return tr('Continuar') }, get back() { return tr('Volver') }, get cancel() { return tr('Cancelar') }, get go() { return tr('Borrar y empezar de 0') }, get busy() { return tr('Borrando…') },
 }
 
 function Items({ title, list, icon: Icon, tone }) {
@@ -55,8 +56,8 @@ export default function StartOverModal({ cloud, onBackup, onClose }) {
       <Modal title={step === 1 ? TEXT.title : TEXT.sure} onClose={close} onSubmit={submit}>
         {step === 1 ? (
           <>
-            <Items title={TEXT.erased} list={notes ? [...ERASED, TEXT.diary] : ERASED} icon={Trash2} tone="text-danger" />
-            <Items title={TEXT.kept} list={notes ? KEPT : [...KEPT, TEXT.diary]} icon={Check} tone="text-ok" />
+            <Items title={TEXT.erased} list={notes ? [...ERASED.map((x) => tr(x)), TEXT.diary] : ERASED.map((x) => tr(x))} icon={Trash2} tone="text-danger" />
+            <Items title={TEXT.kept} list={notes ? KEPT.map((x) => tr(x)) : [...KEPT.map((x) => tr(x)), TEXT.diary]} icon={Check} tone="text-ok" />
             <label className="flex items-center gap-2 text-sm">
               <input type="checkbox" className="check check-danger" checked={notes} onChange={(e) => setNotes(e.target.checked)} />{TEXT.alsoNotes}
             </label>

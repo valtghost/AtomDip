@@ -3,6 +3,7 @@ import { Check } from 'lucide-react'
 import { colorsOf, family, THEMES } from '../lib/look.js'
 import { setLook, useLook } from '../lib/useLook.js'
 import { Segmented } from './finance/Modal.jsx'
+import { tr } from '../lib/i18n.js'
 
 // Colores propios de cada tema (no los del tema activo), en la base elegida: fondo, tarjeta con texto, y acento,
 // éxito y alerta.
@@ -30,10 +31,10 @@ export default function ThemeSettings() {
   const id = useId()
   return (
     <section className="space-y-3 border-t border-slate-200 pt-4 dark:border-ink-700">
-      <h3 className="text-sm font-medium">Apariencia</h3>
-      <Choice title="Modo" options={[['dark', 'Oscuro'], ['light', 'Claro']]} value={look.baseMode} onChange={(baseMode) => setLook({ baseMode })} />
-      <Choice title="Estilo" options={[['on', 'Neón'], ['off', 'Sin neón']]} value={look.neonMode} onChange={(neonMode) => setLook({ neonMode })} />
-      <p id={id} className="text-xs muted">Tema</p>
+      <h3 className="text-sm font-medium">{tr('Apariencia')}</h3>
+      <Choice title={tr('Modo')} options={[['dark', tr('Oscuro')], ['light', tr('Claro')]]} value={look.baseMode} onChange={(baseMode) => setLook({ baseMode })} />
+      <Choice title={tr('Estilo')} options={[['on', tr('Neón')], ['off', tr('Sin neón')]]} value={look.neonMode} onChange={(neonMode) => setLook({ neonMode })} />
+      <p id={id} className="text-xs muted">{tr('Tema')}</p>
       <div role="radiogroup" aria-labelledby={id} className="!mt-1.5 grid grid-cols-2 gap-2">
         {family(look.neonMode).map((k) => {
           const on = look.themeId === k
@@ -47,7 +48,7 @@ export default function ThemeSettings() {
           )
         })}
       </div>
-      <p className="text-xs muted">{look.neonMode === 'on' ? 'Colores vivos con resplandor.' : 'Colores mates, sin resplandor.'} Al cambiar de estilo se pasa al tema equivalente.</p>
+      <p className="text-xs muted">{look.neonMode === 'on' ? tr('Colores vivos con resplandor. Al cambiar de estilo se pasa al tema equivalente.') : tr('Colores mates, sin resplandor. Al cambiar de estilo se pasa al tema equivalente.')}</p>
     </section>
   )
 }

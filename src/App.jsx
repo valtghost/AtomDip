@@ -45,6 +45,7 @@ import { useDipas } from './lib/dipas/useDipas.js'
 import { isFolder } from './lib/folders.js'
 import { paintLook } from './lib/look.js'
 import { useLook } from './lib/useLook.js'
+import { useLang } from './lib/useLang.js'
 import { useTimers } from './lib/useTimers.js'
 import { useCloud } from './lib/cloud/useCloud.js'
 import { useSocial } from './lib/social/useSocial.js'
@@ -55,12 +56,13 @@ import { syncLook } from './components/cloud/status.js'
 import Menu, { MenuItem, MenuLine } from './components/Menu.jsx'
 import { Pill, useSlidingPill } from './components/SlidingPill.jsx'
 import { closeShared, openShared, useMagnet, useMagnification } from './lib/motion.js'
+import { m, opts, tr } from './lib/i18n.js'
 
 const TABS = [
-  { id: 'today', label: 'Hoy', icon: SunMedium },
-  { id: 'calendar', label: 'Calendario', icon: CalendarDays },
-  { id: 'finance', label: 'Finanzas', icon: Wallet },
-  { id: 'habits', label: 'Hábitos', icon: ListChecks },
+  { id: 'today', get label() { return tr('Hoy') }, icon: SunMedium },
+  { id: 'calendar', get label() { return tr('Calendario') }, icon: CalendarDays },
+  { id: 'finance', get label() { return tr('Finanzas') }, icon: Wallet },
+  { id: 'habits', get label() { return tr('Hábitos') }, icon: ListChecks },
 ]
 
 // Paneles, en orden de lectura. Estadísticas y Perfil se abren con sus botones de la cabecera.
@@ -69,10 +71,11 @@ const PANELS = [...TABS.map((t) => t.id), 'stats', 'profile']
 const MAX_IMPORT = 20_000_000 // bytes
 
 // Apartados de la pestaña Hábitos (sin pestañas nuevas en la barra).
-const SECTIONS = [['list', 'Hábitos'], ['goals', 'Metas'], ['notes', 'Notas']]
-const SECTION_TITLE = { list: 'Tus hábitos', goals: 'Tus metas', notes: 'Notas y diario' }
+const SECTIONS = opts([['list', m('Hábitos')], ['goals', m('Metas')], ['notes', m('Notas')]])
+const SECTION_TITLE = { get list() { return tr('Tus hábitos') }, get goals() { return tr('Tus metas') }, get notes() { return tr('Notas y diario') } }
 
 export default function App() {
+  useLang() // al cambiar de idioma se repinta todo
   const { habits, archive, slips, purged, slip, completions, isDone, toggle, saveError, saveHabits: storeHabits, deleteHabits: removeHabits, exportData, parseBackup, replaceData, storageError, dismissStorageError } = useStore()
   const lockedYear = useRef(null) // (fecha) -> año archivado o 0; se rellena abajo, cuando ya hay cierres y años
   const investmentsRef = useRef(null) // para que Finanzas compruebe los ingresos vinculados a una inversión
@@ -111,7 +114,7 @@ export default function App() {
   const access = profileAccess(cloud) // el Perfil pide cuenta; el resto de la app, no
   const inside = access === 'open' || access === 'local'
   const moneyIn = hasMoney(fin.finance) ? fin.finance.currency : ''
-  const due = [[stats.metrics.due, 'Hábitos'], [stats.money.due, 'Finanzas']].filter(([d]) => d).map(([d, l]) => `${monthName(d.month)} en ${l}`).join(' y ')
+  const due = [[stats.metrics.due, tr('Hábitos')], [stats.money.due, tr('Finanzas')]].filter(([d]) => d).map(([d, l]) => tr('{month} en {l}', { month: monthName(d.month), l })).join(tr(' y '))
   const exportAll = () => exportData({ finance: fin.finance, stats: stats.stats, goals: goals.goals, notes: notes.notes, years, investments: invest.investments, debts: debts.debts, profile: profile.view })
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [dipasOpen, setDipasOpen] = useState(false)
@@ -187,7 +190,7 @@ export default function App() {
     e.target.value = ''
     if (!file) return
     try {
-      if (file.size > MAX_IMPORT) throw new Error('el archivo es demasiado grande para ser un respaldo de AtomDip.')
+      if (file.size > MAX_IMPORT) throw new Error(tr('el archivo es demasiado grande para ser un respaldo de AtomDip.'))
       const text = await file.text()
       const data = parseBackup(text)
       // Respaldos antiguos (solo hábitos) no traen "finance": en ese caso las finanzas no se tocan.
@@ -198,26 +201,26 @@ export default function App() {
       const extra = { goals: validateGoals(rawGoals), notes: validateNotes(rawNotes), years: validateYears(rawYears), investments: validateInvestments(rawInvestments), debts: validateDebts(rawDebts), profile: validateProfile(rawProfile) }
       const more = extra.goals.items.length + extra.notes.notes.length + Object.keys(extra.notes.journal).length + extra.investments.items.length + extra.debts.items.length
       const folders = data.habits.filter(isFolder).length
-      const what = `${data.habits.length - folders} hábito(s)${folders ? ` y ${folders} carpeta(s)` : ''}`
-      const note = closings ? `Estadísticas: se reemplazan por las del respaldo (${Object.keys(closings.closings).length + Object.keys(closings.financeClosings || {}).length} mes(es) cerrado(s)).` : 'Estadísticas: se conservan tus meses cerrados.'
-      const union = more ? '\nLas metas, notas, entradas del diario, inversiones y deudas del respaldo se añaden a las que ya tienes.' : ''
-      const before = epochOf(extra.profile) < epochOf(profile.profile) ? '\nEste respaldo es de antes de empezar de 0: vuelven sus datos, pero no suman nivel ni XP.' : ''
+      const what = folders ? tr('{length} hábito(s) y {folders} carpeta(s)', { length: data.habits.length - folders, folders }) : tr('{length} hábito(s)', { length: data.habits.length - folders })
+      const note = closings ? tr('Estadísticas: se reemplazan por las del respaldo ({length} mes(es) cerrado(s)).', { length: Object.keys(closings.closings).length + Object.keys(closings.financeClosings || {}).length }) : tr('Estadísticas: se conservan tus meses cerrados.')
+      const union = more ? tr('\nLas metas, notas, entradas del diario, inversiones y deudas del respaldo se añaden a las que ya tienes.') : ''
+      const before = epochOf(extra.profile) < epochOf(profile.profile) ? tr('\nEste respaldo es de antes de empezar de 0: vuelven sus datos, pero no suman nivel ni XP.') : ''
       const msg = finance
-        ? `Se importarán ${what} con su historial y tus finanzas (${finance.fixedIncomes.length} ingreso(s) fijo(s), ${finance.expenses.length} gasto(s), ${finance.extras.length} ingreso(s) extra).\n${note}${union}${before}\nEsto reemplazará tus hábitos y finanzas actuales. ¿Continuar?`
-        : `Se importarán ${what} y su historial.\nEl respaldo no incluye finanzas: esas se conservan.\n${note}${union}${before}\nEsto reemplazará tus hábitos actuales. ¿Continuar?`
+        ? tr('Se importarán {what} con su historial y tus finanzas ({length} ingreso(s) fijo(s), {length2} gasto(s), {length3} ingreso(s) extra).\n{note}{union}{before}\nEsto reemplazará tus hábitos y finanzas actuales. ¿Continuar?', { what, length: finance.fixedIncomes.length, length2: finance.expenses.length, length3: finance.extras.length, note, union, before })
+        : tr('Se importarán {what} y su historial.\nEl respaldo no incluye finanzas: esas se conservan.\n{note}{union}{before}\nEsto reemplazará tus hábitos actuales. ¿Continuar?', { what, note, union, before })
       if (window.confirm(msg)) {
         timers.clearAll()
         replaceData(data)
         if (finance) fin.replaceFinance(finance)
         const joined = [goals.merge(extra.goals), notes.merge(extra.notes), yearApi.merge(extra.years), invest.merge(extra.investments), debts.merge(extra.debts), profile.merge(extra.profile)].find((r) => !r.ok)
-        if (joined) window.alert(`Las metas, notas, resúmenes, inversiones, deudas o el perfil del respaldo no se importaron: ${joined.error}`)
+        if (joined) window.alert(tr('Las metas, notas, resúmenes, inversiones, deudas o el perfil del respaldo no se importaron: {error}', { error: joined.error }))
         if (closings) {
           const r = stats.replace(closings)
-          if (!r.ok) window.alert(`Las estadísticas del respaldo no se importaron: ${r.error}`)
+          if (!r.ok) window.alert(tr('Las estadísticas del respaldo no se importaron: {error}', { error: r.error }))
         }
       }
     } catch (err) {
-      window.alert(`No se pudo importar: ${err.message}`)
+      window.alert(tr('No se pudo importar: {message}', { message: err.message }))
     }
   }
 
@@ -231,7 +234,7 @@ export default function App() {
           <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-accent/15 text-accent">
             <svg viewBox="0 0 32 32" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="16" cy="16" r="3.5" fill="currentColor" /><ellipse cx="16" cy="16" rx="13" ry="5.5" /><ellipse cx="16" cy="16" rx="13" ry="5.5" transform="rotate(60 16 16)" /><ellipse cx="16" cy="16" rx="13" ry="5.5" transform="rotate(120 16 16)" /></svg>
           </span>
-          <span className="text-lg font-semibold tracking-tight">AtomDip</span>
+          <span className="text-lg font-semibold tracking-tight">{tr('AtomDip')}</span>
         </div>
 
         {/* pastilla deslizante: el fondo de la pestaña activa se desliza y se estira (SlidingPill) */}
@@ -244,28 +247,28 @@ export default function App() {
 
         <div className="flex items-center gap-1">
           <button className={`icon-btn relative lg:w-auto lg:gap-1.5 lg:px-2.5 ${tab === 'stats' ? '!text-accent' : ''}`} onClick={() => setTab('stats')} aria-current={tab === 'stats' ? 'page' : undefined}
-            aria-label={due ? `Estadísticas. Falta cerrar ${due}` : 'Estadísticas'} title={due ? `Estadísticas · Falta cerrar ${due}` : 'Estadísticas'}>
-            <ChartNoAxesColumn size={18} /><span className="hidden text-sm lg:inline">Estadísticas</span>
+            aria-label={due ? tr('Estadísticas. Falta cerrar {due}', { due }) : tr('Estadísticas')} title={due ? tr('Estadísticas · Falta cerrar {due}', { due }) : tr('Estadísticas')}>
+            <ChartNoAxesColumn size={18} /><span className="hidden text-sm lg:inline">{tr('Estadísticas')}</span>
             {due && <span aria-hidden="true" className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-warn" />}
           </button>
           <button type="button" className={`icon-btn !rounded-full ${tab === 'profile' ? 'bg-accent/15' : ''}`} onClick={() => setTab('profile')} aria-current={tab === 'profile' ? 'page' : undefined}
-            aria-label={`Perfil. Nivel ${profile.level.level}, ${profile.level.rank.name}`} title={`Perfil · Nivel ${profile.level.level}`}><ProfileFrame level={profile.level.level} photo={profile.photo} size={34} /></button>
+            aria-label={tr('Perfil. Nivel {level}, {name}', { level: profile.level.level, name: profile.level.rank.name })} title={tr('Perfil · Nivel {level}', { level: profile.level.level })}><ProfileFrame level={profile.level.level} photo={profile.photo} size={34} /></button>
           {/* Lo secundario: ajustes y respaldos. El punto es el estado de la copia en la nube. */}
-          <Menu label={look ? `Más opciones. ${look.label}` : 'Más opciones'} title={look ? `Más opciones · ${look.label}` : 'Más opciones'}
+          <Menu label={look ? tr('Más opciones. {label}', { label: look.label }) : tr('Más opciones')} title={look ? tr('Más opciones · {label}', { label: look.label }) : tr('Más opciones')}
             icon={<><EllipsisVertical size={18} />{look && <span aria-hidden="true" className={`absolute right-1.5 top-1.5 h-2 w-2 rounded-full ${look.dot}`} />}</>}>
             {(close) => (
               <>
-                <MenuItem icon={<Settings size={16} />} note={look?.label} onClick={() => { close(); setSettingsOpen(true) }}>Ajustes</MenuItem>
+                <MenuItem icon={<Settings size={16} />} note={look?.label} onClick={() => { close(); setSettingsOpen(true) }}>{tr('Ajustes')}</MenuItem>
                 <MenuLine />
-                <MenuItem icon={<Download size={16} />} onClick={() => { exportAll(); close() }}>Exportar respaldo</MenuItem>
-                <MenuItem icon={<Upload size={16} />} onClick={() => { fileRef.current?.click(); close() }}>Importar respaldo</MenuItem>
+                <MenuItem icon={<Download size={16} />} onClick={() => { exportAll(); close() }}>{tr('Exportar respaldo')}</MenuItem>
+                <MenuItem icon={<Upload size={16} />} onClick={() => { fileRef.current?.click(); close() }}>{tr('Importar respaldo')}</MenuItem>
               </>
             )}
           </Menu>
           <input ref={fileRef} type="file" accept="application/json,.json" className="hidden" onChange={onImportFile} />
           {/* imán: data-magnet; el <span> interior es el contenido que se desplaza más */}
           {tab !== 'finance' && tab !== 'profile' && !selecting && !(tab === 'habits' && section !== 'list') && <button data-magnet onClick={(e) => openModal({}, e.currentTarget)} className="flex items-center gap-1.5 rounded-lg btn-primary px-3 py-2 text-sm font-medium">
-            <span className="flex items-center gap-1.5"><Plus size={16} strokeWidth={2.5} /><span className="hidden md:inline">Nuevo hábito</span></span>
+            <span className="flex items-center gap-1.5"><Plus size={16} strokeWidth={2.5} /><span className="hidden md:inline">{tr('Nuevo hábito')}</span></span>
           </button>}
         </div>
       </header>
@@ -273,14 +276,14 @@ export default function App() {
       {[[storageError, dismissStorageError], [stats.storageError, stats.dismissStorageError], [fin.storageError, fin.dismissStorageError], [goals.storageError, goals.dismissStorageError], [notes.storageError, notes.dismissStorageError], [yearApi.storageError, yearApi.dismissStorageError], [invest.storageError, invest.dismissStorageError], [debts.storageError, debts.dismissStorageError], [profile.storageError, profile.dismissStorageError]].map(([msg, dismiss], i) => msg && (
         <div key={i} role="alert" className="mb-6 flex items-start justify-between gap-3 rounded-xl border border-warn/30 bg-warn/10 px-4 py-3 text-sm text-warn">
           <span>{msg}</span>
-          <button className="shrink-0 opacity-70 hover:opacity-100" onClick={dismiss} aria-label="Cerrar aviso"><X size={16} /></button>
+          <button className="shrink-0 opacity-70 hover:opacity-100" onClick={dismiss} aria-label={tr('Cerrar aviso')}><X size={16} /></button>
         </div>
       ))}
 
       {cloud.notice && (
         <div role={cloud.notice.tone === 'ok' ? 'status' : 'alert'} className={`mb-6 flex items-start justify-between gap-3 rounded-xl border px-4 py-3 text-sm ${cloud.notice.tone === 'ok' ? 'border-ok/30 bg-ok/10 text-ok' : 'border-warn/30 bg-warn/10 text-warn'}`}>
           <span>{cloud.notice.text}</span>
-          <button className="shrink-0 opacity-70 hover:opacity-100" onClick={cloud.clearNotice} aria-label="Cerrar aviso"><X size={16} /></button>
+          <button className="shrink-0 opacity-70 hover:opacity-100" onClick={cloud.clearNotice} aria-label={tr('Cerrar aviso')}><X size={16} /></button>
         </div>
       )}
 
@@ -305,11 +308,11 @@ export default function App() {
                   <h1 className="page-title">{SECTION_TITLE[section]}</h1>
                   {section === 'list' && <NewFolderButton onClick={newFolder} />}
                 </div>
-                <Segmented label="Apartado" className="sm:max-w-xs" options={SECTIONS} value={section} onChange={setSection} />
+                <Segmented label={tr('Apartado')} className="sm:max-w-xs" options={SECTIONS} value={section} onChange={setSection} />
                 {section === 'list' && <HabitManager habits={habits} goals={stats.goals} today={stats.metrics.today} onEdit={(h, e) => openModal({ habit: h, folder: isFolder(h) }, e?.currentTarget.closest('li')?.querySelector('[data-habit-title]'))} onDelete={askDelete} onDeleteMany={deleteHabits} onSelecting={setSelecting} />}
                 {section === 'goals' && <GoalsView api={goals} stats={stats} habits={habits} />}
                 {section === 'notes' && <NotesView api={notes} />}
-                <p className="pt-2 text-xs muted">Tus datos viven en este navegador{cloud.user ? ' y se copian en tu cuenta' : ''}. Respaldos: menú «Más opciones», arriba.</p>
+                <p className="pt-2 text-xs muted">{cloud.user ? tr('Tus datos viven en este navegador y se copian en tu cuenta. Respaldos: menú «Más opciones», arriba.') : tr('Tus datos viven en este navegador. Respaldos: menú «Más opciones», arriba.')}</p>
               </section>
             )}
           </>

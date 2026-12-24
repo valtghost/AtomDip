@@ -7,6 +7,7 @@
 //    Los límites gratuitos (RPM/RPD) no se publican por modelo: se ven en AI Studio y van por proyecto.
 //  - Groq: https://console.groq.com/docs/models, /docs/tool-use y /docs/rate-limits.
 //  - Anthropic: https://platform.claude.com/docs/en/models/overview (de pago).
+import { tr } from '../../i18n.js'
 
 export const PROVIDER_IDS = ['local', 'gemini', 'groq', 'anthropic']
 export const DEFAULT_PROVIDER = 'local' // sin elección, sin proxy y sin clave de Gemini (ver ../engine.js)
@@ -28,9 +29,9 @@ export const proxyModel = (id) => (PROVIDERS.gemini.models.some((m) => m.id === 
 export const PROVIDERS = {
   local: {
     id: 'local',
-    label: 'Local (sin IA)',
-    short: 'Local',
-    tag: 'Gratis · sin conexión',
+    get label() { return tr('Local (sin IA)') },
+    get short() { return tr('Local') },
+    get tag() { return tr('Gratis · sin conexión') },
     needsKey: false,
     models: [],
   },
@@ -38,7 +39,7 @@ export const PROVIDERS = {
     id: 'gemini',
     label: 'Google Gemini',
     short: 'Gemini',
-    tag: 'Capa gratuita',
+    get tag() { return tr('Capa gratuita') },
     needsKey: true,
     keyUrl: 'https://aistudio.google.com/apikey',
     keyUrlText: 'aistudio.google.com/apikey',
@@ -51,17 +52,17 @@ export const PROVIDERS = {
     models: [
       // Flash-Lite 3.5: el que la documentación recomienda para proyectos nuevos en la familia Lite,
       // estable, con function calling y capa gratuita. Rápido y con más margen de uso gratuito que Flash.
-      { id: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash-Lite', note: 'Recomendado · gratis' },
-      { id: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash', note: 'Más capaz · gratis' },
-      { id: 'gemini-3.6-flash', label: 'Gemini 3.6 Flash', note: 'Gratis' },
-      { id: 'gemini-3.1-flash-lite', label: 'Gemini 3.1 Flash-Lite', note: 'Gratis' },
+      { id: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash-Lite', get note() { return tr('Recomendado · gratis') } },
+      { id: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash', get note() { return tr('Más capaz · gratis') } },
+      { id: 'gemini-3.6-flash', label: 'Gemini 3.6 Flash', get note() { return tr('Gratis') } },
+      { id: 'gemini-3.1-flash-lite', label: 'Gemini 3.1 Flash-Lite', get note() { return tr('Gratis') } },
     ],
   },
   groq: {
     id: 'groq',
     label: 'Groq',
     short: 'Groq',
-    tag: 'Plan gratuito',
+    get tag() { return tr('Plan gratuito') },
     needsKey: true,
     keyUrl: 'https://console.groq.com/keys',
     keyUrlText: 'console.groq.com/keys',
@@ -70,17 +71,17 @@ export const PROVIDERS = {
     modelPattern: /^[a-z0-9][a-z0-9._/-]{1,79}$/i,
     models: [
       // Modelo de producción con tool use; límites gratuitos publicados: 10 RPM, 100 RPD, 8K TPM.
-      { id: 'openai/gpt-oss-120b', label: 'GPT-OSS 120B', note: 'Recomendado · gratis' },
-      { id: 'llama-3.3-70b-versatile', label: 'Llama 3.3 70B', note: 'Gratis' },
-      { id: 'openai/gpt-oss-20b', label: 'GPT-OSS 20B', note: 'Más rápido · gratis' },
-      { id: 'qwen/qwen3.8-27b', label: 'Qwen 3.8 27B', note: 'Preview · gratis' },
+      { id: 'openai/gpt-oss-120b', label: 'GPT-OSS 120B', get note() { return tr('Recomendado · gratis') } },
+      { id: 'llama-3.3-70b-versatile', label: 'Llama 3.3 70B', get note() { return tr('Gratis') } },
+      { id: 'openai/gpt-oss-20b', label: 'GPT-OSS 20B', get note() { return tr('Más rápido · gratis') } },
+      { id: 'qwen/qwen3.8-27b', label: 'Qwen 3.8 27B', get note() { return tr('Preview · gratis') } },
     ],
   },
   anthropic: {
     id: 'anthropic',
     label: 'Anthropic Claude',
     short: 'Claude',
-    tag: 'De pago (opcional)',
+    get tag() { return tr('De pago (opcional)') },
     needsKey: true,
     keyUrl: 'https://console.anthropic.com/',
     keyUrlText: 'console.anthropic.com',
@@ -88,8 +89,8 @@ export const PROVIDERS = {
     keyPlaceholder: 'sk-ant-…',
     modelPattern: /^[a-z0-9][a-z0-9.-]{1,79}$/i,
     models: [
-      { id: 'claude-sonnet-5-5', label: 'Claude Sonnet 5.5', note: 'Recomendado' },
-      { id: 'claude-haiku-5-5', label: 'Claude Haiku 5.5', note: 'Más barato' },
+      { id: 'claude-sonnet-5-5', label: 'Claude Sonnet 5.5', get note() { return tr('Recomendado') } },
+      { id: 'claude-haiku-5-5', label: 'Claude Haiku 5.5', get note() { return tr('Más barato') } },
     ],
   },
 }
@@ -116,14 +117,13 @@ export const redactKeys = (text) => text.replace(KEYS_RE, '[clave oculta]')
 // Modelo válido para el proveedor: de la lista o personalizado con el formato permitido.
 export function validateModel(provider, raw) {
   const info = PROVIDERS[provider]
-  if (!info || !info.needsKey) return { ok: false, error: 'Proveedor sin modelos.' }
+  if (!info || !info.needsKey) return { ok: false, error: tr('Proveedor sin modelos.') }
   const id = typeof raw === 'string' ? raw.trim().replace(/^models\//, '') : ''
-  if (!id) return { ok: false, error: 'Escribe el nombre del modelo.' }
+  if (!id) return { ok: false, error: tr('Escribe el nombre del modelo.') }
   // El modelo va en la URL: una clave pegada aquí por error no debe acabar en ella.
-  if (looksLikeKey(id) || AI_PROVIDERS.some((p) => hasKeyPrefix(p, id))) return { ok: false, error: 'Eso parece una clave API, no un modelo. Pégala en el campo de la clave.' }
+  if (looksLikeKey(id) || AI_PROVIDERS.some((p) => hasKeyPrefix(p, id))) return { ok: false, error: tr('Eso parece una clave API, no un modelo. Pégala en el campo de la clave.') }
   if (!info.modelPattern.test(id)) {
-    const extra = provider === 'groq' ? ', guion, _ y /' : ' y guion'
-    return { ok: false, error: `Nombre de modelo no válido (solo letras, números, punto${extra}; copia el nombre exacto de la documentación).` }
+    return { ok: false, error: provider === 'groq' ? tr('Nombre de modelo no válido (solo letras, números, punto, guion, _ y /; copia el nombre exacto de la documentación).') : tr('Nombre de modelo no válido (solo letras, números, punto y guion; copia el nombre exacto de la documentación).') }
   }
   return { ok: true, value: id }
 }
@@ -136,22 +136,22 @@ export function validateModel(provider, raw) {
 //  - Gemini a través del proxy: no (el proxy rechaza la búsqueda, que es de pago).
 // -> { ok: true } | { ok: false, line }   line = aviso de una línea.
 export function webSupport(provider, model, via = 'key') {
-  if (via === 'proxy') return { ok: false, line: 'Búsqueda web no disponible con el Gemini compartido. Guarda tu propia clave en Ajustes para usarla.' }
-  if (provider === 'local') return { ok: false, line: 'Búsqueda web no disponible con Local. Elige Gemini, Groq (GPT-OSS) o Claude en Ajustes.' }
-  if (provider === 'groq' && !/^openai\/gpt-oss-(?:120b|20b)$/.test(String(model || ''))) return { ok: false, line: 'Búsqueda web no disponible con este modelo de Groq. Elige GPT-OSS 120B o 20B en Ajustes.' }
-  if (!PROVIDERS[provider]) return { ok: false, line: 'Búsqueda web no disponible.' }
+  if (via === 'proxy') return { ok: false, line: tr('Búsqueda web no disponible con el Gemini compartido. Guarda tu propia clave en Ajustes para usarla.') }
+  if (provider === 'local') return { ok: false, line: tr('Búsqueda web no disponible con Local. Elige Gemini, Groq (GPT-OSS) o Claude en Ajustes.') }
+  if (provider === 'groq' && !/^openai\/gpt-oss-(?:120b|20b)$/.test(String(model || ''))) return { ok: false, line: tr('Búsqueda web no disponible con este modelo de Groq. Elige GPT-OSS 120B o 20B en Ajustes.') }
+  if (!PROVIDERS[provider]) return { ok: false, line: tr('Búsqueda web no disponible.') }
   return { ok: true }
 }
 
 // Voz y fotos de horarios: solo Gemini (los cuatro modelos de la lista admiten audio e imagen; con clave propia o proxy).
 export function mediaSupport(provider) {
-  return provider === 'gemini' ? { ok: true } : { ok: false, line: `La voz y las fotos necesitan Gemini: elígelo en Ajustes de Dipas. ${PROVIDERS[provider]?.short || 'Este motor'} solo lee lo que escribes.` }
+  return provider === 'gemini' ? { ok: true } : { ok: false, line: tr('La voz y las fotos necesitan Gemini: elígelo en Ajustes de Dipas. {short} solo lee lo que escribes.', { short: PROVIDERS[provider]?.short || tr('Este motor') }) }
 }
 
 export const PROXY_URL = cleanProxyUrl(import.meta.env?.VITE_DIPAS_PROXY_URL, { dev: !!import.meta.env?.DEV })
 
 export const WEB_NOTE = {
-  gemini: 'Búsqueda web con Google: requiere facturación activa en tu proyecto (no está en la capa gratuita; Google incluye 5.000 búsquedas al mes sin costo y luego cobra).',
-  groq: 'Búsqueda web con browser_search: solo con GPT-OSS 120B o 20B.',
-  anthropic: 'Búsqueda web con la herramienta de Anthropic: cuesta 10 USD por cada 1.000 búsquedas, además de los tokens.',
+  get gemini() { return tr('Búsqueda web con Google: requiere facturación activa en tu proyecto (no está en la capa gratuita; Google incluye 5.000 búsquedas al mes sin costo y luego cobra).') },
+  get groq() { return tr('Búsqueda web con browser_search: solo con GPT-OSS 120B o 20B.') },
+  get anthropic() { return tr('Búsqueda web con la herramienta de Anthropic: cuesta 10 USD por cada 1.000 búsquedas, además de los tokens.') },
 }

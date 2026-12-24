@@ -22,6 +22,7 @@ import { wantsDebtSpent } from './debts.js'
 import { goalsPenalty, goalStats, validateRows } from './goals.js'
 import { closingAdvice, validateAdvice } from './plans.js'
 import { cap, dayText, isMonth, monthName, periodAt, periodOf, rangeOf, shiftDay, shiftMonth } from './periods.js'
+import { tr } from './i18n.js'
 
 const PENDING_MONTHS = 12
 const MAX_CYCLES = 120
@@ -166,16 +167,16 @@ export function weakBlocks(c, finished = c.finished ?? true) {
 
 // Cierra un ciclo, o lo recalcula si force es true. -> stats nuevo, o lanza Error legible.
 export function closeFinanceMonth(stats, { finance, today, goals }, month, { force = false, now = Date.now() } = {}) {
-  if (!isMonth(month)) throw new Error('Ese mes no es válido.')
+  if (!isMonth(month)) throw new Error(tr('Ese mes no es válido.'))
   const o = own(stats)
   const old = o.closings[month]
   const p = periodOf(month, o)
   const name = monthName(month)
-  if (old && !force) throw new Error(`${cap(name)} ya está cerrado en Finanzas con ${old.pct} %.`)
-  if (p.end >= today) throw new Error(`El periodo de ${name} termina el ${dayText(p.end)}: se puede cerrar desde el ${dayText(shiftDay(p.end, 1))}.`)
-  if (finance.purged && p.start <= finance.purged.to) throw new Error(`El detalle de ${name} se borró: ${old ? 'su cierre ya no se puede recalcular' : 'ya no se puede cerrar'}.`)
+  if (old && !force) throw new Error(tr('{name} ya está cerrado en Finanzas con {pct} %.', { name: cap(name), pct: old.pct }))
+  if (p.end >= today) throw new Error(tr('El periodo de {name} termina el {end}: se puede cerrar desde el {end2}.', { name, end: dayText(p.end), end2: dayText(shiftDay(p.end, 1)) }))
+  if (finance.purged && p.start <= finance.purged.to) throw new Error(old ? tr('El detalle de {name} se borró: su cierre ya no se puede recalcular.', { name }) : tr('El detalle de {name} se borró: ya no se puede cerrar.', { name }))
   const c = cycleStats(finance, p, today, goals)
-  if (c.pct == null) throw new Error(`En ${name} faltan ingresos o gastos registrados: ${old ? 'se conserva el cierre que tenías' : 'queda sin nota'}.`)
+  if (c.pct == null) throw new Error(old ? tr('En {name} faltan ingresos o gastos registrados: se conserva el cierre que tenías.', { name }) : tr('En {name} faltan ingresos o gastos registrados: queda sin nota.', { name }))
   const closing = {
     month, start: p.start, end: p.end, income: c.income, split: splitOf(finance), currency: c.currency, blocks: c.blocks.map(({ id, spent }) => ({ id, spent })), debt: c.debt,
     ...(goals ? { goals: c.goals } : {}), advice: closingAdvice('finance', c), streak: runTo(finance, stats, month, today, month), closedAt: old?.closedAt ?? now, ...(old ? { recalculatedAt: now, was: old.was ?? old.pct } : {}),

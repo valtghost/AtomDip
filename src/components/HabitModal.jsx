@@ -11,6 +11,8 @@ import { DEFAULT_COLOR } from '../lib/habits.js'
 import { noteOf, timeOf } from '../lib/times.js'
 import TimeField, { halfTime } from './TimeField.jsx'
 import TimerPicker from './TimerPicker.jsx'
+import { tr } from '../lib/i18n.js'
+import { trx } from './trx.js'
 
 export default function HabitModal({ habit, check, onSave, onClose }) {
   const [name, setName] = useState(habit?.name || '')
@@ -39,7 +41,7 @@ export default function HabitModal({ habit, check, onSave, onClose }) {
 
   const submit = (e) => {
     e.preventDefault()
-    if (!name.trim()) return setError('Ponle un nombre al hábito.')
+    if (!name.trim()) return setError(tr('Ponle un nombre al hábito.'))
     const f = quit ? { freq: { type: 'daily' } } : readFreq(freq)
     if (f.error) return setError(f.error)
     const [monthlyLimit, maxMonthlyLimit] = [limits.limit, limits.max].map((v) => (v === '' ? NaN : Number(v)))
@@ -47,7 +49,7 @@ export default function HabitModal({ habit, check, onSave, onClose }) {
     if (bad) return setError(bad)
     const half = halfTime(e.currentTarget)
     if (half) return setError(half)
-    if (!quit && timed && !seconds) return setError('Elige la duración con el botón del reloj, o apaga «Tiempo».')
+    if (!quit && timed && !seconds) return setError(tr('Elige la duración con el botón del reloj, o apaga «Tiempo».'))
     const next = {
       ...(habit?.id ? { id: habit.id } : {}),
       name: name.trim(),
@@ -75,20 +77,20 @@ export default function HabitModal({ habit, check, onSave, onClose }) {
         <TimerPicker value={seconds} minHeight={picker} onBack={closePicker} onApply={(v) => { setSeconds(v); setError(''); closePicker() }} />
       ) : <form ref={formRef} onSubmit={submit} noValidate className="fade-up max-h-[92vh] w-full max-w-md space-y-5 overflow-y-auto rounded-t-2xl border border-slate-200 bg-white p-5 shadow-2xl dark:border-ink-700 dark:bg-ink-900 sm:rounded-2xl">
         <div className="flex items-center justify-between">
-          <h2 className="text-lg font-semibold" style={habit ? undefined : shared}>{habit ? 'Editar hábito' : 'Nuevo hábito'}</h2>
-          <button type="button" className="icon-btn" onClick={onClose} aria-label="Cerrar"><X size={18} /></button>
+          <h2 className="text-lg font-semibold" style={habit ? undefined : shared}>{habit ? tr('Editar hábito') : tr('Nuevo hábito')}</h2>
+          <button type="button" className="icon-btn" onClick={onClose} aria-label={tr('Cerrar')}><X size={18} /></button>
         </div>
 
         {(!habit || quit) && <KindField value={kind} onChange={(k) => { setKind(k); setError('') }} options={habit ? ['quit_strict', 'quit_limit'] : undefined} />}
 
         <label className="block space-y-1.5">
-          <span className="text-xs muted">Nombre</span>
-          <input autoFocus className={field} style={habit ? shared : undefined} value={name} onChange={(e) => { setName(e.target.value); setError('') }} placeholder={kind === 'quit_strict' ? '¿Qué quieres dejar?' : kind === 'quit_limit' ? '¿Qué quieres moderar?' : '¿Qué vas a construir hoy?'} maxLength={60} />
+          <span className="text-xs muted">{tr('Nombre')}</span>
+          <input autoFocus className={field} style={habit ? shared : undefined} value={name} onChange={(e) => { setName(e.target.value); setError('') }} placeholder={kind === 'quit_strict' ? tr('¿Qué quieres dejar?') : kind === 'quit_limit' ? tr('¿Qué quieres moderar?') : tr('¿Qué vas a construir hoy?')} maxLength={60} />
         </label>
 
         <label className="block space-y-1.5">
-          <span className="text-xs muted">{quit ? 'Motivo o nota' : 'Meta o nota'} (opcional)</span>
-          <input className={field} value={goal} onChange={(e) => setGoal(e.target.value)} placeholder={quit ? '¿Por qué te importa?' : '¿Cuál es tu estándar mínimo hoy?'} maxLength={40} />
+          <span className="text-xs muted">{quit ? tr('Motivo o nota (opcional)') : tr('Meta o nota (opcional)')}</span>
+          <input className={field} value={goal} onChange={(e) => setGoal(e.target.value)} placeholder={quit ? tr('¿Por qué te importa?') : tr('¿Cuál es tu estándar mínimo hoy?')} maxLength={40} />
         </label>
 
         <ColorField value={color} onChange={setColor} />
@@ -96,28 +98,28 @@ export default function HabitModal({ habit, check, onSave, onClose }) {
         {!quit && <FreqField value={freq} onChange={(f) => { setFreq(f); setError('') }} />}
 
         {!quit && <div className="flex min-h-9 items-center justify-between gap-3">
-          <span className="text-sm">Hora <span className="muted">(opcional)</span></span>
+          <span className="text-sm">{trx('Hora <1>(opcional)</1>', { 1: (c) => <span className="muted">{c}</span> })}</span>
           <TimeField value={time} onChange={(v) => { setTime(v); setError('') }} />
         </div>}
 
         {!quit && <div className="flex min-h-9 items-center justify-between gap-3">
-          <span className="text-sm">Tiempo</span>
+          <span className="text-sm">{tr('Tiempo')}</span>
           <span className="flex items-center gap-3">
             {timed && (
-              <button ref={clockRef} type="button" onClick={openPicker} aria-label={seconds ? `Temporizador: ${fmtDuration(seconds)}. Cambiar` : 'Elegir la duración del temporizador'}
+              <button ref={clockRef} type="button" onClick={openPicker} aria-label={seconds ? tr('Temporizador: {seconds}. Cambiar', { seconds: fmtDuration(seconds) }) : tr('Elegir la duración del temporizador')}
                 className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm hover:border-accent/60 dark:border-ink-600">
-                <Clock size={16} className="text-accent" />{seconds ? fmtDuration(seconds) : 'Elegir'}
+                <Clock size={16} className="text-accent" />{seconds ? fmtDuration(seconds) : tr('Elegir')}
               </button>
             )}
-            <Switch checked={timed} onChange={(v) => { setTimed(v); setError('') }} label="Tiempo" />
+            <Switch checked={timed} onChange={(v) => { setTimed(v); setError('') }} label={tr('Tiempo')} />
           </span>
         </div>}
 
         {error && <p role="alert" className="text-sm text-danger">{error}</p>}
 
         <div className="flex justify-end gap-2 pt-1">
-          <button type="button" onClick={onClose} className="rounded-lg px-4 py-2 text-sm muted hover:bg-slate-100 dark:hover:bg-ink-700">Cancelar</button>
-          <button type="submit" className="rounded-lg btn-primary px-4 py-2 text-sm font-medium">Guardar</button>
+          <button type="button" onClick={onClose} className="rounded-lg px-4 py-2 text-sm muted hover:bg-slate-100 dark:hover:bg-ink-700">{tr('Cancelar')}</button>
+          <button type="submit" className="rounded-lg btn-primary px-4 py-2 text-sm font-medium">{tr('Guardar')}</button>
         </div>
       </form>}
     </div>

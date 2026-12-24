@@ -19,6 +19,7 @@ import { fixedOf } from './goals.js'
 import { GOALS_PER_MONTH, MAX_CLOSING_XP, MAX_DAY_XP } from './level.js'
 import { isMonth } from './periods.js'
 import { redactKeys } from './dipas/providers/config.js'
+import { tr } from './i18n.js'
 
 export const MAX_TIMER_DAYS = 60
 const MAX_MONTHS = 1200
@@ -63,7 +64,7 @@ function firstGoals(map) {
 // Lanza Error si no es un objeto; lo que no valga se descarta. undefined: sin datos.
 export function validateProfile(raw) {
   if (raw === undefined || raw === null) return defaultProfile()
-  if (typeof raw !== 'object' || Array.isArray(raw)) throw new Error('El perfil no tiene un formato válido.')
+  if (typeof raw !== 'object' || Array.isArray(raw)) throw new Error(tr('El perfil no tiene un formato válido.'))
   const [badges, xp, goals] = [obj(raw.badges), obj(raw.xp), obj(raw.goals)]
   const months = Object.keys(xp).filter(isMonth).sort().slice(-MAX_MONTHS).map((m) => {
     const [d, c] = [cap(xp[m]?.d, MONTH_CAP.d), cap(xp[m]?.c, MONTH_CAP.c)]
@@ -126,13 +127,13 @@ export function consolidate(profile, earned) {
 // ---------- Cambios ----------
 
 export function setPhoto(profile, data, now = Date.now()) {
-  if (data && !isPhoto(data)) throw new Error('Esa foto no se puede usar.')
+  if (data && !isPhoto(data)) throw new Error(tr('Esa foto no se puede usar.'))
   return validateProfile({ ...profile, photo: { data, at: Math.max(now, (profile.photo?.at || 0) + 1) } })
 }
 export const nameOf = (profile) => profile.name?.text || ''
 export function setName(profile, raw, now = Date.now()) {
   const text = cleanName(raw)
-  if (!text && String(raw || '').trim()) throw new Error('Ese nombre no se puede usar.')
+  if (!text && String(raw || '').trim()) throw new Error(tr('Ese nombre no se puede usar.'))
   return text === nameOf(profile) ? profile : validateProfile({ ...profile, name: { text, at: Math.max(now, (profile.name?.at || 0) + 1) } })
 }
 export const addTimerDays = (profile, days) => (days.every((d) => profile.focus.includes(d)) ? profile : validateProfile({ ...profile, focus: [...profile.focus, ...days] }))

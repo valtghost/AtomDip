@@ -13,6 +13,7 @@ import { fromKey, isValidKey } from './dates.js'
 import { isMonth, periodAt, periodOf } from './periods.js'
 import { failedDays, isQuitKind, penaltyOf } from './quit.js'
 import { periodStats, streaks } from './stats.js'
+import { m, tr, trn, quoted } from './i18n.js'
 
 export const MAX_ITEMS = 30
 const MAX_TAGS = 12
@@ -94,28 +95,27 @@ export function buildSummary({ habits: h, finance, stats, goals: saved }, year, 
 // ---------- Veredicto ----------
 
 const LEVELS = [
-  [85, 'Fuiste la persona que dijiste que serías', 'Tus actos y tu palabra coincidieron casi todo el año. No lo celebres de más: repítelo.'],
-  [70, 'Estuviste cerca', 'La mayor parte del año cumpliste lo que te prometiste. Lo que falta ya no es saber qué hacer, es hacerlo también los días malos.'],
-  [50, 'Vas a medias', 'La mitad del año fuiste quien quieres ser; la otra mitad ganaron las excusas. Ya sabes que puedes. Ahora hazlo seguido.'],
-  [0, 'Todavía no', 'Este año dijiste más de lo que hiciste. No es una condena, es un punto de partida: el próximo empieza con una sola promesa que sí cumplas.'],
+  [85, m('Fuiste la persona que dijiste que serías'), m('Tus actos y tu palabra coincidieron casi todo el año. No lo celebres de más: repítelo.')],
+  [70, m('Estuviste cerca'), m('La mayor parte del año cumpliste lo que te prometiste. Lo que falta ya no es saber qué hacer, es hacerlo también los días malos.')],
+  [50, m('Vas a medias'), m('La mitad del año fuiste quien quieres ser; la otra mitad ganaron las excusas. Ya sabes que puedes. Ahora hazlo seguido.')],
+  [0, m('Todavía no'), m('Este año dijiste más de lo que hiciste. No es una condena, es un punto de partida: el próximo empieza con una sola promesa que sí cumplas.')],
 ]
-const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`
 
 // Veredicto y consejos para el año que entra, en el tono de Dipas. Determinista: sale solo del resumen, sin IA.
 // -> { score, title, text, tips: [texto] }
 export function yearVerdict(s) {
   const { closeness: score, habits: h, finance: f, goals: g, year } = s
-  if (score == null) return { score, title: 'Un año sin registro', text: `En ${year} no quedó nada que medir. Lo que no se registra no se corrige.`, tips: ['Empieza con un hábito pequeño y márcalo cada día. En un mes ya habrá algo que decir.'] }
-  const [, title, text] = LEVELS.find(([min]) => score >= min)
+  if (score == null) return { score, title: tr('Un año sin registro'), text: tr('En {year} no quedó nada que medir. Lo que no se registra no se corrige.', { year }), tips: [tr('Empieza con un hábito pequeño y márcalo cada día. En un mes ya habrá algo que decir.')] }
+  const [title, text] = LEVELS.find(([min]) => score >= min).slice(1).map((x) => tr(x))
   const plan = improvementPlan('habits', { items: h.items.filter((i) => i.total), quits: h.quits }).areas
   const [met, failed] = [g.met, g.failed]
   const tips = [
-    ...plan.slice(0, 2).map((a) => (a.kind === 'build' ? a.steps[0] : `«${a.name}»: ${a.steps[0]}`)),
-    ...(f.debt?.wants ? [`${debtVerdict(f.debt.wants, f.currency, 'este año')} ${DEBT_STEPS[1]}`] : []),
-    ...(f.weak[0] ? [`Dinero: el bloque que más se te fue fue ${f.weak[0].label} (${plural(f.weak[0].months, 'mes', 'meses')}). ${moneyStep(f.weak[0].id)}`] : []),
-    ...(failed > met ? ['Pon menos metas y con fechas que puedas mirar de frente. Una cumplida vale más que tres vencidas.'] : met ? [`Cumpliste ${plural(met, 'meta', 'metas')} a tiempo. Pon la siguiente antes de que acabe enero.`] : ['Elige una meta con fecha para el año que entra y átala a un hábito que ya tengas.']),
+    ...plan.slice(0, 2).map((a) => (a.kind === 'build' ? a.steps[0] : `${quoted(a.name)}: ${a.steps[0]}`)),
+    ...(f.debt?.wants ? [`${debtVerdict(f.debt.wants, f.currency, tr('este año'))} ${tr(DEBT_STEPS[1])}`] : []),
+    ...(f.weak[0] ? [tr('Dinero: el bloque que más se te fue fue {label} ({months}). {id}', { label: tr(f.weak[0].label), months: trn(f.weak[0].months, '{n} mes', '{n} meses'), id: moneyStep(f.weak[0].id) })] : []),
+    ...(failed > met ? [tr('Pon menos metas y con fechas que puedas mirar de frente. Una cumplida vale más que tres vencidas.')] : met ? [tr('Cumpliste {met} a tiempo. Pon la siguiente antes de que acabe enero.', { met: trn(met, '{n} meta', '{n} metas') })] : [tr('Elige una meta con fecha para el año que entra y átala a un hábito que ya tengas.')]),
   ]
-  if (!plan.length && h.avg != null) tips.unshift('Sostén los mismos hábitos un trimestre más antes de sumar otro. La base se cuida primero.')
+  if (!plan.length && h.avg != null) tips.unshift(tr('Sostén los mismos hábitos un trimestre más antes de sumar otro. La base se cuida primero.'))
   const health = plan.map((a) => a.health).find(Boolean)
   return { score, title, text, tips: [...tips, ...(health ? [health] : [])] }
 }
@@ -146,15 +146,15 @@ export function yearPrompt(doc, today) {
 // what: 'summary' (ya se abrió) | 'saved' (ya se descargó) | 'archived' (ya leyó el aviso)
 export const SEEN = ['summary', 'saved', 'archived']
 export function markSeen(years, year, what, today) {
-  if (!isYear(year) || !SEEN.includes(what)) throw new Error('Aviso no válido.')
+  if (!isYear(year) || !SEEN.includes(what)) throw new Error(tr('Aviso no válido.'))
   const mine = years.seen?.[year] || {}
   if (mine[what] && mine[what] <= today) return years
   return validateYears({ ...years, seen: { ...years.seen, [year]: { ...mine, [what]: today } } })
 }
 // Volver a ver el detalle de un año archivado (on: true) o archivarlo otra vez.
 export function setYearOpen(years, year, on, today, now = Date.now()) {
-  if (!isYear(year)) throw new Error('Ese año no es válido.')
-  if (on && today < archiveFrom(year)) throw new Error(`El detalle de ${year} aún no se archiva.`)
+  if (!isYear(year)) throw new Error(tr('Ese año no es válido.'))
+  if (on && today < archiveFrom(year)) throw new Error(tr('El detalle de {year} aún no se archiva.', { year }))
   return validateYears({ ...years, open: { ...years.open, [year]: { on: !!on, at: Math.max(now, (years.open?.[year]?.at || 0) + 1) } } })
 }
 
@@ -165,7 +165,7 @@ const cents = (n) => count(n, MAX_CENTS * 1000)
 const text = (s, max = 120) => (typeof s === 'string' ? s.trim().slice(0, max) : '')
 const list = (x, max, fn) => (Array.isArray(x) ? x : []).slice(0, max).map((i) => (i && typeof i === 'object' ? fn(i) : null)).filter(Boolean)
 const tally = (x) => { const total = count(x?.total); return { done: Math.min(count(x?.done), total), total } }
-const BLOCK_LABEL = { needs: 'Necesidades', wants: 'Gustos', savings: 'Ahorro / Inversión' }
+const BLOCK_LABEL = { needs: m('Necesidades'), wants: m('Gustos'), savings: m('Ahorro / Inversión') } // se guarda en español; se traduce al enseñarla
 
 // Promedios, puntos, balance y cercanía salen siempre de lo guardado: no pueden contradecirse.
 function validateSummary(year, s) {
@@ -212,7 +212,7 @@ function validateSummary(year, s) {
 export function validateYears(raw) {
   if (raw === undefined || raw === null) return defaultYears()
   const ok = (x) => x && typeof x === 'object' && !Array.isArray(x)
-  if (!ok(raw) || ['summaries', 'open', 'seen'].some((k) => raw[k] != null && !ok(raw[k]))) throw new Error('Los resúmenes anuales no tienen un formato válido.')
+  if (!ok(raw) || ['summaries', 'open', 'seen'].some((k) => raw[k] != null && !ok(raw[k]))) throw new Error(tr('Los resúmenes anuales no tienen un formato válido.'))
   const map = (src, fn) => Object.fromEntries(Object.keys(src || {}).sort().filter((y) => isYear(Number(y))).map((y) => [y, fn(src[y], Number(y))]).filter(([, x]) => x).slice(-MAX_SUMMARIES))
   const open = map(raw.open, (o) => (ok(o) && typeof o.on === 'boolean' ? { on: o.on, at: count(o.at, Number.MAX_SAFE_INTEGER) } : null))
   const seen = map(raw.seen, (x) => { const e = SEEN.filter((k) => isValidKey(x?.[k])).map((k) => [k, x[k]]); return e.length ? Object.fromEntries(e) : null })

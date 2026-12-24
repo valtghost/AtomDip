@@ -5,6 +5,8 @@
 // En los demás turnos el modelo no lo recibe y se le pide no llamar a nadie por su nombre. Los turnos web, de voz y de foto no lo llevan nunca.
 import { fromKey } from '../dates.js'
 import { cleanName } from '../profile.js'
+import { langOf } from '../i18n.js'
+import { forRules, toSpanish } from './english.js'
 import { parseMark } from './local/mark.js'
 import { fold } from './local/text.js'
 
@@ -30,10 +32,10 @@ export function nameForTurn(raw, { text, history = [], habits = [], now = Date.n
   const said = history.filter((m) => m.role === 'assistant')
   const same = new RegExp(`(?<![\\p{L}\\p{N}])${fold(name).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}])`, 'u')
   if (said.slice(-QUIET).some((m) => same.test(fold(String(m.text || ''))))) return ''
-  const f = fold(String(text || '').normalize('NFC'))
+  const f = fold(langOf() === 'es' ? String(text || '').normalize('NFC') : toSpanish(text))
   const last = said.at(-1)
   const opens = !last || now - (last.ts || 0) > NEW_TALK
-  return opens || HELLO.test(f) || GOODBYE.test(f) || STUMBLE.test(f) || parseMark(text, fromKey(today), habits) === 'past' ? name : ''
+  return opens || HELLO.test(f) || GOODBYE.test(f) || STUMBLE.test(f) || parseMark(forRules(text), fromKey(today), habits) === 'past' ? name : ''
 }
 
 // Para el prompt del sistema. name: lo que devolvió nameForTurn.

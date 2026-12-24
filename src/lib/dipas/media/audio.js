@@ -1,6 +1,7 @@
 // Grabar la voz para Dipas con MediaRecorder, sin dependencias. El micrófono se pide al pulsar el botón y se suelta
 // siempre: al terminar, cancelar, llegar al límite, fallar o cerrar el panel.
 import { AUDIO_TYPES, baseType, MAX_AUDIO_MS, MAX_MEDIA_BYTES, MediaError } from './files.js'
+import { tr } from '../../i18n.js'
 
 const RATE = 16_000 // Gemini reduce el audio a 16 kbps: más calidad no aporta
 const MIN_MS = 500
@@ -12,11 +13,11 @@ const browser = () => ({
 
 export function micError(e) {
   const text = {
-    NotAllowedError: 'Sin permiso para usar el micrófono. Actívalo en los permisos del sitio, en la barra de direcciones, o escribe el mensaje.',
-    NotFoundError: 'No encuentro ningún micrófono. Conecta uno o escribe el mensaje.',
-    NotReadableError: 'Otra aplicación está usando el micrófono. Ciérrala y vuelve a intentarlo.',
+    NotAllowedError: tr('Sin permiso para usar el micrófono. Actívalo en los permisos del sitio, en la barra de direcciones, o escribe el mensaje.'),
+    NotFoundError: tr('No encuentro ningún micrófono. Conecta uno o escribe el mensaje.'),
+    NotReadableError: tr('Otra aplicación está usando el micrófono. Ciérrala y vuelve a intentarlo.'),
   }
-  return new MediaError(text[e?.name === 'SecurityError' ? 'NotAllowedError' : e?.name] || 'No se pudo usar el micrófono. Escribe el mensaje.')
+  return new MediaError(text[e?.name === 'SecurityError' ? 'NotAllowedError' : e?.name] || tr('No se pudo usar el micrófono. Escribe el mensaje.'))
 }
 
 // onStart(), onTick(ms), onDone({ blob, ms }), onError(MediaError). cancel() sirve en cualquier momento, también con el
@@ -40,7 +41,7 @@ export function createRecorder({ onStart = () => {}, onTick = () => {}, onDone =
   }
   return {
     async start() {
-      if (!env.getUserMedia || !env.Recorder) return fail(new MediaError('Este navegador no permite grabar voz aquí. Usa el dictado de tu teclado o escribe el mensaje.'))
+      if (!env.getUserMedia || !env.Recorder) return fail(new MediaError(tr('Este navegador no permite grabar voz aquí. Usa el dictado de tu teclado o escribe el mensaje.')))
       try {
         const s = await env.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } })
         if (dead) return s.getTracks().forEach((t) => t.stop())
@@ -54,7 +55,7 @@ export function createRecorder({ onStart = () => {}, onTick = () => {}, onDone =
           if (dead) return
           dead = true
           ms = ms || Math.min(limit, now() - began)
-          if (ms < MIN_MS || !chunks.length) return onError(new MediaError('La grabación quedó muy corta. Pulsa el micrófono y habla.'))
+          if (ms < MIN_MS || !chunks.length) return onError(new MediaError(tr('La grabación quedó muy corta. Pulsa el micrófono y habla.')))
           onDone({ blob: new Blob(chunks, { type: rec.mimeType || chunks[0].type }), ms })
         }
         rec.start()
@@ -111,7 +112,7 @@ async function toWav(blob) {
 export async function prepareAudio(blob, convert = toWav) {
   if (AUDIO_TYPES.includes(baseType(blob.type)) && blob.size <= MAX_MEDIA_BYTES) return blob
   let wav
-  try { wav = await convert(blob) } catch { throw new MediaError('No pude preparar la grabación en este navegador. Escribe el mensaje.') }
-  if (wav.size > MAX_MEDIA_BYTES) throw new MediaError('La grabación es demasiado larga. Repítela más corta.')
+  try { wav = await convert(blob) } catch { throw new MediaError(tr('No pude preparar la grabación en este navegador. Escribe el mensaje.')) }
+  if (wav.size > MAX_MEDIA_BYTES) throw new MediaError(tr('La grabación es demasiado larga. Repítela más corta.'))
   return wav
 }

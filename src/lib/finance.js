@@ -11,14 +11,15 @@ import { cleanMark, isLink, savingLink } from './marks.js'
 
 export const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 export { isValidCurrency, MAX_CENTS } from './fx.js'
+import { locale, tr, langOf, pct as pctOf } from './i18n.js'
 
 // ---------- Bloques del método (50/30/20 por defecto, editable) ----------
 // Los porcentajes no están aquí: los elige el usuario (state.budgetSplit, ver budgetSplit.js).
 
 export const BLOCKS = [
-  { id: 'needs', label: 'Necesidades', color: colorOf('sky') },
-  { id: 'wants', label: 'Gustos', color: colorOf('violet') },
-  { id: 'savings', label: 'Ahorro / Inversión', color: colorOf('emerald') },
+  { id: 'needs', get label() { return tr('Necesidades') }, color: colorOf('sky') },
+  { id: 'wants', get label() { return tr('Gustos') }, color: colorOf('violet') },
+  { id: 'savings', get label() { return tr('Ahorro / Inversión') }, color: colorOf('emerald') },
 ]
 export const BLOCK_IDS = BLOCKS.map((b) => b.id)
 export const blockOf = (id) => BLOCKS.find((b) => b.id === id) || BLOCKS[0]
@@ -78,15 +79,22 @@ const LOCALES = { MXN: 'es-MX', USD: 'es-US', EUR: 'es-ES', COP: 'es-CO', ARS: '
 const fmtCache = new Map()
 // `short`: sin decimales si el monto es entero (etiquetas compactas del calendario).
 export const formatMoney = (cents, currency = DEFAULT_CURRENCY, short = false) => formatExact((cents || 0) / 100, currency, short && (cents || 0) % 100 === 0 ? 0 : 2)
+// En otro idioma: los números a su modo y el símbolo de siempre, delante («S/ 1,200.50», «€1,200.50»).
+function foreign(home, digits) {
+  const symbol = home.formatToParts(1).find((p) => p.type === 'currency').value
+  const n = new Intl.NumberFormat(locale(), { minimumFractionDigits: digits, maximumFractionDigits: digits })
+  return { format: (x) => `${x < 0 ? '-' : ''}${symbol}${/[a-z/]$/i.test(symbol) ? '\u00a0' : ''}${n.format(Math.abs(x))}` }
+}
 // Un importe en unidades de la moneda, con los decimales que se pidan (costo unitario).
 export function formatExact(amount, currency, digits) {
-  const key = `${currency}:${digits}`
+  const key = `${langOf()}:${currency}:${digits}`
   let f = fmtCache.get(key)
   if (!f) {
     try {
       f = new Intl.NumberFormat(LOCALES[currency] || 'es', { style: 'currency', currency, minimumFractionDigits: digits, maximumFractionDigits: digits })
+      if (langOf() !== 'es') f = foreign(f, digits)
     } catch {
-      f = new Intl.NumberFormat('es', { minimumFractionDigits: digits, maximumFractionDigits: digits })
+      f = new Intl.NumberFormat(locale(), { minimumFractionDigits: digits, maximumFractionDigits: digits })
     }
     fmtCache.set(key, f)
   }
@@ -122,7 +130,7 @@ export const inPeriod = (key, p) => inRange(key, p.start, p.end)
 export function periodLabel(p) {
   const s = fromKey(p.start)
   const e = fromKey(p.end)
-  const month = s.toLocaleDateString('es', { month: 'long' })
+  const month = s.toLocaleDateString(locale(), { month: 'long' })
   const cap = month.charAt(0).toUpperCase() + month.slice(1)
   if (p.type === 'monthly') return `${cap} ${s.getFullYear()}`
   return `${s.getDate()}–${e.getDate()} ${cap.slice(0, 3)} ${s.getFullYear()}`
@@ -249,9 +257,9 @@ export function fixedPlan(state, draft = null) {
   return { split: splitOf(state), month: planScope(state, income, month), halves: [planScope(state, halfIncome[0], halves[0]), planScope(state, halfIncome[1], halves[1])] }
 }
 
-export const halfLabel = (half) => (half === 1 ? '1.ª quincena (1–15)' : '2.ª quincena (16–fin)')
+export const halfLabel = (half) => (half === 1 ? tr('1.ª quincena (1–15)') : tr('2.ª quincena (16–fin)'))
 // Porcentaje legible: "475 %", "8.3 %" (una cifra decimal por debajo de 10).
-export const pctText = (pct) => (pct == null ? '' : `${pct > 0 && pct < 10 ? pct.toFixed(1) : Math.round(pct)} %`)
+export const pctText = (pct) => (pct == null ? '' : pctOf(pct > 0 && pct < 10 ? pct.toFixed(1) : Math.round(pct)))
 // ---------- Historial ----------
 
 export const NO_TAG = '\u0000' // filtro "Sin etiqueta"
@@ -270,8 +278,8 @@ export function filterMovements(state, { from = '', to = '', kind = 'expenses', 
     matchText(x, `${x.tag} ${blockOf(x.block).label}`))
   // Los ingresos (extra y fijos) no tienen etiqueta ni bloque: se ocultan si se filtra por ellos.
   const noIncome = tag || block
-  const extras = noIncome || (kind !== 'extras' && kind !== 'all') ? [] : state.extras.filter((x) => inRange(x.date, from, to) && matchText(x, 'ingreso extra'))
-  const incomes = noIncome || (kind !== 'incomes' && kind !== 'all') ? [] : state.incomes.filter((x) => inRange(x.date, from, to) && matchText(x, 'ingreso fijo'))
+  const extras = noIncome || (kind !== 'extras' && kind !== 'all') ? [] : state.extras.filter((x) => inRange(x.date, from, to) && matchText(x, `ingreso extra ${tr('ingreso extra')}`))
+  const incomes = noIncome || (kind !== 'incomes' && kind !== 'all') ? [] : state.incomes.filter((x) => inRange(x.date, from, to) && matchText(x, `ingreso fijo ${tr('ingreso fijo')}`))
   return { expenses, extras, incomes }
 }
 
@@ -293,7 +301,7 @@ export function groupByTag(expenses) {
 }
 
 // Motivo por el que un movimiento no puede llevar esa fecha, o ''.
-export const dateError = (state, date) => (state.purged && date <= state.purged.to ? `Lo anterior al ${fromKey(nextKey(state.purged.to)).toLocaleDateString('es', { day: 'numeric', month: 'long', year: 'numeric' })} se borró: no se añade ni se cambia nada ahí.` : '')
+export const dateError = (state, date) => (state.purged && date <= state.purged.to ? tr('Lo anterior al {x} se borró: no se añade ni se cambia nada ahí.', { x: fromKey(nextKey(state.purged.to)).toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: 'numeric' }) }) : '')
 
 // Título de un gasto: su detalle, su etiqueta o su bloque.
 export const expenseTitle = (x) => x.description || x.tag || blockOf(x.block).label
@@ -448,9 +456,9 @@ function normalizeFixedExpense(x, today, place, base) {
 // categorías, a bloque + etiqueta (ver migrateCategories). Es idempotente y determinista: dos dispositivos
 // que migran lo mismo obtienen lo mismo.
 export function validateFinance(data, today = toKey(new Date())) {
-  if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('Los datos de finanzas tienen un formato inválido.')
+  if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error(tr('Los datos de finanzas tienen un formato inválido.'))
   for (const k of ['tags', 'categories', 'expenses', 'extras', 'incomes', 'fixedExpenses', 'fixedIncomes']) {
-    if (data[k] != null && !Array.isArray(data[k])) throw new Error(`Finanzas: "${k}" debe ser una lista.`)
+    if (data[k] != null && !Array.isArray(data[k])) throw new Error(tr('Finanzas: "{k}" debe ser una lista.', { k }))
   }
 
   const { old, tags, place } = migrateCategories(data)

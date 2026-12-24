@@ -8,24 +8,27 @@ import { profileOf } from './progress.js'
 import { defaultProfile, validateProfile } from './profile.js'
 import { defaultStats } from './stats.js'
 import { emptyDoc } from './cloud/document.js'
+import { m, tr } from './i18n.js'
 
-export const CONFIRM_WORD = 'EMPEZAR'
-export const confirms = (text) => String(text || '').trim().toUpperCase() === CONFIRM_WORD
+export const CONFIRM_WORD = m('EMPEZAR')
+export const confirmWord = () => tr(CONFIRM_WORD)
+// Vale la palabra que se enseña y, en cualquier idioma, la española.
+export const confirms = (text) => [CONFIRM_WORD, confirmWord()].includes(String(text || '').trim().toUpperCase())
 
 // Lo que muestra el diálogo. Si se añade una sección al documento, decide aquí y en startOver qué le pasa (tests/reset.test.js lo exige).
 export const ERASED = [
-  'Hábitos, carpetas y eventos, con todo lo marcado en el calendario',
-  'Movimientos, ingresos y gastos fijos, suscripciones y etiquetas',
-  'Inversiones, deudas y metas',
-  'Cierres mensuales, rachas y resúmenes anuales',
-  'Conversaciones con Dipas, temporizadores en curso y las copias automáticas de este navegador',
-  'Nivel y XP: vuelves al nivel 1',
+  m('Hábitos, carpetas y eventos, con todo lo marcado en el calendario'),
+  m('Movimientos, ingresos y gastos fijos, suscripciones y etiquetas'),
+  m('Inversiones, deudas y metas'),
+  m('Cierres mensuales, rachas y resúmenes anuales'),
+  m('Conversaciones con Dipas, temporizadores en curso y las copias automáticas de este navegador'),
+  m('Nivel y XP: vuelves al nivel 1'),
 ]
 export const KEPT = [
-  'Foto o GIF, banner, @username y tu nombre',
-  'Insignias ya desbloqueadas (no vuelven a dar XP)',
-  'Socios y tu cuenta',
-  'Tema, moneda, porcentajes del método, día de cierre y claves de IA',
+  m('Foto o GIF, banner, @username y tu nombre'),
+  m('Insignias ya desbloqueadas (no vuelven a dar XP)'),
+  m('Socios y tu cuenta'),
+  m('Tema, idioma, moneda, porcentajes del método, día de cierre y claves de IA'),
 ]
 
 // doc -> el documento que queda. notes: también se borran notas y diario. Lanza Error si algo no cuadra.
@@ -50,10 +53,10 @@ export function startOver(doc, { today = toKey(new Date()), now = Date.now(), no
 }
 
 const FAIL = {
-  word: `Escribe ${CONFIRM_WORD} para confirmar.`,
-  sync: 'Con la sesión iniciada hace falta conexión y estar al día: así se borra también en tu cuenta y en tus otros dispositivos. Revisa tu conexión, responde lo que esté pendiente en Ajustes y prueba de nuevo. No se cambió nada.',
-  quota: 'No queda espacio en este navegador. No se cambió nada.',
-  read: 'No se pueden leer los datos de este navegador. No se cambió nada.',
+  get word() { return tr('Escribe {confirmWord} para confirmar.', { confirmWord: confirmWord() }) },
+  get sync() { return tr('Con la sesión iniciada hace falta conexión y estar al día: así se borra también en tu cuenta y en tus otros dispositivos. Revisa tu conexión, responde lo que esté pendiente en Ajustes y prueba de nuevo. No se cambió nada.') },
+  get quota() { return tr('No queda espacio en este navegador. No se cambió nada.') },
+  get read() { return tr('No se pueden leer los datos de este navegador. No se cambió nada.') },
 }
 
 // local, lock y synced: como en yearActions.js. -> ({ word, notes }) => { ok } | { ok: false, error }

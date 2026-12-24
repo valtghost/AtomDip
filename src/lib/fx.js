@@ -15,6 +15,7 @@
 // MOVIMIENTOS AUTOMÁTICOS: el ingreso, gasto fijo o suscripción en otra moneda guarda su propio `fx` con el tipo que
 // dio el usuario. Cada cargo lo copia con `est: true` («por confirmar»): cuenta desde ya con ese tipo y
 // confirmRate lo sustituye por el real. Cambiar el tipo de la regla solo vale para los próximos.
+import { tr } from './i18n.js'
 export const RATE_SCALE = 100_000_000
 export const MAX_RATE = 1_000_000 * RATE_SCALE
 export const MAX_CENTS = 100_000_000_000 // 1.000 millones de unidades
@@ -64,11 +65,11 @@ export function normalizeFx(fx, amount, base, { est = false } = {}) {
 
 // Motivo por el que { amount, currency, rate } no vale, o ''.
 export function fxError({ amount, currency, rate } = {}, base) {
-  if (!isValidCurrency(currency)) return 'Elige una moneda válida.'
-  if (currency === base) return 'Esa ya es tu moneda principal: no lleva tipo de cambio.'
-  if (!isCents(amount)) return 'Escribe un monto mayor que cero.'
-  if (!isRate(rate)) return `Escribe el tipo de cambio: cuántos ${base} fue 1 ${currency}.`
-  return convert(amount, rate) == null ? 'Ese monto no se puede representar en tu moneda principal. Revisa el tipo de cambio.' : ''
+  if (!isValidCurrency(currency)) return tr('Elige una moneda válida.')
+  if (currency === base) return tr('Esa ya es tu moneda principal: no lleva tipo de cambio.')
+  if (!isCents(amount)) return tr('Escribe un monto mayor que cero.')
+  if (!isRate(rate)) return tr('Escribe el tipo de cambio: cuántos {base} fue 1 {currency}.', { base, currency })
+  return convert(amount, rate) == null ? tr('Ese monto no se puede representar en tu moneda principal. Revisa el tipo de cambio.') : ''
 }
 
 // Lo que hay que guardar al crear o editar un movimiento o una regla (item: solo lo que cambia).
@@ -166,7 +167,7 @@ export function currencyChange(f, to) {
 
 // ---------- Dipas ----------
 
-const WORDS = [['USD', /\bd[oó]lar(?:es)?\b|\busd\b|us\$/i], ['PEN', /\bsoles\b|\bpen\b|s\/\.?\s*\d/i], ['EUR', /\beuros?\b|\beur\b|€/i]]
+const WORDS = [['USD', /\bd[oó]lar(?:es)?\b|\bdollars?\b|\busd\b|us\$/i], ['PEN', /\bsoles\b|\bpen\b|s\/\.?\s*\d/i], ['EUR', /\beuros?\b|\beur\b|€/i]]
 // Moneda distinta de la base nombrada en un mensaje con un monto, o ''. Dipas trabaja solo en la moneda base: sin esto,
 // «gasté 20 dólares» se registraría como 20 soles.
 export const foreignIn = (text, base) => (/\d/.test(text || '') ? WORDS.find(([c, re]) => c !== base && re.test(text))?.[0] || '' : '')

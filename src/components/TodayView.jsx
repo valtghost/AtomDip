@@ -14,6 +14,7 @@ import ChargeAlerts from './finance/ChargeAlerts.jsx'
 import { linkBtn, plainBtn } from './cloud/status.js'
 import { DIARY_AI, NOTES_AI } from '../lib/notes.js'
 import { upcomingCharges } from '../lib/subs.js'
+import { tr } from '../lib/i18n.js'
 
 // Cajón plegado: nota nueva y el diario de hoy, con los mismos formularios de Hábitos › Notas.
 function QuickNotes({ api, today, onOpenNotes }) {
@@ -27,16 +28,15 @@ function QuickNotes({ api, today, onOpenNotes }) {
   return (
     <>
       <details className="card group">
-        <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded-2xl px-4 py-3 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 [&::-webkit-details-marker]:hidden">
-          Notas rápidas y diario de hoy<ChevronDown size={16} aria-hidden="true" className="shrink-0 muted transition-transform group-open:rotate-180" />
+        <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded-2xl px-4 py-3 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 [&::-webkit-details-marker]:hidden">{tr('Notas rápidas y diario de hoy')}<ChevronDown size={16} aria-hidden="true" className="shrink-0 muted transition-transform group-open:rotate-180" />
         </summary>
         <div className="space-y-4 px-4 pb-4">
           <div className="flex flex-wrap items-center gap-3">
-            <button type="button" className={`${plainBtn} inline-flex items-center gap-1.5`} onClick={() => { setSaved(false); setAdding(true) }}><Plus size={16} aria-hidden="true" />Nueva nota</button>
-            <button type="button" className={`${linkBtn} min-h-9`} onClick={onOpenNotes}>Ver diario y notas</button>
+            <button type="button" className={`${plainBtn} inline-flex items-center gap-1.5`} onClick={() => { setSaved(false); setAdding(true) }}><Plus size={16} aria-hidden="true" />{tr('Nueva nota')}</button>
+            <button type="button" className={`${linkBtn} min-h-9`} onClick={onOpenNotes}>{tr('Ver diario y notas')}</button>
           </div>
-          <p className="text-sm text-ok" role="status">{saved ? 'Nota guardada.' : ''}</p>
-          <Privacy>{NOTES_AI} {DIARY_AI}</Privacy>
+          <p className="text-sm text-ok" role="status">{saved ? tr('Nota guardada.') : ''}</p>
+          <Privacy>{tr(NOTES_AI)} {tr(DIARY_AI)}</Privacy>
           <Journal api={api} today={today} compact />
         </div>
       </details>
@@ -60,7 +60,7 @@ export default function TodayView({ habits, slips, quitRows, onSlip, isDone, onT
       <div className="space-y-4 lg:col-span-2">
         <header className="flex items-end justify-between gap-3">
           <div className="min-w-0">
-            <p className="text-sm muted">Hoy</p>
+            <p className="text-sm muted">{tr('Hoy')}</p>
             <h1 className="page-title mt-1">{fmtLong(today)}</h1>
           </div>
           <NewFolderButton onClick={onNewFolder} compact />
@@ -68,13 +68,13 @@ export default function TodayView({ habits, slips, quitRows, onSlip, isDone, onT
         {goalAlert && (
           <div role="status" className="rounded-lg border border-warn/30 px-3 py-2 text-xs">
             <p className="break-words">{goalAlert.text}</p>
-            <button type="button" className={`${linkBtn} min-h-9`} onClick={onOpenGoals}>Ver metas</button>
+            <button type="button" className={`${linkBtn} min-h-9`} onClick={onOpenGoals}>{tr('Ver metas')}</button>
           </div>
         )}
         {charges.length > 0 && (
           <div>
             <ChargeAlerts charges={charges} base={finance.currency} />
-            <button type="button" className={`${linkBtn} min-h-9`} onClick={onOpenFinance}>Ver en Finanzas</button>
+            <button type="button" className={`${linkBtn} min-h-9`} onClick={onOpenFinance}>{tr('Ver en Finanzas')}</button>
           </div>
         )}
       </div>
@@ -82,18 +82,18 @@ export default function TodayView({ habits, slips, quitRows, onSlip, isDone, onT
       {list.length > 0 && (
         <div className="lg:sticky lg:top-6 lg:col-start-2 lg:row-start-2">
           <div className="mb-2 flex items-baseline justify-between text-sm">
-            <span className="muted">{done} de {list.length} completados</span>
+            <span className="muted">{tr('{done} de {length} completados', { done, length: list.length })}</span>
             <span className="font-medium tabular-nums">{pct}%</span>
           </div>
           <div className="h-1.5 overflow-hidden rounded-full bg-slate-200 dark:bg-ink-700">
             <Fill pct={pct} className={done === list.length ? 'bg-ok' : 'bg-accent'} />
           </div>
-          {done === list.length && <p className="mt-3 text-sm text-ok">Día completo. Así se construye la constancia.</p>}
+          {done === list.length && <p className="mt-3 text-sm text-ok">{tr('Día completo. Así se construye la constancia.')}</p>}
         </div>
       )}
 
       <div className="space-y-6 lg:col-start-1 lg:row-start-2">
-        {(list.length > 0 || !quits.length) && <HabitList habits={list} date={today} isDone={isDone} onToggle={onToggle} timers={timers} empty={habits.length ? 'Hoy no hay nada programado. Descansar también es parte de la constancia.' : NO_HABITS} />}
+        {(list.length > 0 || !quits.length) && <HabitList habits={list} date={today} isDone={isDone} onToggle={onToggle} timers={timers} empty={habits.length ? tr('Hoy no hay nada programado. Descansar también es parte de la constancia.') : tr(NO_HABITS)} />}
         <QuitList quits={quits} rows={quitRows} dayKey={key} today={key} date={today} onSlip={onSlip} />
         <QuickNotes api={notes} today={key} onOpenNotes={onOpenNotes} />
       </div>

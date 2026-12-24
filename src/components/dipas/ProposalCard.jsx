@@ -14,6 +14,7 @@ import { BlockPicker, TagField } from '../finance/ExpenseFields.jsx'
 import { Segmented } from '../finance/Modal.jsx'
 import { DEBT_TYPES } from '../../lib/debts.js'
 import Outcome from '../finance/Outcome.jsx'
+import { tr, trn } from '../../lib/i18n.js'
 
 const MAX_CONCEPT = 60
 const MAX_NAME = 60
@@ -74,21 +75,21 @@ export default function ProposalCard({ msg, onResolve, onEdit, preview, finance 
   const shown = items
   const Icon = kind === 'events' ? CalendarPlus : kind === 'habits' ? ListPlus : kind === 'rename' ? PencilLine : kind === 'move' ? CalendarClock : destructive ? Trash2 : kind === 'expense' ? Receipt : kind === 'folders' ? FolderPlus : kind === 'timer' ? Clock : kind === 'stats' ? ChartNoAxesColumn : kind === 'goal' ? Target : Wallet
   const title = {
-    events: batch ? `Agendar ${items.length} actividades` : 'Agendar',
-    habits: `Agregar a Hábitos${batch ? ` (${items.length})` : ''}`,
-    folders: `${items.every((i) => i.action === 'update') ? 'Agregar a la carpeta' : batch ? 'Crear carpetas' : 'Crear carpeta'}${batch ? ` (${items.length})` : ''}`,
-    timer: 'Poner temporizador',
-    rename: items[0]?.folder ? 'Renombrar carpeta' : items[0]?.freq?.type === 'once' ? 'Renombrar evento' : 'Renombrar hábito',
-    move: batch ? `Mover ${items.length} elementos` : items[0]?.freq?.type === 'once' ? 'Mover evento' : 'Cambiar días del hábito',
-    delete: batch ? `Eliminar ${items.length} elementos` : items[0]?.freq?.type === 'once' && !items[0].folder ? 'Eliminar evento' : items[0]?.folder ? 'Eliminar carpeta' : 'Eliminar hábito',
-    income: items[0]?.loan ? 'Agregar dinero prestado' : items[0]?.investmentId ? 'Registrar retorno de inversión' : 'Registrar ingreso adicional',
-    expense: 'Registrar gasto',
-    investment: 'Terminar inversión',
-    debt: 'Registrar abono a una deuda',
-    goal: 'Crear meta',
-    delete_fixed: batch ? `Eliminar ${items.length} gastos fijos` : 'Eliminar gasto fijo',
+    events: batch ? tr('Agendar {length} actividades', { length: items.length }) : tr('Agendar'),
+    habits: tr('Agregar a Hábitos{x}', { x: batch ? ` (${items.length})` : '' }),
+    folders: items.every((i) => i.action === 'update') ? tr('Agregar a la carpeta{x}', { x: batch ? ` (${items.length})` : '' }) : batch ? tr('Crear carpetas{x}', { x: batch ? ` (${items.length})` : '' }) : tr('Crear carpeta{x}', { x: batch ? ` (${items.length})` : '' }),
+    timer: tr('Poner temporizador'),
+    rename: items[0]?.folder ? tr('Renombrar carpeta') : items[0]?.freq?.type === 'once' ? tr('Renombrar evento') : tr('Renombrar hábito'),
+    move: batch ? tr('Mover {length} elementos', { length: items.length }) : items[0]?.freq?.type === 'once' ? tr('Mover evento') : tr('Cambiar días del hábito'),
+    delete: batch ? tr('Eliminar {length} elementos', { length: items.length }) : items[0]?.freq?.type === 'once' && !items[0].folder ? tr('Eliminar evento') : items[0]?.folder ? tr('Eliminar carpeta') : tr('Eliminar hábito'),
+    income: items[0]?.loan ? tr('Agregar dinero prestado') : items[0]?.investmentId ? tr('Registrar retorno de inversión') : tr('Registrar ingreso adicional'),
+    expense: tr('Registrar gasto'),
+    investment: tr('Terminar inversión'),
+    debt: tr('Registrar abono a una deuda'),
+    goal: tr('Crear meta'),
+    delete_fixed: batch ? tr('Eliminar {length} gastos fijos', { length: items.length }) : tr('Eliminar gasto fijo'),
     finance: financeTitle(items),
-    stats: items[0]?.type === 'day' ? 'Cambiar día de cierre' : `${items[0]?.recalc ? 'Recalcular' : 'Cerrar'} ${items[0]?.month ? monthName(items[0].month) : ''}${items[0]?.scope ? ' · Finanzas' : ''}`,
+    stats: items[0]?.type === 'day' ? tr('Cambiar día de cierre') : (items[0]?.recalc ? items[0]?.scope ? tr('Recalcular {x} · Finanzas', { x: items[0]?.month ? monthName(items[0].month) : '' }) : tr('Recalcular {x}', { x: items[0]?.month ? monthName(items[0].month) : '' }) : items[0]?.scope ? tr('Cerrar {x} · Finanzas', { x: items[0]?.month ? monthName(items[0].month) : '' }) : tr('Cerrar {x}', { x: items[0]?.month ? monthName(items[0].month) : '' })),
   }[kind]
   const tone = destructive ? 'border-danger/40 bg-danger/5' : 'border-dipas/50 bg-dipas/5'
 
@@ -158,22 +159,22 @@ export default function ProposalCard({ msg, onResolve, onEdit, preview, finance 
                 {pending && batch ? (
                   <label className="flex min-w-0 flex-1 cursor-pointer items-start gap-2.5 rounded-lg px-1 py-1 hover:bg-slate-100 dark:hover:bg-ink-800">
                     <input type="checkbox" className={`check mt-0.5 ${destructive ? 'check-danger' : ''}`} checked={i.include} onChange={() => toggle(i.key)}
-                      aria-label={`${destructive ? 'Eliminar' : 'Incluir'} ${name}`} />
+                      aria-label={destructive ? tr('Eliminar {name}', { name }) : tr('Incluir {name}', { name })} />
                     {body}
                   </label>
                 ) : (
                   <div className="flex min-w-0 flex-1 items-start gap-2.5 px-1 py-1">{body}</div>
                 )}
                 {pending && field && (
-                  <button type="button" onClick={() => setEditing(i.key)} className="icon-btn !h-8 !w-8 shrink-0" aria-label={`Editar nombre: ${i[field]}`} title="Editar nombre">
+                  <button type="button" onClick={() => setEditing(i.key)} className="icon-btn !h-8 !w-8 shrink-0" aria-label={tr('Editar nombre: {x}', { x: i[field] })} title={tr('Editar nombre')}>
                     <Pencil size={14} />
                   </button>
                 )}
                 </div>
                 {pending && timeIn(kind, i) !== undefined && (
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-1 pl-6 pt-1">
-                    <TimeChip value={timeIn(kind, i)} assumed={i.assumed} label={`Hora de ${name}`} onChange={(v) => retime(i.key, v)} />
-                    {i.assumed && <span className={`text-xs ${amber}`}>Supuse esta hora: tócala si no es.</span>}
+                    <TimeChip value={timeIn(kind, i)} assumed={i.assumed} label={tr('Hora de {name}', { name })} onChange={(v) => retime(i.key, v)} />
+                    {i.assumed && <span className={`text-xs ${amber}`}>{tr('Supuse esta hora: tócala si no es.')}</span>}
                   </div>
                 )}
                 {kind === 'folders' && (
@@ -181,9 +182,7 @@ export default function ProposalCard({ msg, onResolve, onEdit, preview, finance 
                 )}
                 {kind === 'timer' && pending && i.now && (
                   <label className="flex cursor-pointer items-center gap-2 px-1 pt-1 text-xs">
-                    <input type="checkbox" className="check" checked={i.start} onChange={() => patch(i.key, (x) => ({ start: !x.start }))} />
-                    Empezar la cuenta atrás al confirmar
-                  </label>
+                    <input type="checkbox" className="check" checked={i.start} onChange={() => patch(i.key, (x) => ({ start: !x.start }))} />{tr('Empezar la cuenta atrás al confirmar')}</label>
                 )}
               </li>
             )
@@ -191,24 +190,22 @@ export default function ProposalCard({ msg, onResolve, onEdit, preview, finance 
         </ul>
       )}
 
-      {destructive && pending && <p id={noteId} className="mt-2 text-xs muted">Esta acción no se puede deshacer.</p>}
+      {destructive && pending && <p id={noteId} className="mt-2 text-xs muted">{tr('Esta acción no se puede deshacer.')}</p>}
       {error && <p className="mt-2 text-xs text-danger" role="alert">{error}</p>}
 
       {pending ? (
         <div className="mt-3 flex justify-end gap-2">
           <button ref={cancelRef} type="button" onClick={() => resolve(false)} className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm muted hover:bg-slate-100 dark:hover:bg-ink-700">
-            <X size={14} />Cancelar
-          </button>
+            <X size={14} />{tr('Cancelar')}</button>
           <button type="button" onClick={() => resolve(true)} disabled={!chosen || !!editing}
-            aria-label={destructive ? `Confirmar eliminación${batch ? ` de ${chosen}` : ''}` : undefined}
+            aria-label={destructive ? (batch ? tr('Confirmar eliminación de {chosen}', { chosen }) : tr('Confirmar eliminación')) : undefined}
             className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium disabled:opacity-40 ${destructive ? 'btn-danger' : 'btn-primary'}`}>
-            {destructive ? <Trash2 size={14} strokeWidth={2.25} /> : <Check size={14} strokeWidth={2.5} />}
-            Confirmar{batch ? ` (${chosen})` : ''}
+            {destructive ? <Trash2 size={14} strokeWidth={2.25} /> : <Check size={14} strokeWidth={2.5} />}{tr('Confirmar{x}', { x: batch ? ` (${chosen})` : '' })}
           </button>
         </div>
       ) : (
         <p className={`mt-2 flex items-center gap-1.5 text-xs ${msg.status === 'confirmed' ? 'text-ok' : 'muted'}`}>
-          {msg.status === 'confirmed' ? <Check size={14} /> : <X size={14} />}{msg.resultText || (msg.status === 'confirmed' ? 'Confirmado.' : 'Cancelado.')}
+          {msg.status === 'confirmed' ? <Check size={14} /> : <X size={14} />}{msg.resultText || (msg.status === 'confirmed' ? tr('Confirmado.') : tr('Cancelado.'))}
         </p>
       )}
     </div>
@@ -219,28 +216,28 @@ const clock = (t) => fmtTime(t, readFormat())
 const at = (t) => (t ? ` · ${clock(t)}` : '')
 // Hora editable de una fila: undefined si no lleva. Al mover, solo si cambia.
 const timeIn = (kind, i) => (kind === 'move' ? (i.newTime !== undefined && (i.newTime !== i.time || i.assumed) ? i.newTime : undefined) : ['events', 'habits', 'folders'].includes(kind) ? i.time : undefined)
-const timerText = (i) => (i.timer ? ` · temporizador de ${fmtDuration(i.timer)}` : '')
+const timerText = (i) => (i.timer ? tr(' · temporizador de {timer}', { timer: fmtDuration(i.timer) }) : '')
 
 // Pendiente, la hora va aparte y se puede tocar (TimeChip); resuelta, va en el texto.
 function rowDetail(kind, i, pending) {
   if (kind === 'events') return `${fmtOnceLong(i.date)}${pending ? '' : at(i.time)}${timerText(i)}${i.note ? ` · ${i.note}` : ''}`
-  if (kind === 'habits') return `${i.habitKind ? `${limitText(i)}${i.monthlyLimit === DEFAULT_LIMIT ? ' · referencia editable, no es consejo médico' : ''}` : freqLabel(i.freq)}${pending ? '' : at(i.time)}${i.goal ? ` · ${i.goal}` : ''}${timerText(i)}`
+  if (kind === 'habits') return i.habitKind ? i.monthlyLimit === DEFAULT_LIMIT ? tr('{i} · referencia editable, no es consejo médico{x}{x2}{i2}', { i: limitText(i), x: pending ? '' : at(i.time), x2: i.goal ? ` · ${i.goal}` : '', i2: timerText(i) }) : `${limitText(i)}${pending ? '' : at(i.time)}${i.goal ? ` · ${i.goal}` : ''}${timerText(i)}` : `${freqLabel(i.freq)}${pending ? '' : at(i.time)}${i.goal ? ` · ${i.goal}` : ''}${timerText(i)}`
   if (kind === 'folders') return `${whenText(i.freq)}${pending ? '' : at(i.time)}`
-  if (kind === 'timer') return `${i.id ? `Ya está en tu lista · ${whenText(i.freq)}` : `Evento nuevo · ${whenText(i.freq)}`}${i.prev && i.prev !== i.seconds ? ` · ahora: ${fmtDuration(i.prev)}` : ''}`
-  if (kind === 'move') return `Ahora: ${whenText(i.freq)}${at(i.time)}${i.newGoal !== i.goal && i.goal ? ` · ${i.goal}` : ''}`
+  if (kind === 'timer') return i.id ? i.prev && i.prev !== i.seconds ? tr('Ya está en tu lista · {freq} · ahora: {prev}', { freq: whenText(i.freq), prev: fmtDuration(i.prev) }) : tr('Ya está en tu lista · {freq}', { freq: whenText(i.freq) }) : i.prev && i.prev !== i.seconds ? tr('Evento nuevo · {freq} · ahora: {prev}', { freq: whenText(i.freq), prev: fmtDuration(i.prev) }) : tr('Evento nuevo · {freq}', { freq: whenText(i.freq) })
+  if (kind === 'move') return tr('Ahora: {freq}{time}{x}', { freq: whenText(i.freq), time: at(i.time), x: i.newGoal !== i.goal && i.goal ? ` · ${i.goal}` : '' })
   // rename y delete
-  const what = i.folder ? `Carpeta · ${whenText(i.freq)}` : i.freq.type === 'once' ? `Evento · ${fmtOnceLong(i.freq.date)}` : `Hábito · ${freqLabel(i.freq)}`
+  const what = i.folder ? tr('Carpeta · {freq}', { freq: whenText(i.freq) }) : i.freq.type === 'once' ? tr('Evento · {date}', { date: fmtOnceLong(i.freq.date) }) : tr('Hábito · {freq}', { freq: freqLabel(i.freq) })
   return `${what}${i.goal ? ` · ${i.goal}` : ''}`
 }
 
 const whenText = (freq) => (freq.type === 'once' ? fmtOnceLong(freq.date) : freqLabel(freq))
-const moveTarget = (i, pending) => `${whenText(i.newFreq)}${pending && timeIn('move', i) !== undefined ? '' : i.newTime ? at(i.newTime) : i.time && i.newTime === '' ? ' · sin hora' : ''}${i.newGoal && i.newGoal !== i.goal ? ` · ${i.newGoal}` : ''}`
+const moveTarget = (i, pending) => pending && timeIn('move', i) !== undefined ? `${whenText(i.newFreq)}${i.newGoal && i.newGoal !== i.goal ? ` · ${i.newGoal}` : ''}` : i.newTime ? `${whenText(i.newFreq)}${at(i.newTime)}${i.newGoal && i.newGoal !== i.goal ? ` · ${i.newGoal}` : ''}` : i.time && i.newTime === '' ? tr('{newFreq} · sin hora{x}', { newFreq: whenText(i.newFreq), x: i.newGoal && i.newGoal !== i.goal ? ` · ${i.newGoal}` : '' }) : `${whenText(i.newFreq)}${i.newGoal && i.newGoal !== i.goal ? ` · ${i.newGoal}` : ''}`
 
 // «→ nuevo valor» de las tarjetas de renombrar y mover.
 function Change({ to, strong = false }) {
   return (
     <span className={`block break-words text-accent ${strong ? 'font-medium' : 'text-xs font-medium'}`}>
-      <span aria-hidden="true">→ </span><span className="sr-only">Nuevo: </span>{to}
+      <span aria-hidden="true">→ </span><span className="sr-only">{tr('Nuevo:')}{' '}</span>{to}
     </span>
   )
 }
@@ -249,17 +246,17 @@ function Change({ to, strong = false }) {
 function SubtaskPicks({ item, pending, onToggle, onTime }) {
   if (!pending) return <p className="break-words pl-6 text-xs muted">{item.subs.filter((s) => s.include).map((s) => (s.time ? `${clock(s.time)} ${s.name}` : s.name)).join(', ')}</p>
   return (
-    <ul className={`pl-6 ${item.include ? '' : 'opacity-50'}`} aria-label={`Subtareas de ${item.name}`}>
+    <ul className={`pl-6 ${item.include ? '' : 'opacity-50'}`} aria-label={tr('Subtareas de {name}', { name: item.name })}>
       {item.subs.map((s) => (
         <li key={s.key} className="flex items-start gap-1">
           <label className="flex min-w-0 flex-1 cursor-pointer items-start gap-2 rounded-lg px-1 py-0.5 hover:bg-slate-100 dark:hover:bg-ink-800">
             <input type="checkbox" className="mt-0.5 check" checked={s.include && item.include} disabled={!item.include} onChange={() => onToggle(s.key)} />
-            <span className={`min-w-0 break-words text-xs leading-5 ${s.include ? '' : 'line-through opacity-60'}`}>{s.name}{s.doubt && <span className={amber}> · no se lee bien, revísalo</span>}</span>
+            <span className={`min-w-0 break-words text-xs leading-5 ${s.include ? '' : 'line-through opacity-60'}`}>{s.name}{s.doubt && <span className={amber}>{' '}{tr('· no se lee bien, revísalo')}</span>}</span>
           </label>
-          {s.time !== undefined && <TimeChip value={s.time} assumed={s.assumed} label={`Hora de ${s.name}`} onChange={(v) => onTime(s.key, v)} />}
+          {s.time !== undefined && <TimeChip value={s.time} assumed={s.assumed} label={tr('Hora de {name}', { name: s.name })} onChange={(v) => onTime(s.key, v)} />}
         </li>
       ))}
-      {item.subs.some((s) => s.assumed) && <li className={`px-1 pt-1 text-xs ${amber}`}>Supuse las horas con «?»: tócalas si no son.</li>}
+      {item.subs.some((s) => s.assumed) && <li className={`px-1 pt-1 text-xs ${amber}`}>{tr('Supuse las horas con «?»: tócalas si no son.')}</li>}
     </ul>
   )
 }
@@ -269,12 +266,12 @@ function NameEditor({ value, onApply, onCancel }) {
   const [err, setErr] = useState('')
   const apply = () => {
     const text = name.replace(/\s+/g, ' ').trim().slice(0, MAX_NAME)
-    if (!text) return setErr('Escribe un nombre.')
+    if (!text) return setErr(tr('Escribe un nombre.'))
     onApply(text)
   }
   return (
     <div className="space-y-2 px-1 py-1">
-      <input aria-label="Nombre" autoFocus maxLength={MAX_NAME} value={name} onChange={(e) => setName(e.target.value)}
+      <input aria-label={tr('Nombre')} autoFocus maxLength={MAX_NAME} value={name} onChange={(e) => setName(e.target.value)}
         onKeyDown={(e) => {
           if (e.key === 'Enter') { e.preventDefault(); apply() }
           if (e.key === 'Escape') { e.stopPropagation(); e.nativeEvent.stopImmediatePropagation(); onCancel() }
@@ -282,8 +279,8 @@ function NameEditor({ value, onApply, onCancel }) {
         className="w-full rounded-lg border border-slate-300 bg-transparent px-2.5 py-1.5 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 dark:border-ink-600" />
       {err && <p className="text-xs text-danger" role="alert">{err}</p>}
       <div className="flex justify-end gap-2">
-        <button type="button" className="rounded-lg px-2.5 py-1 text-xs muted hover:bg-slate-100 dark:hover:bg-ink-700" onClick={onCancel}>Descartar</button>
-        <button type="button" className="rounded-lg border border-accent/50 px-2.5 py-1 text-xs font-medium hover:bg-accent/10" onClick={apply}>Aplicar</button>
+        <button type="button" className="rounded-lg px-2.5 py-1 text-xs muted hover:bg-slate-100 dark:hover:bg-ink-700" onClick={onCancel}>{tr('Descartar')}</button>
+        <button type="button" className="rounded-lg border border-accent/50 px-2.5 py-1 text-xs font-medium hover:bg-accent/10" onClick={apply}>{tr('Aplicar')}</button>
       </div>
     </div>
   )
@@ -293,7 +290,7 @@ function NameEditor({ value, onApply, onCancel }) {
 
 function financeTitle(items) {
   const fixed = items.find((i) => i.type === 'fixed')
-  return fixed ? (fixed.id ? 'Cambiar ingreso fijo' : 'Nuevo ingreso fijo') : 'Préstamo recibido'
+  return fixed ? (fixed.id ? tr('Cambiar ingreso fijo') : tr('Nuevo ingreso fijo')) : tr('Préstamo recibido')
 }
 
 function FinanceRow({ item: i, pending, batch, preview, onToggle, onChange }) {
@@ -305,13 +302,13 @@ function FinanceRow({ item: i, pending, batch, preview, onToggle, onChange }) {
       <span className={`block break-words font-medium ${i.include ? '' : 'line-through opacity-60'}`}>{name}</span>
       {i.type === 'fixed' && (
         <>
-          <span className="block text-xs muted">{i.id ? `Ahora: ${paydayText(i.prevDay)} · ${money(i.prevAmount)}` : `${money(i.amount)} · ${paydayText(i.day)}`}</span>
+          <span className="block text-xs muted">{i.id ? tr('Ahora: {prevDay} · {prevAmount}', { prevDay: paydayText(i.prevDay), prevAmount: money(i.prevAmount) }) : `${money(i.amount)} · ${paydayText(i.day)}`}</span>
           {i.id && <Change to={`${paydayText(i.day)} · ${money(i.amount)}`} />}
         </>
       )}
-      {i.type === 'event' && <span className="block text-xs muted">Recordatorio en el Calendario · {fmtOnceLong(i.date)}{i.note ? ` · ${i.note}` : ''}</span>}
-      {i.type === 'extra' && <span className="block text-xs muted"><span className="font-medium tabular-nums text-ok">+{money(i.amount)}</span> · Ingreso extra · {dateText(i.date)}</span>}
-      {i.type === 'debt' && <span className="block text-xs muted"><span className="font-medium tabular-nums">{money(i.amount)}</span> · Deuda en un solo pago, sin interés · vence {fmtOnceLong(i.date)}{pending ? '' : ` · ${i.debtType === 'good' ? 'buena' : 'mala'}`}</span>}
+      {i.type === 'event' && <span className="block text-xs muted">{tr('Recordatorio en el Calendario · {date}{x}', { date: fmtOnceLong(i.date), x: i.note ? ` · ${i.note}` : '' })}</span>}
+      {i.type === 'extra' && <span className="block text-xs muted"><span className="font-medium tabular-nums text-ok">+{money(i.amount)}</span>{' '}{tr('· Ingreso extra · {date}', { date: dateText(i.date) })}</span>}
+      {i.type === 'debt' && <span className="block text-xs muted"><span className="font-medium tabular-nums">{money(i.amount)}</span>{' '}{pending ? tr('· Deuda en un solo pago, sin interés · vence {date}', { date: fmtOnceLong(i.date) }) : i.debtType === 'good' ? tr('· Deuda en un solo pago, sin interés · vence {date} · buena', { date: fmtOnceLong(i.date) }) : tr('· Deuda en un solo pago, sin interés · vence {date} · mala', { date: fmtOnceLong(i.date) })}</span>}
       {i.warning && pending && <span className="block text-xs text-warn">{i.warning}</span>}
     </span>
   )
@@ -319,27 +316,25 @@ function FinanceRow({ item: i, pending, batch, preview, onToggle, onChange }) {
     <li>
       {pending && batch ? (
         <label className="flex cursor-pointer items-start gap-2.5 rounded-lg px-1 py-1 hover:bg-slate-100 dark:hover:bg-ink-800">
-          <input type="checkbox" className="mt-1 check" checked={i.include} onChange={onToggle} aria-label={`Incluir ${name}`} />
+          <input type="checkbox" className="mt-1 check" checked={i.include} onChange={onToggle} aria-label={tr('Incluir {name}', { name })} />
           {text}
         </label>
       ) : <div className="flex items-start px-1 py-1">{text}</div>}
       {pending && i.include && i.type === 'debt' && (
         <div className="space-y-1.5 px-1 pb-1">
-          <Segmented label="Tipo de deuda" options={DEBT_TYPES} value={i.debtType} onChange={(debtType) => onChange({ debtType })} />
-          <p className="text-xs muted">{i.debtType === 'good' ? 'Buena: financia algo que te devolverá dinero. Sus abonos cuentan en Ahorro / Inversión.' : 'Mala: consumo que no devuelve dinero. Sus abonos cuentan en Gustos.'} Tasa, cuotas o inversión: edítala en Finanzas › Deudas.</p>
+          <Segmented label={tr('Tipo de deuda')} options={DEBT_TYPES} value={i.debtType} onChange={(debtType) => onChange({ debtType })} />
+          <p className="text-xs muted">{i.debtType === 'good' ? tr('Buena: financia algo que te devolverá dinero. Sus abonos cuentan en Ahorro / Inversión. Tasa, cuotas o inversión: edítala en Finanzas › Deudas.') : tr('Mala: consumo que no devuelve dinero. Sus abonos cuentan en Gustos. Tasa, cuotas o inversión: edítala en Finanzas › Deudas.')}</p>
         </div>
       )}
       {p && i.type === 'extra' && <IncomeEffect p={p} item={i} money={money} />}
       {p && i.type === 'fixed' && (
         <div className="mt-1 space-y-0.5 rounded-lg bg-slate-100 px-2.5 py-2 text-xs dark:bg-ink-800">
-          {p.next && <p>Próximo abono: <span className="font-medium">{dateText(p.next)}</span></p>}
+          {p.next && <p>{tr('Próximo abono:')}{' '}<span className="font-medium">{dateText(p.next)}</span></p>}
           {p.notes.map((n) => <p key={n} className="text-warn">{n}</p>)}
           {(p.second || i.skipSecond) && (
             <label className="flex cursor-pointer items-center gap-2 pt-0.5">
               <input type="checkbox" className="check" checked={i.skipSecond}
-                onChange={() => onChange(i.skipSecond ? { skipSecond: false, startDate: '' } : { skipSecond: true, startDate: p.nextMonth })} />
-              Empezar el próximo mes
-            </label>
+                onChange={() => onChange(i.skipSecond ? { skipSecond: false, startDate: '' } : { skipSecond: true, startDate: p.nextMonth })} />{tr('Empezar el próximo mes')}</label>
           )}
         </div>
       )}
@@ -352,18 +347,18 @@ function IncomeEffect({ p, item, money }) {
   return (
     <div className="rounded-lg bg-slate-100 px-2.5 py-2 text-xs dark:bg-ink-800">
       <p className="tabular-nums">
-        {p.current_period ? 'Disponible' : `Disponible de ${p.period_label}`}: {money(p.available_before)} → <span className="font-medium">{money(p.available_after)}</span>
+        {p.current_period ? tr('Disponible') : tr('Disponible de {periodlabel}', { periodlabel: p.period_label })}: {money(p.available_before)} → <span className="font-medium">{money(p.available_after)}</span>
       </p>
       <p className="mt-0.5 muted">
         {p.budget_method} ({p.period_label}): {p.blocks.map((b) => `${b.label} +${money(b.delta)}`).join(' · ')}
       </p>
-      {item.loan && <p className="mt-1 text-warn">Es dinero que devolverás, pero suma a la base del {p.budget_method} como cualquier ingreso extra.</p>}
-      {p.duplicate && !item.warning && <p className="mt-1 text-warn">Ya registraste uno igual ese día (mismo monto y concepto).</p>}
+      {item.loan && <p className="mt-1 text-warn">{tr('Es dinero que devolverás, pero suma a la base del {budgetmethod} como cualquier ingreso extra.', { budgetmethod: p.budget_method })}</p>}
+      {p.duplicate && !item.warning && <p className="mt-1 text-warn">{tr('Ya registraste uno igual ese día (mismo monto y concepto).')}</p>}
     </div>
   )
 }
 
-const dateText = (k) => (k === toKey(new Date()) ? `hoy, ${fmtOnceLong(k)}` : fmtOnceLong(k))
+const dateText = (k) => (k === toKey(new Date()) ? tr('hoy, {k}', { k: fmtOnceLong(k) }) : fmtOnceLong(k))
 
 // Monto y concepto editables de un ingreso o un gasto.
 function MoneyEditor({ item, example, onApply, onCancel }) {
@@ -372,25 +367,23 @@ function MoneyEditor({ item, example, onApply, onCancel }) {
   const [err, setErr] = useState('')
   const apply = () => {
     const cents = parseAmount(amount)
-    if (cents == null || cents <= 0) return setErr('Escribe un monto mayor a 0 (ej. 150 o 150.50).')
+    if (cents == null || cents <= 0) return setErr(tr('Escribe un monto mayor a 0 (ej. 150 o 150.50).'))
     const text = concept.replace(/\s+/g, ' ').trim().slice(0, MAX_CONCEPT)
-    if (!text) return setErr(`Escribe un concepto, p. ej. «${example}».`)
+    if (!text) return setErr(tr('Escribe un concepto, p. ej. «{example}».', { example }))
     onApply({ amount: cents, description: text })
   }
   const input = 'w-full rounded-lg border border-slate-300 bg-transparent px-2.5 py-1.5 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 dark:border-ink-600'
 
   return (
     <div className="space-y-2">
-      <label className="block text-xs muted">Monto
-        <input className={`${input} mt-1 tabular-nums`} inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} autoFocus />
+      <label className="block text-xs muted">{tr('Monto')}<input className={`${input} mt-1 tabular-nums`} inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} autoFocus />
       </label>
-      <label className="block text-xs muted">Concepto
-        <input className={`${input} mt-1`} maxLength={MAX_CONCEPT} value={concept} onChange={(e) => setConcept(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); apply() } }} />
+      <label className="block text-xs muted">{tr('Concepto')}<input className={`${input} mt-1`} maxLength={MAX_CONCEPT} value={concept} onChange={(e) => setConcept(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); apply() } }} />
       </label>
       {err && <p className="text-xs text-danger" role="alert">{err}</p>}
       <div className="flex justify-end gap-2">
-        <button type="button" className="rounded-lg px-2.5 py-1 text-xs muted hover:bg-slate-100 dark:hover:bg-ink-700" onClick={onCancel}>Descartar cambios</button>
-        <button type="button" className="rounded-lg border border-accent/50 px-2.5 py-1 text-xs font-medium hover:bg-accent/10" onClick={apply}>Aplicar</button>
+        <button type="button" className="rounded-lg px-2.5 py-1 text-xs muted hover:bg-slate-100 dark:hover:bg-ink-700" onClick={onCancel}>{tr('Descartar cambios')}</button>
+        <button type="button" className="rounded-lg border border-accent/50 px-2.5 py-1 text-xs font-medium hover:bg-accent/10" onClick={apply}>{tr('Aplicar')}</button>
       </div>
     </div>
   )
@@ -399,7 +392,7 @@ function MoneyEditor({ item, example, onApply, onCancel }) {
 function IncomeBody({ item, pending, editing, setEditing, preview, onChange }) {
   const money = (c) => formatMoney(c, item.currency)
   const p = pending && preview ? preview(item) : null
-  if (editing) return <MoneyEditor item={item} example="Venta" onCancel={() => setEditing(false)} onApply={(v) => { onChange(v); setEditing(false) }} />
+  if (editing) return <MoneyEditor item={item} example={tr('Venta')} onCancel={() => setEditing(false)} onApply={(v) => { onChange(v); setEditing(false) }} />
 
   return (
     <div className="space-y-1.5">
@@ -407,11 +400,11 @@ function IncomeBody({ item, pending, editing, setEditing, preview, onChange }) {
         <span className="min-w-0 flex-1">
           <span className="block text-base font-semibold tabular-nums text-ok">+{money(item.amount)}</span>
           <span className="block break-words font-medium">{item.description}</span>
-          <span className="block text-xs muted">Ingreso extra · {dateText(item.date)}</span>
-          {item.investmentId && <span className="block break-words text-xs muted">Retorno de «{item.investment}»{p?.investment ? `. ${p.investment.text}.` : ''}</span>}
+          <span className="block text-xs muted">{tr('Ingreso extra · {date}', { date: dateText(item.date) })}</span>
+          {item.investmentId && <span className="block break-words text-xs muted">{tr('Retorno de «{investment}»{x}', { investment: item.investment, x: p?.investment ? `. ${p.investment.text}.` : '' })}</span>}
         </span>
         {pending && (
-          <button type="button" onClick={() => setEditing(true)} className="icon-btn !h-8 !w-8" aria-label="Editar monto y concepto" title="Editar monto y concepto">
+          <button type="button" onClick={() => setEditing(true)} className="icon-btn !h-8 !w-8" aria-label={tr('Editar monto y concepto')} title={tr('Editar monto y concepto')}>
             <Pencil size={14} />
           </button>
         )}
@@ -425,10 +418,10 @@ const amber = 'text-warn'
 
 function GoalBody({ item: i, preview: p }) {
   const rows = [
-    ['Tipo', i.type === 'saving' ? 'Ahorro' : 'Objetivo con hábitos'],
-    i.type === 'saving' ? ['Monto', formatMoney(i.amount, i.currency)] : [i.habits.length === 1 ? 'Hábito' : 'Hábitos', i.habits.map((h) => h.name).join(', ')],
-    ...(i.tag ? [['Solo con la etiqueta', i.tag]] : []),
-    ['Fecha límite', `${fmtOnceLong(i.targetDate)}${p ? ` · ${p.days === 1 ? 'queda 1 día' : `quedan ${p.days} días`}` : ''}`],
+    [tr('Tipo'), i.type === 'saving' ? tr('Ahorro') : tr('Objetivo con hábitos')],
+    i.type === 'saving' ? [tr('Monto'), formatMoney(i.amount, i.currency)] : [i.habits.length === 1 ? tr('Hábito') : tr('Hábitos'), i.habits.map((h) => h.name).join(', ')],
+    ...(i.tag ? [[tr('Solo con la etiqueta'), i.tag]] : []),
+    [tr('Fecha límite'), p ? trn(p.days, '{targetDate} · queda 1 día', '{targetDate} · quedan {n} días', { targetDate: fmtOnceLong(i.targetDate) }) : `${fmtOnceLong(i.targetDate)}`],
   ]
   return (
     <div className="space-y-1.5 px-1">
@@ -447,9 +440,9 @@ function DebtBody({ item, preview: p }) {
     <div className="space-y-1 px-1">
       <p className="text-base font-semibold tabular-nums">−{formatMoney(item.amount, item.currency)}</p>
       <p className="break-words font-medium">{item.name}</p>
-      <p className="text-xs muted">Abono · {dateText(item.date)}{p?.block ? ` · se registra como gasto en ${p.block}` : ''}</p>
+      <p className="text-xs muted">{p?.block ? tr('Abono · {date} · se registra como gasto en {block}', { date: dateText(item.date), block: p.block }) : tr('Abono · {date}', { date: dateText(item.date) })}</p>
       {p?.error && <p className={`text-xs ${amber}`}>{p.error}</p>}
-      {p?.baseText && <p className="text-xs muted">Equivale a {p.baseText}</p>}
+      {p?.baseText && <p className="text-xs muted">{tr('Equivale a {baseText}', { baseText: p.baseText })}</p>}
       {p?.rows && (
         <dl className="space-y-0.5 rounded-lg bg-slate-100 px-2.5 py-2 text-xs tabular-nums dark:bg-ink-800">
           {p.rows.map(([l, v]) => <div key={l} className="flex justify-between gap-3"><dt className="muted">{l}</dt><dd className="text-right">{v}</dd></div>)}
@@ -464,11 +457,11 @@ function InvestmentBody({ item, preview: p, pending }) {
   return (
     <div className="space-y-1 px-1">
       <p className="break-words font-medium">{item.name}</p>
-      <p className="text-xs muted">Cobrado al terminar: {money(item.proceeds)} · {dateText(item.date)}</p>
-      {p && <p className="text-xs muted tabular-nums">Costo {money(p.cost)} · devuelto antes {money(p.returned)}</p>}
+      <p className="text-xs muted">{tr('Cobrado al terminar: {proceeds} · {date}', { proceeds: money(item.proceeds), date: dateText(item.date) })}</p>
+      {p && <p className="text-xs muted tabular-nums">{tr('Costo {cost} · devuelto antes {returned}', { cost: money(p.cost), returned: money(p.returned) })}</p>}
       {p && <Outcome result={p.result} text={p.text} className="text-sm" />}
-      {pending && !p && <p className={`text-xs ${amber}`}>Esa inversión ya no está activa.</p>}
-      {pending && p && item.proceeds > 0 && <p className="text-xs muted">Lo cobrado se registra también como ingreso extra.</p>}
+      {pending && !p && <p className={`text-xs ${amber}`}>{tr('Esa inversión ya no está activa.')}</p>}
+      {pending && p && item.proceeds > 0 && <p className="text-xs muted">{tr('Lo cobrado se registra también como ingreso extra.')}</p>}
     </div>
   )
 }
@@ -482,18 +475,18 @@ function ExpenseBody({ item, pending, editing, setEditing, preview, finance, onC
     onChange({ ...rest, ...v, suggested: v.amount === item.amount ? suggested : undefined })
     setEditing(false)
   }
-  if (editing) return <MoneyEditor item={item} example="Taxi" onCancel={() => setEditing(false)} onApply={apply} />
+  if (editing) return <MoneyEditor item={item} example={tr('Taxi')} onCancel={() => setEditing(false)} onApply={apply} />
   return (
     <div className="space-y-2">
       <div className="flex items-start gap-2.5 px-1">
         <span className="min-w-0 flex-1">
           <span className="block text-base font-semibold tabular-nums">−{money(item.amount)}</span>
           <span className="block break-words font-medium">{item.description}</span>
-          <span className="block text-xs muted">Gasto · {dateText(item.date)}{!pending && item.block ? ` · ${[blockOf(item.block).label, item.tag].filter(Boolean).join(' · ')}` : ''}</span>
-          {item.suggested && pending && <span className={`block text-xs ${amber}`}>{item.suggested} Edítalo si no fue eso.</span>}
+          <span className="block text-xs muted">{tr('Gasto · {date}{x}', { date: dateText(item.date), x: !pending && item.block ? ` · ${[blockOf(item.block).label, item.tag].filter(Boolean).join(' · ')}` : '' })}</span>
+          {item.suggested && pending && <span className={`block text-xs ${amber}`}>{tr('{suggested} Edítalo si no fue eso.', { suggested: item.suggested })}</span>}
         </span>
         {pending && (
-          <button type="button" onClick={() => setEditing(true)} className="icon-btn !h-8 !w-8" aria-label="Editar monto y concepto" title="Editar monto y concepto">
+          <button type="button" onClick={() => setEditing(true)} className="icon-btn !h-8 !w-8" aria-label={tr('Editar monto y concepto')} title={tr('Editar monto y concepto')}>
             <Pencil size={14} />
           </button>
         )}
@@ -507,8 +500,8 @@ function ExpenseBody({ item, pending, editing, setEditing, preview, finance, onC
       )}
       {p && (
         <div className="space-y-0.5 rounded-lg bg-slate-100 px-2.5 py-2 text-xs dark:bg-ink-800">
-          <p className="tabular-nums">{p.current_period ? 'Disponible' : `Disponible de ${p.period_label}`}: {money(p.available_before)} → <span className="font-medium">{money(p.available_after)}</span></p>
-          {p.block && <p className="tabular-nums muted">{p.block.label} ({p.block.pct} %), libre: {money(p.block.free_before)} → {money(p.block.free_after)}</p>}
+          <p className="tabular-nums">{p.current_period ? tr('Disponible') : tr('Disponible de {periodlabel}', { periodlabel: p.period_label })}: {money(p.available_before)} → <span className="font-medium">{money(p.available_after)}</span></p>
+          {p.block && <p className="tabular-nums muted">{tr('{label} ({pct} %), libre: {freebefore} → {freeafter}', { label: p.block.label, pct: p.block.pct, freebefore: money(p.block.free_before), freeafter: money(p.block.free_after) })}</p>}
           {p.warnings.map((w) => <p key={w} className={amber}>{w}</p>)}
         </div>
       )}
@@ -523,10 +516,10 @@ function StatsBody({ item: i, pending, preview }) {
   if (i.type === 'day') {
     return (
       <div className="space-y-1 px-1">
-        <p className="text-xs muted">Ahora: {closingDayText(i.prevDay)}</p>
+        <p className="text-xs muted">{tr('Ahora: {prevDay}', { prevDay: closingDayText(i.prevDay) })}</p>
         <Change to={closingDayText(i.day)} strong />
-        {p && <p className="text-xs muted">El periodo en curso pasa a ir del {dayText(p.period.start)} al {dayText(p.period.end)}. Los meses ya cerrados no cambian.</p>}
-        {p?.due && <p className={`text-xs ${amber}`}>Quedará {monthName(p.due.month)} por cerrar.</p>}
+        {p && <p className="text-xs muted">{tr('El periodo en curso pasa a ir del {start} al {end}. Los meses ya cerrados no cambian.', { start: dayText(p.period.start), end: dayText(p.period.end) })}</p>}
+        {p?.due && <p className={`text-xs ${amber}`}>{tr('Quedará {month} por cerrar.', { month: monthName(p.due.month) })}</p>}
       </div>
     )
   }
@@ -535,8 +528,8 @@ function StatsBody({ item: i, pending, preview }) {
     <div className="space-y-1 px-1">
       <p className="text-base font-semibold tabular-nums">{i.recalc && p?.old ? `${p.old.pct} % → ` : ''}{pct} %</p>
       <p className="text-xs">{rangeOf(pct).phrase}</p>
-      {p && <p className="text-xs muted">{i.scope ? `Plan ${splitText(p.closing.split)}` : `${p.closing.done} de ${p.closing.total} cumplidos`}, del {dayText(p.closing.start)} al {dayText(p.closing.end)}.</p>}
-      {pending && <p className={`text-xs ${i.recalc ? amber : 'muted'}`}>{i.recalc ? 'Vuelve a calcular la nota con los datos de ahora y reemplaza la anterior.' : 'Guarda la nota tal como está: lo que cambies después no la altera.'}</p>}
+      {p && <p className="text-xs muted">{i.scope ? tr('Plan {split}, del {start} al {end}.', { split: splitText(p.closing.split), start: dayText(p.closing.start), end: dayText(p.closing.end) }) : tr('{done} de {total} cumplidos, del {start} al {end}.', { done: p.closing.done, total: p.closing.total, start: dayText(p.closing.start), end: dayText(p.closing.end) })}</p>}
+      {pending && <p className={`text-xs ${i.recalc ? amber : 'muted'}`}>{i.recalc ? tr('Vuelve a calcular la nota con los datos de ahora y reemplaza la anterior.') : tr('Guarda la nota tal como está: lo que cambies después no la altera.')}</p>}
     </div>
   )
 }
@@ -546,13 +539,13 @@ function FixedExpenseRow({ item: i, pending, batch, preview, onToggle }) {
   const text = (
     <span className="min-w-0 flex-1">
       <span className={`block break-words font-medium ${i.include ? '' : 'line-through opacity-60'}`}>{i.name}</span>
-      <span className="block text-xs muted">{formatMoney(i.amount, i.currency)} · {paydayText(i.day)}{i.place ? ` · ${i.place}` : ''}{i.active ? '' : ' · pausado'}</span>
-      {p?.missing && <span className={`block text-xs ${amber}`}>Ya no existe: no se borrará nada.</span>}
-      {p?.changed && <span className={`block text-xs ${amber}`}>Cambió desde la propuesta (ahora: {p.changed}): no se borrará.</span>}
+      <span className="block text-xs muted">{formatMoney(i.amount, i.currency)} · {paydayText(i.day)}{i.place ? ` · ${i.place}` : ''}{i.active ? '' : tr(' · pausado')}</span>
+      {p?.missing && <span className={`block text-xs ${amber}`}>{tr('Ya no existe: no se borrará nada.')}</span>}
+      {p?.changed && <span className={`block text-xs ${amber}`}>{tr('Cambió desde la propuesta (ahora: {changed}): no se borrará.', { changed: p.changed })}</span>}
       {p && !p.missing && !p.changed && (
         <span className="block text-xs">
-          {p.next ? `El próximo cargo (${fmtOnceLong(p.next)}) y los siguientes ya no se harán.` : 'No tiene próximos cargos.'}
-          {p.registered > 0 && ` ${p.registered === 1 ? 'El cargo ya registrado se conserva' : `Los ${p.registered} cargos ya registrados se conservan`} en el historial.`}
+          {p.next ? tr('El próximo cargo ({next}) y los siguientes ya no se harán.', { next: fmtOnceLong(p.next) }) : tr('No tiene próximos cargos.')}
+          {p.registered > 0 && trn(p.registered, ' El cargo ya registrado se conserva en el historial.', ' Los {n} cargos ya registrados se conservan en el historial.')}
         </span>
       )}
     </span>
@@ -561,7 +554,7 @@ function FixedExpenseRow({ item: i, pending, batch, preview, onToggle }) {
     <li>
       {pending && batch ? (
         <label className="flex cursor-pointer items-start gap-2.5 rounded-lg px-1 py-1 hover:bg-slate-100 dark:hover:bg-ink-800">
-          <input type="checkbox" className="mt-1 check check-danger" checked={i.include} onChange={onToggle} aria-label={`Eliminar ${i.name}`} />
+          <input type="checkbox" className="mt-1 check check-danger" checked={i.include} onChange={onToggle} aria-label={tr('Eliminar {name}', { name: i.name })} />
           {text}
         </label>
       ) : <div className="flex items-start px-1 py-1">{text}</div>}

@@ -9,6 +9,7 @@ import { call } from '../providers/gemini.js'
 import { DipasError } from '../providers/errors.js'
 import { AUDIO_TYPES, MediaError, SENT_IMAGE, toInline } from './files.js'
 import { SCHEDULE_TOOL } from './schedule.js'
+import { tr } from '../../i18n.js'
 
 export const VOICE_TOOL = {
   name: 'transcribir',
@@ -27,14 +28,14 @@ export const VOICE_TOOL = {
 async function ask(opts, { system, tool, text, media }) {
   const r = await call({ ...opts, system, messages: [{ role: 'user', text, media }], tools: [tool], only: tool.name })
   const calls = r.toolCalls.filter((c) => c.name === tool.name)
-  if (r.toolCalls.length !== 1 || calls.length !== 1) throw new DipasError('bad_response', 'Gemini no devolvió un resultado que pueda usar.')
+  if (r.toolCalls.length !== 1 || calls.length !== 1) throw new DipasError('bad_response', tr('Gemini no devolvió un resultado que pueda usar.'))
   return calls[0].input
 }
 
 export async function transcribe(opts, blob) {
   const out = await ask(opts, { system: AUDIO_PROMPT, tool: VOICE_TOOL, text: 'Transcribe este audio.', media: await toInline(blob, AUDIO_TYPES) })
   const text = out?.hay_voz === true ? cleanText(out.texto, MAX_INPUT) : ''
-  if (!text) throw new MediaError('No escuché ninguna orden. Repite la grabación más cerca del micrófono.')
+  if (!text) throw new MediaError(tr('No escuché ninguna orden. Repite la grabación más cerca del micrófono.'))
   return text
 }
 
@@ -46,9 +47,9 @@ export async function readPhoto(opts, blob, caption = '', today = new Date()) {
 
 // Por qué falló, sin fingir que se leyó. No se pasa a Local: no puede oír ni ver.
 export function mediaFailLine(err, kind, via) {
-  const end = kind === 'audio' ? ' No se transcribió tu audio.' : ' No se leyó la foto y no se agregó nada.'
+  const end = kind === 'audio' ? ` ${tr('No se transcribió tu audio.')}` : ` ${tr('No se leyó la foto y no se agregó nada.')}`
   if (err instanceof MediaError) return err.message
-  if (via === 'proxy' && ['invalid', 'too_large'].includes(err?.kind)) return `El Gemini compartido no aceptó el archivo: puede que su servidor aún no admita voz ni fotos.${end} Escríbelo, o guarda tu propia clave en Ajustes.`
-  if (err?.kind === 'too_large') return `Gemini no aceptó el archivo por su tamaño.${end}`
-  return `${err instanceof DipasError ? err.message : 'Ocurrió un error inesperado con Dipas.'}${end}`
+  if (via === 'proxy' && ['invalid', 'too_large'].includes(err?.kind)) return `${tr('El Gemini compartido no aceptó el archivo: puede que su servidor aún no admita voz ni fotos.')}${end} ${tr('Escríbelo, o guarda tu propia clave en Ajustes.')}`
+  if (err?.kind === 'too_large') return `${tr('Gemini no aceptó el archivo por su tamaño.')}${end}`
+  return `${err instanceof DipasError ? err.message : tr('Ocurrió un error inesperado con Dipas.')}${end}`
 }

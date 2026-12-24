@@ -9,6 +9,7 @@
 //  - Los bytes se decodifican con TextDecoder({stream:true}) para no romper caracteres UTF-8
 //    multibyte partidos entre trozos.
 import { DipasError } from './errors.js'
+import { tr } from '../../i18n.js'
 
 export function createSSEParser(onEvent) {
   let buf = ''
@@ -53,21 +54,21 @@ export function createSSEParser(onEvent) {
 
 // Lee un Response como SSE. onEvent puede lanzar (p. ej. error dentro del stream): se cancela la
 // lectura y el error se propaga.
-export async function readSSE(res, onEvent, { signal, providerName = 'el proveedor' } = {}) {
+export async function readSSE(res, onEvent, { signal, providerName = tr('el proveedor') } = {}) {
   const reader = res.body.getReader()
   const decoder = new TextDecoder('utf-8')
   const parser = createSSEParser(onEvent)
   try {
     for (;;) {
-      if (signal?.aborted) throw new DipasError('aborted', 'Detenido.')
+      if (signal?.aborted) throw new DipasError('aborted', tr('Detenido.'))
       let step
       try {
         step = await reader.read()
       } catch (e) {
-        if (e?.name === 'AbortError' || signal?.aborted) throw new DipasError('aborted', 'Detenido.')
-        throw new DipasError('network', `Se cortó la conexión con ${providerName} a mitad de la respuesta.`)
+        if (e?.name === 'AbortError' || signal?.aborted) throw new DipasError('aborted', tr('Detenido.'))
+        throw new DipasError('network', tr('Se cortó la conexión con {providerName} a mitad de la respuesta.', { providerName }))
       }
-      if (signal?.aborted) throw new DipasError('aborted', 'Detenido.')
+      if (signal?.aborted) throw new DipasError('aborted', tr('Detenido.'))
       if (step.done) break
       const chunk = typeof step.value === 'string' ? step.value : decoder.decode(step.value, { stream: true })
       parser.push(chunk)
@@ -87,7 +88,7 @@ export function eventJson(data, providerName) {
   try {
     return JSON.parse(d)
   } catch {
-    throw new DipasError('bad_response', `${providerName} envió un fragmento ilegible a mitad de la respuesta.`)
+    throw new DipasError('bad_response', tr('{providerName} envió un fragmento ilegible a mitad de la respuesta.', { providerName }))
   }
 }
 
@@ -101,23 +102,23 @@ export async function postStream({ url, headers, body, signal, fetchImpl, provid
   try {
     res = await doFetch(url, { method: 'POST', headers, body: JSON.stringify(body), signal })
   } catch (e) {
-    if (e?.name === 'AbortError' || signal?.aborted) throw new DipasError('aborted', 'Detenido.')
-    throw new DipasError('network', `No se pudo conectar con ${providerName}. Revisa tu conexión a internet e inténtalo de nuevo.`)
+    if (e?.name === 'AbortError' || signal?.aborted) throw new DipasError('aborted', tr('Detenido.'))
+    throw new DipasError('network', tr('No se pudo conectar con {providerName}. Revisa tu conexión a internet e inténtalo de nuevo.', { providerName }))
   }
   if (!res.ok) {
     let json = null
-    try { json = await res.json() } catch (e) { if (e?.name === 'AbortError' || signal?.aborted) throw new DipasError('aborted', 'Detenido.') }
+    try { json = await res.json() } catch (e) { if (e?.name === 'AbortError' || signal?.aborted) throw new DipasError('aborted', tr('Detenido.')) }
     throw errorFromResponse(res.status, json, model)
   }
   const ctype = (res.headers?.get?.('content-type') || '').toLowerCase()
   if (ctype.includes('application/json')) {
     let json = null
-    try { json = await res.json() } catch (e) { if (e?.name === 'AbortError' || signal?.aborted) throw new DipasError('aborted', 'Detenido.') }
-    if (signal?.aborted) throw new DipasError('aborted', 'Detenido.')
+    try { json = await res.json() } catch (e) { if (e?.name === 'AbortError' || signal?.aborted) throw new DipasError('aborted', tr('Detenido.')) }
+    if (signal?.aborted) throw new DipasError('aborted', tr('Detenido.'))
     return { mode: 'json', json }
   }
   if (!res.body || typeof res.body.getReader !== 'function') {
-    throw new DipasError('no_stream', `Este navegador no permitió leer la respuesta de ${providerName} en tiempo real.`)
+    throw new DipasError('no_stream', tr('Este navegador no permitió leer la respuesta de {providerName} en tiempo real.', { providerName }))
   }
   await readSSE(res, onEvent, { signal, providerName })
   return { mode: 'sse' }
@@ -164,5 +165,5 @@ export function keepKnownUrls(text, known = []) {
   if (!urlsIn(text).some((u) => !good(u))) return text
   return text
     .replace(/\[([^\]]+)\]\(\s*((?:https?:\/\/|www\.)[^)\s]+)[^)]*\)/gi, (m, title, u) => (good(u) ? m : title))
-    .replace(TEXT_URL, (u) => (good(u) ? u : '[enlace no verificado]'))
+    .replace(TEXT_URL, (u) => (good(u) ? u : tr('[enlace no verificado]')))
 }

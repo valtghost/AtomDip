@@ -4,6 +4,7 @@ import { fromKey, toKey } from '../lib/dates.js'
 import { useToday } from '../lib/useToday.js'
 import { useFmtTime } from '../lib/useTime.js'
 import { fmtClock, fmtDuration, leftMs } from '../lib/timers.js'
+import { tr } from '../lib/i18n.js'
 
 // Contador junto al hábito (iniciar / pausar / reiniciar). Solo se puede iniciar en el día de hoy; en
 // otras fechas del Calendario se ve la duración. Lo que falta sale siempre de la hora de fin.
@@ -25,14 +26,14 @@ export default function HabitTimer({ habit, date, timers }) {
   const ended = run?.status === 'done'
   const start = () => timers.start(habit.id, habit.timer, day)
   return (
-    <div className="flex shrink-0 items-center pr-2" role="group" aria-label={`Temporizador de ${habit.name}`}>
-      <span role="timer" className={`px-1 text-sm font-medium tabular-nums ${running || ended ? 'text-accent' : run ? '' : 'muted'}`}>{ended ? 'Terminado' : run ? fmtClock(left) : fmtDuration(habit.timer)}</span>
+    <div className="flex shrink-0 items-center pr-2" role="group" aria-label={tr('Temporizador de {name}', { name: habit.name })}>
+      <span role="timer" className={`px-1 text-sm font-medium tabular-nums ${running || ended ? 'text-accent' : run ? '' : 'muted'}`}>{ended ? tr('Terminado') : run ? fmtClock(left) : fmtDuration(habit.timer)}</span>
       {!ended && (
-        <button type="button" className="icon-btn h-8 w-8" onClick={running ? () => timers.pause(habit.id) : start} aria-label={`${running ? 'Pausar' : run ? 'Reanudar' : 'Iniciar'} temporizador de ${habit.name}`} title={running ? 'Pausar' : run ? 'Reanudar' : 'Iniciar'}>
+        <button type="button" className="icon-btn h-8 w-8" onClick={running ? () => timers.pause(habit.id) : start} aria-label={running ? tr('Pausar temporizador de {name}', { name: habit.name }) : run ? tr('Reanudar temporizador de {name}', { name: habit.name }) : tr('Iniciar temporizador de {name}', { name: habit.name })} title={running ? tr('Pausar') : run ? tr('Reanudar') : tr('Iniciar')}>
           {running ? <Pause size={16} /> : <Play size={16} />}
         </button>
       )}
-      {run && <button type="button" className="icon-btn h-8 w-8" onClick={() => timers.clear([habit.id])} aria-label={`Reiniciar temporizador de ${habit.name}`} title="Reiniciar"><RotateCcw size={15} /></button>}
+      {run && <button type="button" className="icon-btn h-8 w-8" onClick={() => timers.clear([habit.id])} aria-label={tr('Reiniciar temporizador de {name}', { name: habit.name })} title={tr('Reiniciar')}><RotateCcw size={15} /></button>}
     </div>
   )
 }
@@ -52,15 +53,15 @@ export function TimerAlerts({ timers, isDone, onToggle }) {
           <p className="flex items-start gap-2.5">
             <BellRing size={18} className="mt-0.5 shrink-0 text-accent" aria-hidden="true" />
             <span className="min-w-0 flex-1">
-              <span className="block break-words font-medium">Terminó el tiempo de «{habit.name}»</span>
-              <span className="block text-xs muted">{fmtDuration(run.duration)}{run.late ? ` · terminó a las ${show(clockOf(run.endedAt))}, sin alarma: AtomDip estaba cerrada o en pausa` : timers.muted ? ' · el navegador no dejó sonar la alarma' : ''}</span>
+              <span className="block break-words font-medium">{tr('Terminó el tiempo de «{name}»', { name: habit.name })}</span>
+              <span className="block text-xs muted">{fmtDuration(run.duration)}{run.late ? tr(' · terminó a las {endedAt}, sin alarma: AtomDip estaba cerrada o en pausa', { endedAt: show(clockOf(run.endedAt)) }) : timers.muted ? tr(' · el navegador no dejó sonar la alarma') : ''}</span>
             </span>
           </p>
-          {run.day < today && <p className="mt-2 pl-7 text-xs muted">Empezó un día que ya cerró: no se puede marcar.</p>}
+          {run.day < today && <p className="mt-2 pl-7 text-xs muted">{tr('Empezó un día que ya cerró: no se puede marcar.')}</p>}
           <div className="mt-3 flex justify-end gap-2">
-            <button type="button" onClick={() => timers.ack(habit.id)} className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 muted hover:bg-slate-100 dark:hover:bg-ink-700"><X size={14} />{run.late || timers.muted ? 'Cerrar' : 'Detener'}</button>
+            <button type="button" onClick={() => timers.ack(habit.id)} className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 muted hover:bg-slate-100 dark:hover:bg-ink-700"><X size={14} />{run.late || timers.muted ? tr('Cerrar') : tr('Detener')}</button>
             {run.day === today && !isDone(habit.id, fromKey(run.day)) && (
-              <button type="button" onClick={() => { onToggle(habit.id, fromKey(run.day)); timers.ack(habit.id) }} className="inline-flex items-center gap-1.5 rounded-lg btn-primary px-3 py-1.5 font-medium"><Check size={14} strokeWidth={2.5} />Marcar como hecho</button>
+              <button type="button" onClick={() => { onToggle(habit.id, fromKey(run.day)); timers.ack(habit.id) }} className="inline-flex items-center gap-1.5 rounded-lg btn-primary px-3 py-1.5 font-medium"><Check size={14} strokeWidth={2.5} />{tr('Marcar como hecho')}</button>
             )}
           </div>
         </div>

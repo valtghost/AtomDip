@@ -5,6 +5,7 @@ import { resolveGoals } from './goals.js'
 import { closeFinanceMonth, financeStats } from './financeStats.js'
 import { closeMonth, defaultStats, monthStats, setClosingDay, validateStats } from './stats.js'
 import { markSuspect } from './cloud/suspect.js'
+import { tr, langOf } from './i18n.js'
 
 // Ajuste del día de cierre, cierres mensuales y racha máxima. Clave aparte de los hábitos.
 export const STATS_KEY = 'atomdip:stats:v1'
@@ -19,7 +20,7 @@ export function readStats(store = localStorage) {
     markSuspect()
     let copied = true
     try { store.setItem(`${STATS_KEY}:corrupt-${Date.now()}`, raw); store.removeItem(STATS_KEY) } catch { copied = false }
-    return { stats: defaultStats(), error: `Los cierres mensuales guardados estaban dañados${copied ? '; se guardó una copia en este navegador' : ''} y empiezan vacíos. Si tienes un respaldo, impórtalo desde Hábitos.` }
+    return { stats: defaultStats(), error: copied ? tr('Los cierres mensuales guardados estaban dañados; se guardó una copia en este navegador y empiezan vacíos. Si tienes un respaldo, impórtalo desde Hábitos.') : tr('Los cierres mensuales guardados estaban dañados y empiezan vacíos. Si tienes un respaldo, impórtalo desde Hábitos.') }
   }
 }
 
@@ -41,7 +42,7 @@ export function useStats({ habits, completions, archive, slips, purged, goals: s
       const now = readStats().stats
       const next = fn(now)
       if (next !== now) {
-        try { localStorage.setItem(STATS_KEY, JSON.stringify(next)) } catch { throw new Error('No se pudo guardar: el almacenamiento del navegador está lleno o bloqueado.') }
+        try { localStorage.setItem(STATS_KEY, JSON.stringify(next)) } catch { throw new Error(tr('No se pudo guardar: el almacenamiento del navegador está lleno o bloqueado.')) }
       }
       live.current.stats = next
       setStats(next)
@@ -62,8 +63,8 @@ export function useStats({ habits, completions, archive, slips, purged, goals: s
     }
   }, [])
 
-  const metrics = useMemo(() => monthStats(habits, completions, stats, today, archive, slips, { goals, purged }), [habits, completions, stats, today, archive, slips, goals, purged])
-  const money = useMemo(() => financeStats(finance, stats, today, goals), [finance, stats, today, goals])
+  const metrics = useMemo(() => monthStats(habits, completions, stats, today, archive, slips, { goals, purged }), [habits, completions, stats, today, archive, slips, goals, purged, langOf()]) // langOf(): llevan textos
+  const money = useMemo(() => financeStats(finance, stats, today, goals), [finance, stats, today, goals, langOf()])
 
   // La racha máxima solo sube.
   useEffect(() => {

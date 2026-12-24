@@ -29,6 +29,7 @@ import { purgedOf } from '../purge.js'
 import { defaultYears, validateYears } from '../years.js'
 import { defaultProfile, validateProfile } from '../profile.js'
 import { epochOf } from '../epoch.js'
+import { tr, trn } from '../i18n.js'
 
 // 1: con categorías · 2: bloque + etiqueta (los documentos 1 se migran al leerlos) · 3: estadísticas · 4: versiones
 // pasadas de los hábitos (archive, since) · 5: hábitos a dejar o moderar (habitKind, slips) y cierres de Finanzas
@@ -49,7 +50,7 @@ import { epochOf } from '../epoch.js'
 export const SCHEMA = 17
 export const MAX_BYTES = 3_000_000
 export const SECTIONS = ['habits', 'finance', 'dipas', 'stats', 'look', 'goals', 'notes', 'years', 'investments', 'debts', 'profile']
-export const SECTION_LABEL = { habits: 'Hábitos', finance: 'Finanzas', dipas: 'Dipas', stats: 'Estadísticas', look: 'Apariencia', goals: 'Metas', notes: 'Notas y diario', years: 'Resúmenes anuales', investments: 'Inversiones', debts: 'Deudas', profile: 'Perfil' }
+export const SECTION_LABEL = { get habits() { return tr('Hábitos') }, get finance() { return tr('Finanzas') }, dipas: 'Dipas', get stats() { return tr('Estadísticas') }, get look() { return tr('Apariencia') }, get goals() { return tr('Metas') }, get notes() { return tr('Notas y diario') }, get years() { return tr('Resúmenes anuales') }, get investments() { return tr('Inversiones') }, get debts() { return tr('Deudas') }, get profile() { return tr('Perfil') } }
 
 // Postgres (jsonb) rechaza el carácter nulo y los emojis cortados por la mitad (al limitar un texto): uno solo dejaría
 // la cuenta sin sincronizar.
@@ -84,16 +85,16 @@ const SHAPE = { habits: ['habits', 'completions', 'archive', 'slips', 'purged'],
 const only = (x, keys) => x && typeof x === 'object' && !Array.isArray(x) && Object.keys(x).every((k) => keys.includes(k))
 export function checkedRow(doc) {
   const row = toRow(doc)
-  if (!only(row, ['app', ...SECTIONS]) || !SECTIONS.every((s) => only(row[s], SHAPE[s]))) throw new Error('Documento con campos inesperados.')
+  if (!only(row, ['app', ...SECTIONS]) || !SECTIONS.every((s) => only(row[s], SHAPE[s]))) throw new Error(tr('Documento con campos inesperados.'))
   parseRow(row)
   const { profile: _p, ...text } = row
-  if (JSON.stringify(redact(text, [])) !== JSON.stringify(text)) throw new Error('Documento con una clave.')
+  if (JSON.stringify(redact(text, [])) !== JSON.stringify(text)) throw new Error(tr('Documento con una clave.'))
   return row
 }
 
 // Lee lo descargado. Lanza Error si no sirve.
 export function parseRow(data) {
-  if (!data || typeof data !== 'object' || data.app !== 'atomdip' || !data.habits || !data.finance || !data.dipas) throw new Error('Los datos de la nube no tienen el formato de AtomDip.')
+  if (!data || typeof data !== 'object' || data.app !== 'atomdip' || !data.habits || !data.finance || !data.dipas) throw new Error(tr('Los datos de la nube no tienen el formato de AtomDip.'))
   const { provider, models, messages } = data.dipas
   return buildDoc({ habits: data.habits, finance: data.finance, dipas: { settings: { v: 3, provider, models }, messages }, stats: data.stats, look: data.look, goals: data.goals, notes: data.notes, years: data.years, investments: data.investments, debts: data.debts, profile: data.profile })
 }
@@ -200,6 +201,5 @@ export function isEmptyDoc(doc) {
 }
 
 export function summaryText(s) {
-  const n = (count, one, many) => count > 0 && `${count} ${count === 1 ? one : many}`
-  return [n(s.habits, 'hábito', 'hábitos'), n(s.folders, 'carpeta', 'carpetas'), n(s.rules, 'ingreso o gasto fijo', 'ingresos y gastos fijos'), n(s.movements, 'movimiento', 'movimientos'), n(s.messages, 'mensaje de Dipas', 'mensajes de Dipas'), n(s.closings, 'cierre mensual', 'cierres mensuales'), n(s.goals, 'meta', 'metas'), n(s.notes, 'nota', 'notas'), n(s.entries, 'entrada del diario', 'entradas del diario'), n(s.years, 'resumen anual', 'resúmenes anuales'), n(s.investments, 'inversión', 'inversiones'), n(s.debts, 'deuda', 'deudas'), n(s.badges, 'insignia', 'insignias'), n(s.photo, 'foto de perfil', 'fotos de perfil')].filter(Boolean).join(' · ') || 'Sin datos'
+  return [s.habits > 0 && trn(s.habits, '{n} hábito', '{n} hábitos'), s.folders > 0 && trn(s.folders, '{n} carpeta', '{n} carpetas'), s.rules > 0 && trn(s.rules, '{n} ingreso o gasto fijo', '{n} ingresos y gastos fijos'), s.movements > 0 && trn(s.movements, '{n} movimiento', '{n} movimientos'), s.messages > 0 && trn(s.messages, '{n} mensaje de Dipas', '{n} mensajes de Dipas'), s.closings > 0 && trn(s.closings, '{n} cierre mensual', '{n} cierres mensuales'), s.goals > 0 && trn(s.goals, '{n} meta', '{n} metas'), s.notes > 0 && trn(s.notes, '{n} nota', '{n} notas'), s.entries > 0 && trn(s.entries, '{n} entrada del diario', '{n} entradas del diario'), s.years > 0 && trn(s.years, '{n} resumen anual', '{n} resúmenes anuales'), s.investments > 0 && trn(s.investments, '{n} inversión', '{n} inversiones'), s.debts > 0 && trn(s.debts, '{n} deuda', '{n} deudas'), s.badges > 0 && trn(s.badges, '{n} insignia', '{n} insignias'), s.photo > 0 && trn(s.photo, '{n} foto de perfil', '{n} fotos de perfil')].filter(Boolean).join(' · ') || tr('Sin datos')
 }

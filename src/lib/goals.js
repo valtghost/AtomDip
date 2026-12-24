@@ -27,13 +27,14 @@ import { uid } from './habits.js'
 import { mergeById } from './merge.js'
 import { isQuit } from './quit.js'
 import { cleanTag, tagKey } from './tags.js'
+import { tr } from './i18n.js'
 
 export const REWARD = 100 // puntos de perfil por meta cumplida a tiempo
 export const PENALTY = 10 // puntos porcentuales en el ciclo de la fecha límite
 export const PENALTY_CAP = 30 // por ciclo, entre todas
 export const MAX_LINKS = 5
 export const MAX_OPEN = 30
-export const TITLE_HINT = { habits: 'Ej. Terminar el curso de inglés', saving: 'Ej. Ahorro para tu fondo de emergencia' } // según de qué depende
+export const TITLE_HINT = { get habits() { return tr('Ej. Terminar el curso de inglés') }, get saving() { return tr('Ej. Ahorro para tu fondo de emergencia') } } // según de qué depende
 export const MAX_TITLE = 120
 const MAX_GOALS = 1000
 const MAX_YEARS = 10
@@ -80,7 +81,7 @@ function validateGoal(g) {
 // Lanza Error si no es un objeto; lo que no valga se descarta.
 export function validateGoals(raw) {
   if (raw === undefined || raw === null) return defaultGoals()
-  if (typeof raw !== 'object' || Array.isArray(raw) || (raw.items != null && !Array.isArray(raw.items))) throw new Error('Las metas no tienen un formato válido.')
+  if (typeof raw !== 'object' || Array.isArray(raw) || (raw.items != null && !Array.isArray(raw.items))) throw new Error(tr('Las metas no tienen un formato válido.'))
   const by = new Map()
   for (const x of raw.items || []) { const g = validateGoal(x); if (g && !by.has(g.id)) by.set(g.id, g) }
   return { items: [...by.values()].sort((a, b) => (a.id < b.id ? -1 : 1)).slice(-MAX_GOALS) } // por fecha límite
@@ -97,19 +98,19 @@ export const linkable = (habits) => habits.filter((h) => isQuit(h) || h.freq.typ
 // Motivo por el que no se puede crear, o ''.
 export function goalError(draft, goals, { habits = [], today }) {
   const { title, targetDate, type, habitIds, amount } = draft
-  if (!oneLine(title, MAX_TITLE)) return 'Escribe qué quieres lograr.'
-  if (type !== 'habits' && type !== 'saving') return 'Elige si la meta depende de tus hábitos o de un ahorro.'
+  if (!oneLine(title, MAX_TITLE)) return tr('Escribe qué quieres lograr.')
+  if (type !== 'habits' && type !== 'saving') return tr('Elige si la meta depende de tus hábitos o de un ahorro.')
   if (type === 'habits') {
     const ids = new Set(Array.isArray(habitIds) ? habitIds : [])
-    if (!ids.size) return 'Elige al menos un hábito que sostenga esta meta.'
-    if (ids.size > MAX_LINKS) return `Una meta admite hasta ${MAX_LINKS} hábitos.`
+    if (!ids.size) return tr('Elige al menos un hábito que sostenga esta meta.')
+    if (ids.size > MAX_LINKS) return tr('Una meta admite hasta {maxLinks} hábitos.', { maxLinks: MAX_LINKS })
     const known = new Set(linkable(habits).map((h) => h.id))
-    if ([...ids].some((id) => !known.has(id))) return 'Uno de los hábitos elegidos ya no existe.'
-  } else if (!isAmount(amount)) return 'Escribe cuánto quieres ahorrar.'
-  if (!isValidKey(targetDate)) return 'Elige una fecha límite válida.'
-  if (targetDate <= today) return 'La fecha límite debe ser desde mañana.'
-  if (targetDate > `${Number(today.slice(0, 4)) + MAX_YEARS}-12-31`) return `La fecha límite no puede pasar de ${MAX_YEARS} años.`
-  return goals.items.filter((g) => g.state === 'open').length >= MAX_OPEN ? `Ya tienes ${MAX_OPEN} metas abiertas. Cumple o cierra alguna antes.` : ''
+    if ([...ids].some((id) => !known.has(id))) return tr('Uno de los hábitos elegidos ya no existe.')
+  } else if (!isAmount(amount)) return tr('Escribe cuánto quieres ahorrar.')
+  if (!isValidKey(targetDate)) return tr('Elige una fecha límite válida.')
+  if (targetDate <= today) return tr('La fecha límite debe ser desde mañana.')
+  if (targetDate > `${Number(today.slice(0, 4)) + MAX_YEARS}-12-31`) return tr('La fecha límite no puede pasar de {maxYears} años.', { maxYears: MAX_YEARS })
+  return goals.items.filter((g) => g.state === 'open').length >= MAX_OPEN ? tr('Ya tienes {maxOpen} metas abiertas. Cumple o cierra alguna antes.', { maxOpen: MAX_OPEN }) : ''
 }
 
 export function createGoal(goals, draft, { habits = [], today, now = Date.now() }) {
@@ -123,26 +124,26 @@ export function createGoal(goals, draft, { habits = [], today, now = Date.now() 
 }
 
 const patch = (goals, g, next, now) => ({ items: goals.items.map((x) => (x.id === g.id ? { ...x, ...next, at: Math.max(now, x.at + 1) } : x)) })
-const find = (goals, id) => { const g = goals.items.find((x) => x.id === id); if (!g) throw new Error('Esa meta ya no existe.'); return g }
+const find = (goals, id) => { const g = goals.items.find((x) => x.id === id); if (!g) throw new Error(tr('Esa meta ya no existe.')); return g }
 
 // state: 'done' (cumplida) | 'dropped' (abandonada). Siempre con fecha de hoy.
 export function settleGoal(goals, id, state, today, now = Date.now()) {
   const g = find(goals, id)
-  if (state !== 'done' && state !== 'dropped') throw new Error('Una meta se cumple o se abandona.')
-  if (state === 'done' && g.type === 'saving') throw new Error('Una meta de ahorro se cumple sola con lo que registras en Ahorro / Inversión.')
-  if (g.state !== 'open') throw new Error('Esa meta ya está cerrada.')
-  if (today < g.createdAt) throw new Error('Revisa la fecha de tu dispositivo.')
+  if (state !== 'done' && state !== 'dropped') throw new Error(tr('Una meta se cumple o se abandona.'))
+  if (state === 'done' && g.type === 'saving') throw new Error(tr('Una meta de ahorro se cumple sola con lo que registras en Ahorro / Inversión.'))
+  if (g.state !== 'open') throw new Error(tr('Esa meta ya está cerrada.'))
+  if (today < g.createdAt) throw new Error(tr('Revisa la fecha de tu dispositivo.'))
   return patch(goals, g, { state, on: today }, now)
 }
 export const canReopen = (g, today) => g.state !== 'open' && g.on === today && !(g.type === 'saving' && g.state === 'done')
 export function reopenGoal(goals, id, today, now = Date.now()) {
   const g = find(goals, id)
-  if (!canReopen(g, today)) throw new Error('Solo se deshace el mismo día en que se marcó.')
+  if (!canReopen(g, today)) throw new Error(tr('Solo se deshace el mismo día en que se marcó.'))
   return patch(goals, g, { state: 'open', on: '' }, now)
 }
 export const canRemove = (g, today) => g.createdAt === today
 export function removeGoal(goals, id, today) {
-  if (!canRemove(find(goals, id), today)) throw new Error('Una meta solo se elimina el día en que se creó. Desde el siguiente puedes abandonarla, pero su fecha límite cuenta igual.')
+  if (!canRemove(find(goals, id), today)) throw new Error(tr('Una meta solo se elimina el día en que se creó. Desde el siguiente puedes abandonarla, pero su fecha límite cuenta igual.'))
   return { items: goals.items.filter((g) => g.id !== id) }
 }
 

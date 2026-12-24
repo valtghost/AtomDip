@@ -28,6 +28,7 @@ import { visibleFinance } from '../lib/yearArchive.js'
 import { needsBaseCurrency } from '../lib/fx.js'
 import { upcomingCharges } from '../lib/subs.js'
 import { debtAlerts, debtCommitment, debtRules, dueBetween, wantsImpact, wantsText } from '../lib/debts.js'
+import { tr, langOf } from '../lib/i18n.js'
 
 const NEG = 'text-danger'
 
@@ -46,16 +47,16 @@ function Projection({ summary, money }) {
   )
   return (
     <div className="mt-2 space-y-0.5 text-sm">
-      {pending > 0 && row('Disponible proyectado', projectedAvailable, `tras ${money(pending)} de gastos fijos por cargar`)}
-      {incoming > 0 && row('Al cierre del periodo', closing, `+${money(incoming)} de ingreso por llegar${pending > 0 ? ` − ${money(pending)} fijos` : ''}`)}
+      {pending > 0 && row(tr('Disponible proyectado'), projectedAvailable, tr('tras {pending} de gastos fijos por cargar', { pending: money(pending) }))}
+      {incoming > 0 && row(tr('Al cierre del periodo'), closing, pending > 0 ? tr('+{incoming} de ingreso por llegar − {pending} fijos', { incoming: money(incoming), pending: money(pending) }) : tr('+{incoming} de ingreso por llegar', { incoming: money(incoming) }))}
       {closing < 0 ? (
         <p className={`text-xs ${NEG}`}>
           {fixedExceeds
-            ? `Tus gastos fijos superan tus ingresos del periodo en ${money(fixedOver)}.`
-            : `Con los gastos fijos por cargar, al cierre te faltarían ${money(-closing)}.`}
+            ? tr('Tus gastos fijos superan tus ingresos del periodo en {fixedOver}.', { fixedOver: money(fixedOver) })
+            : tr('Con los gastos fijos por cargar, al cierre te faltarían {closing}.', { closing: money(-closing) })}
         </p>
       ) : projectedAvailable < 0 && incoming > 0 ? (
-        <p className="text-xs muted">Se cubre con el ingreso que aún llega en el periodo.</p>
+        <p className="text-xs muted">{tr('Se cubre con el ingreso que aún llega en el periodo.')}</p>
       ) : null}
     </div>
   )
@@ -79,7 +80,7 @@ export default function FinanceView({ fin, invest, debts: debtsApi, goalsApi, go
   const noCurrency = needsBaseCurrency(finance)
   const setModal = (m) => setModalRaw(m && noCurrency ? { type: 'currency' } : m)
 
-  const period = useMemo(() => periodOf(finance.period, anchor || today), [finance.period, anchor, today])
+  const period = useMemo(() => periodOf(finance.period, anchor || today), [finance.period, anchor, today, langOf()])
   const rootRef = useRef(null)
   useEffect(() => {
     if (!focus) return
@@ -98,11 +99,11 @@ export default function FinanceView({ fin, invest, debts: debtsApi, goalsApi, go
     onFocused()
   }, [focus, view, filter, period, onFocused])
 
-  const summary = useMemo(() => periodSummary(finance, period, todayKey), [finance, period, todayKey])
+  const summary = useMemo(() => periodSummary(finance, period, todayKey), [finance, period, todayKey, langOf()])
   const isCurrent = inPeriod(todayKey, period)
-  const plan = useMemo(() => fixedPlan({ ...finance, fixedExpenses: [...finance.fixedExpenses, ...debtRules(debts, finance, todayKey)] }), [finance, debts, todayKey])
-  const wantsNote = useMemo(() => wantsText(wantsImpact(debts, finance, summary, period, todayKey), finance.currency), [debts, finance, summary, period, todayKey])
-  const dueNow = useMemo(() => (isCurrent ? dueBetween(debts, finance, '0000-01-01', period.end, todayKey).reduce((a, x) => a + x.base, 0) : 0), [isCurrent, debts, finance, period.end, todayKey])
+  const plan = useMemo(() => fixedPlan({ ...finance, fixedExpenses: [...finance.fixedExpenses, ...debtRules(debts, finance, todayKey)] }), [finance, debts, todayKey, langOf()])
+  const wantsNote = useMemo(() => wantsText(wantsImpact(debts, finance, summary, period, todayKey), finance.currency), [debts, finance, summary, period, todayKey, langOf()])
+  const dueNow = useMemo(() => (isCurrent ? dueBetween(debts, finance, '0000-01-01', period.end, todayKey).reduce((a, x) => a + x.base, 0) : 0), [isCurrent, debts, finance, period.end, todayKey, langOf()])
   const own = view === 'invest' || view === 'debts' // vistas sin periodo
   const hasIncomes = finance.fixedIncomes.length > 0
   const money = (c) => formatMoney(c, finance.currency)
@@ -123,46 +124,46 @@ export default function FinanceView({ fin, invest, debts: debtsApi, goalsApi, go
   const off = (k) => k <= archivedTo || !!yearArchive.hidden('finance', k) // borrado, o archivado (se puede reabrir)
   const archived = off(period.start)
   const allArchived = off(period.end)
-  const shown = useMemo(() => visibleFinance(finance, yearArchive), [finance, yearArchive]) // solo para listas: los totales usan todo
+  const shown = useMemo(() => visibleFinance(finance, yearArchive), [finance, yearArchive, langOf()]) // solo para listas: los totales usan todo
   // Duplicar: abre "Nuevo ingreso fijo" con los mismos datos para cambiar solo lo necesario (p. ej. el día).
-  const duplicateIncome = (rule) => setModal({ type: 'fixedIncome', draft: { name: `${rule.name} (copia)`.slice(0, 60), amount: rule.amount, day: rule.day, ...(rule.fx ? { fx: rule.fx } : {}) } })
-  const duplicateFixed = ({ name, amount, day, block, tag, sub, fx }) => setModal({ type: 'fixed', draft: { name: `${name} (copia)`.slice(0, 60), amount, day, block, tag, ...(sub ? { sub } : {}), ...(fx ? { fx } : {}) } })
+  const duplicateIncome = (rule) => setModal({ type: 'fixedIncome', draft: { name: tr('{name} (copia)', { name: rule.name }).slice(0, 60), amount: rule.amount, day: rule.day, ...(rule.fx ? { fx: rule.fx } : {}) } })
+  const duplicateFixed = ({ name, amount, day, block, tag, sub, fx }) => setModal({ type: 'fixed', draft: { name: tr('{name} (copia)', { name }).slice(0, 60), amount, day, block, tag, ...(sub ? { sub } : {}), ...(fx ? { fx } : {}) } })
   const askDeleteFixed = (rule) => fin.deleteFixedExpense(rule.id)
 
-  const expenseRows = useMemo(() => summary.expenses.filter((x) => !yearArchive.hidden('finance', x.date)).sort(byDateDesc).map((item) => ({ kind: 'expense', item })), [summary.expenses, yearArchive])
+  const expenseRows = useMemo(() => summary.expenses.filter((x) => !yearArchive.hidden('finance', x.date)).sort(byDateDesc).map((item) => ({ kind: 'expense', item })), [summary.expenses, yearArchive, langOf()])
   const incomeRows = useMemo(
     () => [...summary.extras.map((item) => ({ kind: 'extra', item })), ...summary.incomes.map((item) => ({ kind: 'income', item }))].filter(({ item }) => !yearArchive.hidden('finance', item.date)).sort((a, b) => byDateDesc(a.item, b.item)),
-    [summary.extras, summary.incomes, yearArchive]
+    [summary.extras, summary.incomes, yearArchive, langOf()]
   )
 
   // Nota bajo los ingresos fijos: explica de dónde sale la cifra.
   const fixedNote = summary.projected > 0
-    ? `de ${money(summary.expectedFixed)} esperado`
-    : summary.incomes.length ? `${summary.incomes.length} abono(s)`
-    : hasIncomes ? 'Sin abonos' : 'Sin registrar'
+    ? tr('de {expectedFixed} esperado', { expectedFixed: money(summary.expectedFixed) })
+    : summary.incomes.length ? tr('{length} abono(s)', { length: summary.incomes.length })
+    : hasIncomes ? tr('Sin abonos') : tr('Sin registrar')
 
   return (
     <section ref={rootRef} className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <p className="text-sm muted">{own ? 'Finanzas' : `Finanzas · ${finance.period === 'biweekly' ? 'Quincena' : 'Mes'}${isCurrent ? ' actual' : ''}`}</p>
-          <h1 className="page-title mt-1">{view === 'invest' ? 'Inversiones' : view === 'debts' ? 'Deudas' : periodLabel(period)}</h1>
+          <p className="text-sm muted">{own ? tr('Finanzas') : (finance.period === 'biweekly' ? isCurrent ? tr('Finanzas · Quincena actual') : tr('Finanzas · Quincena') : isCurrent ? tr('Finanzas · Mes actual') : tr('Finanzas · Mes'))}</p>
+          <h1 className="page-title mt-1">{view === 'invest' ? tr('Inversiones') : view === 'debts' ? tr('Deudas') : periodLabel(period)}</h1>
         </div>
         <div className="flex items-center gap-1">
           {!own && (
             <>
-              <button className="icon-btn" onClick={() => move(-1)} aria-label="Periodo anterior"><ChevronLeft size={18} /></button>
-              <button className="rounded-lg px-2.5 py-1.5 text-sm muted hover:bg-slate-100 disabled:opacity-40 dark:hover:bg-ink-700" onClick={() => setAnchor(null)} disabled={isCurrent && !anchor}>Actual</button>
-              <button className="icon-btn" onClick={() => move(1)} aria-label="Periodo siguiente"><ChevronRight size={18} /></button>
+              <button className="icon-btn" onClick={() => move(-1)} aria-label={tr('Periodo anterior')}><ChevronLeft size={18} /></button>
+              <button className="rounded-lg px-2.5 py-1.5 text-sm muted hover:bg-slate-100 disabled:opacity-40 dark:hover:bg-ink-700" onClick={() => setAnchor(null)} disabled={isCurrent && !anchor}>{tr('Actual')}</button>
+              <button className="icon-btn" onClick={() => move(1)} aria-label={tr('Periodo siguiente')}><ChevronRight size={18} /></button>
             </>
           )}
-          <Menu label="Opciones de Finanzas" icon={<EllipsisVertical size={18} />}>
+          <Menu label={tr('Opciones de Finanzas')} icon={<EllipsisVertical size={18} />}>
             {(close) => (
               <>
-                <MenuChoice label="Periodo de cálculo" options={[['biweekly', 'Quincenal'], ['monthly', 'Mensual']]} value={finance.period} onChange={(k) => { fin.setPeriodType(k); close() }} />
+                <MenuChoice label={tr('Periodo de cálculo')} options={[['biweekly', tr('Quincenal')], ['monthly', tr('Mensual')]]} value={finance.period} onChange={(k) => { fin.setPeriodType(k); close() }} />
                 <MenuLine />
-                <MenuItem icon={<Coins size={16} />} note={finance.currency} onClick={() => { close(); setModal({ type: 'currency' }) }}>Moneda</MenuItem>
-                <MenuItem icon={<ArrowRightLeft size={16} />} onClick={() => { close(); setModal({ type: 'rates' }) }}>Tipos de cambio</MenuItem>
+                <MenuItem icon={<Coins size={16} />} note={finance.currency} onClick={() => { close(); setModal({ type: 'currency' }) }}>{tr('Moneda')}</MenuItem>
+                <MenuItem icon={<ArrowRightLeft size={16} />} onClick={() => { close(); setModal({ type: 'rates' }) }}>{tr('Tipos de cambio')}</MenuItem>
               </>
             )}
           </Menu>
@@ -170,19 +171,19 @@ export default function FinanceView({ fin, invest, debts: debtsApi, goalsApi, go
       </div>
 
       <div>
-        <Segmented magnet compact label="Sección de finanzas" className="sm:max-w-md" options={[['summary', 'Resumen'], ['invest', 'Inversiones'], ['debts', 'Deudas'], ['history', 'Historial']]} value={view} onChange={(v) => { setRefused(''); setView(v) }} />
+        <Segmented magnet compact label={tr('Sección de finanzas')} className="sm:max-w-md" options={[['summary', tr('Resumen')], ['invest', tr('Inversiones')], ['debts', tr('Deudas')], ['history', tr('Historial')]]} value={view} onChange={(v) => { setRefused(''); setView(v) }} />
       </div>
 
       {noCurrency && (
         <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-slate-100 px-3 py-2.5 text-sm dark:bg-ink-800">
-          <span>Elige tu moneda principal para empezar. Tus totales y tu presupuesto se calculan en ella.</span>
-          <button type="button" className="text-accent hover:underline" onClick={() => setModal({ type: 'currency' })}>Elegir moneda</button>
+          <span>{tr('Elige tu moneda principal para empezar. Tus totales y tu presupuesto se calculan en ella.')}</span>
+          <button type="button" className="text-accent hover:underline" onClick={() => setModal({ type: 'currency' })}>{tr('Elegir moneda')}</button>
         </div>
       )}
 
       {refused && <p role="alert" className="rounded-lg bg-warn/10 px-3 py-2.5 text-sm text-warn">{refused}</p>}
 
-      {!own && archived && <p role="status" className="rounded-lg bg-slate-100 px-3 py-2.5 text-xs muted dark:bg-ink-800">{period.start <= archivedTo ? 'El detalle de este periodo se borró y no se puede añadir ni cambiar.' : 'Este periodo es de un año archivado: es de solo lectura y sus movimientos no se listan. Puedes reabrirlo en Estadísticas › Año.'}</p>}
+      {!own && archived && <p role="status" className="rounded-lg bg-slate-100 px-3 py-2.5 text-xs muted dark:bg-ink-800">{period.start <= archivedTo ? tr('El detalle de este periodo se borró y no se puede añadir ni cambiar.') : tr('Este periodo es de un año archivado: es de solo lectura y sus movimientos no se listan. Puedes reabrirlo en Estadísticas › Año.')}</p>}
 
       {view === 'summary' && <ChargeAlerts charges={upcomingCharges(finance, todayKey)} debts={debtAlerts(debts, finance, todayKey)} base={finance.currency} onDebts={() => setView('debts')} />}
 
@@ -198,30 +199,30 @@ export default function FinanceView({ fin, invest, debts: debtsApi, goalsApi, go
         <div className="space-y-6 lg:grid lg:grid-cols-2 lg:items-start lg:gap-8 lg:space-y-0">
           <div className="min-w-0 space-y-6">
             <div className="card px-5 py-5">
-              <p className="text-sm muted">{isCurrent ? 'Disponible actual' : 'Disponible en este periodo'}</p>
+              <p className="text-sm muted">{isCurrent ? tr('Disponible actual') : tr('Disponible en este periodo')}</p>
               <p className={`mt-1 text-3xl font-semibold tracking-tight tabular-nums sm:text-4xl ${summary.available < 0 ? 'text-danger' : ''}`}>{money(summary.available)}</p>
               <Projection summary={summary} money={money} />
-              {dueNow > 0 && <p className="mt-2 text-xs muted tabular-nums">Aparte, cuotas de deudas por pagar en este periodo: {money(dueNow)}. No se cargan solas.</p>}
+              {dueNow > 0 && <p className="mt-2 text-xs muted tabular-nums">{tr('Aparte, cuotas de deudas por pagar en este periodo: {dueNow}. No se cargan solas.', { dueNow: money(dueNow) })}</p>}
 
               <dl className="mt-5 grid grid-cols-3 gap-3 text-sm">
                 <div className="min-w-0">
-                  <dt className="text-xs muted">Ingresos fijos</dt>
+                  <dt className="text-xs muted">{tr('Ingresos fijos')}</dt>
                   <dd className="mt-0.5 truncate font-medium tabular-nums">{money(summary.fixed)}</dd>
                   <dd className="truncate text-[11px] muted lg:text-[.6875rem]">{fixedNote}</dd>
                 </div>
                 <div className="min-w-0">
-                  <dt className="text-xs muted">Extras</dt>
+                  <dt className="text-xs muted">{tr('Extras')}</dt>
                   <dd className="mt-0.5 truncate font-medium tabular-nums text-ok">+{money(summary.extraTotal)}</dd>
-                  <dd className="text-[11px] muted lg:text-[.6875rem]">{summary.extras.length} mov.</dd>
+                  <dd className="text-[11px] muted lg:text-[.6875rem]">{tr('{length} mov.', { length: summary.extras.length })}</dd>
                 </div>
                 <div className="min-w-0">
-                  <dt className="text-xs muted">Gastos</dt>
+                  <dt className="text-xs muted">{tr('Gastos')}</dt>
                   <dd className="mt-0.5 truncate font-medium tabular-nums">−{money(summary.spent)}</dd>
-                  <dd className="text-[11px] muted lg:text-[.6875rem]">{summary.expenses.length} mov.</dd>
+                  <dd className="text-[11px] muted lg:text-[.6875rem]">{tr('{length} mov.', { length: summary.expenses.length })}</dd>
                 </div>
               </dl>
               {!hasIncomes && (
-                <button onClick={() => setModal({ type: 'fixedIncome' })} className="mt-4 text-sm text-accent hover:underline">Agregar ingreso fijo</button>
+                <button onClick={() => setModal({ type: 'fixedIncome' })} className="mt-4 text-sm text-accent hover:underline">{tr('Agregar ingreso fijo')}</button>
               )}
             </div>
 
@@ -230,10 +231,10 @@ export default function FinanceView({ fin, invest, debts: debtsApi, goalsApi, go
             <div className="flex flex-wrap gap-2">
               {/* imán: data-magnet; el <span> interior se desplaza más */}
               <button data-magnet onClick={() => setModal({ type: 'expense' })} className="flex items-center gap-1.5 rounded-lg btn-primary px-3 py-2 text-sm font-medium">
-                <span className="flex items-center gap-1.5"><Minus size={16} strokeWidth={2.5} />Gasto</span>
+                <span className="flex items-center gap-1.5"><Minus size={16} strokeWidth={2.5} />{tr('Gasto')}</span>
               </button>
               <button data-magnet onClick={() => setModal({ type: 'extra' })} className="flex items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium hover:bg-slate-100 dark:border-ink-600 dark:hover:bg-ink-800">
-                <span className="flex items-center gap-1.5"><Plus size={16} strokeWidth={2.5} />Ingreso extra</span>
+                <span className="flex items-center gap-1.5"><Plus size={16} strokeWidth={2.5} />{tr('Ingreso extra')}</span>
               </button>
             </div>
 
@@ -274,15 +275,15 @@ export default function FinanceView({ fin, invest, debts: debtsApi, goalsApi, go
             />
 
             <div className="space-y-3">
-              <h2 className="section-title">Gastos del periodo</h2>
-              <MovementList rows={expenseRows} currency={finance.currency} investments={investments} debts={debts.items} goals={goals.items} onEdit={openEdit} onDelete={askDelete} empty={allArchived ? 'Archivado.' : 'Aún sin gastos en este periodo. Anotar cada uno es el primer paso para decidir a dónde va tu dinero.'} />
-              <CurrencyBreakdown title="Gastos" list={summary.expenses} base={finance.currency} />
+              <h2 className="section-title">{tr('Gastos del periodo')}</h2>
+              <MovementList rows={expenseRows} currency={finance.currency} investments={investments} debts={debts.items} goals={goals.items} onEdit={openEdit} onDelete={askDelete} empty={allArchived ? tr('Archivado.') : tr('Aún sin gastos en este periodo. Anotar cada uno es el primer paso para decidir a dónde va tu dinero.')} />
+              <CurrencyBreakdown title={tr('Gastos')} list={summary.expenses} base={finance.currency} />
             </div>
 
             <div className="space-y-3">
-              <h2 className="section-title">Ingresos del periodo</h2>
-              <MovementList rows={incomeRows} currency={finance.currency} investments={investments} onEdit={openEdit} onDelete={askDelete} empty={allArchived ? 'Archivado.' : 'Aún sin ingresos en este periodo. Los fijos se abonan solos en su día; los extra, cuando los registres.'} />
-              <CurrencyBreakdown title="Ingresos" list={[...summary.extras, ...summary.incomes]} base={finance.currency} />
+              <h2 className="section-title">{tr('Ingresos del periodo')}</h2>
+              <MovementList rows={incomeRows} currency={finance.currency} investments={investments} onEdit={openEdit} onDelete={askDelete} empty={allArchived ? tr('Archivado.') : tr('Aún sin ingresos en este periodo. Los fijos se abonan solos en su día; los extra, cuando los registres.')} />
+              <CurrencyBreakdown title={tr('Ingresos')} list={[...summary.extras, ...summary.incomes]} base={finance.currency} />
             </div>
           </div>
         </div>

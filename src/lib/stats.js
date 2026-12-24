@@ -41,6 +41,7 @@ import { startOf } from './timeline.js'
 import { closingAdvice, validateAdvice } from './plans.js'
 
 export * from './periods.js'
+import { tr } from './i18n.js'
 export const MAX_CLOSINGS = 120
 export const MAX_ITEMS = 30 // actividades guardadas por cierre
 export const PENDING_MONTHS = 12 // hasta cuántos periodos atrás se ofrece cerrar
@@ -192,14 +193,14 @@ export function monthStats(habits, completions, stats, today, archive = [], slip
 
 // Cierra un mes, o lo recalcula si ya lo estaba y force es true. -> stats nuevo, o lanza Error legible.
 export function closeMonth(stats, { habits, completions, today, archive = [], slips = {}, goals, purged }, month, { force = false, now = Date.now() } = {}) {
-  if (!isMonth(month)) throw new Error('Ese mes no es válido.')
+  if (!isMonth(month)) throw new Error(tr('Ese mes no es válido.'))
   const old = stats.closings[month]
   const p = periodOf(month, stats)
-  if (old && !force) throw new Error(`${cap(monthName(month))} ya está cerrado con ${old.pct} %.`)
-  if (p.end >= today) throw new Error(`El periodo de ${monthName(month)} termina el ${dayText(p.end)}: se puede cerrar desde el ${dayText(shiftDay(p.end, 1))}.`)
-  if (purged && p.start <= purged.to) throw new Error(`El detalle de ${monthName(month)} se borró: ${old ? 'su cierre ya no se puede recalcular' : 'ya no se puede cerrar'}.`)
+  if (old && !force) throw new Error(tr('{month} ya está cerrado con {pct} %.', { month: cap(monthName(month)), pct: old.pct }))
+  if (p.end >= today) throw new Error(tr('El periodo de {month} termina el {end}: se puede cerrar desde el {end2}.', { month: monthName(month), end: dayText(p.end), end2: dayText(shiftDay(p.end, 1)) }))
+  if (purged && p.start <= purged.to) throw new Error(old ? tr('El detalle de {month} se borró: su cierre ya no se puede recalcular.', { month: monthName(month) }) : tr('El detalle de {month} se borró: ya no se puede cerrar.', { month: monthName(month) }))
   const s = periodStats(habits, completions, p, today, archive, slips, { goals, purged })
-  if (s.pct == null) throw new Error(`No hubo nada programado en ${monthName(month)}: ${old ? 'se conserva el cierre que tenías' : 'queda sin nota'}.`)
+  if (s.pct == null) throw new Error(old ? tr('No hubo nada programado en {month}: se conserva el cierre que tenías.', { month: monthName(month) }) : tr('No hubo nada programado en {month}: queda sin nota.', { month: monthName(month) }))
   const run = streaks(habits, completions, p.end, today, archive, failedDays(habits, slips, (d) => periodAt(d, stats), p.end, archive), purged)
   const closing = {
     month, start: p.start, end: p.end, pct: s.pct, range: rangeOf(s.pct).id, done: s.done, total: s.total, streak: run.current, best: run.best,
@@ -212,7 +213,7 @@ export function closeMonth(stats, { habits, completions, today, archive = [], sl
 }
 
 export function setClosingDay(stats, day, now = Date.now()) {
-  if (!isClosingDay(day)) throw new Error('El día de cierre va del 1 al 28, o el último día del mes.')
+  if (!isClosingDay(day)) throw new Error(tr('El día de cierre va del 1 al 28, o el último día del mes.'))
   return day === stats.closingDay ? stats : { ...stats, closingDay: day, closingDayAt: now }
 }
 
@@ -257,7 +258,7 @@ function validateClosing(month, c) {
 // Lanza Error si no es un objeto; lo que no valga se descarta sin perder el resto. undefined: sin datos.
 export function validateStats(raw) {
   if (raw === undefined || raw === null) return defaultStats()
-  if (typeof raw !== 'object' || Array.isArray(raw)) throw new Error('Las estadísticas no tienen un formato válido.')
+  if (typeof raw !== 'object' || Array.isArray(raw)) throw new Error(tr('Las estadísticas no tienen un formato válido.'))
   const list = (x, validate) => {
     const src = x && typeof x === 'object' && !Array.isArray(x) ? x : {}
     return Object.fromEntries(Object.keys(src).sort().map((m) => [m, validate(m, src[m])]).filter(([, c]) => c).slice(-MAX_CLOSINGS))

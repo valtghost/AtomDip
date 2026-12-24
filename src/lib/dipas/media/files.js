@@ -4,6 +4,7 @@
 // Formatos y límites (https://aistudio.google.com/docs/audio.md y /docs/image-understanding.md, diciembre de 2026):
 // inlineData admite 20 MB por petición, audio/webm, ogg y wav (audio/mp4 no figura) e image/png, jpeg, webp. Los topes
 // de aquí son mucho menores y coinciden con los del proxy (proxy/rules.js; lo comprueba tests/media.test.js).
+import { tr } from '../../i18n.js'
 
 export const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp'] // lo que se puede elegir
 export const MAX_IMAGE_FILE = 5 * 1024 * 1024
@@ -28,10 +29,10 @@ export function sniffImage(b) {
 }
 
 export async function checkImage(file) {
-  if (!file || !file.size) throw new MediaError('Ese archivo está vacío.')
-  if (!IMAGE_TYPES.includes(baseType(file.type))) throw new MediaError('Solo acepto imágenes PNG, JPG o WebP.')
-  if (file.size > MAX_IMAGE_FILE) throw new MediaError('La imagen pasa de 5 MB. Recórtala o hazle una captura.')
-  if (!IMAGE_TYPES.includes(sniffImage(new Uint8Array(await file.slice(0, 16).arrayBuffer())))) throw new MediaError('Ese archivo no es una imagen PNG, JPG o WebP válida.')
+  if (!file || !file.size) throw new MediaError(tr('Ese archivo está vacío.'))
+  if (!IMAGE_TYPES.includes(baseType(file.type))) throw new MediaError(tr('Solo acepto imágenes PNG, JPG o WebP.'))
+  if (file.size > MAX_IMAGE_FILE) throw new MediaError(tr('La imagen pasa de 5 MB. Recórtala o hazle una captura.'))
+  if (!IMAGE_TYPES.includes(sniffImage(new Uint8Array(await file.slice(0, 16).arrayBuffer())))) throw new MediaError(tr('Ese archivo no es una imagen PNG, JPG o WebP válida.'))
 }
 
 // Medidas finales: nunca se agranda.
@@ -47,7 +48,7 @@ export async function shrinkImage(file) {
   try {
     bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' })
   } catch {
-    throw new MediaError('No pude abrir esa imagen. Prueba con otra o con una captura.')
+    throw new MediaError(tr('No pude abrir esa imagen. Prueba con otra o con una captura.'))
   }
   try {
     // 2048 px: letra pequeña legible. Si aún pesa demasiado, se baja un escalón; al final vale lo último que quepa.
@@ -72,15 +73,15 @@ export async function shrinkImage(file) {
   } finally {
     bitmap.close()
   }
-  throw new MediaError('No pude preparar esa imagen. Prueba con otra o con una captura.')
+  throw new MediaError(tr('No pude preparar esa imagen. Prueba con otra o con una captura.'))
 }
 
 // Blob -> parte canónica { mimeType, data } en base64, con el último control antes de enviar.
 export async function toInline(blob, types) {
   const mimeType = baseType(blob?.type)
-  if (!types.includes(mimeType)) throw new MediaError('Formato no admitido.')
-  if (!blob.size) throw new MediaError('El archivo está vacío.')
-  if (blob.size > MAX_MEDIA_BYTES) throw new MediaError('El archivo es demasiado grande.')
+  if (!types.includes(mimeType)) throw new MediaError(tr('Formato no admitido.'))
+  if (!blob.size) throw new MediaError(tr('El archivo está vacío.'))
+  if (blob.size > MAX_MEDIA_BYTES) throw new MediaError(tr('El archivo es demasiado grande.'))
   const bytes = new Uint8Array(await blob.arrayBuffer())
   let bin = ''
   for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000))

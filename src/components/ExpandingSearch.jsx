@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { Search } from 'lucide-react'
+import { tr } from '../lib/i18n.js'
 
 // ---------- búsqueda expandible ----------
 // Cerrado: un botón con la lupa. Al pulsarlo (o con Ctrl/⌘+K) el campo se desenrolla hacia la
@@ -10,7 +11,7 @@ import { Search } from 'lucide-react'
 // está desvaneciendo) y sin un modal abierto. Estilos y tiempos: sección "búsqueda" de index.css.
 const isMac = () => /Mac|iPhone|iPad|iPod/i.test(navigator.userAgentData?.platform || navigator.platform || navigator.userAgent)
 
-export default function ExpandingSearch({ value, onChange, placeholder = 'Buscar movimientos', label = 'Buscar movimientos', className = '' }) {
+export default function ExpandingSearch({ value, onChange, placeholder = tr('Buscar movimientos'), label = tr('Buscar movimientos'), className = '' }) {
   const [open, setOpen] = useState(() => value !== '')
   const wrap = useRef(null)
   const input = useRef(null)
@@ -75,7 +76,7 @@ export default function ExpandingSearch({ value, onChange, placeholder = 'Buscar
         aria-expanded={open}
         aria-controls={id}
         aria-keyshortcuts={mac ? 'Meta+K' : 'Control+K'}
-        title={`${label} (${mac ? '⌘K' : 'Ctrl K'})`}
+        title={mac ? `${label} (⌘K)` : tr('{label} (Ctrl K)', { label })}
         className="xsearch-toggle rounded-lg hover:bg-slate-100 dark:hover:bg-ink-700"
       />
       {/* la lupa va después del botón para que su fondo al pasar el cursor no la tape */}

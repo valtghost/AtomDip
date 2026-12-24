@@ -4,6 +4,7 @@ import { linkBtn, plainBtn } from '../cloud/status.js'
 import { SUBTYPES } from '../../lib/marks.js'
 import { fmtShort, fromKey } from '../../lib/dates.js'
 import { purchaseId } from '../../lib/investments.js'
+import { tr } from '../../lib/i18n.js'
 
 // Las que se pueden elegir: las abiertas y la que ya estaba vinculada (aunque se haya cumplido, terminado o eliminado).
 const choices = (list, open, linkedId, gone) => {
@@ -18,40 +19,40 @@ const choices = (list, open, linkedId, gone) => {
 export default function SavingLink({ value, onChange, linked, date, goals, investments, expenses, error, onAdd, box }) {
   const { subtype, goalId, investmentId } = value
   const saving = goals.filter((g) => g.type === 'saving')
-  const goalOptions = choices(saving, (g) => g.state === 'open', linked?.goalId || goalId, 'Meta eliminada')
-  const investOptions = choices(investments, (i) => i.status === 'active', linked?.investmentId || investmentId, 'Inversión eliminada')
+  const goalOptions = choices(saving, (g) => g.state === 'open', linked?.goalId || goalId, tr('Meta eliminada'))
+  const investOptions = choices(investments, (i) => i.status === 'active', linked?.investmentId || investmentId, tr('Inversión eliminada'))
   const goal = saving.find((g) => g.id === goalId)
   const early = goal && date && date < goal.createdAt
   const twin = investmentId && linked?.id !== purchaseId(investmentId) && expenses.some((x) => x.id === purchaseId(investmentId))
   return (
-    <div ref={box} tabIndex={-1} role="group" aria-label="Ahorro o inversión" className="fade-up space-y-3 rounded-xl border border-slate-200 p-3 outline-none dark:border-ink-700">
+    <div ref={box} tabIndex={-1} role="group" aria-label={tr('Ahorro o inversión')} className="fade-up space-y-3 rounded-xl border border-slate-200 p-3 outline-none dark:border-ink-700">
       <div className="space-y-1.5">
-        <Segmented label="Qué es" options={SUBTYPES} value={subtype} onChange={(v) => onChange({ subtype: v })} />
+        <Segmented label={tr('Qué es')} options={SUBTYPES} value={subtype} onChange={(v) => onChange({ subtype: v })} />
         {error && <p className="text-xs text-danger" role="alert">{error}</p>}
       </div>
       {subtype === 'savings' && (
         <div key="savings" className="fade-up">
           {goalOptions.length ? (
             <div className="space-y-1.5">
-              <Field label="Meta de ahorro (opcional)" hint={early ? `Esa meta empezó el ${fmtShort(fromKey(goal.createdAt))}: un gasto anterior no le suma.` : goalId ? 'Suma solo a esta meta.' : 'Sin elegir, suma a las metas que coincidan, como siempre.'}>
-                <Select value={goalId} onChange={(v) => onChange({ goalId: v })} options={[['', 'Sin meta concreta'], ...goalOptions]} />
+              <Field label={tr('Meta de ahorro (opcional)')} hint={early ? tr('Esa meta empezó el {createdAt}: un gasto anterior no le suma.', { createdAt: fmtShort(fromKey(goal.createdAt)) }) : goalId ? tr('Suma solo a esta meta.') : tr('Sin elegir, suma a las metas que coincidan, como siempre.')}>
+                <Select value={goalId} onChange={(v) => onChange({ goalId: v })} options={[['', tr('Sin meta concreta')], ...goalOptions]} />
               </Field>
-              <button type="button" className={`${linkBtn} min-h-9`} onClick={() => onAdd('goal')}>Añadir otra meta</button>
+              <button type="button" className={`${linkBtn} min-h-9`} onClick={() => onAdd('goal')}>{tr('Añadir otra meta')}</button>
             </div>
-          ) : <Empty text="Aún no tienes metas de ahorro abiertas. Puedes guardar sin una." action="Añadir meta" onClick={() => onAdd('goal')} />}
+          ) : <Empty text={tr('Aún no tienes metas de ahorro abiertas. Puedes guardar sin una.')} action={tr('Añadir meta')} onClick={() => onAdd('goal')} />}
         </div>
       )}
       {subtype === 'investment' && (
         <div key="investment" className="fade-up">
           {investOptions.length ? (
             <div className="space-y-1.5">
-              <Field label="Inversión (opcional)" hint="Solo las relaciona: su costo, cantidad y ganancia no cambian.">
-                <Select value={investmentId} onChange={(v) => onChange({ investmentId: v })} options={[['', 'Sin inversión concreta'], ...investOptions]} />
+              <Field label={tr('Inversión (opcional)')} hint={tr('Solo las relaciona: su costo, cantidad y ganancia no cambian.')}>
+                <Select value={investmentId} onChange={(v) => onChange({ investmentId: v })} options={[['', tr('Sin inversión concreta')], ...investOptions]} />
               </Field>
-              {twin && <p className="text-xs text-warn" role="status">La compra de esa inversión ya está registrada como gasto. Guarda este solo si es otro aporte.</p>}
-              <button type="button" className={`${linkBtn} min-h-9`} onClick={() => onAdd('investment')}>Añadir otra inversión</button>
+              {twin && <p className="text-xs text-warn" role="status">{tr('La compra de esa inversión ya está registrada como gasto. Guarda este solo si es otro aporte.')}</p>}
+              <button type="button" className={`${linkBtn} min-h-9`} onClick={() => onAdd('investment')}>{tr('Añadir otra inversión')}</button>
             </div>
-          ) : <Empty text="Aún no tienes inversiones activas. Puedes guardar sin una." action="Añadir inversión" onClick={() => onAdd('investment')} />}
+          ) : <Empty text={tr('Aún no tienes inversiones activas. Puedes guardar sin una.')} action={tr('Añadir inversión')} onClick={() => onAdd('investment')} />}
         </div>
       )}
     </div>

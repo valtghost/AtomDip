@@ -6,6 +6,7 @@ import { blockOf, expenseTitle, formatMoney } from '../../lib/finance.js'
 import { fmtShort, fromKey } from '../../lib/dates.js'
 import { Original } from './MoneyFields.jsx'
 import { settlementId } from '../../lib/investments.js'
+import { tr } from '../../lib/i18n.js'
 
 // Lista de movimientos. Cada elemento: { kind: 'expense'|'extra'|'income', item }.
 // Los generados por una regla recurrente (item.ruleId) llevan la etiqueta "Automático".
@@ -22,12 +23,12 @@ export default function MovementList({ rows, currency, investments = [], debts =
 function Row({ kind, item, index, currency, investment, debt, goal, onEdit, onDelete }) {
   const isIncome = kind === 'income'
   const isExtra = kind === 'extra' || isIncome
-  const kindLabel = isIncome ? 'Ingreso fijo' : 'Ingreso extra'
+  const kindLabel = isIncome ? tr('Ingreso fijo') : tr('Ingreso extra')
   const title = isExtra ? item.description || kindLabel : expenseTitle(item)
-  const link = investment && `${item.id === settlementId(investment.id) ? 'Venta' : 'Retorno'} de «${investment.name}»`
+  const link = investment && (item.id === settlementId(investment.id) ? tr('Venta de «{name}»', { name: investment.name }) : tr('Retorno de «{name}»', { name: investment.name }))
   // En Ahorro / Inversión, con subtipo se dice cuál de los dos fue y para qué; el punto de color es el del bloque.
-  const block = item.subtype === 'investment' ? `Inversión${investment ? ` en «${investment.name}»` : ''}` : item.subtype === 'savings' ? `Ahorro${goal ? ` para «${goal.title}»` : ''}` : blockOf(item.block).label
-  const meta = [...(isExtra ? [link || kindLabel] : [block, debt ? `Abono a «${debt.name}»` : item.description && item.tag]), fmtShort(fromKey(item.date))].filter(Boolean).join(' · ')
+  const block = item.subtype === 'investment' ? (investment ? tr('Inversión en «{name}»', { name: investment.name }) : tr('Inversión')) : item.subtype === 'savings' ? (goal ? tr('Ahorro para «{title}»', { title: goal.title }) : tr('Ahorro')) : blockOf(item.block).label
+  const meta = [...(isExtra ? [link || kindLabel] : [block, debt ? tr('Abono a «{name}»', { name: debt.name }) : item.description && item.tag]), fmtShort(fromKey(item.date))].filter(Boolean).join(' · ')
   const menu = useRowMenu(title)
   return (
     <li data-fin-id={item.id} className="fade-up" style={{ animationDelay: `${Math.min(index, 10) * 25}ms` }}>
@@ -49,10 +50,10 @@ function Row({ kind, item, index, currency, investment, debt, goal, onEdit, onDe
       </div>
       {menu.open && (
         <div id={menu.id} className="flex items-center gap-1 px-2 pb-2">
-          <button type="button" className={rowAction} onClick={() => onEdit(kind, item)} aria-label={`Editar ${title}`}><Pencil size={14} />Editar</button>
-          <HoldToDeleteButton className="icon-btn ml-auto h-9 w-9 hover:!text-danger" onConfirm={() => onDelete(kind, item)} label={`Eliminar ${title}`}
-            hint={item.ruleId ? 'Mantén pulsado para eliminar (automático: no se volverá a generar)' : undefined}
-            confirmText={`¿Eliminar "${title}" (${formatMoney(item.amount, currency)})?${item.ruleId ? '\nEs un movimiento automático: no se volverá a generar.' : ''}`} />
+          <button type="button" className={rowAction} onClick={() => onEdit(kind, item)} aria-label={tr('Editar {title}', { title })}><Pencil size={14} />{tr('Editar')}</button>
+          <HoldToDeleteButton className="icon-btn ml-auto h-9 w-9 hover:!text-danger" onConfirm={() => onDelete(kind, item)} label={tr('Eliminar {title}', { title })}
+            hint={item.ruleId ? tr('Mantén pulsado para eliminar (automático: no se volverá a generar)') : undefined}
+            confirmText={item.ruleId ? tr('¿Eliminar "{title}" ({amount})?\nEs un movimiento automático: no se volverá a generar.', { title, amount: formatMoney(item.amount, currency) }) : tr('¿Eliminar "{title}" ({amount})?', { title, amount: formatMoney(item.amount, currency) })} />
         </div>
       )}
     </li>

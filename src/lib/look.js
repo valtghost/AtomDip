@@ -1,6 +1,7 @@
 // Apariencia: base (oscura o clara), familia (Neón o Sin neón) y tema. Los tonos de la app viven en index.css
 // (.dark, [data-theme], [data-neon]); aquí van los de la vista previa y los de la barra del navegador
 // (tests/theme.test.js comprueba que coincidan).
+import { tr } from './i18n.js'
 export const LOOK_KEY = 'atomdip:look' // { baseMode, neonMode, themeId, at, baseAt }
 export const OLD_BASE_KEY = 'atomdip:theme' // 'light' | 'dark': donde estaba el modo claro antes. Solo se lee para migrar.
 export const DEFAULT_THEME = 'cyber-cyan'
@@ -8,14 +9,14 @@ const p = (bg, card, text, accent, ok, danger) => ({ bg, card, text, accent, ok,
 const day = (bg, accent, ok, danger) => p(bg, '#FFFFFF', '#1E293B', accent, ok, danger)
 // El orden dentro de cada familia importa: al cambiar de familia se pasa al tema del mismo puesto.
 export const THEMES = {
-  'cyber-cyan': { name: 'Ciber Cian', neon: 'on', dark: p('#07090F', '#0F1420', '#F0F4FF', '#00F0FF', '#00FFC8', '#FF2E63'), light: day('#F8FAFC', '#0C6B85', '#046C4E', '#BE123C'), dipas: ['#9D4EDD', '#00F0FF'] },
-  'violet-pulse': { name: 'Pulso Violeta', neon: 'on', dark: p('#0C0714', '#160D26', '#F3EEFF', '#BC13FE', '#00F0FF', '#FF2E97'), light: day('#F9F5FE', '#8A12BE', '#0C6B85', '#B80F5B'), dipas: ['#BC13FE', '#8E5DFF'] },
-  synthwave: { name: 'Noche Synthwave', neon: 'on', dark: p('#12081F', '#1D1030', '#F8F0FF', '#FF6A00', '#B620E0', '#FF2E63'), light: day('#FEF7F1', '#A84300', '#8A16AB', '#BE123C'), dipas: ['#FF6A00', '#B620E0'] },
-  'laser-green': { name: 'Verde Láser', neon: 'on', dark: p('#0B0B0B', '#141714', '#ECFDF5', '#39FF14', '#00FFC8', '#FF5F1F'), light: day('#F4FAF2', '#176B0B', '#0A6A5D', '#AD3805'), dipas: ['#39FF14', '#00FFC8'] },
-  'jade-obsidian': { name: 'Jade Obsidiana', neon: 'off', dark: p('#0A0D0C', '#121816', '#E8F0EC', '#10B981', '#34D399', '#E63946'), light: day('#F2F8F5', '#06694A', '#28702F', '#B92532'), dipas: ['#34D399', '#10B981'] },
-  'slate-amber': { name: 'Pizarra Ámbar', neon: 'off', dark: p('#0F1115', '#171B22', '#ECEEF2', '#E09F3E', '#52B788', '#D64045'), light: day('#FAF7F1', '#8A5300', '#2A6B4A', '#B02A30'), dipas: ['#E8B260', '#D08C2B'] },
-  'nordic-steel': { name: 'Acero Nórdico', neon: 'off', dark: p('#0D1117', '#161D26', '#E6EDF3', '#58A6FF', '#3FB950', '#F85149'), light: day('#F1F5FA', '#0B5CAD', '#1A6E2E', '#B8231C'), dipas: ['#79B8FF', '#4A94EA'] },
-  'charcoal-crimson': { name: 'Carbón Carmesí', neon: 'off', dark: p('#110C0E', '#1B1316', '#F3EAEC', '#D9777F', '#84A98C', '#C1121F'), light: day('#FBF5F6', '#8F4453', '#456B4C', '#C1121F'), dipas: ['#E3939A', '#C96A73'] },
+  'cyber-cyan': { get name() { return tr('Ciber Cian') }, neon: 'on', dark: p('#07090F', '#0F1420', '#F0F4FF', '#00F0FF', '#00FFC8', '#FF2E63'), light: day('#F8FAFC', '#0C6B85', '#046C4E', '#BE123C'), dipas: ['#9D4EDD', '#00F0FF'] },
+  'violet-pulse': { get name() { return tr('Pulso Violeta') }, neon: 'on', dark: p('#0C0714', '#160D26', '#F3EEFF', '#BC13FE', '#00F0FF', '#FF2E97'), light: day('#F9F5FE', '#8A12BE', '#0C6B85', '#B80F5B'), dipas: ['#BC13FE', '#8E5DFF'] },
+  synthwave: { get name() { return tr('Noche Synthwave') }, neon: 'on', dark: p('#12081F', '#1D1030', '#F8F0FF', '#FF6A00', '#B620E0', '#FF2E63'), light: day('#FEF7F1', '#A84300', '#8A16AB', '#BE123C'), dipas: ['#FF6A00', '#B620E0'] },
+  'laser-green': { get name() { return tr('Verde Láser') }, neon: 'on', dark: p('#0B0B0B', '#141714', '#ECFDF5', '#39FF14', '#00FFC8', '#FF5F1F'), light: day('#F4FAF2', '#176B0B', '#0A6A5D', '#AD3805'), dipas: ['#39FF14', '#00FFC8'] },
+  'jade-obsidian': { get name() { return tr('Jade Obsidiana') }, neon: 'off', dark: p('#0A0D0C', '#121816', '#E8F0EC', '#10B981', '#34D399', '#E63946'), light: day('#F2F8F5', '#06694A', '#28702F', '#B92532'), dipas: ['#34D399', '#10B981'] },
+  'slate-amber': { get name() { return tr('Pizarra Ámbar') }, neon: 'off', dark: p('#0F1115', '#171B22', '#ECEEF2', '#E09F3E', '#52B788', '#D64045'), light: day('#FAF7F1', '#8A5300', '#2A6B4A', '#B02A30'), dipas: ['#E8B260', '#D08C2B'] },
+  'nordic-steel': { get name() { return tr('Acero Nórdico') }, neon: 'off', dark: p('#0D1117', '#161D26', '#E6EDF3', '#58A6FF', '#3FB950', '#F85149'), light: day('#F1F5FA', '#0B5CAD', '#1A6E2E', '#B8231C'), dipas: ['#79B8FF', '#4A94EA'] },
+  'charcoal-crimson': { get name() { return tr('Carbón Carmesí') }, neon: 'off', dark: p('#110C0E', '#1B1316', '#F3EAEC', '#D9777F', '#84A98C', '#C1121F'), light: day('#FBF5F6', '#8F4453', '#456B4C', '#C1121F'), dipas: ['#E3939A', '#C96A73'] },
 }
 export const family = (neonMode) => Object.keys(THEMES).filter((id) => THEMES[id].neon === neonMode)
 // El tema de esa familia que ocupa el mismo puesto que `id` en la suya.

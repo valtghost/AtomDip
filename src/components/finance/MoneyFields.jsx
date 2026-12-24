@@ -4,6 +4,7 @@ import Select from '../Select.jsx'
 import { CURRENCIES, centsToInput, formatMoney, parseAmount } from '../../lib/finance.js'
 import { byCurrency, convert, fxError, MAIN_CURRENCIES, moneyOf, parseRate, rateText, suggestRate } from '../../lib/fx.js'
 import { fmtShort, fromKey } from '../../lib/dates.js'
+import { tr } from '../../lib/i18n.js'
 
 export const moneyLabel = (cents, code) => `${formatMoney(cents, code)} ${code}`
 
@@ -20,9 +21,9 @@ export function useMoneyInput(item, finance, prev) {
   const baseCents = foreign ? convert(cents, rateValue) : cents
 
   const errors = (example) => {
-    if (cents == null || cents <= 0) return { amount: `Escribe un monto mayor a 0 (ej. ${example}).` }
+    if (cents == null || cents <= 0) return { amount: tr('Escribe un monto mayor a 0 (ej. {example}).', { example }) }
     if (!foreign) return {}
-    if (rateValue == null) return { rate: rate.trim() ? 'No se entiende ese tipo de cambio. Usa un solo separador decimal (ej. 3.75).' : `Escribe el tipo de cambio: cuántos ${base} es 1 ${currency}.` }
+    if (rateValue == null) return { rate: rate.trim() ? tr('No se entiende ese tipo de cambio. Usa un solo separador decimal (ej. 3.75).') : tr('Escribe el tipo de cambio: cuántos {base} es 1 {currency}.', { base, currency }) }
     const e = fxError({ amount: cents, currency, rate: rateValue }, base)
     return e ? { rate: e } : {}
   }
@@ -46,7 +47,7 @@ export function useMoneyInput(item, finance, prev) {
 }
 
 // rateNote: de dónde salió el tipo propuesto, si no lo escribió el usuario.
-export function MoneyFields({ money, finance, errors, clear, autoFocus, rateNote = '', example = '0.00', amountClass = '', label = 'Monto', hint }) {
+export function MoneyFields({ money, finance, errors, clear, autoFocus, rateNote = '', example = '0.00', amountClass = '', label = tr('Monto'), hint }) {
   const { base, currency, foreign, baseCents } = money
   const codes = [...new Set([base, ...MAIN_CURRENCIES, ...CURRENCIES, currency])]
   const last = foreign ? suggestRate(finance, currency) : null
@@ -57,22 +58,21 @@ export function MoneyFields({ money, finance, errors, clear, autoFocus, rateNote
           <input autoFocus={autoFocus} inputMode="decimal" className={`${fieldCls} tabular-nums ${amountClass}`} value={money.amount} placeholder={example}
             aria-invalid={!!errors.amount} onChange={(e) => { money.setAmount(e.target.value); clear('amount') }} />
         </Field>
-        <Field label="Moneda">
+        <Field label={tr('Moneda')}>
           <Select value={currency} onChange={(c) => { money.changeCurrency(c); clear('rate') }} options={codes.map((c) => [c, c])} />
         </Field>
       </div>
       {foreign && (
         <div className="space-y-1.5">
-          <Field label={`Tipo de cambio: ${base} por 1 ${currency}`} error={errors.rate}>
-            <input inputMode="decimal" className={`${fieldCls} tabular-nums`} value={money.rate} placeholder="Ej. 3.75" aria-invalid={!!errors.rate}
+          <Field label={tr('Tipo de cambio: {base} por 1 {currency}', { base, currency })} error={errors.rate}>
+            <input inputMode="decimal" className={`${fieldCls} tabular-nums`} value={money.rate} placeholder={tr('Ej. 3.75')} aria-invalid={!!errors.rate}
               onChange={(e) => { money.setRate(e.target.value); clear('rate') }} />
           </Field>
           {last && (
-            <button type="button" className="min-h-9 text-left text-xs text-accent hover:underline" onClick={() => { money.setRate(rateText(last.rate)); clear('rate') }}>
-              Usar {rateText(last.rate)}, {last.source === 'reference' ? 'tu tipo de referencia' : `el último que usaste (${fmtShort(fromKey(last.date))} ${last.date.slice(0, 4)})`}
+            <button type="button" className="min-h-9 text-left text-xs text-accent hover:underline" onClick={() => { money.setRate(rateText(last.rate)); clear('rate') }}>{last.source === 'reference' ? tr('Usar {rate}, tu tipo de referencia', { rate: rateText(last.rate) }) : tr('Usar {rate}, el último que usaste ({date} {date2})', { rate: rateText(last.rate), date: fmtShort(fromKey(last.date)), date2: last.date.slice(0, 4) })}
             </button>
           )}
-          <p className="text-xs muted" aria-live="polite">{baseCents ? `Equivale a ${formatMoney(baseCents, base)}. Ese valor queda fijo en esta operación.` : rateNote ? '' : 'El tipo lo escribes tú: la app no lo busca.'}</p>
+          <p className="text-xs muted" aria-live="polite">{baseCents ? tr('Equivale a {baseCents}. Ese valor queda fijo en esta operación.', { baseCents: formatMoney(baseCents, base) }) : rateNote ? '' : tr('El tipo lo escribes tú: la app no lo busca.')}</p>
           {rateNote && <p className="text-xs muted" aria-live="polite">{rateNote}</p>}
         </div>
       )}
@@ -84,7 +84,7 @@ export function MoneyFields({ money, finance, errors, clear, autoFocus, rateNote
 export function Original({ x, base, className = '' }) {
   if (!x.fx) return null
   const m = moneyOf(x, base)
-  return <span className={`block text-[11px] font-normal muted lg:text-[.6875rem] ${className}`}>{moneyLabel(m.amount, m.currency)}{m.est && <span className="text-warn"> · por confirmar</span>}</span>
+  return <span className={`block text-[11px] font-normal muted lg:text-[.6875rem] ${className}`}>{moneyLabel(m.amount, m.currency)}{m.est && <span className="text-warn">{' '}{tr('· por confirmar')}</span>}</span>
 }
 
 // Total de una lista repartido por la moneda original. Sin operaciones en otra moneda, nada.
@@ -93,7 +93,7 @@ export function CurrencyBreakdown({ title, list, base }) {
   if (!by.some((c) => c.currency !== base)) return null
   return (
     <div className="space-y-0.5 text-xs tabular-nums">
-      <p className="font-medium">{title} por moneda original</p>
+      <p className="font-medium">{tr('{title} por moneda original', { title })}</p>
       {by.map((c) => (
         <p key={c.currency} className="flex flex-wrap justify-between gap-x-3 muted">
           <span>{c.currency === base ? formatMoney(c.amount, base) : moneyLabel(c.amount, c.currency)}</span>

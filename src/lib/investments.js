@@ -23,10 +23,11 @@ import { convert, fxError, isRate, isValidCurrency, lastRate, MAX_CENTS, RATE_SC
 import { uid } from './habits.js'
 import { isLink } from './marks.js'
 import { mergeById } from './merge.js'
+import { m, opts, tr } from './i18n.js'
 
-export const ASSET_TYPES = [['crypto', 'Cripto'], ['gold', 'Oro y metales'], ['equity', 'Acciones y ETF'], ['custom', 'Mercadería o proyecto propio']]
-export const METALS = [['XAU', 'Oro'], ['XAG', 'Plata'], ['XPT', 'Platino'], ['XPD', 'Paladio']]
-export const UNITS = [['oz', 'Onzas troy'], ['g', 'Gramos']] // solo metales, siempre de metal fino
+export const ASSET_TYPES = opts([['crypto', m('Cripto')], ['gold', m('Oro y metales')], ['equity', m('Acciones y ETF')], ['custom', m('Mercadería o proyecto propio')]])
+export const METALS = opts([['XAU', m('Oro')], ['XAG', m('Plata')], ['XPT', m('Platino')], ['XPD', m('Paladio')]])
+export const UNITS = opts([['oz', m('Onzas troy')], ['g', m('Gramos')]]) // solo metales, siempre de metal fino
 export const MAX_NAME = 60
 export const MAX_INVESTMENTS = 200
 const MAX_ITEMS = 1000 // al leer
@@ -90,7 +91,7 @@ function validateInvestment(x) {
 // Lanza Error si no es un objeto; lo que no valga se descarta.
 export function validateInvestments(raw) {
   if (raw === undefined || raw === null) return defaultInvestments()
-  if (typeof raw !== 'object' || Array.isArray(raw) || (raw.items != null && !Array.isArray(raw.items))) throw new Error('Las inversiones no tienen un formato válido.')
+  if (typeof raw !== 'object' || Array.isArray(raw) || (raw.items != null && !Array.isArray(raw.items))) throw new Error(tr('Las inversiones no tienen un formato válido.'))
   const by = new Map()
   for (const x of raw.items || []) { const v = validateInvestment(x); if (v && !by.has(v.id)) by.set(v.id, v) }
   return { items: [...by.values()].sort((a, b) => (a.buyDate !== b.buyDate ? (a.buyDate < b.buyDate ? -1 : 1) : a.id < b.id ? -1 : 1)).slice(-MAX_ITEMS) }
@@ -126,13 +127,13 @@ export function linkError(prev, next, investments, today) {
   const find = (x) => (x?.investmentId ? investments.items.find((i) => i.id === x.investmentId) : null)
   const was = find(prev)
   const same = next && prev && ['investmentId', 'amount', 'date'].every((k) => (prev[k] || '') === (next[k] || ''))
-  if (was?.status === 'closed' && !same) return `«${was.name}» está terminada: reábrela en Inversiones para cambiar sus retornos.`
+  if (was?.status === 'closed' && !same) return tr('«{name}» está terminada: reábrela en Inversiones para cambiar sus retornos.', { name: was.name })
   if (!next?.investmentId || same) return ''
   const inv = find(next)
-  if (!inv) return prev?.investmentId === next.investmentId ? '' : 'Esa inversión ya no existe.' // vínculo con una eliminada: es un ingreso normal
-  if (inv.status === 'closed') return `«${inv.name}» está terminada: no admite más retornos.`
-  if (next.date < inv.buyDate) return `Un retorno no puede ser anterior a la compra de «${inv.name}».`
-  return next.date > today ? 'Un retorno se registra cuando ya lo recibiste: usa hoy o una fecha pasada.' : ''
+  if (!inv) return prev?.investmentId === next.investmentId ? '' : tr('Esa inversión ya no existe.') // vínculo con una eliminada: es un ingreso normal
+  if (inv.status === 'closed') return tr('«{name}» está terminada: no admite más retornos.', { name: inv.name })
+  if (next.date < inv.buyDate) return tr('Un retorno no puede ser anterior a la compra de «{name}».', { name: inv.name })
+  return next.date > today ? tr('Un retorno se registra cuando ya lo recibiste: usa hoy o una fecha pasada.') : ''
 }
 
 // ---------- Cambios ----------
@@ -151,7 +152,7 @@ export function unitCost(cents, quantity) {
   const n = (top * k * 2n + low) / (low * 2n)
   return { amount: Number(n) / Number(k), digits, exact: n * low === top * k }
 }
-export const unitWord = (inv) => (inv.assetType !== 'gold' ? 'por unidad' : inv.unit === 'g' ? 'por gramo' : 'por onza')
+export const unitWord = (inv) => (inv.assetType !== 'gold' ? tr('por unidad') : inv.unit === 'g' ? tr('por gramo') : tr('por onza'))
 export function unitCostText(cents, quantity, currency, inv = {}) {
   const u = unitCost(cents, quantity)
   return u ? `${u.exact ? '' : '≈ '}${formatExact(u.amount, currency, u.digits)} ${unitWord(inv)}` : ''
@@ -162,16 +163,16 @@ const FAR = '1970-01-01'
 // principal), displayCurrency? }. Motivo por el que no vale, o ''.
 export function investmentError(draft, { finance, today }) {
   const cur = draft.buyCurrency || finance.currency
-  if (!oneLine(draft.name, MAX_NAME)) return 'Escribe un nombre para la inversión.'
-  if (!TYPES.has(draft.assetType)) return 'Elige el tipo de activo.'
-  if (draft.symbol && draft.assetType !== 'custom' && !SYMBOL[draft.assetType].test(String(draft.symbol).trim().toUpperCase())) return 'Ese símbolo no es válido (ej. BTC, VOO).'
-  if (draft.quantity != null && !isScaled(draft.quantity)) return 'Escribe una cantidad mayor que cero, con un solo separador decimal, o déjala vacía.'
-  if (draft.buyUnitPrice != null && !isScaled(draft.buyUnitPrice)) return 'Escribe un precio por unidad mayor que cero, con un solo separador decimal, o déjalo vacío.'
-  if (!isCents(draft.costBasis)) return 'Escribe cuánto invertiste.'
+  if (!oneLine(draft.name, MAX_NAME)) return tr('Escribe un nombre para la inversión.')
+  if (!TYPES.has(draft.assetType)) return tr('Elige el tipo de activo.')
+  if (draft.symbol && draft.assetType !== 'custom' && !SYMBOL[draft.assetType].test(String(draft.symbol).trim().toUpperCase())) return tr('Ese símbolo no es válido (ej. BTC, VOO).')
+  if (draft.quantity != null && !isScaled(draft.quantity)) return tr('Escribe una cantidad mayor que cero, con un solo separador decimal, o déjala vacía.')
+  if (draft.buyUnitPrice != null && !isScaled(draft.buyUnitPrice)) return tr('Escribe un precio por unidad mayor que cero, con un solo separador decimal, o déjalo vacío.')
+  if (!isCents(draft.costBasis)) return tr('Escribe cuánto invertiste.')
   if (cur !== finance.currency) { const e = fxError({ amount: draft.costBasis, currency: cur, rate: draft.fxRateAtBuy }, finance.currency); if (e) return e }
-  if (!isValidKey(draft.buyDate) || draft.buyDate < FAR) return 'Elige la fecha de compra.'
-  if (draft.buyDate > today) return 'La fecha de compra no puede ser futura.'
-  return draft.displayCurrency && !isValidCurrency(draft.displayCurrency) ? 'Elige una moneda válida.' : ''
+  if (!isValidKey(draft.buyDate) || draft.buyDate < FAR) return tr('Elige la fecha de compra.')
+  if (draft.buyDate > today) return tr('La fecha de compra no puede ser futura.')
+  return draft.displayCurrency && !isValidCurrency(draft.displayCurrency) ? tr('Elige una moneda válida.') : ''
 }
 
 const CORE = ['name', 'assetType', 'symbol', 'quantity', 'unit', 'buyDate', 'costBasis', 'buyCurrency', 'fxRateAtBuy', 'displayCurrency', 'buyUnitPrice']
@@ -180,13 +181,13 @@ const FREE = new Set(['name', 'displayCurrency']) // lo único que se cambia en 
 const settle = (draft, base) => { const buyCurrency = draft.buyCurrency || base; return { ...draft, buyCurrency, fxRateAtBuy: buyCurrency === base ? RATE_SCALE : draft.fxRateAtBuy } }
 
 export function createInvestment(state, draft, { finance, today, now = Date.now(), id = uid() }) {
-  const error = investmentError(draft, { finance, today }) || (state.items.length >= MAX_INVESTMENTS ? `Ya tienes ${MAX_INVESTMENTS} inversiones.` : '')
+  const error = investmentError(draft, { finance, today }) || (state.items.length >= MAX_INVESTMENTS ? tr('Ya tienes {maxInvestments} inversiones.', { maxInvestments: MAX_INVESTMENTS }) : '')
   if (error) throw new Error(error)
   const core = Object.fromEntries(CORE.map((k) => [k, draft[k]]))
   return validateInvestments({ items: [...state.items, { ...settle(core, finance.currency), id, baseCurrency: finance.currency, status: 'active', createdAt: now, at: now, coreAt: now, statusAt: now }] })
 }
 
-const find = (state, id) => { const x = state.items.find((i) => i.id === id); if (!x) throw new Error('Esa inversión ya no existe.'); return x }
+const find = (state, id) => { const x = state.items.find((i) => i.id === id); if (!x) throw new Error(tr('Esa inversión ya no existe.')); return x }
 const put = (state, inv, patch, now, kind) => { const at = Math.max(now, inv.at + 1); return validateInvestments({ items: state.items.map((x) => (x.id === inv.id ? { ...x, ...patch, at, ...(kind ? { [kind]: at } : {}) } : x)) }) }
 
 // patch: campos de CORE. Corregir el costo o la fecha se permite mientras esté activa: es un dato que se escribe a mano.
@@ -194,30 +195,30 @@ export function editInvestment(state, id, patch, { finance, today, now = Date.no
   const inv = find(state, id)
   const keys = CORE.filter((k) => Object.hasOwn(patch, k) && patch[k] !== inv[k])
   if (!keys.length) return state
-  if (inv.status === 'closed' && keys.some((k) => !FREE.has(k))) throw new Error('Está terminada: reábrela para corregir sus datos.')
-  if (inv.baseCurrency !== finance.currency && keys.some((k) => !FREE.has(k))) throw new Error(`Se registró con ${inv.baseCurrency} como moneda principal: no se puede corregir con la actual.`)
+  if (inv.status === 'closed' && keys.some((k) => !FREE.has(k))) throw new Error(tr('Está terminada: reábrela para corregir sus datos.'))
+  if (inv.baseCurrency !== finance.currency && keys.some((k) => !FREE.has(k))) throw new Error(tr('Se registró con {baseCurrency} como moneda principal: no se puede corregir con la actual.', { baseCurrency: inv.baseCurrency }))
   const stale = keys.some((k) => PRICED.includes(k)) && !Object.hasOwn(patch, 'buyUnitPrice')
   const next = settle({ ...Object.fromEntries(CORE.map((k) => [k, inv[k]])), ...Object.fromEntries(keys.map((k) => [k, patch[k]])), ...(stale ? { buyUnitPrice: undefined } : {}) }, inv.baseCurrency)
   const error = investmentError(next, { finance: { currency: inv.baseCurrency }, today })
   if (error) throw new Error(error)
-  if (keys.includes('buyDate') && returnsOf(finance, id)[0]?.date < next.buyDate) throw new Error('Ya hay retornos anteriores a esa fecha de compra.')
+  if (keys.includes('buyDate') && returnsOf(finance, id)[0]?.date < next.buyDate) throw new Error(tr('Ya hay retornos anteriores a esa fecha de compra.'))
   return put(state, inv, next, now, 'coreAt')
 }
 
 // Moneda en la que se ve; id null: todas. Solo cambia la vista.
 export function setDisplay(state, id, currency, now = Date.now()) {
-  if (!isValidCurrency(currency)) throw new Error('Elige una moneda válida.')
+  if (!isValidCurrency(currency)) throw new Error(tr('Elige una moneda válida.'))
   return (id ? [find(state, id)] : state.items).reduce((s, x) => (x.displayCurrency === currency ? s : put(s, x, { displayCurrency: currency }, now, 'coreAt')), state)
 }
 
 // Precio a mano: { price (× 1e8), currency, per }. null lo quita.
 export function setManualPrice(state, id, manual, now = Date.now()) {
   const inv = find(state, id)
-  if (inv.status === 'closed') throw new Error('Está terminada: ya no necesita un precio.')
+  if (inv.status === 'closed') throw new Error(tr('Está terminada: ya no necesita un precio.'))
   if (manual === null) return put(state, inv, { manual: undefined }, now, 'priceAt')
   const next = validateManual({ ...manual, at: now })
-  if (!next) throw new Error('Escribe un precio mayor que cero, con un solo separador decimal, y su moneda.')
-  if (next.per === 'unit' && !inv.quantity) throw new Error('Para un precio por unidad falta la cantidad. Añádela o escribe el valor total.')
+  if (!next) throw new Error(tr('Escribe un precio mayor que cero, con un solo separador decimal, y su moneda.'))
+  if (next.per === 'unit' && !inv.quantity) throw new Error(tr('Para un precio por unidad falta la cantidad. Añádela o escribe el valor total.'))
   return put(state, inv, { manual: next }, now, 'priceAt')
 }
 
@@ -232,12 +233,12 @@ export function closePreview(inv, finance, proceeds = 0) {
   return { cost, returned, proceeds, result, outcome: outcomeOf(result) }
 }
 export function closeError(inv, finance, { date, proceeds }, today) {
-  if (inv.status === 'closed') return 'Esa inversión ya está terminada.'
-  if (inv.baseCurrency !== finance.currency) return `Se registró con ${inv.baseCurrency} como moneda principal: no se puede terminar con la actual.`
-  if (!isSum(proceeds) || proceeds > MAX_CENTS) return 'Escribe cuánto recibiste al venderla, o 0 si no recibiste nada.'
-  if (!isValidKey(date) || date > today) return 'Elige la fecha en que terminó: hoy o una pasada.'
+  if (inv.status === 'closed') return tr('Esa inversión ya está terminada.')
+  if (inv.baseCurrency !== finance.currency) return tr('Se registró con {baseCurrency} como moneda principal: no se puede terminar con la actual.', { baseCurrency: inv.baseCurrency })
+  if (!isSum(proceeds) || proceeds > MAX_CENTS) return tr('Escribe cuánto recibiste al venderla, o 0 si no recibiste nada.')
+  if (!isValidKey(date) || date > today) return tr('Elige la fecha en que terminó: hoy o una pasada.')
   const last = returnsOf(finance, inv.id).filter((r) => !r.sale).at(-1)?.date || ''
-  return date < inv.buyDate ? 'No puede terminar antes de la compra.' : date < last ? 'No puede terminar antes de su último retorno.' : ''
+  return date < inv.buyDate ? tr('No puede terminar antes de la compra.') : date < last ? tr('No puede terminar antes de su último retorno.') : ''
 }
 // recorded: lo cobrado también está en Finanzas como ingreso (settlementId).
 export function closeInvestment(state, id, { date, proceeds = 0, recorded = false }, { finance, today, now = Date.now() }) {
@@ -248,7 +249,7 @@ export function closeInvestment(state, id, { date, proceeds = 0, recorded = fals
 }
 export function reopenInvestment(state, id, now = Date.now()) {
   const inv = find(state, id)
-  if (inv.status !== 'closed') throw new Error('Esa inversión sigue activa.')
+  if (inv.status !== 'closed') throw new Error(tr('Esa inversión sigue activa.'))
   return put(state, inv, { status: 'active', closedAt: '', finalSettlement: null }, now, 'statusAt')
 }
 // Sus ingresos se quedan en Finanzas, como ingresos extra normales.
@@ -356,22 +357,22 @@ export function portfolio(state, finance, { quoteOf = () => null, today }) {
 
 export function recoveryText(p) {
   const money = (c) => formatMoney(c, p.currency)
-  if (!p.recovered) return `Te faltan ${money(p.missing)} para recuperar tu inversión`
-  return p.profit > 0 ? `Inversión recuperada. Ganancia sobre el costo: ${money(p.profit)}` : 'Inversión recuperada'
+  if (!p.recovered) return tr('Te faltan {missing} para recuperar tu inversión', { missing: money(p.missing) })
+  return p.profit > 0 ? tr('Inversión recuperada. Ganancia sobre el costo: {profit}', { profit: money(p.profit) }) : tr('Inversión recuperada')
 }
 export function resultText(result, currency) {
-  return result > 0 ? `Profit: ganaste ${formatMoney(result, currency)}` : result < 0 ? `Pérdida: ${formatMoney(-result, currency)}` : 'Sin ganancia ni pérdida'
+  return result > 0 ? tr('Profit: ganaste {result}', { result: formatMoney(result, currency) }) : result < 0 ? tr('Pérdida: {result}', { result: formatMoney(-result, currency) }) : tr('Sin ganancia ni pérdida')
 }
 // Solo describe lo que pasó con sus cifras: ni pronóstico ni consejo.
 export function verdictText(p) {
   const money = (c) => formatMoney(Math.abs(c), p.currency)
   switch (p.verdict) {
-    case 'profit': case 'loss': case 'even': return p.status === 'closed' ? resultText(p.pnl, p.currency) : 'Hoy está en tablas: lo devuelto y su valor igualan el costo'
-    case 'recovered': return p.partial ? 'Buena hasta hoy: ya devolvió lo que costó' : p.pnl > 0 ? `Buena hasta hoy: ya devolvió su costo y suma ${money(p.pnl)} a favor` : 'Ya devolvió lo que costó'
-    case 'ahead': return `Va a favor: ${money(p.pnl)} por encima del costo, contando su valor de hoy`
-    case 'behind': return `Va en contra: ${money(p.pnl)} por debajo del costo, contando su valor de hoy`
-    case 'mismatch': return `Se registró con ${p.currency} como moneda principal: no entra en los totales`
-    default: return 'Aún no se puede decir: falta su valor actual'
+    case 'profit': case 'loss': case 'even': return p.status === 'closed' ? resultText(p.pnl, p.currency) : tr('Hoy está en tablas: lo devuelto y su valor igualan el costo')
+    case 'recovered': return p.partial ? tr('Buena hasta hoy: ya devolvió lo que costó') : p.pnl > 0 ? tr('Buena hasta hoy: ya devolvió su costo y suma {pnl} a favor', { pnl: money(p.pnl) }) : tr('Ya devolvió lo que costó')
+    case 'ahead': return tr('Va a favor: {pnl} por encima del costo, contando su valor de hoy', { pnl: money(p.pnl) })
+    case 'behind': return tr('Va en contra: {pnl} por debajo del costo, contando su valor de hoy', { pnl: money(p.pnl) })
+    case 'mismatch': return tr('Se registró con {currency} como moneda principal: no entra en los totales', { currency: p.currency })
+    default: return tr('Aún no se puede decir: falta su valor actual')
   }
 }
 

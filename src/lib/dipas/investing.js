@@ -13,10 +13,11 @@ import { digitize } from './local/spend.js'
 import { findAmounts } from './local/purchase.js'
 import { matchInvestments, parseInvest } from './local/invest.js'
 import { cleanText, MAX_CONCEPT, toCents, validateExtraIncome } from './schemas.js'
+import { tr, trSaved } from '../i18n.js'
 
 export const MAX_ACTIVE = 20
 const MAX_CLOSED = 5
-const TYPE = Object.fromEntries(ASSET_TYPES)
+const typeName = (id) => ASSET_TYPES.find(([x]) => x === id)?.[1]
 const NONE = { items: [] }
 
 // Todo lo que ve el modelo. quoteOf(inv) -> cotización guardada o null.
@@ -29,7 +30,7 @@ export function investmentsReport(investments, finance, quoteOf, today, debts = 
     const quote = quoteOf(inv)
     const p = position(inv, finance, { quote, today })
     const money = (c) => formatMoney(c, p.currency)
-    const base = { id: inv.id, nombre: inv.name, tipo: TYPE[inv.assetType], compra: inv.buyDate, dias: p.days, costo: money(p.cost), devuelto: money(p.returned) }
+    const base = { id: inv.id, nombre: inv.name, tipo: typeName(inv.assetType), compra: inv.buyDate, dias: p.days, costo: money(p.cost), devuelto: money(p.returned) }
     if (inv.status === 'closed') return { ...base, termino: inv.closedAt, resultado: resultText(p.pnl, p.currency) }
     const owed = debtsOfInvestment(inv.id, debts, finance, today).map(({ debt, status }) => `«${debt.name}»: ${leftText(status)}. ${returnText(debtReturn(debt, status, finance, investments), finance.currency)}`)
     return {
@@ -48,13 +49,13 @@ const ok = (value) => ({ ok: true, value })
 const fail = (error) => ({ ok: false, error })
 const pick = (input, investments) => {
   const inv = (investments || NONE).items.find((i) => i.id === input?.id)
-  return !inv ? { error: 'No existe ninguna inversión con ese id: míralo con get_investments.' } : inv.status !== 'active' ? { error: `«${inv.name}» ya está terminada.` } : { inv }
+  return !inv ? { error: 'No existe ninguna inversión con ese id: míralo con get_investments.' } : inv.status !== 'active' ? { error: tr('«{name}» ya está terminada.', { name: inv.name }) } : { inv }
 }
 
 export function validateReturn(input, investments, today) {
   const { inv, error } = pick(input, investments)
   if (error) return fail(error)
-  const v = validateExtraIncome({ amount: input.amount, date: input.date, description: cleanText(input.description, MAX_CONCEPT) || `Retorno de ${inv.name}` }, today)
+  const v = validateExtraIncome({ amount: input.amount, date: input.date, description: cleanText(input.description, MAX_CONCEPT) || tr('Retorno de {name}', { name: inv.name }) }, today)
   if (!v.ok) return v
   const link = linkError(null, { ...v.value, investmentId: inv.id }, investments, today)
   return link ? fail(link) : ok({ ...v.value, inv })
@@ -90,7 +91,7 @@ export function closeCardPreview(item, investments, finance) {
 export function closeOps(proposal, investments, finance, today) {
   const item = proposal.items.find((i) => i.include)
   const v = validateClose({ id: item?.id, sale_amount: item ? item.proceeds / 100 : null, date: item?.date }, investments, finance, today)
-  if (!v.ok) throw new Error(v.error.replace(/ con ese id: míralo con get_investments/, ''))
+  if (!v.ok) throw new Error(trSaved(v.error.replace(/ con ese id: míralo con get_investments/, '')))
   return { id: v.value.inv.id, date: v.value.date, proceeds: v.value.proceeds }
 }
 

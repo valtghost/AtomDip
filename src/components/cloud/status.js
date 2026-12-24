@@ -1,12 +1,13 @@
 // Estado de la sincronización para el punto de la cabecera y para Ajustes. null = sin sesión.
+import { tr } from '../../lib/i18n.js'
 export function syncLook({ user, sync }) {
   if (!user) return null
-  if (sync.phase === 'choice') return { dot: 'bg-warn', label: 'Sincronización en pausa: falta tu respuesta' }
-  if (sync.phase === 'error') return { dot: 'bg-danger-text', label: 'No se está sincronizando' }
-  if (sync.phase === 'pending') return { dot: 'bg-warn', label: 'Cambios por sincronizar' }
-  if (sync.phase === 'syncing') return { dot: 'bg-info', label: 'Sincronizando…' }
-  if (sync.phase === 'synced') return { dot: 'bg-ok', label: 'Sincronizado' }
-  return { dot: 'bg-slate-400', label: 'Conectando…' }
+  if (sync.phase === 'choice') return { dot: 'bg-warn', label: tr('Sincronización en pausa: falta tu respuesta') }
+  if (sync.phase === 'error') return { dot: 'bg-danger-text', label: tr('No se está sincronizando') }
+  if (sync.phase === 'pending') return { dot: 'bg-warn', label: tr('Cambios por sincronizar') }
+  if (sync.phase === 'syncing') return { dot: 'bg-info', label: tr('Sincronizando…') }
+  if (sync.phase === 'synced') return { dot: 'bg-ok', label: tr('Sincronizado') }
+  return { dot: 'bg-slate-400', label: tr('Conectando…') }
 }
 
 export const primaryBtn = 'rounded-lg btn-primary px-4 py-2 text-sm font-medium disabled:opacity-40'

@@ -5,17 +5,18 @@
 import { moneyOf } from './fx.js'
 import { fromKey } from './dates.js'
 import { expenseRule, isDay, monthlyAmount, nextOccurrence } from './recurrence.js'
+import { tr, m, opts } from './i18n.js'
 
 export const isSub = (r) => !!r.sub
 // Tipo de un pago recurrente: lo decide `sub`. Lo guardado antes ya lo trae, así que no hay nada que migrar; se cambia al editarlo.
-export const PAYMENT_TYPES = [['all', 'Todos'], ['fixed', 'Fijos'], ['sub', 'Suscripciones']]
-export const cycleLabel = (r) => (r.sub?.cycle === 'yearly' ? 'Anual' : 'Mensual')
+export const PAYMENT_TYPES = opts([['all', m('Todos')], ['fixed', m('Fijos')], ['sub', m('Suscripciones')]])
+export const cycleLabel = (r) => (r.sub?.cycle === 'yearly' ? tr('Anual') : tr('Mensual'))
 
 // Motivo por el que { cycle, month, day } no vale, o ''.
 export function subError({ cycle, month, day }) {
-  if (cycle !== 'monthly' && cycle !== 'yearly') return 'Elige si se cobra cada mes o cada año.'
-  if (!isDay(day)) return 'El día de cobro va del 1 al 31.'
-  return cycle === 'yearly' && !(Number.isInteger(month) && month >= 1 && month <= 12) ? 'Elige el mes en que se cobra.' : ''
+  if (cycle !== 'monthly' && cycle !== 'yearly') return tr('Elige si se cobra cada mes o cada año.')
+  if (!isDay(day)) return tr('El día de cobro va del 1 al 31.')
+  return cycle === 'yearly' && !(Number.isInteger(month) && month >= 1 && month <= 12) ? tr('Elige el mes en que se cobra.') : ''
 }
 
 // -> { list: [{ rule, next: { date, amount } | null, monthly }] (las activas primero, por fecha), monthly, yearly, active }

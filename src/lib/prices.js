@@ -19,6 +19,7 @@
 import { PRICE_HOSTS } from '../../csp-hosts.js'
 import { isRate, isValidCurrency } from './fx.js'
 import { cleanProxyUrl } from './dipas/providers/config.js'
+import { m, tr, locale } from './i18n.js'
 
 export const PRICES_KEY = 'atomdip:prices:v1' // solo en este navegador: no se sincroniza ni va en los respaldos
 export const TTL = 10 * 60_000 // «en vivo» durante 10 minutos; hasta entonces no se vuelve a pedir
@@ -246,15 +247,15 @@ export function quoteFor(inv, prices, now = Date.now()) {
   return online.status === 'live' || online.at >= manual.at ? online : manual
 }
 
-const when = (t) => new Date(t).toLocaleString('es', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+const when = (t) => new Date(t).toLocaleString(locale(), { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
 export function statusText(quote) {
-  if (!quote) return 'Sin precio'
-  if (quote.status === 'manual') return `Precio escrito por ti · ${when(quote.at)}`
-  if (quote.late) return `Último precio publicado · ${quote.source} · ${when(quote.at)}` // mercado cerrado
-  return quote.status === 'live' ? `En línea · ${quote.source} · ${when(quote.at)}` : `Último precio conocido · ${quote.source} · ${when(quote.at)}`
+  if (!quote) return tr('Sin precio')
+  if (quote.status === 'manual') return tr('Precio escrito por ti · {at}', { at: when(quote.at) })
+  if (quote.late) return tr('Último precio publicado · {source} · {at}', { source: quote.source, at: when(quote.at) }) // mercado cerrado
+  return quote.status === 'live' ? tr('En línea · {source} · {at}', { source: quote.source, at: when(quote.at) }) : tr('Último precio conocido · {source} · {at}', { source: quote.source, at: when(quote.at) })
 }
 export const FAIL_TEXT = {
-  network: 'Sin conexión con el servicio de precios.', timeout: 'El servicio de precios tardó demasiado.', rate: 'El servicio de precios pide esperar un momento.', key: 'Twelve Data rechazó tu clave: revísala.',
-  unknown: 'Ese símbolo no está en el servicio de precios: revísalo o escribe el precio.', invalid: 'El servicio de precios respondió algo que no se entiende.', server: 'El servicio de precios no está disponible.',
+  get network() { return tr('Sin conexión con el servicio de precios.') }, get timeout() { return tr('El servicio de precios tardó demasiado.') }, get rate() { return tr('El servicio de precios pide esperar un momento.') }, get key() { return tr('Twelve Data rechazó tu clave: revísala.') },
+  get unknown() { return tr('Ese símbolo no está en el servicio de precios: revísalo o escribe el precio.') }, get invalid() { return tr('El servicio de precios respondió algo que no se entiende.') }, get server() { return tr('El servicio de precios no está disponible.') },
 }
-export const PRICE_NOTICE = 'Para calcular solo, tu navegador consulta a Coinbase (cripto), gold-api.com (metales), Frankfurter (tipos de cambio) y, si pones tu clave, Twelve Data (acciones), solo con Inversiones abierta o al añadir una. Reciben tu dirección IP, el activo, las monedas y la fecha de compra; Twelve Data, también el nombre que escribas de una acción. Nunca tus montos ni cantidades. Puedes apagarlo cuando quieras.'
+export const PRICE_NOTICE = m('Para calcular solo, tu navegador consulta a Coinbase (cripto), gold-api.com (metales), Frankfurter (tipos de cambio) y, si pones tu clave, Twelve Data (acciones), solo con Inversiones abierta o al añadir una. Reciben tu dirección IP, el activo, las monedas y la fecha de compra; Twelve Data, también el nombre que escribas de una acción. Nunca tus montos ni cantidades. Puedes apagarlo cuando quieras.')

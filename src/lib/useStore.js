@@ -8,6 +8,7 @@ import { liftTime, padTime } from './times.js'
 import { DEFAULT_LIMIT, DEFAULT_MAX, isQuit, limitError, MAX_SLIPS, normalizeSlips, quitFields, slipsOn, withSlip } from './quit.js'
 import { markSuspect } from './cloud/suspect.js'
 import { cleanMark } from './marks.js'
+import { tr } from './i18n.js'
 
 export const HABITS_KEY = 'atomdip:v1'
 const KEY = HABITS_KEY
@@ -19,24 +20,24 @@ const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 
 // `taken`: ids ya usados por otras subtareas o hábitos.
 function normalizeHabit(h, taken) {
-  if (!h || typeof h !== 'object') throw new Error('Hábito con formato inválido.')
+  if (!h || typeof h !== 'object') throw new Error(tr('Hábito con formato inválido.'))
   const id = typeof h.id === 'string' && h.id.trim() ? h.id : null
   const name = typeof h.name === 'string' ? h.name.trim() : ''
-  if (!id) throw new Error('Hay un hábito sin identificador.')
-  if (!name) throw new Error('Hay un hábito sin nombre.')
+  if (!id) throw new Error(tr('Hay un hábito sin identificador.'))
+  if (!name) throw new Error(tr('Hay un hábito sin nombre.'))
 
   const quit = quitFields(h) // hábito a dejar o moderar: cada día, sin subtareas ni temporizador
   let freq
   if (quit.habitKind || h.freq?.type === 'daily') freq = { type: 'daily' }
   else if (h.freq?.type === 'once') {
     // Evento de un solo día (versiones nuevas). Los respaldos antiguos no lo traen: nada que migrar.
-    if (!isValidKey(h.freq.date)) throw new Error(`"${name}" no tiene una fecha válida.`)
+    if (!isValidKey(h.freq.date)) throw new Error(tr('"{name}" no tiene una fecha válida.', { name }))
     freq = { type: 'once', date: h.freq.date }
   } else if (h.freq?.type === 'weekly' && Array.isArray(h.freq.days)) {
     const days = [...new Set(h.freq.days.filter((d) => Number.isInteger(d) && d >= 0 && d <= 6))].sort((a, b) => a - b)
-    if (!days.length) throw new Error(`"${name}" no tiene días válidos.`)
+    if (!days.length) throw new Error(tr('"{name}" no tiene días válidos.', { name }))
     freq = { type: 'weekly', days }
-  } else throw new Error(`"${name}" tiene una frecuencia inválida.`)
+  } else throw new Error(tr('"{name}" tiene una frecuencia inválida.', { name }))
 
   // Campos opcionales (los datos antiguos no los traen): `items` = carpeta con subtareas; `timer` =
   // duración en segundos; `time` = hora 'HH:MM' (times.js). Lo que no valga se omite sin perder el hábito.
@@ -72,9 +73,9 @@ const withSlips = (slips) => (slips && Object.keys(slips).length ? { slips } : {
 
 // Valida y normaliza { habits, completions, archive?, slips?, purged? (año borrado, ver marks.js) }. Lanza Error con mensaje legible si no es válido.
 export function validateData(data) {
-  if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('El archivo no contiene datos de AtomDip.')
-  if (data.app && data.app !== EXPORT_APP) throw new Error('El archivo no es un respaldo de AtomDip.')
-  if (!Array.isArray(data.habits)) throw new Error('Falta la lista de hábitos.')
+  if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error(tr('El archivo no contiene datos de AtomDip.'))
+  if (data.app && data.app !== EXPORT_APP) throw new Error(tr('El archivo no es un respaldo de AtomDip.'))
+  if (!Array.isArray(data.habits)) throw new Error(tr('Falta la lista de hábitos.'))
 
   const purged = cleanMark(data.purged)
   const kept = (h) => !purged || h.freq.type !== 'once' || h.freq.date > purged.to
@@ -82,14 +83,14 @@ export function validateData(data) {
   const habits = data.habits.map((h) => normalizeHabit(h, taken)).filter(kept)
   const ids = new Set()
   for (const h of habits) {
-    if (ids.has(h.id)) throw new Error('Hay hábitos con identificador repetido.')
+    if (ids.has(h.id)) throw new Error(tr('Hay hábitos con identificador repetido.'))
     ids.add(h.id)
   }
   const archive = normalizeArchive(data.archive).filter((a) => kept(a) && !(purged && a.to <= purged.to))
   for (const id of idsOf([...habits, ...archive])) ids.add(id)
 
   const src = data.completions ?? {}
-  if (typeof src !== 'object' || Array.isArray(src)) throw new Error('El historial de completados es inválido.')
+  if (typeof src !== 'object' || Array.isArray(src)) throw new Error(tr('El historial de completados es inválido.'))
   const completions = {}
   for (const [k, list] of Object.entries(src)) {
     if (!DATE_RE.test(k) || !Array.isArray(list) || (purged && k <= purged.to)) continue
@@ -143,13 +144,13 @@ export function applySave(state, list, today) {
   // El tope vigente al empezar el día: subirlo no sirve para subir el límite ese mismo día.
   const capOf = (h) => (startOf(h) < today ? h : state.archive?.filter((v) => v.id === h.id && v.habitKind === 'quit_limit').at(-1))?.maxMonthlyLimit
   const check = (old, raw) => {
-    if (old && isQuit(old) !== isQuit(raw)) throw new Error('Un hábito por construir no se convierte en uno a dejar, ni al revés: crea otro.')
+    if (old && isQuit(old) !== isQuit(raw)) throw new Error(tr('Un hábito por construir no se convierte en uno a dejar, ni al revés: crea otro.'))
     if (raw.habitKind !== 'quit_limit') return raw
     const [limit, max] = [raw.monthlyLimit ?? DEFAULT_LIMIT, raw.maxMonthlyLimit ?? DEFAULT_MAX]
     const e = limitError(limit, max)
     if (e) throw new Error(e)
     const top = old && capOf(old)
-    if (top != null && limit > top) throw new Error(`Tu tope era ${top}. Si lo subes hoy, podrás subir el límite desde mañana.`)
+    if (top != null && limit > top) throw new Error(tr('Tu tope era {top}. Si lo subes hoy, podrás subir el límite desde mañana.', { top }))
     return raw
   }
   const update = (old, patch) => {
@@ -205,7 +206,7 @@ export function readStorage() {
   try {
     raw = localStorage.getItem(KEY)
   } catch {
-    return { state: empty(), error: 'No se puede acceder al almacenamiento del navegador. Los cambios no se guardarán.' }
+    return { state: empty(), error: tr('No se puede acceder al almacenamiento del navegador. Los cambios no se guardarán.') }
   }
   if (raw) {
     try {
@@ -215,7 +216,7 @@ export function readStorage() {
       let copied = true
       markSuspect()
       try { localStorage.setItem(`${KEY}:corrupt-${Date.now()}`, raw) } catch { copied = false }
-      return { state: empty(), error: `Los datos guardados estaban dañados; ${copied ? 'se guardó una copia en este navegador y' : 'no se pudo guardar una copia y'} la lista de hábitos empieza vacía. Si tienes un respaldo, impórtalo desde Hábitos.` }
+      return { state: empty(), error: copied ? tr('Los datos guardados estaban dañados; se guardó una copia en este navegador y la lista de hábitos empieza vacía. Si tienes un respaldo, impórtalo desde Hábitos.') : tr('Los datos guardados estaban dañados; no se pudo guardar una copia y la lista de hábitos empieza vacía. Si tienes un respaldo, impórtalo desde Hábitos.') }
     }
   }
   return { state: empty(), error: null }
@@ -235,7 +236,7 @@ export function useStore() {
       localStorage.setItem(KEY, JSON.stringify(state))
     } catch (e) {
       const full = e && (e.name === 'QuotaExceededError' || e.code === 22)
-      setStorageError(full ? 'El almacenamiento del navegador está lleno; los últimos cambios no se guardaron.' : 'No se pudieron guardar los cambios en este navegador.')
+      setStorageError(full ? tr('El almacenamiento del navegador está lleno; los últimos cambios no se guardaron.') : tr('No se pudieron guardar los cambios en este navegador.'))
     }
   }, [state])
 
@@ -312,7 +313,7 @@ export function useStore() {
   // Lee y valida un respaldo (texto JSON). Devuelve los datos normalizados o lanza Error.
   const parseBackup = useCallback((text) => {
     let data
-    try { data = JSON.parse(text) } catch { throw new Error('El archivo no es un JSON válido.') }
+    try { data = JSON.parse(text) } catch { throw new Error(tr('El archivo no es un JSON válido.')) }
     return validateData(data)
   }, [])
 

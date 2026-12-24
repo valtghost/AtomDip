@@ -18,9 +18,10 @@ import { uid } from './habits.js'
 import { exchange, returnsOf } from './investments.js'
 import { isLink } from './marks.js'
 import { mergeById } from './merge.js'
+import { m, opts, tr, quoted } from './i18n.js'
 
-export const DEBT_TYPES = [['bad', 'Deuda mala'], ['good', 'Deuda buena']]
-export const NO_DEBTS = 'Sin deudas por el momento.'
+export const DEBT_TYPES = opts([['bad', m('Deuda mala')], ['good', m('Deuda buena')]])
+export const NO_DEBTS = m('Sin deudas por el momento.')
 export const DEBT_TAG = 'Deudas'
 export const MAX_NAME = 60
 export const MAX_DEBTS = 100
@@ -49,7 +50,7 @@ export function parsePct(input) {
   return m ? Number(m[1]) * PCT_SCALE + Number((m[2] || '').padEnd(4, '0')) : null
 }
 export const pctInput = (n) => (n ? String(n / PCT_SCALE) : '')
-export const rateLabel = (d) => (d.interestRate ? `${pctInput(d.interestRate)} % ${d.ratePeriod === 'monthly' ? 'mensual' : 'TEA (anual)'}` : 'Sin interés')
+export const rateLabel = (d) => (d.interestRate ? (d.ratePeriod === 'monthly' ? tr('{interestRate} % mensual', { interestRate: pctInput(d.interestRate) }) : tr('{interestRate} % TEA (anual)', { interestRate: pctInput(d.interestRate) })) : tr('Sin interés'))
 export function monthlyRate({ interestRate, ratePeriod }) {
   const r = interestRate / PCT_SCALE / 100
   return ratePeriod === 'monthly' ? r : (1 + r) ** (1 / 12) - 1
@@ -114,7 +115,7 @@ function validateDebt(x) {
 // Lanza Error si no es un objeto; lo que no valga se descarta.
 export function validateDebts(raw) {
   if (raw === undefined || raw === null) return defaultDebts()
-  if (typeof raw !== 'object' || Array.isArray(raw) || (raw.items != null && !Array.isArray(raw.items))) throw new Error('Las deudas no tienen un formato válido.')
+  if (typeof raw !== 'object' || Array.isArray(raw) || (raw.items != null && !Array.isArray(raw.items))) throw new Error(tr('Las deudas no tienen un formato válido.'))
   const by = new Map()
   for (const x of raw.items || []) { const v = validateDebt(x); if (v && !by.has(v.id)) by.set(v.id, v) }
   return { items: [...by.values()].sort((a, b) => a.createdAt - b.createdAt || (a.id < b.id ? -1 : 1)).slice(-MAX_ITEMS) }
@@ -196,29 +197,29 @@ export function paymentError(prev, next, debts, finance, today) {
   const same = prev && ['debtId', 'amount', 'date'].every((k) => (prev[k] || '') === (next[k] || '')) && (prev.fx?.amount || 0) === (next.fx?.amount || 0) && (prev.fx?.currency || '') === (next.fx?.currency || '')
   if (same) return ''
   const d = debts.items.find((x) => x.id === next.debtId)
-  if (!d) return prev?.debtId === next.debtId ? '' : 'Esa deuda ya no existe.' // vínculo con una eliminada: es un gasto normal
-  if (d.baseCurrency !== finance.currency) return `«${d.name}» se registró con ${d.baseCurrency} como moneda principal: no admite abonos con la actual.`
-  if (d.settledAt && prev?.debtId !== d.id) return `«${d.name}» está dada por pagada: reábrela en Deudas para añadir abonos.`
-  if (next.date > today) return 'Un abono se registra cuando ya lo pagaste: usa hoy o una fecha pasada.'
-  if (d.currency !== finance.currency && next.fx?.currency !== d.currency) return `«${d.name}» está en ${d.currency}: escribe el abono en ${d.currency}, con el tipo de cambio que te aplicaron.`
+  if (!d) return prev?.debtId === next.debtId ? '' : tr('Esa deuda ya no existe.') // vínculo con una eliminada: es un gasto normal
+  if (d.baseCurrency !== finance.currency) return tr('«{name}» se registró con {baseCurrency} como moneda principal: no admite abonos con la actual.', { name: d.name, baseCurrency: d.baseCurrency })
+  if (d.settledAt && prev?.debtId !== d.id) return tr('«{name}» está dada por pagada: reábrela en Deudas para añadir abonos.', { name: d.name })
+  if (next.date > today) return tr('Un abono se registra cuando ya lo pagaste: usa hoy o una fecha pasada.')
+  if (d.currency !== finance.currency && next.fx?.currency !== d.currency) return tr('«{name}» está en {currency}: escribe el abono en {currency}, con el tipo de cambio que te aplicaron.', { name: d.name, currency: d.currency })
   const others = { ...finance, expenses: finance.expenses.filter((x) => x.id !== prev?.id) }
   const owed = debtStatus({ ...d, settledAt: '' }, others, today).remaining
-  if (!owed) return `«${d.name}» ya está pagada.`
-  return paidIn(d, next) > owed ? `Es más de lo que falta: ${formatMoney(owed, d.currency)}. Lo que pagaste de seguros, comisiones o mora regístralo como un gasto aparte.` : ''
+  if (!owed) return tr('«{name}» ya está pagada.', { name: d.name })
+  return paidIn(d, next) > owed ? tr('Es más de lo que falta: {owed}. Lo que pagaste de seguros, comisiones o mora regístralo como un gasto aparte.', { owed: formatMoney(owed, d.currency) }) : ''
 }
 
 // El gasto de un abono, listo para saveExpense. rate: solo si la deuda está en otra moneda.
 export const paymentExpense = (d, { amount, date, rate }, finance) => ({
-  ...(d.currency === finance.currency ? { amount } : { fx: { amount, currency: d.currency, rate } }), date, description: `Abono: ${d.name}`, block: d.block, tag: DEBT_TAG, debtId: d.id,
+  ...(d.currency === finance.currency ? { amount } : { fx: { amount, currency: d.currency, rate } }), date, description: tr('Abono: {name}', { name: d.name }), block: d.block, tag: DEBT_TAG, debtId: d.id,
 })
 // Qué cambia con un abono, antes de confirmarlo. -> { error } o { before, after, amount (en la principal) }
 export function paymentPreview(d, { amount, date, rate }, debts, finance, today) {
-  if (!isCents(amount)) return { error: 'Escribe un monto mayor que 0.' }
+  if (!isCents(amount)) return { error: tr('Escribe un monto mayor que 0.') }
   const x = paymentExpense(d, { amount, date, rate }, finance)
   const wrong = x.fx && fxError(x.fx, finance.currency)
   if (wrong) return { error: wrong }
   const expense = { ...x, id: '__preview__', amount: x.fx ? convert(x.fx.amount, x.fx.rate) : amount }
-  if (!isValidKey(date)) return { error: 'Elige una fecha válida.' }
+  if (!isValidKey(date)) return { error: tr('Elige una fecha válida.') }
   const error = paymentError(null, expense, debts, finance, today)
   if (error) return { error }
   return { before: debtStatus(d, finance, today), after: debtStatus(d, { ...finance, expenses: [...finance.expenses, expense] }, today), amount: expense.amount }
@@ -230,16 +231,16 @@ const CORE = ['name', 'principal', 'currency', 'fxRate', 'interestRate', 'ratePe
 
 // Motivo por el que un borrador no vale, o ''. investments: para comprobar el vínculo; prevLink: el que ya tenía.
 export function debtError(x, { finance, investments = { items: [] }, prevLink = '' }) {
-  if (!oneLine(x.name, MAX_NAME)) return 'Escribe un nombre para la deuda.'
-  if (!isCents(x.principal)) return 'Escribe el monto de la deuda.'
+  if (!oneLine(x.name, MAX_NAME)) return tr('Escribe un nombre para la deuda.')
+  if (!isCents(x.principal)) return tr('Escribe el monto de la deuda.')
   if (x.currency !== finance.currency) { const e = fxError({ amount: x.principal, currency: x.currency, rate: x.fxRate }, finance.currency); if (e) return e }
-  if (!isInt(x.interestRate, 0, MAX_PCT[x.ratePeriod === 'monthly' ? 'monthly' : 'annual'] * PCT_SCALE)) return `La tasa va de 0 a ${MAX_PCT[x.ratePeriod === 'monthly' ? 'monthly' : 'annual']} %, con un solo separador decimal (ej. 35.9).`
-  if (!isInt(x.installmentsTotal, 1, MAX_INSTALLMENTS)) return `El número de cuotas va de 1 a ${MAX_INSTALLMENTS}.`
-  if (!isInt(x.installmentsPaid, 0, x.installmentsTotal - 1)) return 'Las cuotas ya pagadas tienen que ser menos que el total.'
-  if (!isValidKey(x.nextDueDate)) return 'Elige la próxima fecha de pago.'
-  if (x.debtType !== 'good' && x.debtType !== 'bad') return 'Elige si es una deuda buena o mala.'
-  if (!schedule({ ...x })) return 'Con ese monto, esa tasa y tantas cuotas no sale una cuota estable. Revisa los datos.'
-  if (x.debtType === 'good' && x.investmentId && x.investmentId !== prevLink && !investments.items.some((i) => i.id === x.investmentId)) return 'Esa inversión ya no existe.'
+  if (!isInt(x.interestRate, 0, MAX_PCT[x.ratePeriod === 'monthly' ? 'monthly' : 'annual'] * PCT_SCALE)) return tr('La tasa va de 0 a {x} %, con un solo separador decimal (ej. 35.9).', { x: MAX_PCT[x.ratePeriod === 'monthly' ? 'monthly' : 'annual'] })
+  if (!isInt(x.installmentsTotal, 1, MAX_INSTALLMENTS)) return tr('El número de cuotas va de 1 a {maxInstallments}.', { maxInstallments: MAX_INSTALLMENTS })
+  if (!isInt(x.installmentsPaid, 0, x.installmentsTotal - 1)) return tr('Las cuotas ya pagadas tienen que ser menos que el total.')
+  if (!isValidKey(x.nextDueDate)) return tr('Elige la próxima fecha de pago.')
+  if (x.debtType !== 'good' && x.debtType !== 'bad') return tr('Elige si es una deuda buena o mala.')
+  if (!schedule({ ...x })) return tr('Con ese monto, esa tasa y tantas cuotas no sale una cuota estable. Revisa los datos.')
+  if (x.debtType === 'good' && x.investmentId && x.investmentId !== prevLink && !investments.items.some((i) => i.id === x.investmentId)) return tr('Esa inversión ya no existe.')
   return ''
 }
 const settle = (x, base) => { const currency = x.currency || base; return { interestRate: 0, ratePeriod: 'annual', installmentsPaid: 0, ...x, currency, fxRate: currency === base ? RATE_SCALE : x.fxRate, investmentId: x.debtType === 'good' ? x.investmentId || undefined : undefined } }
@@ -247,35 +248,35 @@ const core = (x) => Object.fromEntries(CORE.filter((k) => x[k] !== undefined).ma
 
 export function createDebt(state, draft, { finance, investments, now = Date.now(), id = uid() }) {
   const x = settle(core(draft), finance.currency)
-  const error = debtError(x, { finance, investments }) || (state.items.length >= MAX_DEBTS ? `Ya tienes ${MAX_DEBTS} deudas.` : '')
+  const error = debtError(x, { finance, investments }) || (state.items.length >= MAX_DEBTS ? tr('Ya tienes {maxDebts} deudas.', { maxDebts: MAX_DEBTS }) : '')
   if (error) throw new Error(error)
   return validateDebts({ items: [...state.items, { ...x, id, baseCurrency: finance.currency, createdAt: now, at: now, coreAt: now, statusAt: now }] })
 }
 
-const find = (state, id) => { const x = state.items.find((i) => i.id === id); if (!x) throw new Error('Esa deuda ya no existe.'); return x }
+const find = (state, id) => { const x = state.items.find((i) => i.id === id); if (!x) throw new Error(tr('Esa deuda ya no existe.')); return x }
 const put = (state, d, patch, now, kind) => { const at = Math.max(now, d.at + 1); return validateDebts({ items: state.items.map((x) => (x.id === d.id ? { ...x, ...patch, at, [kind]: at } : x)) }) }
 
 // Corregir los datos recalcula todo. Los gastos ya registrados no cambian de bloque ni de monto.
 export function editDebt(state, id, patch, { finance, investments, today, now = Date.now() }) {
   const d = find(state, id)
-  if (d.baseCurrency !== finance.currency) throw new Error(`Se registró con ${d.baseCurrency} como moneda principal: no se puede corregir con la actual.`)
+  if (d.baseCurrency !== finance.currency) throw new Error(tr('Se registró con {baseCurrency} como moneda principal: no se puede corregir con la actual.', { baseCurrency: d.baseCurrency }))
   const x = settle({ ...core(d), ...core(patch), investmentId: Object.hasOwn(patch, 'investmentId') ? patch.investmentId : d.investmentId, ...(patch.nextDueDate && patch.dueDay === undefined ? { dueDay: undefined } : {}) }, d.baseCurrency)
   const error = debtError(x, { finance, investments, prevLink: d.investmentId })
   if (error) throw new Error(error)
-  if (x.currency !== d.currency && paymentsOf(finance, d).length) throw new Error('Ya tiene abonos: su moneda no se puede cambiar.')
+  if (x.currency !== d.currency && paymentsOf(finance, d).length) throw new Error(tr('Ya tiene abonos: su moneda no se puede cambiar.'))
   const next = { ...d, ...x }
-  if (debtStatus(next, finance, today).extra > 0) throw new Error('Lo que ya abonaste supera el total con esos datos. Revisa el monto, la tasa o las cuotas.')
+  if (debtStatus(next, finance, today).extra > 0) throw new Error(tr('Lo que ya abonaste supera el total con esos datos. Revisa el monto, la tasa o las cuotas.'))
   return put(state, d, x, now, 'coreAt')
 }
 // Liquidada por menos de lo estimado (o perdonada): deja de estar activa. No registra ningún gasto.
 export function settleDebt(state, id, { finance, today, now = Date.now() }) {
   const d = find(state, id)
-  if (!debtStatus(d, finance, today).active) throw new Error('Esa deuda ya está pagada.')
+  if (!debtStatus(d, finance, today).active) throw new Error(tr('Esa deuda ya está pagada.'))
   return put(state, d, { settledAt: today }, now, 'statusAt')
 }
 export function reopenDebt(state, id, now = Date.now()) {
   const d = find(state, id)
-  if (!d.settledAt) throw new Error('Esa deuda no está dada por pagada. Para deshacer un abono, borra su gasto.')
+  if (!d.settledAt) throw new Error(tr('Esa deuda no está dada por pagada. Para deshacer un abono, borra su gasto.'))
   return put(state, d, { settledAt: '' }, now, 'statusAt')
 }
 // Sus abonos se quedan en Finanzas como gastos normales.
@@ -330,10 +331,10 @@ export function debtReturn(d, status, finance, investments) {
   const { paid, total } = status.base
   return { name: inv.name, closed: inv.status === 'closed', returned, returnPct: total > 0 ? Math.floor((returned / total) * 100) : 0, debtPct: status.progress, gap: returned - paid }
 }
-export const leftText = (s) => (s.active ? `Te faltan ${formatMoney(s.remaining, s.currency)} para terminar de pagar la deuda` : 'Deuda pagada')
+export const leftText = (s) => (s.active ? tr('Te faltan {remaining} para terminar de pagar la deuda', { remaining: formatMoney(s.remaining, s.currency) }) : tr('Deuda pagada'))
 export function returnText(r, currency) {
-  const head = `«${r.name}» te ha devuelto ${formatMoney(r.returned, currency)}: el ${r.returnPct} % de lo que cuesta la deuda, y llevas pagado el ${r.debtPct} %.`
-  return `${head} ${r.gap >= 0 ? 'Hasta hoy el retorno cubre lo que has pagado.' : `Hasta hoy el retorno va ${formatMoney(-r.gap, currency)} por detrás de lo que has pagado.`}`
+  const head = tr('«{name}» te ha devuelto {returned}: el {returnPct} % de lo que cuesta la deuda, y llevas pagado el {debtPct} %.', { name: r.name, returned: formatMoney(r.returned, currency), returnPct: r.returnPct, debtPct: r.debtPct })
+  return r.gap >= 0 ? tr('{head} Hasta hoy el retorno cubre lo que has pagado.', { head }) : tr('{head} Hasta hoy el retorno va {gap} por detrás de lo que has pagado.', { head, gap: formatMoney(-r.gap, currency) })
 }
 // Deudas buenas sin terminar que financian esa inversión.
 export const debtsOfInvestment = (id, debts, finance, today) => activeDebts(debts, finance, today).filter((x) => x.debt.debtType === 'good' && x.debt.investmentId === id)
@@ -353,12 +354,12 @@ export function wantsImpact(debts, finance, summary, period, today) {
 export function wantsText({ spent, due, left }, currency) {
   if (!spent && !due) return ''
   const money = (c) => formatMoney(c, currency)
-  const what = [spent && `${money(spent)} de Gustos ya se fue en deudas`, due && `${spent ? 'faltan' : 'Faltan'} ${money(due)} en cuotas`].filter(Boolean).join(' y ')
-  return `${what}. ${left > 0 ? `Para gustos nuevos quedan ${money(left)}: primero la cuota.` : 'Este periodo no queda para gustos nuevos: primero la cuota, luego lo demás.'}`
+  const what = [spent && tr('{spent} de Gustos ya se fue en deudas', { spent: money(spent) }), due && (spent ? tr('faltan {due} en cuotas', { due: money(due) }) : tr('Faltan {due} en cuotas', { due: money(due) }))].filter(Boolean).join(tr(' y '))
+  return left > 0 ? tr('{what}. Para gustos nuevos quedan {left}: primero la cuota.', { what, left: money(left) }) : tr('{what}. Este periodo no queda para gustos nuevos: primero la cuota, luego lo demás.', { what })
 }
 // Veredicto de un periodo (mes o año). amount: abonado en Gustos.
-export const debtVerdict = (amount, currency, when = 'este ciclo') => `${formatMoney(amount, currency)} de Gustos ${when} pagó consumo pasado. Eso ya está decidido; lo que decides ahora es no sumar otra cuota y seguir hasta dejarla en cero.`
-export const DEBT_STEPS = ['Paga la cuota el mismo día que cobras, antes de cualquier gusto.', 'No abras otra compra en cuotas hasta terminar la que tienes.']
+export const debtVerdict = (amount, currency, when = tr('este ciclo')) => tr('{amount} de Gustos {when} pagó consumo pasado. Eso ya está decidido; lo que decides ahora es no sumar otra cuota y seguir hasta dejarla en cero.', { amount: formatMoney(amount, currency), when })
+export const DEBT_STEPS = [m('Paga la cuota el mismo día que cobras, antes de cualquier gusto.'), m('No abras otra compra en cuotas hasta terminar la que tienes.')]
 
 // ---------- Avisos al registrar ----------
 
@@ -371,11 +372,11 @@ export function doubleCountNotes({ name, principal, currency, fxRate }, finance)
   const out = []
   const base = !principal ? 0 : currency === finance.currency ? principal : convert(principal, fxRate) || 0
   const rule = finance.fixedExpenses.find((r) => r.active && alike(name, r.name))
-  if (rule) out.push(`Ya tienes el pago recurrente «${rule.name}», que se carga solo. Si es esta misma cuota, páusalo o elimínalo: si no, se contaría dos veces.`)
+  if (rule) out.push(tr('Ya tienes el pago recurrente «{name}», que se carga solo. Si es esta misma cuota, páusalo o elimínalo: si no, se contaría dos veces.', { name: rule.name }))
   const loan = base && finance.extras.find((x) => x.amount === base && /prest|credito/.test(fold(x.description)))
-  if (loan) out.push(`El dinero ya está como ingreso extra («${loan.description}»). No lo registres otra vez: al devolverlo, los abonos lo compensan.`)
+  if (loan) out.push(tr('El dinero ya está como ingreso extra («{description}»). No lo registres otra vez: al devolverlo, los abonos lo compensan.', { description: loan.description }))
   const buy = base && !loan && finance.expenses.find((x) => !x.debtId && x.amount === base)
-  if (buy) out.push(`Ya hay un gasto de ${formatMoney(base, finance.currency)}${buy.description ? ` («${buy.description}»)` : ''}. Si es la compra que pagas a cuotas, bórralo: los abonos ya la cuentan.`)
+  if (buy) out.push(tr('Ya hay un gasto de {base}{x}. Si es la compra que pagas a cuotas, bórralo: los abonos ya la cuentan.', { base: formatMoney(base, finance.currency), x: buy.description ? ` (${quoted(buy.description)})` : '' }))
   return out
 }
 

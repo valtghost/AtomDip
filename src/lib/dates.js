@@ -1,5 +1,7 @@
-export const DAY_LABELS = ['L', 'M', 'X', 'J', 'V', 'S', 'D'] // índice 0 = lunes
-export const DAY_NAMES = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo']
+import { dayName, locale, langOf } from './i18n.js'
+export const DAY_NAMES = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'] // 0 = lunes; en español, para comparar o guardar
+// Días de la semana (0 = lunes): la inicial y el nombre, en el idioma elegido.
+export const dayLetter = (i) => (langOf() === 'es' ? 'LMXJVSD'[i] : dayName(i, 'narrow'))
 
 export const toKey = (d) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
@@ -40,6 +42,6 @@ export const weekDays = (d) => {
 }
 
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1)
-export const fmtLong = (d) => cap(d.toLocaleDateString('es', { weekday: 'long', day: 'numeric', month: 'long' }))
-export const fmtMonth = (d) => cap(d.toLocaleDateString('es', { month: 'long', year: 'numeric' }))
-export const fmtShort = (d) => d.toLocaleDateString('es', { day: 'numeric', month: 'short' })
+export const fmtLong = (d) => cap(d.toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long' }))
+export const fmtMonth = (d) => cap(d.toLocaleDateString(locale(), { month: 'long', year: 'numeric' }))
+export const fmtShort = (d) => d.toLocaleDateString(locale(), { day: 'numeric', month: 'short' })

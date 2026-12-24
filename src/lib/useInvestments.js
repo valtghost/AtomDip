@@ -4,6 +4,7 @@ import { convert, fxError, needsBaseCurrency } from './fx.js'
 import { uid } from './habits.js'
 import { closeError, closeInvestment, costOf, createInvestment, editInvestment, importInvestments, purchaseId, removeInvestment, reopenInvestment, setDisplay, setManualPrice, settlementId, validateInvestments } from './investments.js'
 import { INVESTMENTS_KEY, readSection, useSection } from './section.js'
+import { tr } from './i18n.js'
 
 const saved = () => readSection(INVESTMENTS_KEY, validateInvestments).value
 const failed = (error) => ({ ok: false, error })
@@ -18,7 +19,7 @@ export function createInvestmentActions({ fin, read, update, today = () => toKey
 
   // La compra como gasto de Ahorro / Inversión, en la moneda en la que se hizo.
   const purchase = (inv) => ({
-    id: purchaseId(inv.id), date: inv.buyDate, description: `Compra: ${inv.name}`, block: 'savings', tag: 'Inversión', subtype: 'investment', investmentId: inv.id, amount: costOf(inv),
+    id: purchaseId(inv.id), date: inv.buyDate, description: tr('Compra: {name}', { name: inv.name }), block: 'savings', tag: tr('Inversión'), subtype: 'investment', investmentId: inv.id, amount: costOf(inv),
     fx: inv.buyCurrency === inv.baseCurrency ? null : { amount: inv.costBasis, currency: inv.buyCurrency, rate: inv.fxRateAtBuy },
   })
   const expenseOf = (id) => fin().finance.expenses.find((x) => x.id === purchaseId(id))
@@ -28,7 +29,7 @@ export function createInvestmentActions({ fin, read, update, today = () => toKey
   return {
     // draft: ver investmentError. expense: registrar también la compra como gasto. -> { ok, id?, error?, need? }
     create: (draft, { expense = false } = {}) => attempt(() => {
-      if (needsBaseCurrency(fin().finance)) return { ok: false, need: 'currency', error: 'Primero elige tu moneda principal.' }
+      if (needsBaseCurrency(fin().finance)) return { ok: false, need: 'currency', error: tr('Primero elige tu moneda principal.') }
       const id = newId()
       const next = createInvestment(read(), draft, { ...env(), id })
       if (expense) { const r = fin().saveLinked('expenses', purchase(next.items.find((x) => x.id === id))); if (!r.ok) return r }
@@ -53,7 +54,7 @@ export function createInvestmentActions({ fin, read, update, today = () => toKey
     // record: registrarlo como ingreso extra. -> { ok, final?, error? }
     close: (id, { date = today(), sale = { amount: 0 }, record = true } = {}) => attempt(() => {
       const inv = get(id)
-      if (!inv) return failed('Esa inversión ya no existe.')
+      if (!inv) return failed(tr('Esa inversión ya no existe.'))
       const wrong = sale.fx && fxError(sale.fx, fin().finance.currency)
       if (wrong) return failed(wrong)
       const proceeds = sale.fx ? convert(sale.fx.amount, sale.fx.rate) : sale.amount
@@ -62,7 +63,7 @@ export function createInvestmentActions({ fin, read, update, today = () => toKey
       const before = saleOf(id)
       const recorded = record && proceeds > 0
       if (recorded) {
-        const r = fin().saveLinked('extras', { id: settlementId(id), investmentId: id, date, description: `Venta: ${inv.name}`, amount: proceeds, fx: sale.fx || null })
+        const r = fin().saveLinked('extras', { id: settlementId(id), investmentId: id, date, description: tr('Venta: {name}', { name: inv.name }), amount: proceeds, fx: sale.fx || null })
         if (!r.ok) return r
       } else if (before) { const r = fin().removeLinked('extras', settlementId(id)); if (!r.ok) return r }
       const r = update((s) => closeInvestment(s, id, { date, proceeds, recorded }, env()))
@@ -72,10 +73,10 @@ export function createInvestmentActions({ fin, read, update, today = () => toKey
     // Vuelve a estar activa y se quita el ingreso de la venta, si se registró. Con ese año borrado o archivado no se puede.
     reopen: (id) => attempt(() => {
       const inv = get(id)
-      if (!inv) return failed('Esa inversión ya no existe.')
-      if (inv.status !== 'closed') return failed('Esa inversión sigue activa.')
+      if (!inv) return failed(tr('Esa inversión ya no existe.'))
+      if (inv.status !== 'closed') return failed(tr('Esa inversión sigue activa.'))
       const purged = fin().finance.purged
-      if (inv.finalSettlement.recorded && purged && inv.closedAt <= purged.to) return failed('El detalle de ese año se borró: ya no se puede reabrir.')
+      if (inv.finalSettlement.recorded && purged && inv.closedAt <= purged.to) return failed(tr('El detalle de ese año se borró: ya no se puede reabrir.'))
       const before = saleOf(id)
       if (before) { const r = fin().removeLinked('extras', settlementId(id)); if (!r.ok) return r }
       const r = update((s) => reopenInvestment(s, id))

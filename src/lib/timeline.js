@@ -8,10 +8,11 @@ import { addDays, fromKey, toKey, weekdayIndex } from './dates.js'
 import { fallsOn, isScheduled } from './habits.js'
 import { habitKindOf, isQuit } from './quit.js'
 import { noteOf, sortByTime, timeOf } from './times.js'
+import { tr, m } from './i18n.js'
 
-export const LOCK_TEXT = { past: 'Día cerrado · solo lectura', future: 'Aún no llega · se marca ese mismo día' }
-export const PAST_LINE = 'El día cerrado no se reescribe; la nota y la racha se construyen hoy.'
-export const FUTURE_LINE = 'Ese día aún no llega: se marca cuando toque, no antes.'
+export const LOCK_TEXT = { get past() { return tr('Día cerrado · solo lectura') }, get future() { return tr('Aún no llega · se marca ese mismo día') } }
+export const PAST_LINE = m('El día cerrado no se reescribe; la nota y la racha se construyen hoy.')
+export const FUTURE_LINE = m('Ese día aún no llega: se marca cuando toque, no antes.')
 
 export const startOf = (h) => h.since || h.createdAt
 export const yesterdayOf = (today) => toKey(addDays(fromKey(today), -1))
@@ -43,5 +44,5 @@ export function pastVersion(h, today) {
 // un día cerrado no se crea ni se edita; se puede llevar a hoy o al futuro (el día pasado conserva el suyo).
 export function closedError(prev, next, today) {
   if (next.freq?.type !== 'once' || next.freq.date >= today || (prev && !changesHistory(prev, next))) return ''
-  return `«${next.name}» quedaría en un día que ya cerró, y lo pasado no se reescribe. Elige hoy o una fecha futura.`
+  return tr('«{name}» quedaría en un día que ya cerró, y lo pasado no se reescribe. Elige hoy o una fecha futura.', { name: next.name })
 }

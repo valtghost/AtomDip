@@ -3,6 +3,8 @@ import { Minus, Plus } from 'lucide-react'
 import Modal from './Modal.jsx'
 import { BLOCKS, formatMoney } from '../../lib/finance.js'
 import { DEFAULT_SPLIT, allocate, fitTo100, isDefaultSplit, isValidSplit, moveBoundary, parsePct, splitText, splitTotal, stepPct } from '../../lib/budgetSplit.js'
+import { tr, pct } from '../../lib/i18n.js'
+import { trx } from '../trx.js'
 
 const DEFAULT_TEXT = splitText(DEFAULT_SPLIT)
 const NEAR = 28 // px: separadores más juntos que esto se eligen por la dirección del arrastre
@@ -64,9 +66,9 @@ function SplitBar({ draft, onChange }) {
       </div>
       {edges.map((v, i) => (
         <div key={i} ref={handles[i]} role="slider" tabIndex={0} onKeyDown={onKeyDown(i)} data-split-handle={i}
-          aria-label={`Límite entre ${BLOCKS[i].label} y ${BLOCKS[i + 1].label}`}
+          aria-label={tr('Límite entre {label} y {label2}', { label: BLOCKS[i].label, label2: BLOCKS[i + 1].label })}
           aria-valuemin={i === 0 ? 0 : edges[0]} aria-valuemax={i === 0 ? edges[1] : total} aria-valuenow={v}
-          aria-valuetext={`${BLOCKS[i].label} ${draft[BLOCKS[i].id]} %, ${BLOCKS[i + 1].label} ${draft[BLOCKS[i + 1].id]} %`}
+          aria-valuetext={`${BLOCKS[i].label} ${pct(draft[BLOCKS[i].id])}, ${BLOCKS[i + 1].label} ${pct(draft[BLOCKS[i + 1].id])}`}
           className={`absolute top-1/2 h-8 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full border border-slate-300 bg-white shadow outline-none focus-visible:ring-2 focus-visible:ring-accent dark:border-ink-950`}
           style={{ left: `${(v / scale) * 100}%` }} />
       ))}
@@ -125,21 +127,21 @@ export default function BudgetSplitModal({ split, income, monthLabel, currency, 
 
   return (
     <Modal
-      title="Ajustar método"
+      title={tr('Ajustar método')}
       onClose={onClose}
       onSubmit={submit}
       footer={
         <div className="flex items-center justify-end gap-2 pt-1">
-          <button type="button" onClick={onClose} className="min-h-11 rounded-lg px-4 text-sm muted hover:bg-slate-100 dark:hover:bg-ink-700">Cancelar</button>
-          <button type="submit" disabled={!ok} className="min-h-11 rounded-lg btn-primary px-5 text-sm font-medium disabled:pointer-events-none disabled:opacity-40">Guardar</button>
+          <button type="button" onClick={onClose} className="min-h-11 rounded-lg px-4 text-sm muted hover:bg-slate-100 dark:hover:bg-ink-700">{tr('Cancelar')}</button>
+          <button type="submit" disabled={!ok} className="min-h-11 rounded-lg btn-primary px-5 text-sm font-medium disabled:pointer-events-none disabled:opacity-40">{tr('Guardar')}</button>
         </div>
       }
     >
       <div ref={content} className="space-y-3">
         <p className="text-xs muted">
           {income > 0
-            ? <>Ingresos de {monthLabel}: <span className="font-medium tabular-nums text-slate-800 dark:text-frost">{money(income)}</span> (acreditados, por llegar y extras).</>
-            : <>Aún no hay ingresos en {monthLabel}: los montos aparecerán cuando los agregues.</>}
+            ? <>{trx('Ingresos de {monthLabel}: {income} (acreditados, por llegar y extras).', { monthLabel, income: <span className="font-medium tabular-nums text-slate-800 dark:text-frost">{money(income)}</span> })}</>
+            : <>{tr('Aún no hay ingresos en {monthLabel}: los montos aparecerán cuando los agregues.', { monthLabel })}</>}
         </p>
 
         <SplitBar draft={draft} onChange={replace} />
@@ -153,10 +155,10 @@ export default function BudgetSplitModal({ split, income, monthLabel, currency, 
                 <span className="block truncate text-xs tabular-nums muted" data-split-amount={b.id}>{income > 0 ? money(amounts ? amounts[b.id] : Math.round((income * draft[b.id]) / 100)) : '—'}</span>
               </span>
               <span className="flex shrink-0 items-center">
-                <button type="button" className={stepCls} disabled={draft[b.id] <= 0} onClick={() => { setTyping(null); setPct(b.id, stepPct(draft[b.id], -1)) }} aria-label={`Bajar ${b.label}`}><Minus size={18} /></button>
+                <button type="button" className={stepCls} disabled={draft[b.id] <= 0} onClick={() => { setTyping(null); setPct(b.id, stepPct(draft[b.id], -1)) }} aria-label={tr('Bajar {label}', { label: b.label })}><Minus size={18} /></button>
                 <span className="relative">
                   <input
-                    type="text" inputMode="numeric" autoComplete="off" maxLength={3} aria-label={`Porcentaje de ${b.label}`} aria-invalid={!ok}
+                    type="text" inputMode="numeric" autoComplete="off" maxLength={3} aria-label={tr('Porcentaje de {label}', { label: b.label })} aria-invalid={!ok}
                     className="h-11 w-[4.25rem] rounded-lg border border-slate-300 bg-transparent pl-2 pr-6 text-right text-base font-medium tabular-nums dark:border-ink-600"
                     value={typing?.id === b.id ? typing.text : draft[b.id]}
                     onFocus={(e) => e.target.select()}
@@ -176,7 +178,7 @@ export default function BudgetSplitModal({ split, income, monthLabel, currency, 
                   />
                   <span className="pointer-events-none absolute inset-y-0 right-2 flex items-center text-sm muted" aria-hidden="true">%</span>
                 </span>
-                <button type="button" className={stepCls} disabled={draft[b.id] >= 100} onClick={() => { setTyping(null); setPct(b.id, stepPct(draft[b.id], 1)) }} aria-label={`Subir ${b.label}`}><Plus size={18} /></button>
+                <button type="button" className={stepCls} disabled={draft[b.id] >= 100} onClick={() => { setTyping(null); setPct(b.id, stepPct(draft[b.id], 1)) }} aria-label={tr('Subir {label}', { label: b.label })}><Plus size={18} /></button>
               </span>
             </li>
           ))}
@@ -184,17 +186,17 @@ export default function BudgetSplitModal({ split, income, monthLabel, currency, 
 
         <div className="flex min-h-[3.3125rem] flex-wrap items-center justify-between gap-x-3 border-t border-slate-200 pt-2 dark:border-ink-700">
           <p className="text-sm tabular-nums" role="status">
-            <span className="font-medium">Total {total}%</span>
-            {!ok && <span className="text-warn"> · {total > 100 ? `sobran ${total - 100}` : `faltan ${100 - total}`}</span>}
+            <span className="font-medium">{tr('Total {total}%', { total })}</span>
+            {!ok && <span className="text-warn"> · {total > 100 ? tr('sobran {total}', { total: total - 100 }) : tr('faltan {x}', { x: 100 - total })}</span>}
           </p>
           {!ok ? (
-            <button type="button" onClick={() => replace(fitted)} className="min-h-11 rounded-lg border border-slate-300 px-3 text-sm tabular-nums hover:bg-slate-100 dark:border-ink-600 dark:hover:bg-ink-800">Ajustar a {splitText(fitted, ' / ')}</button>
+            <button type="button" onClick={() => replace(fitted)} className="min-h-11 rounded-lg border border-slate-300 px-3 text-sm tabular-nums hover:bg-slate-100 dark:border-ink-600 dark:hover:bg-ink-800">{tr('Ajustar a {fitted}', { fitted: splitText(fitted, ' / ') })}</button>
           ) : !isDefaultSplit(draft) && (
-            <button type="button" onClick={() => replace({ ...DEFAULT_SPLIT })} className="min-h-11 rounded-lg px-2 text-xs muted hover:text-slate-900 hover:underline dark:hover:text-frost">Restablecer {DEFAULT_TEXT}</button>
+            <button type="button" onClick={() => replace({ ...DEFAULT_SPLIT })} className="min-h-11 rounded-lg px-2 text-xs muted hover:text-slate-900 hover:underline dark:hover:text-frost">{tr('Restablecer {defaultText}', { defaultText: DEFAULT_TEXT })}</button>
           )}
         </div>
 
-        <p className="text-xs muted">Se aplica a todos los periodos, también a los pasados.</p>
+        <p className="text-xs muted">{tr('Se aplica a todos los periodos, también a los pasados.')}</p>
       </div>
     </Modal>
   )

@@ -5,6 +5,7 @@
 //   { role: 'assistant', text, toolCalls: [{ id, name, input, ... }], raw }   raw = respuesta original
 //                                                         del proveedor (se reenvía sin tocar en el mismo turno)
 //   { role: 'tool', results: [{ id, name, content, isError }] }               content = objeto JSON
+import { tr } from '../i18n.js'
 export { DipasError } from './providers/errors.js'
 
 export const MAX_ITERATIONS = 6 // llamadas al proveedor por turno del usuario
@@ -70,7 +71,7 @@ export async function callStreaming({ adapter, opts, streamState = {}, onNotice 
   } catch (e) {
     if (e?.kind !== 'no_stream') throw e
     streamState.disabled = true
-    onNotice('Sin respuesta en tiempo real en este navegador: se pidió la respuesta completa una vez.')
+    onNotice(tr('Sin respuesta en tiempo real en este navegador: se pidió la respuesta completa una vez.'))
     return adapter.call(opts)
   }
 }
@@ -83,7 +84,7 @@ export async function webStreaming({ adapter, opts, streamState = {}, onNotice =
   } catch (e) {
     if (e?.kind !== 'no_stream') throw e
     streamState.disabled = true
-    onNotice('Sin respuesta en tiempo real en este navegador: se pidió la respuesta completa una vez.')
+    onNotice(tr('Sin respuesta en tiempo real en este navegador: se pidió la respuesta completa una vez.'))
     return adapter.webSearch({ ...opts, noStream: true })
   }
 }

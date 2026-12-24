@@ -1,5 +1,6 @@
 import { fromKey, toKey, weekdayIndex } from './dates.js'
 import { isQuit } from './quit.js'
+import { locale, m, tr, dayName } from './i18n.js'
 
 // Colores de hábitos y carpetas. Se guarda la CLAVE, nunca el tono: las claves son las de siempre (datos,
 // respaldos, nube y versiones anteriores siguen valiendo) y cada una se ve con el neón de su mismo matiz.
@@ -16,8 +17,8 @@ export const COLORS = {
   slate: '#94A3B8',
 }
 export const COLOR_LABELS = {
-  teal: 'Cian eléctrico', emerald: 'Menta neón', violet: 'Violeta neón', rose: 'Magenta coral',
-  amber: 'Ámbar neón', orange: 'Naranja pulso', sky: 'Azul láser', slate: 'Acero frío',
+  get teal() { return tr('Cian eléctrico') }, get emerald() { return tr('Menta neón') }, get violet() { return tr('Violeta neón') }, get rose() { return tr('Magenta coral') },
+  get amber() { return tr('Ámbar neón') }, get orange() { return tr('Naranja pulso') }, get sky() { return tr('Azul láser') }, get slate() { return tr('Acero frío') },
 }
 export const DEFAULT_COLOR = 'teal'
 
@@ -41,18 +42,17 @@ export const isScheduled = (habit, date) => {
 export const fallsOn = (freq, k, weekday) => (freq.type === 'once' ? k === freq.date : freq.type === 'daily' || freq.days.includes(weekday))
 
 // "jue, 21 ene 2027"
-export const fmtOnce = (key) => fromKey(key).toLocaleDateString('es', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })
+export const fmtOnce = (key) => fromKey(key).toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })
 // "jueves, 21 de enero de 2027"
-export const fmtOnceLong = (key) => fromKey(key).toLocaleDateString('es', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
+export const fmtOnceLong = (key) => fromKey(key).toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
 
 export const freqLabel = (freq) => {
-  if (freq.type === 'once') return `Un solo día · ${fmtOnce(freq.date)}`
-  if (freq.type === 'daily') return 'Todos los días'
-  const names = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom']
+  if (freq.type === 'once') return tr('Un solo día · {date}', { date: fmtOnce(freq.date) })
+  if (freq.type === 'daily') return tr('Todos los días')
   const d = [...freq.days].sort((a, b) => a - b)
-  if (d.length === 7) return 'Todos los días'
-  return d.map((i) => names[i]).join(' · ')
+  if (d.length === 7) return tr('Todos los días')
+  return d.map((i) => dayName(i, 'short')).join(' · ')
 }
 
 // Lista sin hábitos (primer inicio o todos borrados).
-export const NO_HABITS = 'Todo empieza con un hábito pequeño. Crea el primero o cuéntale tu meta a Dipas.'
+export const NO_HABITS = m('Todo empieza con un hábito pequeño. Crea el primero o cuéntale tu meta a Dipas.')

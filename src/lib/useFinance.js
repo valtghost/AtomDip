@@ -12,13 +12,14 @@ import { FINANCE_KEY, LEGACY_KEY, loadFinance, saveFinance } from './financeStor
 import { saveTagged } from './tags.js'
 import { savingLink } from './marks.js'
 import { markSuspect } from './cloud/suspect.js'
+import { tr } from './i18n.js'
 
 // Clave independiente de la de hábitos ('atomdip:v1'): un problema aquí no afecta a los hábitos.
 function readStorage() {
   try {
     localStorage.getItem(FINANCE_KEY)
   } catch {
-    return { state: defaultFinance(), error: 'No se puede acceder al almacenamiento del navegador. Los cambios de finanzas no se guardarán.' }
+    return { state: defaultFinance(), error: tr('No se puede acceder al almacenamiento del navegador. Los cambios de finanzas no se guardarán.') }
   }
   try {
     return { state: loadFinance() || defaultFinance(), error: null }
@@ -27,12 +28,12 @@ function readStorage() {
     // Si lo dañado es la clave antigua, no hace falta copiarla: no se sobrescribe.
     const raw = localStorage.getItem(FINANCE_KEY)
     try { if (raw) localStorage.setItem(`${FINANCE_KEY}:corrupt-${Date.now()}`, raw) } catch {}
-    return { state: defaultFinance(), error: 'Los datos de finanzas estaban dañados; se guardó una copia y se empezó de cero.' }
+    return { state: defaultFinance(), error: tr('Los datos de finanzas estaban dañados; se guardó una copia y se empezó de cero.') }
   }
 }
 
-const NO_CURRENCY = { ok: false, need: 'currency', error: 'Primero elige tu moneda principal.' }
-const lockedError = (year) => `El detalle de ${year} está archivado y es de solo lectura. Para cambiarlo, reábrelo en Estadísticas › Año.`
+const NO_CURRENCY = { ok: false, need: 'currency', get error() { return tr('Primero elige tu moneda principal.') } }
+const lockedError = (year) => tr('El detalle de {year} está archivado y es de solo lectura. Para cambiarlo, reábrelo en Estadísticas › Año.', { year })
 
 // Al cambiar de bloque, de subtipo o pasar a ser un abono, el vínculo que ya no corresponde se quita (marks.js).
 const tidy = ({ subtype: _s, goalId: _g, investmentId: _i, ...x }, raw) => ({ ...x, ...savingLink(raw) })
@@ -57,7 +58,7 @@ export function useFinance({ lockedYear, investments, debts } = {}) {
       saveFinance(state)
     } catch (e) {
       const full = e && (e.name === 'QuotaExceededError' || e.code === 22)
-      setStorageError(full ? 'El almacenamiento del navegador está lleno; los últimos cambios de finanzas no se guardaron.' : 'No se pudieron guardar los cambios de finanzas en este navegador.')
+      setStorageError(full ? tr('El almacenamiento del navegador está lleno; los últimos cambios de finanzas no se guardaron.') : tr('No se pudieron guardar los cambios de finanzas en este navegador.'))
     }
   }, [state])
 
@@ -105,13 +106,13 @@ export function useFinance({ lockedYear, investments, debts } = {}) {
   // Moneda principal. Nunca convierte (ver currencyChange en fx.js). relabel: el usuario confirmó que sus montos ya
   // estaban en esa moneda. -> { ok, error?, need?: 'relabel' }
   const setCurrency = useCallback((currency, { relabel = false } = {}) => {
-    if (!isValidCurrency(currency)) return { ok: false, error: 'Elige una moneda válida.' }
+    if (!isValidCurrency(currency)) return { ok: false, error: tr('Elige una moneda válida.') }
     const kind = currencyChange(live.current, currency)
-    if (kind !== 'same' && investments?.current?.items.length) return { ok: false, error: 'No se puede cambiar: tus inversiones están registradas en tu moneda actual.' }
-    if (kind !== 'same' && debts?.current?.items.length) return { ok: false, error: 'No se puede cambiar: tus deudas están registradas con tu moneda actual.' }
+    if (kind !== 'same' && investments?.current?.items.length) return { ok: false, error: tr('No se puede cambiar: tus inversiones están registradas en tu moneda actual.') }
+    if (kind !== 'same' && debts?.current?.items.length) return { ok: false, error: tr('No se puede cambiar: tus deudas están registradas con tu moneda actual.') }
     if (kind === 'same') { if (!live.current.currencySet) update({ currencySet: true }); return { ok: true } }
-    if (kind === 'blocked') return { ok: false, error: 'No se puede cambiar: hay operaciones con tipo de cambio, o un año borrado, en tu moneda actual.' }
-    if (kind === 'relabel' && !relabel) return { ok: false, need: 'relabel', error: `Ya tienes montos en ${live.current.currency}. Cambiarla no convierte nada: solo sirve si en realidad ya estaban en ${currency}.` }
+    if (kind === 'blocked') return { ok: false, error: tr('No se puede cambiar: hay operaciones con tipo de cambio, o un año borrado, en tu moneda actual.') }
+    if (kind === 'relabel' && !relabel) return { ok: false, need: 'relabel', error: tr('Ya tienes montos en {currency}. Cambiarla no convierte nada: solo sirve si en realidad ya estaban en {currency2}.', { currency: live.current.currency, currency2: currency }) }
     update({ currency, currencySet: true, rates: undefined }) // los tipos de referencia eran hacia la anterior
     return { ok: true }
   }, [update, investments, debts])
@@ -119,8 +120,8 @@ export function useFinance({ lockedYear, investments, debts } = {}) {
   // Tipo de cambio de referencia: unidades de la moneda principal por 1 de `currency` (entero, ver parseRate). null: lo quita.
   // Solo rellena operaciones nuevas; las guardadas conservan el suyo. -> { ok, error? }
   const setReferenceRate = useCallback((currency, rate) => {
-    if (!isValidCurrency(currency) || currency === live.current.currency) return { ok: false, error: 'Elige otra moneda, distinta de la principal.' }
-    if (rate !== null && !isRate(rate)) return { ok: false, error: 'No se entiende ese tipo de cambio. Usa un solo separador decimal (ej. 3.75).' }
+    if (!isValidCurrency(currency) || currency === live.current.currency) return { ok: false, error: tr('Elige otra moneda, distinta de la principal.') }
+    if (rate !== null && !isRate(rate)) return { ok: false, error: tr('No se entiende ese tipo de cambio. Usa un solo separador decimal (ej. 3.75).') }
     setState((s) => {
       const { [currency]: _old, ...rates } = s.rates || {}
       if (rate !== null) rates[currency] = { rate, at: Date.now() }

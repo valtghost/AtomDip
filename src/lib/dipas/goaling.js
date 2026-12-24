@@ -12,6 +12,7 @@ import { findAmounts } from './local/purchase.js'
 import { digitize } from './local/spend.js'
 import { fold, MONTHS } from './local/text.js'
 import { cleanText, toCents } from './schemas.js'
+import { tr } from '../i18n.js'
 
 const fail = (error) => ({ ok: false, error })
 
@@ -90,8 +91,8 @@ export const buildGoalProposal = (item, key) => ({ kind: 'goal', items: [{ key, 
 
 // Lo que muestra la tarjeta con los datos de ahora. -> { days, rule, error }
 export function goalCard(item, { goals, habits, today, finance }) {
-  const error = item.type === 'saving' && item.currency !== finance.currency ? 'Tu moneda principal cambió desde la propuesta: pídemela de nuevo.' : goalError(draftOf(item), goals, { habits, today })
-  return { days: Math.max(0, daysBetween(today, item.targetDate)), error, rule: `Al crearla ya no se puede cambiar ni posponer. A tiempo: +${REWARD} puntos. Si vence sin cumplirse: −${PENALTY} en la nota de ese mes. Solo hoy se puede eliminar.` }
+  const error = item.type === 'saving' && item.currency !== finance.currency ? tr('Tu moneda principal cambió desde la propuesta: pídemela de nuevo.') : goalError(draftOf(item), goals, { habits, today })
+  return { days: Math.max(0, daysBetween(today, item.targetDate)), error, rule: tr('Al crearla ya no se puede cambiar ni posponer. A tiempo: +{reward} puntos. Si vence sin cumplirse: −{penalty} en la nota de ese mes. Solo hoy se puede eliminar.', { reward: REWARD, penalty: PENALTY }) }
 }
 
 // Al confirmar se vuelve a comprobar todo. -> el borrador para useGoals.create. Lanza Error legible.

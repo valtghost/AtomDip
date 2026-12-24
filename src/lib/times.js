@@ -5,6 +5,7 @@
 // se reescriben: `liftTime` las lee como hora + resto, así que ordenan igual, y al editar ese hábito la hora
 // pasa a su campo. Las que mezclan días («Lun 18:00 · Mié 7:00») no son una sola hora: se quedan como nota.
 import { isFolder } from './folders.js'
+import { tr } from './i18n.js'
 
 export const isTime = (t) => typeof t === 'string' && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(t)
 // '9:05' -> '09:05'; '' si no es una hora real.
@@ -23,7 +24,7 @@ function clock(h, m, ap) {
   return padTime(`${hh}:${m ?? '00'}`)
 }
 // Lo que se sabe del final se conserva escrito en la nota: no hay un campo para él.
-export const untilText = (end) => `hasta ${/^0?1:/.test(end) ? 'la' : 'las'} ${end}`
+export const untilText = (end) => /^0?1:/.test(end) ? tr('hasta la {end}', { end }) : tr('hasta las {end}', { end })
 
 // { time, note }: la hora con que empieza una nota y lo demás.
 export function splitNote(text) {
@@ -72,12 +73,12 @@ export const readFormat = () => { try { return localStorage.getItem(TIME_FORMAT_
 export function fmtTime(time, format = '24') {
   if (!isTime(time)) return ''
   const [h, m] = time.split(':').map(Number)
-  return format === '12' ? `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'a. m.' : 'p. m.'}` : `${h}:${String(m).padStart(2, '0')}`
+  return format === '12' ? `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? tr('a. m.') : tr('p. m.')}` : `${h}:${String(m).padStart(2, '0')}`
 }
 
 // ---------- Línea de tiempo de hoy ----------
 // 95 -> «1 h 35 min»
-export const fmtSpan = (min) => [Math.floor(min / 60) && `${Math.floor(min / 60)} h`, min % 60 && `${min % 60} min`].filter(Boolean).join(' ') || '0 min'
+export const fmtSpan = (min) => [Math.floor(min / 60) && `${Math.floor(min / 60)} h`, min % 60 && tr('{min} min', { min: min % 60 })].filter(Boolean).join(' ') || tr('0 min')
 
 // Compromisos con hora de una lista del día, en orden: lo que tiene hora propia y las subtareas con hora.
 // done(id): ¿está marcado? -> [{ id, name, folder?, color, time, done, past, left }] (left: minutos que faltan)

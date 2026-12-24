@@ -17,6 +17,7 @@
 //    Versión básica: sin filtrado dinámico (no requiere ejecución de código).
 import { clip, DipasError, postJson, resultText } from './errors.js'
 import { cleanSources, eventJson, postStream } from './stream.js'
+import { tr } from '../../i18n.js'
 
 export const API_URL = 'https://api.anthropic.com/v1/messages'
 export const API_VERSION = '2026-10-21'
@@ -27,14 +28,14 @@ const NAME = 'Anthropic'
 export function errorFromResponse(status, body, model) {
   const type = body?.error?.type || ''
   const apiMsg = clip(body?.error?.message, 200)
-  if (status === 401 || type === 'authentication_error') return new DipasError('auth', 'La clave de Anthropic no es válida o fue revocada. Revísala en Ajustes de Dipas.', status)
-  if (status === 402 || type === 'billing_error' || /credit balance|billing/i.test(apiMsg)) return new DipasError('billing', 'Tu cuenta de Anthropic no tiene saldo. Añade créditos en console.anthropic.com (Billing) o usa Gemini, Groq o el modo Local, que son gratis.', status)
-  if (status === 403 || type === 'permission_error') return new DipasError('permission', 'Tu clave de Anthropic no tiene permiso para este modelo o función. Elige otro modelo en Ajustes.', status)
-  if (status === 404 || type === 'not_found_error') return new DipasError('model', `El modelo «${clip(model, 60)}» no está disponible en tu cuenta de Anthropic. Elige otro en Ajustes de Dipas.`, status)
-  if (status === 413 || type === 'request_too_large') return new DipasError('too_large', 'La conversación es demasiado larga. Bórrala o envía un mensaje más corto.', status)
-  if (status === 429 || type === 'rate_limit_error') return new DipasError('rate', 'Alcanzaste el límite de uso de tu cuenta de Anthropic. Espera un momento antes de volver a intentarlo.', status)
-  if (status === 529 || type === 'overloaded_error' || status >= 500) return new DipasError('overloaded', 'El servicio de Anthropic está saturado o tuvo un error. Inténtalo de nuevo en unos minutos.', status)
-  return new DipasError('invalid', `Anthropic rechazó la solicitud${apiMsg ? `: ${apiMsg}` : '.'}`, status)
+  if (status === 401 || type === 'authentication_error') return new DipasError('auth', tr('La clave de Anthropic no es válida o fue revocada. Revísala en Ajustes de Dipas.'), status)
+  if (status === 402 || type === 'billing_error' || /credit balance|billing/i.test(apiMsg)) return new DipasError('billing', tr('Tu cuenta de Anthropic no tiene saldo. Añade créditos en console.anthropic.com (Billing) o usa Gemini, Groq o el modo Local, que son gratis.'), status)
+  if (status === 403 || type === 'permission_error') return new DipasError('permission', tr('Tu clave de Anthropic no tiene permiso para este modelo o función. Elige otro modelo en Ajustes.'), status)
+  if (status === 404 || type === 'not_found_error') return new DipasError('model', tr('El modelo «{model}» no está disponible en tu cuenta de Anthropic. Elige otro en Ajustes de Dipas.', { model: clip(model, 60) }), status)
+  if (status === 413 || type === 'request_too_large') return new DipasError('too_large', tr('La conversación es demasiado larga. Bórrala o envía un mensaje más corto.'), status)
+  if (status === 429 || type === 'rate_limit_error') return new DipasError('rate', tr('Alcanzaste el límite de uso de tu cuenta de Anthropic. Espera un momento antes de volver a intentarlo.'), status)
+  if (status === 529 || type === 'overloaded_error' || status >= 500) return new DipasError('overloaded', tr('El servicio de Anthropic está saturado o tuvo un error. Inténtalo de nuevo en unos minutos.'), status)
+  return new DipasError('invalid', tr('Anthropic rechazó la solicitud{x}', { x: apiMsg ? `: ${apiMsg}` : '.' }), status)
 }
 
 // Mensajes canónicos -> formato de Anthropic.
@@ -81,7 +82,7 @@ export function buildRequest({ apiKey, model, system, messages, tools, stream = 
 }
 
 export function parseResponse(json) {
-  if (!json || !Array.isArray(json.content)) throw new DipasError('bad_response', 'Respuesta inesperada de Anthropic.')
+  if (!json || !Array.isArray(json.content)) throw new DipasError('bad_response', tr('Respuesta inesperada de Anthropic.'))
   const text = json.content.filter((b) => b?.type === 'text' && typeof b.text === 'string').map((b) => b.text).join('').trim()
   const toolCalls = json.content.filter((b) => b?.type === 'tool_use').map((b) => ({ id: String(b.id), name: String(b.name), input: b.input }))
   const map = { end_turn: 'end', tool_use: 'tool_use', max_tokens: 'max_tokens', refusal: 'refusal', stop_sequence: 'end', pause_turn: 'end' }
@@ -89,7 +90,7 @@ export function parseResponse(json) {
 }
 
 export async function call({ apiKey, model, system, messages, tools, signal, fetchImpl }) {
-  if (!apiKey) throw new DipasError('no_key', 'Falta la clave de Anthropic. Añádela en Ajustes de Dipas.')
+  if (!apiKey) throw new DipasError('no_key', tr('Falta la clave de Anthropic. Añádela en Ajustes de Dipas.'))
   const req = buildRequest({ apiKey, model, system, messages, tools })
   const { res, json } = await postJson({ ...req, signal, fetchImpl, providerName: NAME })
   if (!res.ok) throw errorFromResponse(res.status, json, model)
@@ -166,7 +167,7 @@ export function createStreamAccumulator({ onToken = () => {}, model = '' } = {})
 }
 
 export async function stream({ apiKey, model, system, messages, tools, signal, fetchImpl, onToken }) {
-  if (!apiKey) throw new DipasError('no_key', 'Falta la clave de Anthropic. Añádela en Ajustes de Dipas.')
+  if (!apiKey) throw new DipasError('no_key', tr('Falta la clave de Anthropic. Añádela en Ajustes de Dipas.'))
   const req = buildRequest({ apiKey, model, system, messages, tools, stream: true })
   const acc = createStreamAccumulator({ onToken, model })
   const r = await postStream({ ...req, signal, fetchImpl, providerName: NAME, errorFromResponse, model, onEvent: (ev) => acc.push(eventJson(ev.data, NAME)) })
@@ -179,12 +180,12 @@ export async function stream({ apiKey, model, system, messages, tools, signal, f
 export const supportsWeb = () => true
 export const WEB_TOOL = { type: 'web_search_20250305', name: 'web_search', max_uses: 3 }
 const WEB_ERRORS = {
-  too_many_requests: 'límite de búsquedas alcanzado',
-  max_uses_exceeded: 'se alcanzó el máximo de búsquedas',
-  query_too_long: 'la consulta es demasiado larga',
-  invalid_tool_input: 'consulta no válida',
-  request_too_large: 'petición demasiado grande',
-  unavailable: 'servicio de búsqueda no disponible',
+  get too_many_requests() { return tr('límite de búsquedas alcanzado') },
+  get max_uses_exceeded() { return tr('se alcanzó el máximo de búsquedas') },
+  get query_too_long() { return tr('la consulta es demasiado larga') },
+  get invalid_tool_input() { return tr('consulta no válida') },
+  get request_too_large() { return tr('petición demasiado grande') },
+  get unavailable() { return tr('servicio de búsqueda no disponible') },
 }
 
 export function buildWebRequest({ apiKey, model, system, messages, stream = true }) {
@@ -209,12 +210,12 @@ export function webFromContent(content) {
   const found = results.flatMap((r) => (Array.isArray(r.content) ? r.content.filter((x) => x?.type === 'web_search_result') : []))
   const errs = results.map((r) => (r.content && !Array.isArray(r.content) ? r.content.error_code : null)).filter(Boolean)
   const sources = cleanSources([...cited, ...found].map((x) => ({ url: x.url, title: x.title })))
-  if (!sources.length && errs.length) throw new DipasError('web', `La búsqueda web falló: ${WEB_ERRORS[errs[0]] || 'error del buscador'}.`)
+  if (!sources.length && errs.length) throw new DipasError('web', tr('La búsqueda web falló: {x}.', { x: WEB_ERRORS[errs[0]] || tr('error del buscador') }))
   return { text, sources }
 }
 
 export async function webSearch({ apiKey, model, system, query, signal, fetchImpl, onToken, noStream = false }) {
-  if (!apiKey) throw new DipasError('no_key', 'Falta la clave de Anthropic. Añádela en Ajustes de Dipas.')
+  if (!apiKey) throw new DipasError('no_key', tr('Falta la clave de Anthropic. Añádela en Ajustes de Dipas.'))
   let messages = [{ role: 'user', content: query }]
   let content = []
   // pause_turn: se reenvía el turno pausado tal cual, como mucho una vez.
@@ -225,7 +226,7 @@ export async function webSearch({ apiKey, model, system, query, signal, fetchImp
     if (noStream) {
       const { res, json } = await postJson({ ...req, signal, fetchImpl, providerName: NAME })
       if (!res.ok) throw errorFromResponse(res.status, json, model)
-      if (!Array.isArray(json?.content)) throw new DipasError('bad_response', 'Respuesta inesperada de Anthropic.')
+      if (!Array.isArray(json?.content)) throw new DipasError('bad_response', tr('Respuesta inesperada de Anthropic.'))
       part = json.content
       stop = json.stop_reason
       const t = part.filter((b) => b?.type === 'text').map((b) => b.text || '').join('')

@@ -4,12 +4,14 @@ import HoldToDeleteButton from './HoldToDeleteButton.jsx'
 import Modal, { Field, ModalFooter, Segmented, fieldCls } from './finance/Modal.jsx'
 import { linkBtn, plainBtn, primaryBtn } from './cloud/status.js'
 import { canRemove, canReopen, goalError, linkable, MAX_TITLE, PENALTY, REWARD, TITLE_HINT } from '../lib/goals.js'
-import { CONSTANCY_RULE, goalAlerts, goalProgress, profile } from '../lib/goalLinks.js'
+import { constancyRule, goalAlerts, goalProgress, profile } from '../lib/goalLinks.js'
 import { formatMoney, parseAmount } from '../lib/finance.js'
 import { addDays, fromKey, toKey } from '../lib/dates.js'
 import { useToday } from '../lib/useToday.js'
+import { tr, locale } from '../lib/i18n.js'
+import { trx } from './trx.js'
 
-const day = (k) => fromKey(k).toLocaleDateString('es', { day: 'numeric', month: 'short', year: 'numeric' })
+const day = (k) => fromKey(k).toLocaleDateString(locale(), { day: 'numeric', month: 'short', year: 'numeric' })
 const SHOWN = 10
 
 // Lo común del alta de una meta, en la página o en un modal. type: con qué empieza. onDone(id): ya creada.
@@ -35,9 +37,9 @@ function NewGoal({ goals, habits, currency, today, onCreate }) {
   const form = useNewGoal({ type: 'habits', goals, habits, today, onCreate })
   return (
     <form onSubmit={form.submit} noValidate className="card space-y-3 px-4 py-4">
-      <h2 className="section-title">Nueva meta</h2>
+      <h2 className="section-title">{tr('Nueva meta')}</h2>
       <GoalFields {...form} habits={habits} currency={currency} today={today} />
-      <button type="submit" className={primaryBtn}>Crear meta</button>
+      <button type="submit" className={primaryBtn}>{tr('Crear meta')}</button>
     </form>
   )
 }
@@ -47,7 +49,7 @@ const NO_HABITS = []
 export function NewGoalModal({ api, currency, today, onCreated, onClose }) {
   const form = useNewGoal({ type: 'saving', goals: api.goals, habits: NO_HABITS, today, onCreate: api.create, onDone: (id) => { onCreated?.(id); onClose() } })
   return (
-    <Modal title="Nueva meta de ahorro" onClose={onClose} onSubmit={form.submit} footer={<ModalFooter onClose={onClose} submitLabel="Crear meta" />}>
+    <Modal title={tr('Nueva meta de ahorro')} onClose={onClose} onSubmit={form.submit} footer={<ModalFooter onClose={onClose} submitLabel={tr('Crear meta')} />}>
       <GoalFields {...form} onlySaving habits={NO_HABITS} currency={currency} today={today} />
     </Modal>
   )
@@ -58,33 +60,33 @@ function GoalFields({ d, change, error, onlySaving = false, habits, currency, to
   const options = linkable(habits)
   return (
     <>
-      <Field label="Qué quieres lograr">
+      <Field label={tr('Qué quieres lograr')}>
         <input autoFocus={onlySaving} className={fieldCls} value={d.title} maxLength={MAX_TITLE} placeholder={TITLE_HINT[d.type]} onChange={(e) => change({ title: e.target.value })} />
       </Field>
-      {!onlySaving && <Segmented label="Depende de" options={[['habits', 'Hábitos'], ['saving', 'Ahorro']]} value={d.type} onChange={(type) => change({ type })} />}
+      {!onlySaving && <Segmented label={tr('Depende de')} options={[['habits', tr('Hábitos')], ['saving', tr('Ahorro')]]} value={d.type} onChange={(type) => change({ type })} />}
       {d.type === 'habits' ? (
         <fieldset className="max-h-48 space-y-1 overflow-y-auto">
-          <legend className="mb-1 text-xs muted">Hábitos que la sostienen</legend>
+          <legend className="mb-1 text-xs muted">{tr('Hábitos que la sostienen')}</legend>
           {options.length ? options.map((h) => (
             <label key={h.id} className="flex min-h-9 items-center gap-2 text-sm">
               <input type="checkbox" className="check" checked={d.habitIds.includes(h.id)} onChange={() => toggle(h.id)} /><span className="min-w-0 break-words">{h.name}</span>
             </label>
-          )) : <p className="text-sm muted">Primero crea un hábito.</p>}
+          )) : <p className="text-sm muted">{tr('Primero crea un hábito.')}</p>}
         </fieldset>
       ) : (
         <>
-          <Field label={`Cuánto ahorrar (${currency})`} hint="Se cumple sola con lo que registres en Ahorro / Inversión desde hoy. Lo marcado como Inversión o vinculado a otra meta no suma.">
+          <Field label={tr('Cuánto ahorrar ({currency})', { currency })} hint={tr('Se cumple sola con lo que registres en Ahorro / Inversión desde hoy. Lo marcado como Inversión o vinculado a otra meta no suma.')}>
             <input inputMode="decimal" className={`${fieldCls} tabular-nums`} value={d.amount} placeholder="0.00" onChange={(e) => change({ amount: e.target.value })} />
           </Field>
-          <Field label="Solo con esta etiqueta (opcional)" hint={onlySaving ? 'Lo que vincules a esta meta suma igual, con cualquier etiqueta.' : ''}>
+          <Field label={tr('Solo con esta etiqueta (opcional)')} hint={onlySaving ? tr('Lo que vincules a esta meta suma igual, con cualquier etiqueta.') : ''}>
             <input className={fieldCls} value={d.tag} maxLength={40} onChange={(e) => change({ tag: e.target.value })} />
           </Field>
         </>
       )}
-      <Field label="Fecha límite">
+      <Field label={tr('Fecha límite')}>
         <input type="date" className={fieldCls} value={d.targetDate} min={toKey(addDays(fromKey(today), 1))} onChange={(e) => change({ targetDate: e.target.value })} />
       </Field>
-      <p className="text-xs muted">Al crearla ya no se puede cambiar ni posponer. A tiempo: +{REWARD} puntos. Si vence sin cumplirse: −{PENALTY} en la nota de ese mes. Solo hoy se puede eliminar.</p>
+      <p className="text-xs muted">{tr('Al crearla ya no se puede cambiar ni posponer. A tiempo: +{reward} puntos. Si vence sin cumplirse: −{penalty} en la nota de ese mes. Solo hoy se puede eliminar.', { reward: REWARD, penalty: PENALTY })}</p>
       {error && <p className="text-sm text-danger" role="alert">{error}</p>}
     </>
   )
@@ -94,10 +96,10 @@ function Goal({ g, progress: p, alert, currency, today, api, onError }) {
   const [asking, setAsking] = useState(false)
   const overdue = g.state === 'open' && g.targetDate < today
   const act = (fn) => { setAsking(false); const r = fn(g.id); onError(r.ok ? '' : r.error) }
-  const state = g.state === 'done' ? (g.on <= g.targetDate ? `Cumplida el ${day(g.on)} · +${REWARD}` : `Cumplida tarde el ${day(g.on)} · no suma`)
-    : g.state === 'dropped' ? `Abandonada el ${day(g.on)} · su fecha límite, ${day(g.targetDate)}, resta igual`
-      : overdue ? `Venció el ${day(g.targetDate)} · −${PENALTY} en la nota de ese mes` : g.targetDate === today ? 'Vence hoy' : `Hasta el ${day(g.targetDate)}`
-  const from = p.type === 'saving' ? `${formatMoney(p.saved, currency)} de ${formatMoney(p.amount, currency)}${g.saving.tag ? ` · ${g.saving.tag}` : ''}` : p.links.map((l) => `${l.name}${l.gone ? ' (eliminado)' : ''}`).join(', ')
+  const state = g.state === 'done' ? (g.on <= g.targetDate ? tr('Cumplida el {on} · +{reward}', { on: day(g.on), reward: REWARD }) : tr('Cumplida tarde el {on} · no suma', { on: day(g.on) }))
+    : g.state === 'dropped' ? tr('Abandonada el {on} · su fecha límite, {targetDate}, resta igual', { on: day(g.on), targetDate: day(g.targetDate) })
+      : overdue ? tr('Venció el {targetDate} · −{penalty} en la nota de ese mes', { targetDate: day(g.targetDate), penalty: PENALTY }) : g.targetDate === today ? tr('Vence hoy') : tr('Hasta el {targetDate}', { targetDate: day(g.targetDate) })
+  const from = p.type === 'saving' ? (tr('{saved} de {amount}{x}', { saved: formatMoney(p.saved, currency), amount: formatMoney(p.amount, currency), x: g.saving.tag ? ` · ${g.saving.tag}` : '' })) : p.links.map((l) => l.gone ? tr('{name} (eliminado)', { name: l.name }) : `${l.name}`).join(', ')
   return (
     <li className="px-4 py-3">
       <p className={`break-words text-sm font-medium ${g.state !== 'open' ? 'muted' : ''}`}>{g.title}</p>
@@ -105,19 +107,19 @@ function Goal({ g, progress: p, alert, currency, today, api, onError }) {
       <p className="break-words text-xs tabular-nums muted">{from}{p.pct != null && ` · ${p.pct}%`}</p>
       {alert && <p className="mt-1 text-xs text-warn">{alert.text}</p>}
       {asking ? (
-        <div className="mt-2 space-y-2 rounded-xl bg-slate-100 px-3 py-2.5 dark:bg-ink-800" role="alertdialog" aria-label={`Abandonar ${g.title}`}>
-          <p className="text-xs">Abandonarla no evita la penalización: {overdue ? 'ya contó en el mes de su fecha límite' : `restará ${PENALTY} puntos en el mes de su fecha límite`}. Solo quita los avisos y se puede deshacer hoy.</p>
+        <div className="mt-2 space-y-2 rounded-xl bg-slate-100 px-3 py-2.5 dark:bg-ink-800" role="alertdialog" aria-label={tr('Abandonar {title}', { title: g.title })}>
+          <p className="text-xs">{overdue ? tr('Abandonarla no evita la penalización: ya contó en el mes de su fecha límite. Solo quita los avisos y se puede deshacer hoy.') : tr('Abandonarla no evita la penalización: restará {penalty} puntos en el mes de su fecha límite. Solo quita los avisos y se puede deshacer hoy.', { penalty: PENALTY })}</p>
           <div className="flex flex-wrap gap-2">
-            <button type="button" className={plainBtn} onClick={() => act(api.abandon)}>Abandonar</button>
-            <button type="button" className={linkBtn} onClick={() => setAsking(false)}>Cancelar</button>
+            <button type="button" className={plainBtn} onClick={() => act(api.abandon)}>{tr('Abandonar')}</button>
+            <button type="button" className={linkBtn} onClick={() => setAsking(false)}>{tr('Cancelar')}</button>
           </div>
         </div>
       ) : (
         <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1">
-          {g.state === 'open' && g.type === 'habits' && <button type="button" className={`${plainBtn} inline-flex items-center gap-1.5 !py-1.5`} aria-label={`Cumplida: ${g.title}`} onClick={() => act(api.complete)}><Check size={14} aria-hidden="true" />Cumplida</button>}
-          {g.state === 'open' && <button type="button" className={`${linkBtn} min-h-9`} aria-label={`Abandonar ${g.title}`} onClick={() => setAsking(true)}>Abandonar</button>}
-          {canReopen(g, today) && <button type="button" className={`${linkBtn} inline-flex min-h-9 items-center gap-1`} aria-label={`Deshacer: ${g.title}`} onClick={() => act(api.reopen)}><RotateCcw size={13} aria-hidden="true" />Deshacer</button>}
-          {canRemove(g, today) && <HoldToDeleteButton className="icon-btn ml-auto h-9 w-9 hover:!text-danger" onConfirm={() => act(api.remove)} label={`Eliminar ${g.title}`} confirmText={`¿Eliminar la meta "${g.title}"?`} />}
+          {g.state === 'open' && g.type === 'habits' && <button type="button" className={`${plainBtn} inline-flex items-center gap-1.5 !py-1.5`} aria-label={tr('Cumplida: {title}', { title: g.title })} onClick={() => act(api.complete)}><Check size={14} aria-hidden="true" />{tr('Cumplida')}</button>}
+          {g.state === 'open' && <button type="button" className={`${linkBtn} min-h-9`} aria-label={tr('Abandonar {title}', { title: g.title })} onClick={() => setAsking(true)}>{tr('Abandonar')}</button>}
+          {canReopen(g, today) && <button type="button" className={`${linkBtn} inline-flex min-h-9 items-center gap-1`} aria-label={tr('Deshacer: {title}', { title: g.title })} onClick={() => act(api.reopen)}><RotateCcw size={13} aria-hidden="true" />{tr('Deshacer')}</button>}
+          {canRemove(g, today) && <HoldToDeleteButton className="icon-btn ml-auto h-9 w-9 hover:!text-danger" onConfirm={() => act(api.remove)} label={tr('Eliminar {title}', { title: g.title })} confirmText={tr('¿Eliminar la meta "{title}"?', { title: g.title })} />}
         </div>
       )}
     </li>
@@ -139,25 +141,25 @@ export default function GoalsView({ api, stats, habits }) {
   return (
     <div className="space-y-5 lg:grid lg:grid-cols-[22rem_minmax(0,1fr)] lg:items-start lg:gap-8 lg:space-y-0">
       <div className="space-y-5">
-        <section className="card px-4 py-4" aria-label="Perfil de metas">
-          <h2 className="text-sm muted">Puntos</h2>
+        <section className="card px-4 py-4" aria-label={tr('Perfil de metas')}>
+          <h2 className="text-sm muted">{tr('Puntos')}</h2>
           <p className="mt-1 text-3xl font-semibold tracking-tight tabular-nums">{p.points}</p>
-          <p className="text-xs muted">{p.met} a tiempo · {p.failed} falladas</p>
-          {p.constancy && <p className="mt-3 text-sm"><span className="font-medium tabular-nums">{p.constancy.score} de 100</span> en constancia<span className="block text-xs muted">{CONSTANCY_RULE}</span></p>}
+          <p className="text-xs muted">{tr('{met} a tiempo · {failed} falladas', { met: p.met, failed: p.failed })}</p>
+          {p.constancy && <p className="mt-3 text-sm">{trx('<1>{score} de 100</1> en constancia', { score: p.constancy.score, 1: (c) => <span className="font-medium tabular-nums">{c}</span> })}<span className="block text-xs muted">{constancyRule()}</span></p>}
         </section>
         <NewGoal goals={api.goals} habits={habits} currency={ctx.finance.currency} today={today} onCreate={api.create} />
       </div>
       <div className="space-y-5">
         {error && <p className="text-sm text-danger" role="alert">{error}</p>}
         <div className="space-y-3">
-          <h2 className="section-title">Abiertas</h2>
-          {open.length ? <ul className="rows">{open.map(row)}</ul> : <div className="empty">Sin metas abiertas. Una meta es algo concreto con fecha límite.</div>}
+          <h2 className="section-title">{tr('Abiertas')}</h2>
+          {open.length ? <ul className="rows">{open.map(row)}</ul> : <div className="empty">{tr('Sin metas abiertas. Una meta es algo concreto con fecha límite.')}</div>}
         </div>
         {closed.length > 0 && (
           <div className="space-y-3">
-            <h2 className="section-title">Cerradas</h2>
+            <h2 className="section-title">{tr('Cerradas')}</h2>
             <ul className="rows">{closed.slice(0, all ? closed.length : SHOWN).map(row)}</ul>
-            {closed.length > SHOWN && <button type="button" className={`${linkBtn} min-h-9`} onClick={() => setAll(!all)}>{all ? 'Ver menos' : `Ver las ${closed.length}`}</button>}
+            {closed.length > SHOWN && <button type="button" className={`${linkBtn} min-h-9`} onClick={() => setAll(!all)}>{all ? tr('Ver menos') : tr('Ver las {length}', { length: closed.length })}</button>}
           </div>
         )}
       </div>

@@ -1,6 +1,7 @@
 import { ChevronRight } from 'lucide-react'
 import { dayBalance } from '../lib/calendarFinance.js'
 import { formatMoney } from '../lib/finance.js'
+import { tr } from '../lib/i18n.js'
 
 // Finanzas dentro del Calendario (solo lectura). Los hábitos son círculos y etiquetas con fondo; las
 // finanzas, triángulos y texto sin fondo: ▲ verde = ingreso, ▼ ámbar = gasto (se distinguen también
@@ -50,34 +51,34 @@ export function FinanceLines({ items, max = Infinity, maxLg = max, amounts = fal
   )
 }
 
-const typeLabel = (x) => (x.source === 'fixed' ? (x.kind === 'income' ? 'Ingreso fijo' : 'Gasto fijo') : x.source === 'extra' ? 'Ingreso extra' : x.source === 'debt' ? 'Cuota de deuda' : 'Gasto')
+const typeLabel = (x) => (x.source === 'fixed' ? (x.kind === 'income' ? tr('Ingreso fijo') : tr('Gasto fijo')) : x.source === 'extra' ? tr('Ingreso extra') : x.source === 'debt' ? tr('Cuota de deuda') : tr('Gasto'))
 
 // Detalle del día: cada fila lleva a Finanzas (onOpen). Sin casilla ni borrar.
 export function FinanceDayList({ items, currency, onOpen }) {
-  if (!items.length) return <div className="empty">Sin movimientos este día.</div>
+  if (!items.length) return <div className="empty">{tr('Sin movimientos este día.')}</div>
   const balance = dayBalance(items)
   return (
     <>
       <ul className="habit-list space-y-2">
         {items.map((x, i) => (
           <li key={x.key} className="fade-up" style={{ animationDelay: `${Math.min(i, 10) * 30}ms` }}>
-            <button type="button" onClick={() => onOpen(x)} title="Ver en Finanzas"
+            <button type="button" onClick={() => onOpen(x)} title={tr('Ver en Finanzas')}
               className="card flex w-full items-center gap-3 py-2.5 pl-4 pr-2.5 text-left hover:border-slate-300 dark:hover:border-ink-600">
               <Mark item={x} className="h-3 w-3" />
               <span className="min-w-0 flex-1">
                 <span className="block break-words text-sm font-medium">{x.name}</span>
-                <span className="block text-xs muted">{typeLabel(x)} · {x.scheduled ? (x.source === 'debt' ? 'Por pagar' : 'Programado') : 'Registrado'}</span>
+                <span className="block text-xs muted">{typeLabel(x)} · {x.scheduled ? (x.source === 'debt' ? tr('Por pagar') : tr('Programado')) : tr('Registrado')}</span>
               </span>
               <span className={`shrink-0 text-sm font-medium tabular-nums ${x.kind === 'income' ? 'text-ok' : ''}`}>{signed(x, currency)}</span>
               <ChevronRight size={14} className="shrink-0 muted" aria-hidden="true" />
-              <span className="sr-only">Ver en Finanzas</span>
+              <span className="sr-only">{tr('Ver en Finanzas')}</span>
             </button>
           </li>
         ))}
       </ul>
       {items.length > 1 && (
         <p className="flex justify-between gap-3 px-4 text-xs muted">
-          <span>Balance del día</span>
+          <span>{tr('Balance del día')}</span>
           <span className="font-medium tabular-nums">{balance > 0 ? '+' : balance < 0 ? '−' : ''}{formatMoney(Math.abs(balance), currency)}</span>
         </p>
       )}

@@ -69,14 +69,14 @@ export const defaultDipas = () => ({ settings: defaultSettings(), messages: [] }
 // Formato aceptado: ASCII imprimible sin espacios (va en una cabecera HTTP), 20–300 caracteres.
 export function validateApiKey(raw, provider = 'anthropic') {
   const key = typeof raw === 'string' ? raw.trim() : ''
-  if (!key) return { ok: false, error: 'Pega tu clave.' }
-  if (!/^[\x21-\x7e]+$/.test(key)) return { ok: false, error: 'La clave tiene espacios o caracteres no válidos.' }
-  if (key.length < 20 || key.length > 300) return { ok: false, error: 'La clave no tiene un tamaño válido.' }
+  if (!key) return { ok: false, error: tr('Pega tu clave.') }
+  if (!/^[\x21-\x7e]+$/.test(key)) return { ok: false, error: tr('La clave tiene espacios o caracteres no válidos.') }
+  if (key.length < 20 || key.length > 300) return { ok: false, error: tr('La clave no tiene un tamaño válido.') }
   const info = PROVIDERS[provider]
   const other = AI_PROVIDERS.find((p) => p !== provider && hasKeyPrefix(p, key))
-  if (other) return { ok: false, error: `Esa clave parece de ${PROVIDERS[other].label}, no de ${info.label}. Elige el proveedor correcto.` }
+  if (other) return { ok: false, error: tr('Esa clave parece de {other}, no de {label}. Elige el proveedor correcto.', { other: PROVIDERS[other].label, label: info.label }) }
   const known = !info?.keyPrefixes || hasKeyPrefix(provider, key)
-  return { ok: true, value: key, warning: known ? '' : `Las claves de ${info.label} suelen empezar por ${info.keyPrefixes.map((x) => `«${x}»`).join(' o ')}. Revisa que sea la correcta.` }
+  return { ok: true, value: key, warning: known ? '' : tr('Las claves de {label} suelen empezar por {prefix}. Revisa que sea la correcta.', { label: info.label, prefix: info.keyPrefixes.map((x) => quoted(x)).join(tr(' o ')) }) }
 }
 
 // Para mostrar sin revelar: solo los últimos 4 caracteres.
@@ -84,6 +84,7 @@ export const keyHint = (key) => (key ? `••••${key.slice(-4)}` : '')
 
 // Detecta una clave pegada por error en el chat (no se envía ni se guarda).
 export { looksLikeKey } from './providers/config.js'
+import { tr, quoted } from '../i18n.js'
 
 // ---------- Ajustes ----------
 

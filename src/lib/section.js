@@ -2,6 +2,7 @@
 // pantalla (otra pestaña o la sincronización pueden haberlo cambiado), y lo dañado se aparta en vez de perderse.
 import { useCallback, useEffect, useState } from 'react'
 import { markSuspect } from './cloud/suspect.js'
+import { tr } from './i18n.js'
 
 export const GOALS_KEY = 'atomdip:goals:v1'
 export const NOTES_KEY = 'atomdip:notes:v1'
@@ -21,7 +22,7 @@ export function readSection(key, validate, store = localStorage) {
     markSuspect()
     let copied = true
     try { store.setItem(`${key}:corrupt-${Date.now()}`, raw); store.removeItem(key) } catch { copied = false }
-    return { value: validate(null), error: `Unos datos guardados estaban dañados${copied ? '; se guardó una copia en este navegador' : ''} y empiezan vacíos. Si tienes un respaldo, impórtalo.` }
+    return { value: validate(null), error: copied ? tr('Unos datos guardados estaban dañados; se guardó una copia en este navegador y empiezan vacíos. Si tienes un respaldo, impórtalo.') : tr('Unos datos guardados estaban dañados y empiezan vacíos. Si tienes un respaldo, impórtalo.') }
   }
 }
 
@@ -31,7 +32,7 @@ export function updateSection(key, validate, fn, store = localStorage) {
     const now = readSection(key, validate, store).value
     const next = fn(now)
     if (next !== now) {
-      try { store.setItem(key, JSON.stringify(next)) } catch { throw new Error('No se pudo guardar: el almacenamiento del navegador está lleno o bloqueado.') }
+      try { store.setItem(key, JSON.stringify(next)) } catch { throw new Error(tr('No se pudo guardar: el almacenamiento del navegador está lleno o bloqueado.')) }
     }
     return { ok: true, value: next }
   } catch (e) {

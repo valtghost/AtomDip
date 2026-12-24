@@ -25,6 +25,7 @@
 //  que añade la clave en el servidor. Aquí no se envía ninguna clave.
 import { clip, DipasError, portableSchema, postJson } from './errors.js'
 import { cleanSources, eventJson, postStream } from './stream.js'
+import { tr } from '../../i18n.js'
 
 export const API_BASE = 'https://generativelanguage.googleapis.com/v1beta/models/'
 export const MAX_OUTPUT_TOKENS = 16384
@@ -38,35 +39,35 @@ export function errorFromResponse(status, body, model) {
   const reason = errReason(body)
   // Las auth keys («AQ.…») inválidas responden 401 UNAUTHENTICATED; también las recién creadas, que
   // pueden tardar hasta un minuto en activarse.
-  if (status === 401 || st === 'UNAUTHENTICATED') return new DipasError('auth', 'Google no aceptó la clave de Gemini. Si la acabas de crear, espera un minuto y vuelve a intentarlo; si no, revísala en Ajustes de Dipas (se crea en aistudio.google.com/apikey).', status)
-  if (reason === 'API_KEY_INVALID' || /api key not valid|api key expired/i.test(msg)) return new DipasError('auth', 'La clave de Gemini no es válida o caducó. Revísala en Ajustes de Dipas (se crea en aistudio.google.com/apikey).', status)
-  if (st === 'FAILED_PRECONDITION' || /not available in your country|location is not supported/i.test(msg)) return new DipasError('region', 'La capa gratuita de Gemini no está disponible en tu país (o tu proyecto necesita facturación). Prueba con Groq o con el modo Local.', status)
-  if (status === 402) return new DipasError('billing', 'Tu saldo prepago de Gemini se agotó. Añade crédito en AI Studio o usa Groq o el modo Local.', status)
-  if (status === 403 || st === 'PERMISSION_DENIED') return new DipasError('permission', 'Google rechazó la clave de Gemini (sin permisos, bloqueada o restringida). Crea una clave nueva en aistudio.google.com/apikey.', status)
-  if (status === 404 || st === 'NOT_FOUND') return new DipasError('model', `El modelo «${clip(model, 60)}» no existe o no está disponible para tu clave de Gemini. Elige otro en Ajustes.`, status)
-  if (status === 429 || st === 'RESOURCE_EXHAUSTED') return new DipasError('rate', 'Se agotó el límite gratuito de Gemini (por minuto o por día). Espera un poco o vuelve mañana; mientras, puedes usar el modo Local.', status)
-  if (status === 413) return new DipasError('too_large', 'La conversación es demasiado larga para Gemini. Bórrala o envía un mensaje más corto.', status)
-  if (status >= 500) return new DipasError('overloaded', 'El servicio de Gemini está saturado o tuvo un error. Inténtalo de nuevo en unos minutos.', status)
-  if (status === 400 && /model/i.test(msg) && /not found|not supported|unknown/i.test(msg)) return new DipasError('model', `El modelo «${clip(model, 60)}» no está disponible en Gemini. Elige otro en Ajustes.`, status)
-  return new DipasError('invalid', `Gemini rechazó la solicitud${msg ? `: ${msg}` : '.'}`, status)
+  if (status === 401 || st === 'UNAUTHENTICATED') return new DipasError('auth', tr('Google no aceptó la clave de Gemini. Si la acabas de crear, espera un minuto y vuelve a intentarlo; si no, revísala en Ajustes de Dipas (se crea en aistudio.google.com/apikey).'), status)
+  if (reason === 'API_KEY_INVALID' || /api key not valid|api key expired/i.test(msg)) return new DipasError('auth', tr('La clave de Gemini no es válida o caducó. Revísala en Ajustes de Dipas (se crea en aistudio.google.com/apikey).'), status)
+  if (st === 'FAILED_PRECONDITION' || /not available in your country|location is not supported/i.test(msg)) return new DipasError('region', tr('La capa gratuita de Gemini no está disponible en tu país (o tu proyecto necesita facturación). Prueba con Groq o con el modo Local.'), status)
+  if (status === 402) return new DipasError('billing', tr('Tu saldo prepago de Gemini se agotó. Añade crédito en AI Studio o usa Groq o el modo Local.'), status)
+  if (status === 403 || st === 'PERMISSION_DENIED') return new DipasError('permission', tr('Google rechazó la clave de Gemini (sin permisos, bloqueada o restringida). Crea una clave nueva en aistudio.google.com/apikey.'), status)
+  if (status === 404 || st === 'NOT_FOUND') return new DipasError('model', tr('El modelo «{model}» no existe o no está disponible para tu clave de Gemini. Elige otro en Ajustes.', { model: clip(model, 60) }), status)
+  if (status === 429 || st === 'RESOURCE_EXHAUSTED') return new DipasError('rate', tr('Se agotó el límite gratuito de Gemini (por minuto o por día). Espera un poco o vuelve mañana; mientras, puedes usar el modo Local.'), status)
+  if (status === 413) return new DipasError('too_large', tr('La conversación es demasiado larga para Gemini. Bórrala o envía un mensaje más corto.'), status)
+  if (status >= 500) return new DipasError('overloaded', tr('El servicio de Gemini está saturado o tuvo un error. Inténtalo de nuevo en unos minutos.'), status)
+  if (status === 400 && /model/i.test(msg) && /not found|not supported|unknown/i.test(msg)) return new DipasError('model', tr('El modelo «{model}» no está disponible en Gemini. Elige otro en Ajustes.', { model: clip(model, 60) }), status)
+  return new DipasError('invalid', tr('Gemini rechazó la solicitud{x}', { x: msg ? `: ${msg}` : '.' }), status)
 }
 
 // Errores del proxy: la clave no es del usuario, así que los mensajes no le piden revisarla.
 export function errorFromProxy(status, body, model) {
   const st = body?.error?.status || ''
-  if (['PROXY_AUTH', 'PROXY_CONFIG', 'PROXY_ORIGIN'].includes(st) || status === 401 || status === 403) return new DipasError('permission', 'El Gemini compartido de AtomDip no está bien configurado. Guarda tu propia clave en Ajustes o usa el modo Local.', status)
-  if (st === 'FAILED_PRECONDITION') return new DipasError('region', 'El Gemini compartido no está disponible en este momento (región o facturación). Guarda tu propia clave en Ajustes o usa el modo Local.', status)
-  if (st === 'PROXY_DAILY') return new DipasError('rate', 'El Gemini compartido llegó a su tope de hoy. Vuelve mañana, guarda tu propia clave en Ajustes o usa el modo Local.', status)
-  if (status === 429 || st === 'RESOURCE_EXHAUSTED') return new DipasError('rate', 'Se agotó la cuota del Gemini compartido. Espera un poco, guarda tu propia clave en Ajustes o usa el modo Local.', status)
-  if (status === 404) return new DipasError('model', `El Gemini compartido no ofrece el modelo «${clip(model, 60)}». Elige otro en Ajustes.`, status)
-  if (status === 413) return new DipasError('too_large', 'La conversación es demasiado larga para el Gemini compartido. Bórrala o envía un mensaje más corto.', status)
-  if (status >= 500) return new DipasError('overloaded', 'El Gemini compartido está saturado o tuvo un error. Inténtalo de nuevo en unos minutos.', status)
-  return new DipasError('invalid', 'El Gemini compartido rechazó la solicitud.', status)
+  if (['PROXY_AUTH', 'PROXY_CONFIG', 'PROXY_ORIGIN'].includes(st) || status === 401 || status === 403) return new DipasError('permission', tr('El Gemini compartido de AtomDip no está bien configurado. Guarda tu propia clave en Ajustes o usa el modo Local.'), status)
+  if (st === 'FAILED_PRECONDITION') return new DipasError('region', tr('El Gemini compartido no está disponible en este momento (región o facturación). Guarda tu propia clave en Ajustes o usa el modo Local.'), status)
+  if (st === 'PROXY_DAILY') return new DipasError('rate', tr('El Gemini compartido llegó a su tope de hoy. Vuelve mañana, guarda tu propia clave en Ajustes o usa el modo Local.'), status)
+  if (status === 429 || st === 'RESOURCE_EXHAUSTED') return new DipasError('rate', tr('Se agotó la cuota del Gemini compartido. Espera un poco, guarda tu propia clave en Ajustes o usa el modo Local.'), status)
+  if (status === 404) return new DipasError('model', tr('El Gemini compartido no ofrece el modelo «{model}». Elige otro en Ajustes.', { model: clip(model, 60) }), status)
+  if (status === 413) return new DipasError('too_large', tr('La conversación es demasiado larga para el Gemini compartido. Bórrala o envía un mensaje más corto.'), status)
+  if (status >= 500) return new DipasError('overloaded', tr('El Gemini compartido está saturado o tuvo un error. Inténtalo de nuevo en unos minutos.'), status)
+  return new DipasError('invalid', tr('El Gemini compartido rechazó la solicitud.'), status)
 }
 
 const errorFor = ({ apiKey, proxyUrl }) => (!apiKey && proxyUrl ? errorFromProxy : errorFromResponse)
 const requireRoute = ({ apiKey, proxyUrl }) => {
-  if (!apiKey && !proxyUrl) throw new DipasError('no_key', 'Falta la clave de Gemini. Añádela en Ajustes de Dipas.')
+  if (!apiKey && !proxyUrl) throw new DipasError('no_key', tr('Falta la clave de Gemini. Añádela en Ajustes de Dipas.'))
 }
 
 export const toolsToNative = (tools) => [{
@@ -118,13 +119,13 @@ const BLOCKED = new Set(['SAFETY', 'PROHIBITED_CONTENT', 'BLOCKLIST', 'SPII', 'R
 let seq = 0
 export function parseResponse(json) {
   const blockReason = json?.promptFeedback?.blockReason
-  if (blockReason) throw new DipasError('blocked', 'Gemini bloqueó el mensaje por sus filtros de seguridad. Reformúlalo o usa el modo Local.')
+  if (blockReason) throw new DipasError('blocked', tr('Gemini bloqueó el mensaje por sus filtros de seguridad. Reformúlalo o usa el modo Local.'))
   const cand = Array.isArray(json?.candidates) ? json.candidates[0] : null
-  if (!cand) throw new DipasError('bad_response', 'Respuesta inesperada de Gemini (sin candidatos).')
+  if (!cand) throw new DipasError('bad_response', tr('Respuesta inesperada de Gemini (sin candidatos).'))
   const finish = cand.finishReason || ''
   const parts = Array.isArray(cand.content?.parts) ? cand.content.parts : []
-  if (!parts.length && BLOCKED.has(finish)) throw new DipasError('blocked', 'Gemini bloqueó la respuesta por sus filtros de seguridad. Reformula el mensaje o usa el modo Local.')
-  if (!parts.length && finish === 'MALFORMED_FUNCTION_CALL') throw new DipasError('bad_response', 'Gemini generó una llamada a herramienta inválida. Vuelve a intentarlo o prueba otro modelo.')
+  if (!parts.length && BLOCKED.has(finish)) throw new DipasError('blocked', tr('Gemini bloqueó la respuesta por sus filtros de seguridad. Reformula el mensaje o usa el modo Local.'))
+  if (!parts.length && finish === 'MALFORMED_FUNCTION_CALL') throw new DipasError('bad_response', tr('Gemini generó una llamada a herramienta inválida. Vuelve a intentarlo o prueba otro modelo.'))
   const text = parts.filter((p) => typeof p?.text === 'string' && !p.thought).map((p) => p.text).join('').trim()
   const toolCalls = parts.filter((p) => p?.functionCall && typeof p.functionCall.name === 'string').map((p) => {
     const fc = p.functionCall
@@ -219,7 +220,7 @@ export function groundingInfo(g) {
 
 // -> { text, sources:[{title,url}], queries, entryHtml }
 export async function webSearch({ apiKey, model, system, query, signal, fetchImpl, onToken, noStream = false }) {
-  if (!apiKey) throw new DipasError('no_key', 'Falta la clave de Gemini. Añádela en Ajustes de Dipas.')
+  if (!apiKey) throw new DipasError('no_key', tr('Falta la clave de Gemini. Añádela en Ajustes de Dipas.'))
   const req = buildWebRequest({ apiKey, model, system, query, stream: !noStream })
   const acc = createStreamAccumulator({ onToken, model })
   if (noStream) {

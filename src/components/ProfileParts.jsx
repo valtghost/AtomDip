@@ -8,24 +8,25 @@ import { fmtOnce } from '../lib/habits.js'
 import { BADGES, CATEGORIES } from '../lib/badges.js'
 import { CLOSING_XP, CLEAN_XP, DAY_XP, GOAL_DAYS, GOALS_PER_MONTH, RANKS, STREAK_XP, tierOf } from '../lib/level.js'
 import { REWARD } from '../lib/goals.js'
+import { tr, trn, fmtNum } from '../lib/i18n.js'
 
 // Las partes del perfil que solo pintan lo que reciben: no leen ni guardan nada (ProfileView las llena con el historial).
-const days = (n) => `${n} ${n === 1 ? 'día' : 'días'}`
-const num = (n) => n.toLocaleString('es-PE')
+const days = (n) => trn(n, '{n} día', '{n} días')
+const num = (n) => fmtNum(n)
 
 // level: totalXp (lib/progress.js). small: hay un nombre encima, así que el nivel no es el título.
 export function LevelInfo({ level, small }) {
   return (
     <>
       <div>
-        <h2 className={small ? 'text-base font-medium' : 'text-xl font-semibold'}>Nivel {level.level}</h2>
+        <h2 className={small ? 'text-base font-medium' : 'text-xl font-semibold'}>{tr('Nivel {level}', { level: level.level })}</h2>
         <p className="text-sm muted">{level.rank.name}</p>
       </div>
       <div>
-        <div role="progressbar" aria-label={`Avance al nivel ${level.level + 1}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={level.pct} className="h-2 overflow-hidden rounded-full bg-slate-200 dark:bg-ink-700">
+        <div role="progressbar" aria-label={tr('Avance al nivel {level}', { level: level.level + 1 })} aria-valuemin={0} aria-valuemax={100} aria-valuenow={level.pct} className="h-2 overflow-hidden rounded-full bg-slate-200 dark:bg-ink-700">
           <Fill pct={level.pct} className="bg-accent" />
         </div>
-        <p className="mt-1.5 flex flex-wrap justify-between gap-x-3 text-xs tabular-nums muted"><span>{num(level.xp)} XP</span><span>Faltan {num(level.need)} para el nivel {level.level + 1}</span></p>
+        <p className="mt-1.5 flex flex-wrap justify-between gap-x-3 text-xs tabular-nums muted"><span>{tr('{xp} XP', { xp: num(level.xp) })}</span><span>{tr('Faltan {need} para el nivel {level}', { need: num(level.need), level: level.level + 1 })}</span></p>
       </div>
     </>
   )
@@ -35,7 +36,7 @@ export function LevelInfo({ level, small }) {
 export function Streaks({ cards, rows }) {
   return (
     <section className="space-y-3">
-      <h2 className="section-title">Rachas</h2>
+      <h2 className="section-title">{tr('Rachas')}</h2>
       <ul className="grid gap-3 sm:grid-cols-2">{cards.map((x) => <StreakCard key={x.name} {...x} />)}</ul>
       {rows.length > 0 && <HabitStreaks rows={rows} />}
     </section>
@@ -47,15 +48,15 @@ export function Badges({ badges }) {
   return (
     <section className="space-y-3">
       <div className="flex items-baseline justify-between gap-3">
-        <h2 className="section-title">Insignias</h2>
-        <span className="text-xs tabular-nums muted">{badges.filter((b) => b.on).length} de {badges.length}</span>
+        <h2 className="section-title">{tr('Insignias')}</h2>
+        <span className="text-xs tabular-nums muted">{tr('{length} de {length2}', { length: badges.filter((b) => b.on).length, length2: badges.length })}</span>
       </div>
-      <p className="text-xs muted">Se ganan solas con lo que ya hiciste y no se pierden. Un «ciclo» es un mes completo según tu día de cierre. Cada hábito cuenta para una sola insignia de actividad, la más concreta: «clase de tenis» es tenis.</p>
+      <p className="text-xs muted">{tr('Se ganan solas con lo que ya hiciste y no se pierden. Un «ciclo» es un mes completo según tu día de cierre. Cada hábito cuenta para una sola insignia de actividad, la más concreta: «clase de tenis» es tenis.')}</p>
       {CATEGORIES.map(([cat, title]) => {
         const list = badges.filter((b) => b.cat === cat)
         return (
           <div key={cat} className="space-y-3 pt-2">
-            <h3 className="flex items-baseline justify-between gap-3 text-sm muted">{title}<span className="text-xs tabular-nums">{list.filter((b) => b.on).length} de {list.length}</span></h3>
+            <h3 className="flex items-baseline justify-between gap-3 text-sm muted">{title}<span className="text-xs tabular-nums">{tr('{length} de {length2}', { length: list.filter((b) => b.on).length, length2: list.length })}</span></h3>
             <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{list.map((b) => <Badge key={b.id} b={b} />)}</ul>
           </div>
         )
@@ -67,7 +68,7 @@ export function Badges({ badges }) {
 export function Frames({ level }) {
   return (
     <section className="space-y-3">
-      <h2 className="section-title">Escudos</h2>
+      <h2 className="section-title">{tr('Escudos')}</h2>
       <ul className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7">
         {RANKS.map((r) => {
           const on = level.level >= r.min
@@ -75,7 +76,7 @@ export function Frames({ level }) {
             <li key={r.id} className={`card flex flex-col items-center px-2 py-3 text-center ${r.id === level.rank.id ? '!border-accent' : ''}`}>
               <span className={on ? '' : 'opacity-50'}><ProfileFrame level={r.min} size={64} /></span>
               <span className="mt-1.5 text-xs font-medium">{r.name}</span>
-              <span className="text-xs muted">{r.id === level.rank.id ? 'El tuyo' : on ? 'Superado' : `Nivel ${r.min}`}</span>
+              <span className="text-xs muted">{r.id === level.rank.id ? tr('El tuyo') : on ? tr('Superado') : tr('Nivel {min}', { min: r.min })}</span>
             </li>
           )
         })}
@@ -98,27 +99,27 @@ function Drawer({ title, children }) {
 }
 
 const worth = (xp) => BADGES.filter((b) => b.xp === xp)
-const BADGE_XP = `Año de hierro, +500; ${worth(250).map((b) => b.name).join(', ')}, +250 cada una; las de actividades y las de anotar movimientos, +50. Las que cuentan algo que ya da XP (rachas, días limpios, metas de ahorro) no suman otra vez.`
-const pair = (k) => CLOSING_XP[k].map(([min, xp]) => `+${xp} desde ${min} %`).join(' o ')
+const badgeXp = () => tr('Año de hierro, +500; {names}, +250 cada una; las de actividades y las de anotar movimientos, +50. Las que cuentan algo que ya da XP (rachas, días limpios, metas de ahorro) no suman otra vez.', { names: worth(250).map((b) => b.name).join(', ') })
+const pair = (k) => CLOSING_XP[k].map(([min, xp]) => tr('+{xp} desde {min} %', { xp, min })).join(tr(' o '))
 export function XpInfo({ level }) {
   const { parts } = level
   const rows = [
-    ['Días', parts.days, `Hasta ${DAY_XP} por día según la parte cumplida de lo programado: crear más hábitos no da más. Con el día completo, tu racha global suma de +${STREAK_XP.at(-1)[1]} a +${STREAK_XP[0][1]}; un día limpio, +${CLEAN_XP}.`],
-    ['Meses cerrados', parts.closings, `Hábitos: ${pair('habits')}. Finanzas: ${pair('finance')}.`],
-    ['Metas a tiempo', parts.goals, `Los ${REWARD} puntos de cada meta, sin sumarse aparte. Hasta ${GOALS_PER_MONTH} al mes, cumplidas ${GOAL_DAYS} días o más después de crearlas.`],
-    ['Insignias', parts.badges, BADGE_XP],
+    [tr('Días'), parts.days, tr('Hasta {dayXp} por día según la parte cumplida de lo programado: crear más hábitos no da más. Con el día completo, tu racha global suma de +{x} a +{x2}; un día limpio, +{cleanXp}.', { dayXp: DAY_XP, x: STREAK_XP.at(-1)[1], x2: STREAK_XP[0][1], cleanXp: CLEAN_XP })],
+    [tr('Meses cerrados'), parts.closings, tr('Hábitos: {pair}. Finanzas: {pair2}.', { pair: pair('habits'), pair2: pair('finance') })],
+    [tr('Metas a tiempo'), parts.goals, tr('Los {reward} puntos de cada meta, sin sumarse aparte. Hasta {goalsPerMonth} al mes, cumplidas {goalDays} días o más después de crearlas.', { reward: REWARD, goalsPerMonth: GOALS_PER_MONTH, goalDays: GOAL_DAYS })],
+    [tr('Insignias'), parts.badges, badgeXp()],
   ]
   return (
-    <Drawer title="De dónde sale tu XP">
+    <Drawer title={tr('De dónde sale tu XP')}>
       <dl className="space-y-3">
         {rows.map(([name, n, text]) => (
           <div key={name}>
-            <div className="flex justify-between gap-3 text-sm"><dt className="font-medium">{name}</dt><dd className="tabular-nums">{num(n)} XP</dd></div>
+            <div className="flex justify-between gap-3 text-sm"><dt className="font-medium">{name}</dt><dd className="tabular-nums">{tr('{n} XP', { n: num(n) })}</dd></div>
             <p className="text-xs muted">{text}</p>
           </div>
         ))}
       </dl>
-      <p className="mt-3 text-xs muted">Lo de hoy se puede deshacer hasta que acabe el día. Lo ganado en días terminados no se pierde al eliminar un hábito ni al borrar un año.</p>
+      <p className="mt-3 text-xs muted">{tr('Lo de hoy se puede deshacer hasta que acabe el día. Lo ganado en días terminados no se pierde al eliminar un hábito ni al borrar un año.')}</p>
     </Drawer>
   )
 }
@@ -131,7 +132,7 @@ function StreakCard({ kind, name, n, best, note }) {
       <div className="min-w-0 flex-1">
         <h3 className="text-sm muted">{name}</h3>
         <p className="text-lg font-semibold tabular-nums">{days(n)}</p>
-        <p className="text-xs"><span className="font-medium">{t.name}</span>{t.next && <span className="muted"> · {t.next.days} más para {t.next.name}</span>}{best > 0 && <span className="muted"> · máxima {best}</span>}</p>
+        <p className="text-xs"><span className="font-medium">{t.name}</span>{t.next && <span className="muted">{' '}{tr('· {days} más para {name}', { days: t.next.days, name: t.next.name })}</span>}{best > 0 && <span className="muted">{' '}{tr('· máxima {best}', { best })}</span>}</p>
         <p className="mt-1 break-words text-xs muted">{note}</p>
       </div>
     </li>
@@ -140,13 +141,13 @@ function StreakCard({ kind, name, n, best, note }) {
 
 function HabitStreaks({ rows }) {
   return (
-    <Drawer title={`Racha de cada hábito (${rows.length})`}>
+    <Drawer title={tr('Racha de cada hábito ({length})', { length: rows.length })}>
       <ul className="space-y-2.5">
         {rows.map((r) => (
           <li key={r.id} className="flex items-center gap-3 text-sm">
             <StreakEmblem kind="habit" days={r.days} size={32} still />
             <span className="min-w-0 flex-1 truncate">{r.name}</span>
-            <span className="shrink-0 text-right text-xs tabular-nums"><span className="font-medium">{r.days}</span><span className="muted"> · {tierOf(r.days).name} · máx. {r.best}</span></span>
+            <span className="shrink-0 text-right text-xs tabular-nums"><span className="font-medium">{r.days}</span><span className="muted">{' '}{tr('· {name} · máx. {best}', { name: tierOf(r.days).name, best: r.best })}</span></span>
           </li>
         ))}
       </ul>
@@ -161,9 +162,9 @@ function Badge({ b }) {
       <div className="min-w-0 flex-1 space-y-1">
         <h4 className="text-sm font-medium">{b.name}</h4>
         <p className="text-xs muted">{b.how}</p>
-        {b.on ? <p className="text-xs font-medium text-ok">Ganada el {fmtOnce(b.on)}</p> : (
+        {b.on ? <p className="text-xs font-medium text-ok">{tr('Ganada el {on}', { on: fmtOnce(b.on) })}</p> : (
           <>
-            <div role="progressbar" aria-label={`Avance de ${b.name}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={b.pct} className="h-1.5 overflow-hidden rounded-full bg-slate-200 dark:bg-ink-700"><Fill pct={b.pct} className="bg-accent" /></div>
+            <div role="progressbar" aria-label={tr('Avance de {name}', { name: b.name })} aria-valuemin={0} aria-valuemax={100} aria-valuenow={b.pct} className="h-1.5 overflow-hidden rounded-full bg-slate-200 dark:bg-ink-700"><Fill pct={b.pct} className="bg-accent" /></div>
             <p className="text-xs">{b.text}</p>
           </>
         )}
