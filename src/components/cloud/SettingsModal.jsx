@@ -15,6 +15,7 @@ const REASON = {
   cloud: 'Lo que había en la nube antes de reemplazarlo',
   account: 'Cambios sin subir al entrar otra cuenta',
   restore: 'Lo que había antes de restaurar',
+  purge: 'Lo que había antes de archivar un año',
 }
 const when = (ms) => new Date(ms).toLocaleString('es', { dateStyle: 'medium', timeStyle: 'short' })
 
@@ -38,7 +39,7 @@ function SignOut({ cloud, onExport, onDone }) {
       {!paused && (
         <div className="space-y-1.5">
           <button type="button" disabled={busy} className={`${unsynced ? dangerBtn : plainBtn} w-full`} onClick={() => out({ wipe: true, wipeKeys: keys })}>{unsynced ? 'Cerrar sesión y perder los cambios sin subir' : 'Cerrar sesión y quitarlos de aquí'}</button>
-          <p className="text-xs muted">Recomendado en equipos compartidos. Quita hábitos, finanzas, conversación y copias; lo subido sigue en tu cuenta.</p>
+          <p className="text-xs muted">Recomendado en equipos compartidos. Quita todos tus datos (también notas y diario) y las copias; lo subido sigue en tu cuenta.</p>
           <label className="flex items-center gap-2 text-xs">
             <input type="checkbox" className="accent-accent" checked={keys} onChange={(e) => setKeys(e.target.checked)} />
             Al quitarlos, borrar también mis claves de IA (no están en la nube)
@@ -56,7 +57,7 @@ function DeleteCloud({ cloud, onDone }) {
   const go = async () => { setBusy(true); const r = await cloud.deleteCloud(); if (r.ok) onDone(); else { setBusy(false); setError(r.error) } }
   return (
     <div className="space-y-3 rounded-xl border border-danger/30 p-3.5">
-      <p className="text-sm">Se borrarán de la nube tus hábitos, estadísticas, finanzas y conversaciones, y se cerrará la sesión. No se puede deshacer. Los datos de este navegador se quedan. Para eliminar también tu correo y tu cuenta, pídelo a quien administra AtomDip.</p>
+      <p className="text-sm">Se borrarán de la nube todos tus datos: hábitos, metas, estadísticas, finanzas, notas, diario y conversaciones, y se cerrará la sesión. No se puede deshacer. Los datos de este navegador se quedan. Para eliminar también tu correo y tu cuenta, pídelo a quien administra AtomDip.</p>
       {error && <p className="text-sm text-danger" role="alert">{error}</p>}
       <div className="flex justify-end gap-2">
         <button type="button" disabled={busy} className={plainBtn} onClick={() => onDone()}>Cancelar</button>
@@ -156,7 +157,7 @@ function TimeFormat() {
   )
 }
 
-export default function SettingsModal({ cloud, onExport, onClose }) {
+export default function SettingsModal({ cloud, moneyIn, onExport, onClose }) {
   return (
     <div data-cloud>
       <Modal title="Ajustes" onClose={onClose}>
@@ -167,7 +168,7 @@ export default function SettingsModal({ cloud, onExport, onClose }) {
               : (
                 <>
                   <p className="text-sm muted">Opcional. Sin cuenta, todo sigue guardado solo en este navegador; con cuenta, también en la nube y en tus otros dispositivos.</p>
-                  <AuthForm cloud={cloud} />
+                  <AuthForm cloud={cloud} moneyIn={moneyIn} />
                 </>
               )}
         </section>

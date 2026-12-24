@@ -5,6 +5,7 @@ import HoldToDeleteButton from '../HoldToDeleteButton.jsx'
 import { formatMoney } from '../../lib/finance.js'
 import { incomeRule, nextOccurrence } from '../../lib/recurrence.js'
 import { fmtShort, fromKey } from '../../lib/dates.js'
+import { Original } from './MoneyFields.jsx'
 
 // Lista de ingresos fijos (sueldo, alquileres cobrados...): cada uno es un monto que se abona solo
 // un día del mes. Gemela de la sección "Gastos fijos": interruptor, duplicar, editar y eliminar.
@@ -30,7 +31,7 @@ export default function FixedIncomes({ rules, currency, today, monthly, incoming
         </div>
       ) : (
         <ul className="rows">
-          {rules.map((r) => <Row key={r.id} r={r} today={today} money={money} onEdit={onEdit} onDuplicate={onDuplicate} onDelete={onDelete} onToggle={onToggle} />)}
+          {rules.map((r) => <Row key={r.id} r={r} base={currency} today={today} money={money} onEdit={onEdit} onDuplicate={onDuplicate} onDelete={onDelete} onToggle={onToggle} />)}
           <li>
             <button type="button" onClick={onNew} className="flex w-full items-center gap-1.5 rounded-b-2xl px-4 py-2.5 text-sm muted hover:bg-slate-100 hover:text-slate-900 dark:hover:bg-ink-800 dark:hover:text-frost">
               <Plus size={16} />Nuevo ingreso fijo
@@ -42,7 +43,7 @@ export default function FixedIncomes({ rules, currency, today, monthly, incoming
   )
 }
 
-function Row({ r, today, money, onEdit, onDuplicate, onDelete, onToggle }) {
+function Row({ r, base, today, money, onEdit, onDuplicate, onDelete, onToggle }) {
   const menu = useRowMenu(r.name)
   const next = nextOccurrence(incomeRule(r), today)
   const meta = [`Día ${r.day}`, r.active ? (next ? `próximo ${fmtShort(fromKey(next.date))}` : '') : 'Pausado'].filter(Boolean).join(' · ')
@@ -54,7 +55,7 @@ function Row({ r, today, money, onEdit, onDuplicate, onDelete, onToggle }) {
           <span className="block truncate text-sm font-medium">{r.name}</span>
           <span className="block truncate text-xs muted">{meta}</span>
         </button>
-        <span className={`shrink-0 text-sm font-medium tabular-nums text-ok ${r.active ? '' : 'opacity-60'}`}>+{money(r.amount)}</span>
+        <span className={`shrink-0 text-right text-sm font-medium tabular-nums text-ok ${r.active ? '' : 'opacity-60'}`}>+{money(r.amount)}<Original x={r} base={base} /></span>
         <button {...menu.button}><Ellipsis size={16} /></button>
       </div>
       {menu.open && (

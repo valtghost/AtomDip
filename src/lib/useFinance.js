@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { uid } from './habits.js'
-import { defaultFinance, validateFinance } from './finance.js'
+import { dateError, defaultFinance, isValidCurrency, validateFinance } from './finance.js'
+import { currencyChange, fxError, settleMoney } from './fx.js'
 import { isValidSplit, normalizeSplit } from './budgetSplit.js'
 import { editRule, processRecurring } from './recurrence.js'
 import { toKey } from './dates.js'
@@ -85,23 +86,40 @@ export function useFinance() {
 
   const setPeriodType = useCallback((period) => update({ period }), [update])
 
-  const setCurrency = useCallback((currency) => update({ currency }), [update])
+  const live = useRef(state)
+  live.current = state
+
+  // Moneda principal. Nunca convierte (ver currencyChange en fx.js). relabel: el usuario confirmó que sus montos ya
+  // estaban en esa moneda. -> { ok, error?, need?: 'relabel' }
+  const setCurrency = useCallback((currency, { relabel = false } = {}) => {
+    if (!isValidCurrency(currency)) return { ok: false, error: 'Elige una moneda válida.' }
+    const kind = currencyChange(live.current, currency)
+    if (kind === 'blocked') return { ok: false, error: 'No se puede cambiar: hay operaciones con tipo de cambio, o un año archivado, en tu moneda actual.' }
+    if (kind === 'relabel' && !relabel) return { ok: false, need: 'relabel', error: `Ya tienes montos en ${live.current.currency}. Cambiarla no convierte nada: solo sirve si en realidad ya estaban en ${currency}.` }
+    update({ currency })
+    return { ok: true }
+  }, [update])
 
   // Porcentajes del método: solo se guardan si son enteros que suman 100.
   const setBudgetSplit = useCallback((split) => { if (isValidSplit(split)) update({ budgetSplit: normalizeSplit(split) }) }, [update])
 
   // Reglas recurrentes ('fixedIncomes' | 'fixedExpenses'): crear/editar y activar/pausar.
-  // Editar solo afecta a los próximos movimientos (editRule).
+  // Editar solo afecta a los próximos movimientos (editRule). En otra moneda: `fx: { amount, currency, rate }` en vez de
+  // `amount` (fx: null la devuelve a la principal). -> { ok, error? }
   const saveRule = useCallback((list, rule) => {
     const today = toKey(new Date())
     const id = uid()
+    const error = rule.fx && fxError(rule.fx, live.current.currency)
+    if (error) return { ok: false, error }
     setState((s) => {
       const prev = rule.id && s[list].find((r) => r.id === rule.id)
+      const next = settleMoney(rule, prev)
       const apply = (st, item) => (prev
         ? { ...st, [list]: st[list].map((r) => (r.id === item.id ? editRule(r, item, today) : r)) }
         : { ...st, [list]: [...st[list], { active: true, ...item, id, lastProcessed: '', createdAt: Date.now() }] })
-      return list === 'fixedExpenses' ? saveTagged(s, rule, prev, apply) : apply(s, rule)
+      return list === 'fixedExpenses' ? saveTagged(s, next, prev, apply) : apply(s, next)
     })
+    return { ok: true }
   }, [])
   const setRuleActive = useCallback((list, id, active) => {
     const today = toKey(new Date())
@@ -113,16 +131,20 @@ export function useFinance() {
   const saveFixedExpense = useCallback((rule) => saveRule('fixedExpenses', rule), [saveRule])
   const setFixedExpenseActive = useCallback((id, active) => setRuleActive('fixedExpenses', id, active), [setRuleActive])
 
-  // Guarda (crea o edita) un elemento de una lista: 'expenses' | 'extras' | 'incomes'.
+  // Guarda (crea o edita) un elemento de una lista: 'expenses' | 'extras' | 'incomes'. `fx`, como en saveRule. -> { ok, error? }
   const saveIn = useCallback((list, item) => {
     const id = uid()
+    const error = (item.fx && fxError(item.fx, live.current.currency)) || (item.date && dateError(live.current, item.date))
+    if (error) return { ok: false, error }
     setState((s) => {
       const prev = item.id && s[list].find((x) => x.id === item.id)
+      const next = settleMoney(item, prev)
       const apply = (st, it) => (prev
         ? { ...st, [list]: st[list].map((x) => (x.id === it.id ? { ...x, ...it } : x)) }
         : { ...st, [list]: [...st[list], { ...it, id, createdAt: Date.now() }] })
-      return list === 'expenses' ? saveTagged(s, item, prev, apply) : apply(s, item)
+      return list === 'expenses' ? saveTagged(s, next, prev, apply) : apply(s, next)
     })
+    return { ok: true }
   }, [])
   const removeIn = useCallback((list, id) => setState((s) => ({ ...s, [list]: s[list].filter((x) => x.id !== id) })), [])
 

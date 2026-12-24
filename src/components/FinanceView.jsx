@@ -11,6 +11,9 @@ import FinanceHistory from './finance/FinanceHistory.jsx'
 import FixedExpenses from './finance/FixedExpenses.jsx'
 import FixedExpenseModal from './finance/FixedExpenseModal.jsx'
 import { Segmented } from './finance/Modal.jsx'
+import Subscriptions from './finance/Subscriptions.jsx'
+import PendingRates from './finance/PendingRates.jsx'
+import { CurrencyBreakdown } from './finance/MoneyFields.jsx'
 import Menu, { MenuChoice, MenuItem, MenuLine } from './Menu.jsx'
 import { byDateDesc, fixedPlan, formatMoney, inPeriod, periodLabel, periodOf, periodSummary, shiftPeriod } from '../lib/finance.js'
 import { fromKey, toKey } from '../lib/dates.js'
@@ -93,8 +96,11 @@ export default function FinanceView({ fin, focus, onFocused }) {
   // que antes iban en el window.confirm están en la pista del botón (MovementList, FixedIncomes...).
   const askDelete = (kind, item) => deleteFns[kind](item.id)
   const askDeleteIncome = (rule) => fin.deleteFixedIncome(rule.id)
+  const archivedTo = finance.purged?.to || ''
+  const archived = period.start <= archivedTo
+  const allArchived = period.end <= archivedTo
   // Duplicar: abre "Nuevo ingreso fijo" con los mismos datos para cambiar solo lo necesario (p. ej. el día).
-  const duplicateIncome = (rule) => setModal({ type: 'fixedIncome', draft: { name: `${rule.name} (copia)`.slice(0, 60), amount: rule.amount, day: rule.day } })
+  const duplicateIncome = (rule) => setModal({ type: 'fixedIncome', draft: { name: `${rule.name} (copia)`.slice(0, 60), amount: rule.amount, day: rule.day, ...(rule.fx ? { fx: rule.fx } : {}) } })
   const askDeleteFixed = (rule) => fin.deleteFixedExpense(rule.id)
 
   const expenseRows = useMemo(() => [...summary.expenses].sort(byDateDesc).map((item) => ({ kind: 'expense', item })), [summary.expenses])
@@ -135,6 +141,8 @@ export default function FinanceView({ fin, focus, onFocused }) {
       <div>
         <Segmented magnet label="Sección de finanzas" className="sm:max-w-xs" options={[['summary', 'Resumen'], ['history', 'Historial']]} value={view} onChange={setView} />
       </div>
+
+      {archived && <p role="status" className="rounded-lg bg-slate-100 px-3 py-2.5 text-xs muted dark:bg-ink-800">{allArchived ? 'Periodo archivado' : 'Parte de este periodo está archivada'}: ese detalle se quitó al archivar el año y no se puede añadir ni cambiar. Los totales están en Estadísticas › Año.</p>}
 
       {view === 'summary' ? (
         // escritorio (lg+): dos columnas. Izquierda: disponible, acciones y método de presupuesto; derecha: ingresos y
@@ -182,6 +190,8 @@ export default function FinanceView({ fin, focus, onFocused }) {
           </div>
 
           <div className="min-w-0 space-y-6">
+            <PendingRates finance={finance} onExpense={fin.saveExpense} onIncome={fin.saveIncomeMovement} />
+
             <FixedIncomes
               rules={finance.fixedIncomes}
               currency={finance.currency}
@@ -208,14 +218,25 @@ export default function FinanceView({ fin, focus, onFocused }) {
               onToggle={fin.setFixedExpenseActive}
             />
 
+            <Subscriptions
+              finance={finance}
+              today={todayKey}
+              onNew={() => setModal({ type: 'fixed', asSub: true })}
+              onEdit={(rule) => setModal({ type: 'fixed', item: rule })}
+              onDelete={askDeleteFixed}
+              onToggle={fin.setFixedExpenseActive}
+            />
+
             <div className="space-y-3">
               <h2 className="section-title">Gastos del periodo</h2>
-              <MovementList rows={expenseRows} currency={finance.currency} onEdit={openEdit} onDelete={askDelete} empty="Aún sin gastos en este periodo. Anotar cada uno es el primer paso para decidir a dónde va tu dinero." />
+              <MovementList rows={expenseRows} currency={finance.currency} onEdit={openEdit} onDelete={askDelete} empty={allArchived ? 'Archivado.' : 'Aún sin gastos en este periodo. Anotar cada uno es el primer paso para decidir a dónde va tu dinero.'} />
+              <CurrencyBreakdown title="Gastos" list={summary.expenses} base={finance.currency} />
             </div>
 
             <div className="space-y-3">
               <h2 className="section-title">Ingresos del periodo</h2>
-              <MovementList rows={incomeRows} currency={finance.currency} onEdit={openEdit} onDelete={askDelete} empty="Aún sin ingresos en este periodo. Los fijos se abonan solos en su día; los extra, cuando los registres." />
+              <MovementList rows={incomeRows} currency={finance.currency} onEdit={openEdit} onDelete={askDelete} empty={allArchived ? 'Archivado.' : 'Aún sin ingresos en este periodo. Los fijos se abonan solos en su día; los extra, cuando los registres.'} />
+              <CurrencyBreakdown title="Ingresos" list={[...summary.extras, ...summary.incomes]} base={finance.currency} />
             </div>
           </div>
         </div>
@@ -252,7 +273,7 @@ export default function FinanceView({ fin, focus, onFocused }) {
           key={modal.item?.id || (modal.draft ? `copy-${modal.draft.name}` : 'new')}
           rule={modal.item}
           draft={modal.draft}
-          currency={finance.currency}
+          finance={finance}
           today={todayKey}
           onSave={fin.saveFixedIncome}
           onDelete={fin.deleteFixedIncome}
@@ -263,6 +284,7 @@ export default function FinanceView({ fin, focus, onFocused }) {
       {modal?.type === 'fixed' && (
         <FixedExpenseModal
           rule={modal.item}
+          asSub={modal.asSub}
           finance={finance}
           periodType={finance.period}
           today={todayKey}

@@ -22,14 +22,14 @@ export function readStats(store = localStorage) {
   }
 }
 
-export function useStats({ habits, completions, archive, slips, finance }) {
+export function useStats({ habits, completions, archive, slips, purged, goals, finance }) {
   const today = toKey(useToday())
   const initial = useRef(null)
   if (!initial.current) initial.current = readStats()
   const [stats, setStats] = useState(initial.current.stats)
   const [storageError, setStorageError] = useState(initial.current.error)
   const live = useRef({})
-  live.current = { habits, completions, archive, slips, finance, today, stats }
+  live.current = { habits, completions, archive, slips, purged, goals, finance, today, stats }
 
   // Siempre parte de lo guardado, no de lo que hay en pantalla: otra pestaña o la sincronización pueden
   // haberlo cambiado (incluso por los datos de otra cuenta). -> { ok, error? }
@@ -59,7 +59,7 @@ export function useStats({ habits, completions, archive, slips, finance }) {
     }
   }, [])
 
-  const metrics = useMemo(() => monthStats(habits, completions, stats, today, archive, slips), [habits, completions, stats, today, archive, slips])
+  const metrics = useMemo(() => monthStats(habits, completions, stats, today, archive, slips, { goals, purged }), [habits, completions, stats, today, archive, slips, goals, purged])
   const money = useMemo(() => financeStats(finance, stats, today), [finance, stats, today])
 
   // La racha máxima solo sube.

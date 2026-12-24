@@ -20,7 +20,8 @@ import { scheduledOn } from '../timeline.js'
 import { isQuit, limitText, quitFields } from '../quit.js'
 import { pastGuard } from './local/mark.js'
 import { allocate, isDefaultSplit, splitOf, splitText } from '../budgetSplit.js'
-import { BLOCK_IDS, BLOCKS, blockOf, formatMoney, periodLabel, periodOf, periodSummary, shiftPeriod } from '../finance.js'
+import { foreignIn } from '../fx.js'
+import { BLOCK_IDS, BLOCKS, blockOf, dateError, formatMoney, periodLabel, periodOf, periodSummary, shiftPeriod } from '../finance.js'
 import { expenseRule, incomeRule, nextKey, nextOccurrence, projectedBetween } from '../recurrence.js'
 import { cleanText, COLOR_NAMES, MAX_CONCEPT, MAX_DELETE, MAX_FOLDERS, MAX_ITEMS, MAX_NOTE, MAX_QUERY, MAX_TITLE, normName, validateClosingDay, validateDelete, validateDeleteFixed, validateEvents, validateExpense, validateExtraIncome, validateFind, validateFixedIncome, validateFolders, validateHabits, validateLoan, validateMonth, validateMove, validatePurchase, validateRange, validateRename, validateTimer } from './schemas.js'
 import { fixedPreview } from './fixedIncome.js'
@@ -1001,6 +1002,7 @@ export function incomeOps(proposal, finance, todayKey) {
   if (!item) return { extra: null, summary: null }
   const v = validateExtraIncome({ amount: item.amount / 100, description: item.description, date: item.date }, todayKey)
   if (!v.ok) throw new Error(v.error.replace(/ Si el usuario no lo dijo.*$/, ''))
+  if (dateError(finance, v.value.date)) throw new Error(dateError(finance, v.value.date))
   const extra = { amount: v.value.amount, date: v.value.date, description: v.value.description }
   return { extra, summary: { registrado: { amount: units(extra.amount), amount_text: formatMoney(extra.amount, finance.currency), description: extra.description, date: extra.date } } }
 }
@@ -1027,6 +1029,7 @@ export function expenseOps(proposal, finance, todayKey) {
   const v = validateExpense({ amount: item.amount / 100, description: item.description, date: item.date }, todayKey)
   if (!v.ok) throw new Error(v.error.replace(/ Si el usuario no lo dijo.*$/, ''))
   if (!BLOCK_IDS.includes(item.block)) throw new Error('Elige un bloque para el gasto.')
+  if (dateError(finance, v.value.date)) throw new Error(dateError(finance, v.value.date))
   const tag = cleanTag(item.tag)
   const { amount, date, description } = v.value
   return {
@@ -1173,6 +1176,14 @@ function withAssumed(proposal, text) {
   return { ...proposal, items: proposal.items.map((i) => (proposal.kind === 'move' ? (i.newTime !== i.time ? mark(i, i.newTime) : i) : { ...mark(i, i.time), ...(i.subs ? { subs: i.subs.map(({ assumed: _a, doubt: _d, ...x }) => mark(x, x.time)) } : {}) })) }
 }
 
+// Dipas trabaja en la moneda principal: un monto en otra se registra en Finanzas, donde el usuario da el tipo de cambio.
+const MONEY_TOOLS = new Set(['check_purchase', 'propose_extra_income', 'propose_expense', 'propose_fixed_income', 'propose_loan'])
+function currencyGuard(name, { turnText = '', userText = '', finance }) {
+  if (!MONEY_TOOLS.has(name)) return ''
+  const code = foreignIn(/\d/.test(turnText) ? turnText : userText.split('\n').slice(-3).join('\n'), finance.currency)
+  return code ? `Ese monto está en ${code} y tu moneda principal es ${finance.currency}. No lo conviertas ni lo propongas: regístralo en Finanzas, donde escribes el tipo de cambio que te aplicaron.` : ''
+}
+
 // ---------- Ejecutor ----------
 // ctx: { getRecentIncome() (opcional: ver recentIncome en spending.js), getTurnText() (opcional: mensaje del usuario de este turno), getUserText() (opcional: últimos mensajes del usuario, para respetar títulos entre comillas), getHabits(), getArchive() (opcional), getCompletions(), isDone(id, date), getFinance(), getToday(), getStats(): { habits, completions, archive, slips, finance, today, stats } } — se leen en cada llamada (datos actuales).
 // Devuelve { type: 'result', content, isError } o { type: 'proposal', proposal }.
@@ -1189,6 +1200,8 @@ export function createToolRunner(ctx) {
       if (flow) return err(flow)
       const spend = spendGuard(name, input, { turnText: ctx.getTurnText?.(), userText: ctx.getUserText?.(), today, finance: ctx.getFinance() })
       if (spend) return err(spend)
+      const money = currencyGuard(name, { turnText: ctx.getTurnText?.(), userText: ctx.getUserText?.(), finance: ctx.getFinance() })
+      if (money) return err(money)
       const closed = pastGuard(name, ctx.getTurnText?.(), fromKey(today))
       if (closed) return err(closed)
       switch (name) {

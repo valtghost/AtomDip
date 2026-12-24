@@ -5,10 +5,12 @@ import { addDays, fromKey, toKey } from './dates.js'
 import { colorOf, uid } from './habits.js'
 import { cleanTag, mergeTags, tagKey } from './tags.js'
 import { DEFAULT_SPLIT, allocate, normalizeSplit, splitOf } from './budgetSplit.js'
-import { effectiveDay, incomeRule, isDay, projectedBetween, expenseRule, splitAmount } from './recurrence.js'
+import { effectiveDay, incomeRule, isDay, monthlyAmount, nextKey, projectedBetween, expenseRule, splitAmount } from './recurrence.js'
+import { isValidCurrency, MAX_CENTS, normalizeFx } from './fx.js'
+import { cleanMark } from './marks.js'
 
 export const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
-export const MAX_CENTS = 100_000_000_000 // 1.000 millones de unidades
+export { isValidCurrency, MAX_CENTS } from './fx.js'
 
 // ---------- Bloques del método (50/30/20 por defecto, editable) ----------
 // Los porcentajes no están aquí: los elige el usuario (state.budgetSplit, ver budgetSplit.js).
@@ -72,16 +74,6 @@ export const sumCents = (list) => list.reduce((acc, x) => acc + x.amount, 0)
 export const CURRENCIES = ['PEN', 'USD', 'EUR', 'MXN', 'COP', 'ARS', 'CLP', 'GTQ', 'BOB', 'UYU', 'PYG', 'DOP', 'CRC', 'VES']
 export const DEFAULT_CURRENCY = 'PEN' // solo para quien empieza: la moneda guardada no se cambia
 const LOCALES = { MXN: 'es-MX', USD: 'es-US', EUR: 'es-ES', COP: 'es-CO', ARS: 'es-AR', CLP: 'es-CL', PEN: 'es-PE', GTQ: 'es-GT', BOB: 'es-BO', UYU: 'es-UY', PYG: 'es-PY', DOP: 'es-DO', CRC: 'es-CR', VES: 'es-VE' }
-
-export function isValidCurrency(code) {
-  if (typeof code !== 'string' || !/^[A-Z]{3}$/.test(code)) return false
-  try {
-    new Intl.NumberFormat('es', { style: 'currency', currency: code })
-    return true
-  } catch {
-    return false
-  }
-}
 
 const fmtCache = new Map()
 // `short`: sin decimales si el monto es entero (etiquetas compactas del calendario).
@@ -209,8 +201,8 @@ export function periodSummary(state, p, today) {
 //
 // Vista "de régimen": no depende de hoy ni de si el cargo ya ocurrió, así que responde desde el
 // momento en que se crea un gasto fijo si cabe en el ingreso y en cada bloque del método.
-//  - Mes: suma de los gastos fijos ACTIVOS (cada uno cae una vez al mes; los pausados no cuentan)
-//    frente a la suma de los ingresos fijos ACTIVOS (fixedIncomeMonthly) repartida según budgetSplit. Los
+//  - Mes: suma de los gastos fijos ACTIVOS (cada uno cae una vez al mes, y lo anual cuenta 1/12; los pausados no cuentan)
+//    frente a la suma de los ingresos fijos ACTIVOS (activeIncomes) repartida según budgetSplit. Los
 //    ingresos extra no entran: son irregulares y no deberían sostener gastos fijos.
 //  - Quincena: cada gasto fijo cuenta ENTERO en la quincena donde cae su día (1–15 → 1.ª,
 //    16–31 → 2.ª; los días 29–31 se mueven al último día del mes, que siempre es ≥ 28, así que siguen
@@ -221,9 +213,8 @@ export function periodSummary(state, p, today) {
 
 export const halfOfDay = (day) => (day <= 15 ? 1 : 2)
 
-// Ingresos fijos activos (con monto) y su suma mensual: el "ingreso mensual" de la app.
+// Ingresos fijos activos (con monto).
 export const activeIncomes = (state) => (state.fixedIncomes || []).filter((r) => r.active && r.amount > 0)
-export const fixedIncomeMonthly = (state) => sumCents(activeIncomes(state))
 
 function planScope(state, income, fixedBy) {
   const alloc = allocate(income, splitOf(state))
@@ -245,8 +236,8 @@ export function fixedPlan(state, draft = null) {
   const halves = [zero(), zero()]
   for (const r of rules) {
     if (!r.active || !(r.amount > 0)) continue
-    month[r.block] += r.amount
-    if (isDay(r.day)) halves[halfOfDay(r.day) - 1][r.block] += r.amount
+    month[r.block] += monthlyAmount(r)
+    if (isDay(r.day)) halves[halfOfDay(r.day) - 1][r.block] += monthlyAmount(r)
   }
   const halfIncome = [0, 0]
   let income = 0
@@ -300,6 +291,9 @@ export function groupByTag(expenses) {
     .sort((a, b) => b.total - a.total)
 }
 
+// Motivo por el que un movimiento no puede llevar esa fecha, o ''.
+export const dateError = (state, date) => (state.purged && date <= state.purged.to ? `Lo anterior al ${fromKey(nextKey(state.purged.to)).toLocaleDateString('es', { day: 'numeric', month: 'long', year: 'numeric' })} está archivado: no se añade ni se cambia nada ahí.` : '')
+
 // Título de un gasto: su detalle, su etiqueta o su bloque.
 export const expenseTitle = (x) => x.description || x.tag || blockOf(x.block).label
 
@@ -317,7 +311,8 @@ export const defaultFinance = () => ({
   expenses: [], // { id, amount, date, block, tag ('' = sin etiqueta), description, createdAt, ruleId?, occurrence? }
   extras: [],
   incomes: [], // abonos generados por los ingresos fijos (ruleId + occurrence)
-  fixedExpenses: [], // { id, name, amount, block, tag, day, active, startDate, lastProcessed, createdAt }
+  fixedExpenses: [], // { id, name, amount, block, tag, day, active, startDate, lastProcessed, createdAt, sub? (suscripción: subs.js) }
+  // Opcionales, solo si hacen falta: `fx` en movimientos y reglas (otra moneda, fx.js) y `purged` (año archivado, purge.js).
 })
 
 const isCents = (n) => Number.isSafeInteger(n) && n > 0 && n <= MAX_CENTS
@@ -326,12 +321,14 @@ const cleanText = (s, max) => (typeof s === 'string' ? s.trim().slice(0, max) : 
 
 const isDate = (d) => typeof d === 'string' && DATE_RE.test(d)
 
-function normalizeMovement(x) {
+const fxField = (x, base, opts) => { const fx = normalizeFx(x.fx, x.amount, base, opts); return fx ? { fx } : {} }
+
+function normalizeMovement(x, base) {
   if (!x || typeof x !== 'object' || !isId(x.id) || !isCents(x.amount) || !isDate(x.date)) return null
   const m = { id: x.id, amount: x.amount, date: x.date, description: cleanText(x.description, 120), createdAt: Number.isFinite(x.createdAt) ? x.createdAt : 0 }
   // Movimiento generado por una regla recurrente: ruleId + occurrence forman su clave única.
   if (isId(x.ruleId) && isDate(x.occurrence)) { m.ruleId = x.ruleId; m.occurrence = x.occurrence }
-  return m
+  return Object.assign(m, fxField(x, base, { est: !!m.ruleId }))
 }
 
 const ruleDates = (x, today) => {
@@ -339,9 +336,9 @@ const ruleDates = (x, today) => {
   return { startDate, lastProcessed: isDate(x.lastProcessed) ? x.lastProcessed : '' }
 }
 
-function normalizeFixedIncome(x, today) {
+function normalizeFixedIncome(x, today, base) {
   if (!x || typeof x !== 'object' || !isId(x.id) || !isCents(x.amount) || !isDay(x.day) || !cleanText(x.name, 60)) return null
-  return { id: x.id, name: cleanText(x.name, 60), amount: x.amount, day: x.day, active: x.active !== false, ...ruleDates(x, today), createdAt: Number.isFinite(x.createdAt) ? x.createdAt : 0 }
+  return { id: x.id, name: cleanText(x.name, 60), amount: x.amount, day: x.day, active: x.active !== false, ...ruleDates(x, today), createdAt: Number.isFinite(x.createdAt) ? x.createdAt : 0, ...fxField(x, base) }
 }
 
 // ---------- Migración del ingreso fijo único (versiones anteriores) ----------
@@ -421,7 +418,12 @@ function migrateCategories(data) {
   return { old: Array.isArray(data.categories), tags, place }
 }
 
-function normalizeFixedExpense(x, today, place) {
+const subField = (s) => {
+  if (!s || typeof s !== 'object') return {}
+  return { sub: s.cycle === 'yearly' && Number.isInteger(s.month) && s.month >= 1 && s.month <= 12 ? { cycle: 'yearly', month: s.month } : { cycle: 'monthly' } }
+}
+
+function normalizeFixedExpense(x, today, place, base) {
   if (!x || typeof x !== 'object' || !isId(x.id) || !isCents(x.amount) || !isDay(x.day) || !cleanText(x.name, 60)) return null
   return {
     id: x.id,
@@ -432,6 +434,8 @@ function normalizeFixedExpense(x, today, place) {
     active: x.active !== false,
     ...ruleDates(x, today),
     createdAt: Number.isFinite(x.createdAt) ? x.createdAt : 0,
+    ...subField(x.sub),
+    ...fxField(x, base),
   }
 }
 
@@ -448,12 +452,14 @@ export function validateFinance(data, today = toKey(new Date())) {
   }
 
   const { old, tags, place } = migrateCategories(data)
+  const currency = isValidCurrency(data.currency) ? data.currency : old ? 'MXN' : DEFAULT_CURRENCY // 'MXN': lo que mostraban las versiones con categorías
+  const purged = cleanMark(data.purged)
 
   const seen = new Set()
   const occurrences = new Set()
   // Ids únicos y, para movimientos automáticos, una sola vez por regla + fecha de ocurrencia.
   const unique = (x) => {
-    if (!x || seen.has(x.id)) return false
+    if (!x || seen.has(x.id) || (purged && x.date <= purged.to)) return false // lo archivado no vuelve por otra vía
     if (x.ruleId) {
       const k = `${x.ruleId}@${x.occurrence}`
       if (occurrences.has(k)) return false
@@ -463,28 +469,28 @@ export function validateFinance(data, today = toKey(new Date())) {
     return true
   }
   const expenses = (data.expenses || []).map((x) => {
-    const m = normalizeMovement(x)
+    const m = normalizeMovement(x, currency)
     return m && { ...m, ...place(x) }
   }).filter(unique)
   const extras = (data.extras || []).map((x) => {
-    const m = normalizeMovement(x)
+    const m = normalizeMovement(x, currency)
     if (m) { delete m.ruleId; delete m.occurrence }
     return m
   }).filter(unique)
-  let incomes = (data.incomes || []).map(normalizeMovement).filter(unique)
+  let incomes = (data.incomes || []).map((x) => normalizeMovement(x, currency)).filter(unique)
 
   const ruleIds = new Set()
   let fixedIncomes
   if (Array.isArray(data.fixedIncomes)) {
-    fixedIncomes = data.fixedIncomes.map((x) => normalizeFixedIncome(x, today)).filter((r) => r && !ruleIds.has(r.id) && ruleIds.add(r.id))
+    fixedIncomes = data.fixedIncomes.map((x) => normalizeFixedIncome(x, today, currency)).filter((r) => r && !ruleIds.has(r.id) && ruleIds.add(r.id))
   } else {
     ;({ fixedIncomes, incomes } = migrateLegacyIncome(data, incomes, today))
     fixedIncomes.forEach((r) => ruleIds.add(r.id))
   }
-  const fixedExpenses = (data.fixedExpenses || []).map((x) => normalizeFixedExpense(x, today, place)).filter((r) => r && !ruleIds.has(r.id) && ruleIds.add(r.id))
+  const fixedExpenses = (data.fixedExpenses || []).map((x) => normalizeFixedExpense(x, today, place, currency)).filter((r) => r && !ruleIds.has(r.id) && ruleIds.add(r.id))
 
   return {
-    currency: isValidCurrency(data.currency) ? data.currency : old ? 'MXN' : DEFAULT_CURRENCY, // 'MXN': lo que mostraban las versiones con categorías
+    currency,
     period: data.period === 'biweekly' ? 'biweekly' : 'monthly',
     budgetSplit: normalizeSplit(data.budgetSplit), // ausente o inválido (respaldos antiguos) -> 50/30/20
     fixedIncomes,
@@ -493,5 +499,6 @@ export function validateFinance(data, today = toKey(new Date())) {
     extras,
     incomes,
     fixedExpenses,
+    ...(purged ? { purged } : {}),
   }
 }

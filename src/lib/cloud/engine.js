@@ -4,7 +4,8 @@
 // - La ficha `meta` recuerda de qué cuenta son los datos locales y cuál fue la última versión común
 //   (huella por sección). Con ella se sabe quién cambió: solo local -> subir; solo la nube -> bajar;
 //   secciones distintas -> unir; la misma sección en ambos -> preguntar (Estadísticas no:
-//   los cierres de los dos lados se unen).
+//   los cierres de los dos lados se unen; tampoco Metas, Notas y diario ni Resúmenes anuales).
+// - Si solo uno de los dos lados archivó un año, antes de comparar se ajusta lo local (reconcilePurge, en purge.js).
 // - La apariencia va aparte: siempre queda la última elegida, y nunca provoca una pregunta, un aviso ni una copia.
 // - Toda escritura en la nube exige que siga en la versión conocida. Sin ficha (primer inicio de sesión)
 //   no se sube nada sin haber descargado antes, y si hay datos en los dos lados se pregunta.
@@ -17,8 +18,21 @@
 import { baseOf, changedSections, differing, emptyDoc, isEmptyDoc, parseRow, SCHEMA, SECTIONS, summarize } from './document.js'
 import { mergeLook, sameLook } from '../look.js'
 import { mergeStats } from '../stats.js'
+import { DEFAULT_CURRENCY } from '../finance.js'
+import { hasMoney } from '../fx.js'
+import { mergeGoals } from '../goals.js'
+import { mergeNotes } from '../notes.js'
+import { mergeYears } from '../years.js'
+import { purgedOf, reconcilePurge } from '../purge.js'
 
 export const DEBOUNCE = 2500
+// Secciones que se unen solas. (base: marcas de la última versión común)
+const UNION = {
+  stats: mergeStats,
+  goals: (a, b, base) => mergeGoals(a, b, base?.goals),
+  notes: (a, b, base) => mergeNotes(a, b, base),
+  years: mergeYears,
+}
 const RETRY = [5000, 15000, 60000, 300000]
 const BLOCKED_RETRY = 3000
 const randomVersion = () => {
@@ -104,7 +118,7 @@ export function createEngine({ remote, local, lock = (fn) => fn(), canApply = ()
     if (linked) {
       const mine = meta.sending?.find((s) => s.version === version)
       if (mine && version !== meta.version) {
-        adopt(uid, version, { prints: mine.prints, processed: mine.processed }, mine.empty)
+        adopt(uid, version, { prints: mine.prints, processed: mine.processed, stamps: mine.stamps, purged: mine.purged }, mine.empty)
         return 'again'
       }
     }
@@ -112,17 +126,25 @@ export function createEngine({ remote, local, lock = (fn) => fn(), canApply = ()
     const pick = decision && decision.version === version ? decision.pick : null
     const load = (target, opts) => {
       if (!canApply()) return false
+      // Llega un año archivado en otro dispositivo: lo que se va de aquí queda como copia, si cabe.
+      if (linked && ['habits', 'finance'].some((s) => purgedOf(target)[s] > purgedOf(doc)[s])) { try { local.addBackup(uid, 'purge', doc) } catch {} }
       local.write(target, opts)
       return true
+    }
+    if (linked && row) {
+      const fixed = reconcilePurge(doc, cloud, meta.purged)
+      if (fixed !== doc) return load(fixed) ? 'again' : 'blocked'
     }
     // La apariencia que queda. Con datos de otra cuenta aquí, la de esta: la de la otra no se le pasa.
     const look = meta && !linked ? cloud.look : mergeLook(doc.look, cloud.look)
     const best = { ...cloud, look }
     // Lo local ya es lo de la nube, salvo quizá la apariencia: si la de aquí es más nueva, la próxima vuelta la sube.
     const settled = () => { adoptDoc(uid, version, cloud); return sameLook(look, cloud.look) ? 'done' : 'again' }
+    // Cuenta nueva: la moneda elegida al crearla vale si aquí aún no hay montos; si los hay, manda la suya.
+    const wanted = !linked && !meta && !row && !hasMoney(doc.finance) ? local.signupCurrency?.() || doc.finance.currency : doc.finance.currency
     const pushLocal = async (prev) => {
-      const next = { ...doc, look }
-      if (!sameLook(look, doc.look) && !load(next)) return 'blocked'
+      const next = { ...doc, look, finance: { ...doc.finance, currency: wanted } }
+      if ((!sameLook(look, doc.look) || wanted !== doc.finance.currency) && !load(next)) return 'blocked'
       return (await push(uid, next, prev)) ? 'done' : 'again'
     }
 
@@ -142,8 +164,10 @@ export function createEngine({ remote, local, lock = (fn) => fn(), canApply = ()
         local.forgetLegacy() // la copia anterior era de la otra cuenta
         return settled()
       }
+      if (wanted !== doc.finance.currency && isEmptyDoc({ ...doc, finance: { ...doc.finance, currency: DEFAULT_CURRENCY } })) return pushLocal(null)
       if (isEmptyDoc(doc)) {
-        if (isEmptyDoc(cloud)) {
+        // Desde la 10, una moneda guardada en una cuenta vacía es la que se eligió.
+        if (isEmptyDoc(cloud) && !(row?.schema_version >= 10 && cloud.finance.currency !== doc.finance.currency)) {
           if (!sameLook(look, cloud.look)) return pushLocal(version) // solo se eligió un tema
           if (!sameLook(look, doc.look) && !load({ ...doc, look })) return 'blocked'
           adoptDoc(uid, version, { ...doc, look })
@@ -183,14 +207,14 @@ export function createEngine({ remote, local, lock = (fn) => fn(), canApply = ()
       return settled()
     }
     const clash = dirty.filter((s) => theirs.includes(s) && differ.includes(s))
-    const both = clash.filter((s) => s !== 'stats')
+    const both = clash.filter((s) => !UNION[s])
     if (both.length && !pick) return ask('conflict', doc, row, cloud, { sections: both })
     if (!canApply()) return 'blocked'
     if (both.length) local.addBackup(uid, pick === 'local' ? 'cloud' : 'local', pick === 'local' ? cloud : doc)
     else if (isEmptyDoc(cloud)) local.addBackup(uid, 'local', doc)
     // Secciones que se quedan como están aquí; el resto viene de la nube.
     const keep = dirty.filter((s) => !both.includes(s) || pick === 'local')
-    load({ ...merge(keep, doc, cloud), ...(clash.includes('stats') ? { stats: mergeStats(doc.stats, cloud.stats) } : {}), look })
+    load({ ...merge(keep, doc, cloud), ...Object.fromEntries(clash.filter((s) => UNION[s]).map((s) => [s, UNION[s](doc[s], cloud[s], meta.stamps)])), look })
     const r = settled()
     return keep.length ? 'again' : r
   }

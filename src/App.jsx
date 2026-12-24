@@ -3,6 +3,13 @@ import { CalendarDays, ChartNoAxesColumn, Download, EllipsisVertical, ListChecks
 import { useStore } from './lib/useStore.js'
 import { useFinance } from './lib/useFinance.js'
 import { useStats } from './lib/useStats.js'
+import { useGoals } from './lib/useGoals.js'
+import { useNotes } from './lib/useNotes.js'
+import { YEARS_KEY, useSection } from './lib/section.js'
+import { mergeYears, validateYears } from './lib/years.js'
+import { validateGoals } from './lib/goals.js'
+import { validateNotes } from './lib/notes.js'
+import { hasMoney } from './lib/fx.js'
 import { monthName, validateStats } from './lib/stats.js'
 import { validateFinance } from './lib/finance.js'
 import TodayView from './components/TodayView.jsx'
@@ -13,6 +20,9 @@ import FolderModal, { NewFolderButton } from './components/FolderModal.jsx'
 import { TimerAlerts } from './components/HabitTimer.jsx'
 import StatsView from './components/StatsView.jsx'
 import FinanceView from './components/FinanceView.jsx'
+import GoalsView from './components/GoalsView.jsx'
+import NotesView from './components/NotesView.jsx'
+import { Segmented } from './components/finance/Modal.jsx'
 import CrossfadePanels from './components/CrossfadePanels.jsx'
 import DipasLauncher from './components/dipas/DipasLauncher.jsx'
 import DipasPanel from './components/dipas/DipasPanel.jsx'
@@ -43,10 +53,17 @@ const PANELS = [...TABS.map((t) => t.id), 'stats']
 
 const MAX_IMPORT = 20_000_000 // bytes
 
+// Apartados de la pestaña Hábitos (sin pestañas nuevas en la barra).
+const SECTIONS = [['list', 'Hábitos'], ['goals', 'Metas'], ['notes', 'Notas']]
+const SECTION_TITLE = { list: 'Tus hábitos', goals: 'Tus metas', notes: 'Notas y diario' }
+
 export default function App() {
-  const { habits, archive, slips, slip, completions, isDone, toggle, saveError, saveHabits: storeHabits, deleteHabit: removeHabit, exportData, parseBackup, replaceData, storageError, dismissStorageError } = useStore()
+  const { habits, archive, slips, purged, slip, completions, isDone, toggle, saveError, saveHabits: storeHabits, deleteHabit: removeHabit, exportData, parseBackup, replaceData, storageError, dismissStorageError } = useStore()
   const fin = useFinance()
-  const stats = useStats({ habits, completions, archive, slips, finance: fin.finance })
+  const goals = useGoals()
+  const notes = useNotes() // privadas: no pasar a useDipas
+  const [years, updateYears] = useSection(YEARS_KEY, validateYears) // resúmenes anuales guardados
+  const stats = useStats({ habits, completions, archive, slips, purged, goals: goals.goals, finance: fin.finance })
   const timers = useTimers(habits)
   // Editar la duración, apagar «Tiempo» o eliminar descarta la cuenta que hubiera en curso.
   const saveHabits = (list) => {
@@ -62,10 +79,10 @@ export default function App() {
   const dipas = useDipas({ habits, archive, completions, isDone, saveHabits, deleteHabit, finance: fin.finance, saveExtra: fin.saveExtra, saveExpense: fin.saveExpense, deleteFixedExpense: fin.deleteFixedExpense, saveFixedIncome: fin.saveFixedIncome, startTimer: timers.start, stats })
   // Cuenta y copia en la nube (opcional). Los datos se guardan siempre antes en este navegador.
   const theme = useLook() // apariencia (Ajustes): claro u oscuro, familia y tema
-  const cloud = useCloud({ data: [theme, habits, completions, slips, fin.finance, dipas.streaming ? null : dipas.messages, dipas.models, dipas.auto, dipas.provider, stats.stats], dipas, clearTimers: timers.clearAll })
+  const cloud = useCloud({ data: [theme, habits, completions, slips, fin.finance, dipas.streaming ? null : dipas.messages, dipas.models, dipas.auto, dipas.provider, stats.stats, goals.goals, notes.notes, years], dipas, clearTimers: timers.clearAll })
   const look = syncLook(cloud)
   const due = [[stats.metrics.due, 'Hábitos'], [stats.money.due, 'Finanzas']].filter(([d]) => d).map(([d, l]) => `${monthName(d.month)} en ${l}`).join(' y ')
-  const exportAll = () => exportData({ finance: fin.finance, stats: stats.stats })
+  const exportAll = () => exportData({ finance: fin.finance, stats: stats.stats, goals: goals.goals, notes: notes.notes, years })
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [dipasOpen, setDipasOpen] = useState(false)
   const [draft, setDraft] = useState('') // mensaje escrito al abrir Dipas desde un cierre
@@ -80,6 +97,8 @@ export default function App() {
   const navRef = useRef(null)
   const sharedFrom = useRef(null) // shared element: elemento de origen del modal abierto
   const [tab, setTab] = useState('today')
+  const [section, setSection] = useState('list') // apartado de Hábitos
+  const openGoals = () => { setSection('goals'); setTab('habits') }
   const [modal, setModal] = useState(null) // null | { habit?, folder? }
   // Movimiento o regla que se abrió desde el Calendario: Finanzas va a su periodo y lo resalta.
   const [financeFocus, setFinanceFocus] = useState(null) // null | { id, date }
@@ -119,19 +138,25 @@ export default function App() {
       const text = await file.text()
       const data = parseBackup(text)
       // Respaldos antiguos (solo hábitos) no traen "finance": en ese caso las finanzas no se tocan.
-      const { finance: rawFinance, stats: rawStats } = JSON.parse(text)
+      const { finance: rawFinance, stats: rawStats, goals: rawGoals, notes: rawNotes, years: rawYears } = JSON.parse(text)
       const finance = rawFinance != null ? validateFinance(rawFinance) : null
       const closings = rawStats != null ? validateStats(rawStats) : null // los antiguos tampoco traen cierres mensuales
+      // Metas, notas, diario y resúmenes nunca se reemplazan: se unen con los de aquí (los antiguos no los traen).
+      const extra = { goals: validateGoals(rawGoals), notes: validateNotes(rawNotes), years: validateYears(rawYears) }
+      const more = extra.goals.items.length + extra.notes.notes.length + Object.keys(extra.notes.journal).length
       const folders = data.habits.filter(isFolder).length
       const what = `${data.habits.length - folders} hábito(s)${folders ? ` y ${folders} carpeta(s)` : ''}`
       const note = closings ? `Estadísticas: se reemplazan por las del respaldo (${Object.keys(closings.closings).length + Object.keys(closings.financeClosings || {}).length} mes(es) cerrado(s)).` : 'Estadísticas: se conservan tus meses cerrados.'
+      const union = more ? '\nLas metas, notas y entradas del diario del respaldo se añaden a las que ya tienes.' : ''
       const msg = finance
-        ? `Se importarán ${what} con su historial y tus finanzas (${finance.fixedIncomes.length} ingreso(s) fijo(s), ${finance.expenses.length} gasto(s), ${finance.extras.length} ingreso(s) extra).\n${note}\nEsto reemplazará todos tus datos actuales. ¿Continuar?`
-        : `Se importarán ${what} y su historial.\nEl respaldo no incluye finanzas: esas se conservan.\n${note}\nEsto reemplazará tus hábitos actuales. ¿Continuar?`
+        ? `Se importarán ${what} con su historial y tus finanzas (${finance.fixedIncomes.length} ingreso(s) fijo(s), ${finance.expenses.length} gasto(s), ${finance.extras.length} ingreso(s) extra).\n${note}${union}\nEsto reemplazará tus hábitos y finanzas actuales. ¿Continuar?`
+        : `Se importarán ${what} y su historial.\nEl respaldo no incluye finanzas: esas se conservan.\n${note}${union}\nEsto reemplazará tus hábitos actuales. ¿Continuar?`
       if (window.confirm(msg)) {
         timers.clearAll()
         replaceData(data)
         if (finance) fin.replaceFinance(finance)
+        const joined = [goals.merge(extra.goals), notes.merge(extra.notes), updateYears((y) => mergeYears(y, extra.years))].find((r) => !r.ok)
+        if (joined) window.alert(`Las metas, notas o resúmenes del respaldo no se importaron: ${joined.error}`)
         if (closings) {
           const r = stats.replace(closings)
           if (!r.ok) window.alert(`Las estadísticas del respaldo no se importaron: ${r.error}`)
@@ -183,13 +208,13 @@ export default function App() {
           </Menu>
           <input ref={fileRef} type="file" accept="application/json,.json" className="hidden" onChange={onImportFile} />
           {/* imán: data-magnet; el <span> interior es el contenido que se desplaza más */}
-          {tab !== 'finance' && <button data-magnet onClick={(e) => openModal({}, e.currentTarget)} className="flex items-center gap-1.5 rounded-lg btn-primary px-3 py-2 text-sm font-medium">
+          {tab !== 'finance' && !(tab === 'habits' && section !== 'list') && <button data-magnet onClick={(e) => openModal({}, e.currentTarget)} className="flex items-center gap-1.5 rounded-lg btn-primary px-3 py-2 text-sm font-medium">
             <span className="flex items-center gap-1.5"><Plus size={16} strokeWidth={2.5} /><span className="hidden md:inline">Nuevo hábito</span></span>
           </button>}
         </div>
       </header>
 
-      {[[storageError, dismissStorageError], [stats.storageError, stats.dismissStorageError], [fin.storageError, fin.dismissStorageError]].map(([msg, dismiss], i) => msg && (
+      {[[storageError, dismissStorageError], [stats.storageError, stats.dismissStorageError], [fin.storageError, fin.dismissStorageError], [goals.storageError, goals.dismissStorageError], [notes.storageError, notes.dismissStorageError]].map(([msg, dismiss], i) => msg && (
         <div key={i} role="alert" className="mb-6 flex items-start justify-between gap-3 rounded-xl border border-warn/30 bg-warn/10 px-4 py-3 text-sm text-warn">
           <span>{msg}</span>
           <button className="shrink-0 opacity-70 hover:opacity-100" onClick={dismiss} aria-label="Cerrar aviso"><X size={16} /></button>
@@ -208,16 +233,20 @@ export default function App() {
         <CrossfadePanels active={tab} order={PANELS} render={(id) => (
           <>
             {id === 'today' && <TodayView habits={habits} slips={slips} quitRows={stats.metrics.quits} onSlip={slip} isDone={isDone} onToggle={toggle} timers={timers} onNewFolder={newFolder} />}
-            {id === 'calendar' && <CalendarView habits={habits} archive={archive} slips={slips} quitRows={stats.metrics.quits} onSlip={slip} isDone={isDone} onToggle={toggle} timers={timers} finance={fin.finance} onOpenFinance={openInFinance} />}
+            {id === 'calendar' && <CalendarView purgedTo={purged?.to} habits={habits} archive={archive} slips={slips} quitRows={stats.metrics.quits} onSlip={slip} isDone={isDone} onToggle={toggle} timers={timers} finance={fin.finance} onOpenFinance={openInFinance} />}
             {id === 'finance' && <FinanceView fin={fin} focus={financeFocus} onFocused={clearFinanceFocus} />}
-            {id === 'stats' && <StatsView stats={stats} onAsk={askDipas} />}
+            {id === 'stats' && <StatsView stats={stats} onAsk={askDipas} onGoals={openGoals}
+              year={{ actions: cloud.year, purged: { habits: purged, finance: fin.finance.purged }, years, signedIn: !!cloud.user, hasBackups: cloud.backups.length > 0, onOpenSettings: () => setSettingsOpen(true) }} />}
             {id === 'habits' && (
               <section className="space-y-5">
                 <div className="flex items-start justify-between gap-3">
-                  <h1 className="page-title">Tus hábitos</h1>
-                  <NewFolderButton onClick={newFolder} />
+                  <h1 className="page-title">{SECTION_TITLE[section]}</h1>
+                  {section === 'list' && <NewFolderButton onClick={newFolder} />}
                 </div>
-                <HabitList habits={habits} mode="manage" onEdit={(h, e) => openModal({ habit: h, folder: isFolder(h) }, e?.currentTarget.closest('li')?.querySelector('[data-habit-title]'))} onDelete={askDelete} empty={NO_HABITS} />
+                <Segmented label="Apartado" className="sm:max-w-xs" options={SECTIONS} value={section} onChange={setSection} />
+                {section === 'list' && <HabitList habits={habits} mode="manage" onEdit={(h, e) => openModal({ habit: h, folder: isFolder(h) }, e?.currentTarget.closest('li')?.querySelector('[data-habit-title]'))} onDelete={askDelete} empty={NO_HABITS} />}
+                {section === 'goals' && <GoalsView api={goals} stats={stats.stats} />}
+                {section === 'notes' && <NotesView api={notes} />}
                 <p className="pt-2 text-xs muted">Tus datos viven en este navegador{cloud.user ? ' y se copian en tu cuenta' : ''}. Respaldos: menú «Más opciones», arriba.</p>
               </section>
             )}
@@ -242,7 +271,7 @@ export default function App() {
       {modal?.folder && <FolderModal folder={modal.habit} onSave={saveHabit} onClose={closeModal} />}
       {modal && !modal.folder && <HabitModal habit={modal.habit} check={saveError} onSave={saveHabit} onClose={closeModal} />}
 
-      {settingsOpen && !cloud.recovery && (!cloud.sync.choice || cloud.sync.choice.dismissed) && <SettingsModal cloud={cloud} onExport={exportAll} onClose={() => setSettingsOpen(false)} />}
+      {settingsOpen && !cloud.recovery && (!cloud.sync.choice || cloud.sync.choice.dismissed) && <SettingsModal cloud={cloud} moneyIn={hasMoney(fin.finance) ? fin.finance.currency : ''} onExport={exportAll} onClose={() => setSettingsOpen(false)} />}
       {cloud.recovery ? <RecoveryModal cloud={cloud} /> : cloud.sync.choice && !cloud.sync.choice.dismissed && <ChoiceModal key={cloud.sync.choice.kind} cloud={cloud} onExport={exportAll} />}
     </div>
   )

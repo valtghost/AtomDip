@@ -5,7 +5,8 @@ import ExpandingSearch from '../ExpandingSearch.jsx'
 import { Bar } from './BudgetSummary.jsx'
 import { fieldCls, selectCls } from './Modal.jsx'
 import { BLOCKS, blockOf, byDateDesc, filterMovements, formatMoney, groupByTag, NO_TAG, periodLabel, sumCents } from '../../lib/finance.js'
-import { toKey } from '../../lib/dates.js'
+import { fromKey, toKey } from '../../lib/dates.js'
+import { CurrencyBreakdown } from './MoneyFields.jsx'
 
 const PRESETS = [
   ['period', 'Periodo seleccionado'],
@@ -57,6 +58,10 @@ export default function FinanceHistory({ finance, period, today, onEdit, onDelet
   const spent = sumCents(expenses)
   const earned = sumCents(extras) + sumCents(incomes)
   const money = (c) => formatMoney(c, currency)
+  // Año archivado: ahí no es que falten datos, es que ya no se guarda el detalle.
+  const cut = finance.purged?.to
+  const archived = !!cut && (!from || from <= cut)
+  const allArchived = archived && !!to && to <= cut
   const hasFilters = kind !== 'expenses' || tag || block || query || preset !== 'period'
 
   const canMore = kind === 'expenses' || kind === 'all'
@@ -144,6 +149,9 @@ export default function FinanceHistory({ finance, period, today, onEdit, onDelet
             </div>
           </div>
 
+          <CurrencyBreakdown title="Gastos" list={expenses} base={currency} />
+          <CurrencyBreakdown title="Ingresos" list={[...extras, ...incomes]} base={currency} />
+
           {groups.length > 0 && (
             <div className="card space-y-4 px-5 py-4">
               <h2 className="section-title">Por etiqueta</h2>
@@ -178,7 +186,8 @@ export default function FinanceHistory({ finance, period, today, onEdit, onDelet
             <h2 className="shrink-0 section-title">Movimientos <span className="text-sm font-normal muted">({rows.length})</span></h2>
             <ExpandingSearch value={query} onChange={setQuery} className="min-w-0 flex-1" />
           </div>
-          <MovementList rows={rows} currency={currency} onEdit={onEdit} onDelete={onDelete} empty="No hay movimientos con estos filtros. Prueba con otro rango o quita alguno." />
+          {archived && <p className="rounded-lg bg-slate-100 px-3 py-2.5 text-xs muted dark:bg-ink-800">Archivado: el detalle hasta el {fromKey(cut).toLocaleDateString('es', { day: 'numeric', month: 'long', year: 'numeric' })} se quitó al archivar. Los totales del año están en Estadísticas › Año.</p>}
+          <MovementList rows={rows} currency={currency} onEdit={onEdit} onDelete={onDelete} empty={allArchived ? 'Archivado.' : 'No hay movimientos con estos filtros. Prueba con otro rango o quita alguno.'} />
         </div>
       </div>
     </div>

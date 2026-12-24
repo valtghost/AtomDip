@@ -4,6 +4,7 @@ import { rowAction, useRowMenu } from '../Menu.jsx'
 import HoldToDeleteButton from '../HoldToDeleteButton.jsx'
 import { blockOf, expenseTitle, formatMoney } from '../../lib/finance.js'
 import { fmtShort, fromKey } from '../../lib/dates.js'
+import { Original } from './MoneyFields.jsx'
 
 // Lista de movimientos. Cada elemento: { kind: 'expense'|'extra'|'income', item }.
 // Los generados por una regla recurrente (item.ruleId) llevan la etiqueta "Automático".
@@ -36,8 +37,9 @@ function Row({ kind, item, index, currency, onEdit, onDelete }) {
           <span className="block truncate text-sm font-medium">{title}{item.ruleId && <AutoBadge />}</span>
           <span className="block truncate text-xs muted">{meta}</span>
         </button>
-        <span className={`shrink-0 text-sm font-medium tabular-nums ${isExtra ? 'text-ok' : ''}`}>
+        <span className={`shrink-0 text-right text-sm font-medium tabular-nums ${isExtra ? 'text-ok' : ''}`}>
           {isExtra ? '+' : '−'}{formatMoney(item.amount, currency)}
+          <Original x={item} base={currency} />
         </span>
         <button {...menu.button}><Ellipsis size={16} /></button>
       </div>

@@ -1,0 +1,263 @@
+import { useEffect, useState } from 'react'
+import { Download } from 'lucide-react'
+import { Field, fieldCls, selectCls } from './finance/Modal.jsx'
+import { dangerBtn, linkBtn, plainBtn, primaryBtn } from './cloud/status.js'
+import { moneyLabel } from './finance/MoneyFields.jsx'
+import { archivedIn, confirmText } from '../lib/purge.js'
+import { dueYear, purgeFrom, summaryFrom } from '../lib/years.js'
+import { blockLabel } from '../lib/financeStats.js'
+import { formatMoney } from '../lib/finance.js'
+import { monthName } from '../lib/stats.js'
+import { downloadJson } from '../lib/useStore.js'
+import { fromKey, toKey } from '../lib/dates.js'
+import { useToday } from '../lib/useToday.js'
+
+const MAX_FILE = 20_000_000
+const day = (k) => fromKey(k).toLocaleDateString('es', { day: 'numeric', month: 'long', year: 'numeric' })
+const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1)
+
+async function readFile(file) {
+  if (file.size > MAX_FILE) throw new Error('Ese archivo es demasiado grande para ser de AtomDip.')
+  return file.text()
+}
+
+const Stat = ({ label, value }) => (
+  <div className="min-w-0">
+    <dt className="text-xs muted">{label}</dt>
+    <dd className="break-words text-lg font-semibold tabular-nums">{value}</dd>
+  </div>
+)
+
+function Lines({ title, rows }) {
+  if (!rows.length) return null
+  return (
+    <div>
+      <h3 className="text-sm font-medium">{title}</h3>
+      <ul className="mt-1 space-y-0.5 text-sm">
+        {rows.map(([a, b], i) => <li key={i} className="flex justify-between gap-3"><span className="min-w-0 break-words">{a}</span><span className="shrink-0 text-right tabular-nums muted">{b}</span></li>)}
+      </ul>
+    </div>
+  )
+}
+
+function Summary({ s }) {
+  const { habits: h, finance: f, goals: g } = s
+  const money = (c) => formatMoney(c, f.currency)
+  return (
+    <div className="grid gap-4 lg:grid-cols-2 lg:items-start">
+      <section className="card space-y-4 px-4 py-4">
+        <h2 className="section-title">Hábitos</h2>
+        <dl className="grid grid-cols-2 gap-3">
+          <Stat label="Cumplidos" value={`${h.done} de ${h.total}`} />
+          <Stat label="Promedio de meses cerrados" value={h.avg == null ? '—' : `${h.avg}%`} />
+          <Stat label="Mejor racha" value={`${h.best} d`} />
+          <Stat label="Eventos de un día" value={`${h.events.done} de ${h.events.total}`} />
+        </dl>
+        <Lines title="Meses cerrados" rows={h.months.map((m) => [cap(monthName(m.month)), `${m.pct}%`])} />
+        <Lines title="Por hábito" rows={h.items.map((i) => [i.name, `${i.done} de ${i.total}`])} />
+        <Lines title="Dejar y moderar (veces anotadas)" rows={h.quits.map((q) => [q.name, q.used])} />
+      </section>
+      <section className="card space-y-4 px-4 py-4">
+        <h2 className="section-title">Finanzas</h2>
+        <dl className="grid grid-cols-2 gap-3">
+          <Stat label="Ingresos" value={money(f.income)} />
+          <Stat label="Gastos" value={money(f.spent)} />
+        </dl>
+        <Lines title="Por bloque" rows={Object.entries(f.blocks).filter(([, v]) => v).map(([id, v]) => [blockLabel(id), money(v)])} />
+        <Lines title="Por mes (ingresos / gastos)" rows={f.months.map((m) => [cap(monthName(m.month)), `${money(m.income)} / ${money(m.spent)}`])} />
+        <Lines title="Etiquetas que más pesan" rows={f.tags.map((t) => [t.tag, money(t.amount)])} />
+        <Lines title="En otras monedas" rows={f.foreign.map((c) => [moneyLabel(c.amount, c.currency), `= ${money(c.base)}`])} />
+      </section>
+      <section className="card space-y-3 px-4 py-4 lg:col-span-2">
+        <h2 className="section-title">Metas</h2>
+        <dl className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+          <Stat label="A tiempo" value={g.met} />
+          <Stat label="Tarde" value={g.late} />
+          <Stat label="Vencidas" value={g.overdue} />
+          <Stat label="Abandonadas" value={g.dropped} />
+          <Stat label="Puntos ganados" value={g.earned} />
+        </dl>
+      </section>
+    </div>
+  )
+}
+
+// Archivar borra: nada viene relleno ni se hace solo. Las comprobaciones de verdad están en purge.js.
+function Archive({ year, status, actions, signedIn, onDone }) {
+  const [asked, setAsked] = useState(false)
+  const [file, setFile] = useState(null)
+  const [typed, setTyped] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const phrase = confirmText(year)
+  const c = status.counts
+  const submit = async (e) => {
+    e.preventDefault()
+    if (!file) return setError('Elige desde tu disco el archivo anual que descargaste.')
+    setBusy(true)
+    setError('')
+    let r
+    try { r = await actions.purge(year, { file: await readFile(file), confirm: typed }) } catch (err) { r = { ok: false, error: err.message } }
+    setBusy(false)
+    if (!r.ok) return setError(r.error)
+    onDone(`El detalle de ${year} se archivó. El resumen queda aquí.`)
+  }
+  if (!asked) return <button type="button" className={plainBtn} onClick={() => setAsked(true)}>Archivar el detalle de {year}…</button>
+  return (
+    <form onSubmit={submit} noValidate className="space-y-3">
+      <div className="space-y-1 text-sm">
+        <p className="font-medium text-danger">Se borra para siempre de la app:</p>
+        <p className="muted">Hasta el {day(status.cut.habits)} en Hábitos: {c.marks} marcas, {c.slips} recaídas u ocurrencias, {c.events} eventos de un día y {c.versions} versiones antiguas de hábitos. Hasta el {day(status.cut.finance)} en Finanzas: {c.movements} movimientos.</p>
+        <p className="font-medium">Se conserva:</p>
+        <p className="muted">Hábitos, gastos e ingresos fijos, suscripciones, etiquetas, cierres mensuales, resúmenes, rachas, metas, notas, diario y la conversación de Dipas. Las copias de seguridad de este navegador (Ajustes) pueden seguir teniendo el detalle.</p>
+        <p className="text-warn">Cierra las otras pestañas de AtomDip antes de seguir.{signedIn && ' Con tu cuenta, hace falta estar sincronizado.'}</p>
+      </div>
+      <Field label={`1. Elige desde tu disco el archivo atomdip-anual-${year}.json`}>
+        <input type="file" accept="application/json,.json" className={`${fieldCls} text-xs`} onChange={(e) => { setFile(e.target.files?.[0] || null); setError('') }} />
+      </Field>
+      <Field label={`2. Escribe ${phrase}`}>
+        <input className={fieldCls} value={typed} autoComplete="off" onChange={(e) => { setTyped(e.target.value); setError('') }} />
+      </Field>
+      {error && <p className="text-sm text-danger" role="alert">{error}</p>}
+      <div className="flex flex-wrap gap-2">
+        <button type="submit" className={dangerBtn} disabled={busy || !file || typed.trim() !== phrase}>{busy ? 'Comprobando…' : `Borrar el detalle de ${year}`}</button>
+        <button type="button" className={plainBtn} disabled={busy} onClick={() => { setAsked(false); setFile(null); setTyped(''); setError('') }}>Cancelar</button>
+      </div>
+    </form>
+  )
+}
+
+function Restore({ actions, onDone }) {
+  const [file, setFile] = useState(null)
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const submit = async (e) => {
+    e.preventDefault()
+    if (!file) return setError('Elige el archivo del último año archivado.')
+    setBusy(true)
+    let r
+    try { r = await actions.restore(await readFile(file)) } catch (err) { r = { ok: false, error: err.message } }
+    setBusy(false)
+    if (!r.ok) return setError(r.error)
+    setFile(null)
+    setError('')
+    e.target.reset()
+    onDone('Se recuperó el detalle del archivo.')
+  }
+  return (
+    <form onSubmit={submit} noValidate className="card space-y-3 px-4 py-4">
+      <h2 className="section-title">Recuperar lo archivado</h2>
+      <p className="text-xs muted">Devuelve el detalle del último año archivado, con el mismo archivo que usaste.</p>
+      <Field label="Archivo anual">
+        <input type="file" accept="application/json,.json" className={`${fieldCls} text-xs`} onChange={(e) => { setFile(e.target.files?.[0] || null); setError('') }} />
+      </Field>
+      {error && <p className="text-sm text-danger" role="alert">{error}</p>}
+      <button type="submit" className={plainBtn} disabled={busy}>{busy ? 'Recuperando…' : 'Recuperar'}</button>
+    </form>
+  )
+}
+
+// Los meses que faltan se cierran aquí mismo: Estadísticas solo ofrece los de los últimos 12, y archivar los exige todos.
+function OpenMonths({ title, months, onClose, onError }) {
+  if (!months.length) return null
+  return (
+    <div>
+      <p className="font-medium">{title}</p>
+      <ul>
+        {months.map((m) => (
+          <li key={m} className="flex items-center justify-between gap-3">
+            <span className="muted">{cap(monthName(m))}</span>
+            <button type="button" className={`${linkBtn} min-h-9`} aria-label={`Cerrar ${monthName(m)} en ${title}`} onClick={() => { const r = onClose(m); onError(r.ok ? '' : r.error) }}>Cerrar mes</button>
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
+// actions: cloud.year. purged: { habits, finance } (marcas de archivo). years: resúmenes guardados.
+export default function YearView({ actions, purged, years, stats, signedIn, hasBackups, onOpenSettings, onClose, onCloseFinance }) {
+  const [closeError, setCloseError] = useState('')
+  const today = toKey(useToday())
+  const current = Number(today.slice(0, 4))
+  const [picked, setPicked] = useState(null)
+  const year = picked || dueYear(today)
+  const options = [...new Set([current, dueYear(today), ...Object.keys(years.summaries).map(Number)])].sort((a, b) => b - a)
+  const [data, setData] = useState(null) // { view } | { error }
+  const [version, setVersion] = useState(0)
+  const [msg, setMsg] = useState('')
+  useEffect(() => {
+    try { setData({ view: actions.view(year) }) } catch { setData({ error: 'No se pueden leer los datos de este navegador.' }) }
+  }, [actions, year, today, years, stats, purged.habits, purged.finance, version])
+  useEffect(() => {
+    const reload = () => setVersion((v) => v + 1)
+    window.addEventListener('atomdip:reload', reload)
+    return () => window.removeEventListener('atomdip:reload', reload)
+  }, [])
+  const done = (text) => { setMsg(text); setVersion((v) => v + 1) }
+  const [downloadError, setDownloadError] = useState('')
+  const download = () => {
+    try {
+      const f = actions.file(year)
+      downloadJson(f.name, f.text)
+      setDownloadError('')
+    } catch {
+      setDownloadError('No se pudo preparar el archivo.')
+    }
+  }
+
+  const v = data?.view?.year === year ? data.view : null
+  const archived = archivedIn({ habits: { purged: purged.habits }, finance: { purged: purged.finance } }, year)
+  const status = v?.status
+  const open = status ? status.missing.habits.length + status.missing.finance.length : 0
+  return (
+    <div className="space-y-4">
+      <div className="max-w-40">
+        <Field label="Año">
+          <select className={selectCls} value={year} onChange={(e) => { setPicked(Number(e.target.value)); setMsg(''); setDownloadError('') }}>
+            {options.map((y) => <option key={y} value={y}>{y}</option>)}
+          </select>
+        </Field>
+      </div>
+      {msg && <p className="text-sm text-ok" role="status">{msg}</p>}
+      {data?.error && <p className="text-sm text-danger" role="alert">{data.error}</p>}
+      {v && (
+        <>
+          {archived && <p className="rounded-lg bg-slate-100 px-3 py-2.5 text-xs muted dark:bg-ink-800">{years.summaries[year] ? `El detalle de ${year} está archivado: este es el resumen guardado al archivarlo.` : `Parte de ${year} está archivada: las cifras solo incluyen lo que queda.`}</p>}
+          <Summary s={v.summary} />
+
+          <section className="card space-y-3 px-4 py-4">
+            <h2 className="section-title">Guardar el año</h2>
+            {v.downloadable ? (
+              <>
+                <p className="text-xs muted">Un respaldo completo que también se puede importar. Incluye tus notas y diario sin cifrar: guárdalo en un lugar privado.</p>
+                <button type="button" className={`${primaryBtn} inline-flex items-center gap-1.5`} onClick={download}><Download size={16} aria-hidden="true" />Descargar {year}</button>
+                {downloadError && <p className="text-sm text-danger" role="alert">{downloadError}</p>}
+              </>
+            ) : <p className="text-sm muted">El año sigue en curso. Podrás descargarlo desde el {day(summaryFrom(year))}.</p>}
+
+            {v.downloadable && !status.empty && (
+              <div className="space-y-3 border-t border-slate-200 pt-3 dark:border-ink-700">
+                <h3 className="text-sm font-medium">Archivar el detalle (opcional)</h3>
+                <p className="text-xs muted">Borra el historial día a día y deja el resumen. Nunca se hace solo.</p>
+                {!status.open && <p className="text-sm muted">Se puede desde el {day(purgeFrom(year))}.</p>}
+                {open > 0 && (
+                  <div className="space-y-2 text-sm">
+                    <p className="text-warn">Antes hay que cerrar estos meses. Cada cierre guarda la nota tal como está.</p>
+                    <OpenMonths title="Hábitos" months={status.missing.habits} onClose={onClose} onError={setCloseError} />
+                    <OpenMonths title="Finanzas" months={status.missing.finance} onClose={onCloseFinance} onError={setCloseError} />
+                    {closeError && <p className="text-danger" role="alert">{closeError}</p>}
+                  </div>
+                )}
+                {status.ok && <Archive key={year} year={year} status={status} actions={actions} signedIn={signedIn} onDone={done} />}
+              </div>
+            )}
+            {v.downloadable && status.empty && <p className="text-xs muted">No queda detalle de {year} que archivar.</p>}
+          </section>
+        </>
+      )}
+      {(purged.habits || purged.finance) && <Restore actions={actions} onDone={done} />}
+      {hasBackups && <button type="button" className={`${linkBtn} min-h-9`} onClick={onOpenSettings}>Ver las copias de seguridad de este navegador</button>}
+    </div>
+  )
+}

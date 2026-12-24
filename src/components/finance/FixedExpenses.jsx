@@ -4,7 +4,9 @@ import { rowAction, useRowMenu } from '../Menu.jsx'
 import HoldToDeleteButton from '../HoldToDeleteButton.jsx'
 import { blockOf, formatMoney, halfLabel, pctText } from '../../lib/finance.js'
 import { splitText } from '../../lib/budgetSplit.js'
-import { expenseRule, nextOccurrence } from '../../lib/recurrence.js'
+import { expenseRule, monthlyAmount, nextOccurrence } from '../../lib/recurrence.js'
+import { cycleLabel, isSub } from '../../lib/subs.js'
+import { Original } from './MoneyFields.jsx'
 import { fmtShort, fromKey } from '../../lib/dates.js'
 
 const NEG = 'text-danger'
@@ -32,7 +34,10 @@ function PlanScope({ title, scope, money }) {
 
 // Lista de gastos fijos recurrentes con interruptor, editar y eliminar. Arriba, si hay fijos activos,
 // el plan: ¿caben en el ingreso y en cada bloque? (no depende de si el día de cargo ya llegó).
-export default function FixedExpenses({ rules, currency, today, pending, plan, period, onNew, onEdit, onDelete, onToggle }) {
+// Las suscripciones tienen su propia lista (Subscriptions); el plan (¿cabe en el ingreso?) las cuenta igual.
+export default function FixedExpenses({ rules: all, currency, today, pending, plan, period, onNew, onEdit, onDelete, onToggle }) {
+  const rules = all.filter((r) => !isSub(r))
+  const own = rules.reduce((a, r) => a + (r.active ? monthlyAmount(r) : 0), 0)
   const money = (c) => formatMoney(c, currency)
   const monthly = plan.month.fixed
   const half = period.type === 'biweekly' ? plan.halves[period.half - 1] : null
@@ -51,7 +56,7 @@ export default function FixedExpenses({ rules, currency, today, pending, plan, p
         <h2 className="shrink-0 section-title">Gastos fijos</h2>
         {rules.length > 0 && (
           <span className="text-right text-xs tabular-nums muted">
-            {money(monthly)}/mes{pending > 0 && ` · por cargar en el periodo: ${money(pending)}`}
+            {money(own)}/mes{pending > 0 && ` · por cargar en el periodo, con suscripciones: ${money(pending)}`}
           </span>
         )}
       </div>
@@ -72,7 +77,7 @@ export default function FixedExpenses({ rules, currency, today, pending, plan, p
               <PlanScope title={halfLabel(period.half)} scope={half} money={money} />
             </div>
           )}
-          <p className="muted">Se calcula con tus gastos fijos e ingresos fijos activos, aunque el día de cargo aún no llegue.{half ? ' Cada gasto e ingreso fijo cuenta entero en la quincena donde cae su día.' : ''}</p>
+          <p className="muted">Se calcula con tus gastos fijos (también las suscripciones; las anuales, 1/12 al mes) e ingresos fijos activos, aunque el día de cargo aún no llegue.{half ? ' Cada gasto e ingreso fijo cuenta entero en la quincena donde cae su día.' : ''}</p>
           </div>
         </details>
       )}
@@ -84,7 +89,7 @@ export default function FixedExpenses({ rules, currency, today, pending, plan, p
         </div>
       ) : (
         <ul className="rows">
-          {rules.map((r) => <Row key={r.id} r={r} today={today} money={money} onEdit={onEdit} onDelete={onDelete} onToggle={onToggle} />)}
+          {rules.map((r) => <Row key={r.id} r={r} base={currency} today={today} money={money} onEdit={onEdit} onDelete={onDelete} onToggle={onToggle} />)}
           <li>
             <button type="button" onClick={onNew} className="flex w-full items-center gap-1.5 rounded-b-2xl px-4 py-2.5 text-sm muted hover:bg-slate-100 hover:text-slate-900 dark:hover:bg-ink-800 dark:hover:text-frost">
               <Plus size={16} />Nuevo gasto fijo
@@ -96,11 +101,12 @@ export default function FixedExpenses({ rules, currency, today, pending, plan, p
   )
 }
 
-function Row({ r, today, money, onEdit, onDelete, onToggle }) {
+export function Row({ r, base, today, money, onEdit, onDelete, onToggle }) {
   const menu = useRowMenu(r.name)
   const block = blockOf(r.block)
   const next = nextOccurrence(expenseRule(r), today)
-  const meta = [block.label, r.tag, `Día ${r.day}`, r.active ? (next ? `próximo ${fmtShort(fromKey(next.date))}` : '') : 'Pausado'].filter(Boolean).join(' · ')
+  const when = r.sub ? `${cycleLabel(r)} · ${r.sub.cycle === 'yearly' ? `cada ${r.day} de ${new Date(2026, r.sub.month - 1, 1).toLocaleDateString('es', { month: 'long' })}` : `día ${r.day}`}` : `Día ${r.day}`
+  const meta = [when, block.label, r.tag, r.active ? (next ? `próximo ${fmtShort(fromKey(next.date))}${r.sub?.cycle === 'yearly' ? ` ${next.date.slice(0, 4)}` : ''}` : '') : 'Pausado'].filter(Boolean).join(' · ')
   return (
     <li data-fin-id={r.id}>
       <div className="flex items-center gap-3 py-2 pl-4 pr-2">
@@ -109,7 +115,7 @@ function Row({ r, today, money, onEdit, onDelete, onToggle }) {
           <span className="flex items-center gap-1.5 text-sm font-medium"><Repeat size={12} className="shrink-0 muted" aria-hidden="true" /><span className="truncate">{r.name}</span></span>
           <span className="block truncate text-xs muted">{meta}</span>
         </button>
-        <span className={`shrink-0 text-sm font-medium tabular-nums ${r.active ? '' : 'opacity-60'}`}>−{money(r.amount)}</span>
+        <span className={`shrink-0 text-right text-sm font-medium tabular-nums ${r.active ? '' : 'opacity-60'}`}>−{money(r.amount)}<Original x={r} base={base} /></span>
         <button {...menu.button}><Ellipsis size={16} /></button>
       </div>
       {menu.open && (

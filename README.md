@@ -77,11 +77,22 @@ Pestaña *Finanzas*, junto a *Hoy* y *Calendario*.
 - **Gastos: bloque y etiqueta**: cada gasto tiene monto, fecha y uno de los 3 bloques (**Necesidades**, **Gustos**, **Ahorro / Inversión**). No hay categorías que configurar: la **Etiqueta (opcional)** es texto libre («Galleta» en Gustos, etiqueta «Comida»). Una etiqueta nueva se guarda sola y la próxima vez aparece como sugerencia. Los gastos que ya tenían descripción la conservan en *Detalle*. Lógica en `src/lib/tags.js`.
 - **Si vienes de una versión con categorías**: al abrir la app, cada gasto y gasto fijo pasa al bloque de su categoría y el nombre de la categoría queda como etiqueta; las categorías propias sin gastos quedan como sugerencias. Lo mismo ocurre con respaldos antiguos y con los datos de la nube. Los datos anteriores se quedan intactos en `atomdip:finance:v1`: en *Ajustes › Finanzas antes de la actualización* puedes descargar esa copia o eliminarla (solo se descarta sola si el navegador se queda sin espacio, o al borrar los datos o cambiar de cuenta).
 - **Historial**: filtros por rango (periodo, mes, 3 meses, año, todo o personalizado), tipo (gastos, ingresos extra, abonos de ingresos fijos o todo), bloque y etiqueta (tras *Bloque y etiqueta*) y búsqueda; resumen por etiqueta con total y porcentaje (toca una para filtrar), y lista cronológica.
-- **Moneda**: PEN (S/) por defecto para quien empieza; si ya usabas otra, se conserva. Es, configurable con cualquier código ISO de 3 letras (menú *Opciones de Finanzas*). Solo cambia el formato: no hay conversión.
+- **Moneda**: hay una moneda base (menú *Opciones de Finanzas*; PEN por defecto sin cuenta, y obligatoria al crear una cuenta) y cada movimiento o regla fija puede ir en otra (ver *Otras monedas*).
 - **Migración desde el ingreso fijo único** (versiones anteriores, automática al abrir o al importar un respaldo):
   - *Con días de pago*: se crea un ingreso fijo por cada día (`Ingreso fijo`, o `Ingreso fijo 1` / `Ingreso fijo 2`) con el monto repartido como antes, el mismo estado activo/pausado, fecha de inicio y última fecha revisada. Los abonos ya registrados se asignan al ingreso de su día, así que no se duplican ni se pierden.
   - *Sin días de pago* (antiguo modo clásico): se crea `Ingreso fijo` con el monto mensual el día 1 (en vista quincenal, dos ingresos, día 1 y día 16, con la mitad cada uno) que empieza el 1.º del mes actual; se registra a lo sumo el abono de este mes, así que el periodo actual muestra lo mismo que antes. Los periodos anteriores, que antes calculaban el ingreso sin guardarlo, ahora muestran solo lo realmente registrado (sin ingreso fijo). Si ya había abonos este mes, no se genera el del día 1.
 - Los montos se guardan en centavos (enteros) para evitar errores de redondeo.
+
+### Suscripciones
+
+Sección propia de *Finanzas*: gastos fijos marcados como suscripción, **mensuales** o **anuales** (con su mes de cobro). Se cargan solos con las mismas reglas que los gastos fijos. La anual cuenta 1/12 al mes en el plan y se cobra entera en su mes. La sección muestra el total al mes y al año, y no se repiten en la lista de *Gastos fijos*.
+
+### Otras monedas
+
+- En movimientos y reglas fijas se elige la moneda, el monto original y el **tipo de cambio, que escribes tú** (la app no lo busca; puede proponer el último que usaste, con su fecha). El equivalente en la moneda base queda **congelado** en esa operación, y sumas, presupuesto y notas lo usan.
+- Las listas muestran el monto original junto al convertido, y hay un desglose por moneda.
+- Lo que se carga solo desde una regla en otra moneda queda **por confirmar** con el tipo de la regla, hasta que confirmas el que te aplicaron (*Tipos por confirmar*).
+- La moneda base se puede cambiar libremente sin montos; con montos, solo como corrección de etiqueta y confirmándolo; queda bloqueada si hay montos en otra moneda o un año archivado. **Nunca convierte**.
 
 ## Finanzas en el Calendario
 
@@ -103,7 +114,27 @@ Los hábitos, carpetas y subtareas **solo se marcan y desmarcan hoy**, según la
 - **Dipas** no tiene herramienta para marcar. Si le pides marcar o corregir otro día, responde: «El día cerrado no se reescribe; la nota y la racha se construyen hoy.» Una tarjeta de ayer confirmada hoy se vuelve a validar.
 - **Lo que aún puede cambiar el pasado**: cambiar el reloj o la zona horaria del dispositivo; importar un respaldo, restaurar una copia o elegir la versión de la nube (son restauraciones y reemplazan los datos); y editar los datos del navegador a mano. Lo editado o eliminado antes de esta versión no se guardó y no se puede reconstruir.
 
+La única excepción es **archivar un año**, que quita su detalle y solo se hace a mano (ver *Resumen anual*).
+
 La regla está en `src/lib/timeline.js` y en `applyToggle`, `applySave` y `applyDelete` de `src/lib/useStore.js`.
+
+## Metas
+
+En *Hábitos › Metas*: título, fecha límite (desde mañana) y de 1 a 10 puntos; hasta 30 abiertas. **No se editan**: ni el título, ni la fecha, ni los puntos. Solo el día en que la creaste se puede eliminar.
+
+- Cumplida hasta su fecha límite incluida: suma sus puntos al marcador. No sube la nota.
+- Vencida: resta sus puntos de la nota de cada ciclo que termine sin cumplirla. Cumplirla tarde detiene la resta y no suma.
+- Abandonada: resta una vez, en el ciclo en que la abandonas. Entre todas restan como máximo 30 puntos por ciclo.
+
+## Notas y diario
+
+En *Hábitos › Notas*. El diario solo se escribe hoy (los días pasados se leen); las notas se editan siempre. **No están cifradas**: se guardan en este navegador y, con sesión, en tu cuenta, donde quien administra el proyecto podría leerlas. No escribas contraseñas ni datos de tarjetas. No se envían a Dipas ni a ningún proveedor de IA.
+
+## Resumen anual y archivado
+
+En *Estadísticas › Año*: resumen de hábitos, finanzas y metas. Desde el 31 de diciembre se puede descargar el año (`atomdip-anual-AAAA.json`, un respaldo completo que incluye notas y diario sin cifrar).
+
+**Archivar es opcional y borra el detalle del año** (marcas, recaídas, eventos de un día, versiones antiguas de hábitos y movimientos); se conservan hábitos, reglas fijas, suscripciones, cierres, resúmenes, rachas, metas, notas y diario. Se permite desde el 6 de enero, con todos los meses cerrados (y, con sesión, sincronizado): hay que elegir desde el disco el archivo descargado y escribir `BORRAR AAAA`. Si al archivo le falta algo de lo que se borraría, no se borra nada. Con ese mismo archivo, *Recuperar* lo deshace. Las copias de *Ajustes* pueden conservar el detalle.
 
 ## Dejar y moderar
 
@@ -125,6 +156,7 @@ Botón de barras en la cabecera; un punto ámbar avisa de que hay un mes por cer
 - **Rangos**, siempre sobre el número que se ve: 0-59 «Deuda abierta con tu palabra.», 60-84 «Buen pulso, pero aún dejas margen al azar.», 85-100 «Estándar sostenido; ahora toca defenderlo.» El 100 solo sale si está todo.
 - **Racha**: días con todo lo programado cumplido. Los días libres ni suman ni rompen, y hoy a medias tampoco rompe. La máxima se guarda y no baja al borrar hábitos.
 - **Día de cierre**: del 1 al 28 o el último día del mes (por defecto). Cada periodo lleva el nombre del mes en que termina: con cierre el 15, «enero» va del 16 de diciembre al 15 de enero. Cambiarlo mueve solo los periodos sin cerrar, sin dejar huecos ni repetir días; por eso el periodo contiguo a uno cerrado puede quedar más corto o más largo.
+- **Metas**: lo que restan las vencidas o abandonadas sale en la nota del ciclo y queda guardado en su cierre.
 - **Cerrar mes**: desde el día siguiente al de cierre, una vez por mes. Guarda una copia (nota, racha y detalle por hábito) que ya no cambia. *Recalcular* pide confirmación, usa el historial guardado y deja anotada la nota original. También se pueden cerrar los meses atrasados del último año. Se guardan 120 cierres.
 - **Editar o eliminar un hábito** no cambia los días pasados: siguen contando como eran (lo eliminado sale como «eliminado»). Ver *Integridad temporal*.
 - **Finanzas** (`src/lib/financeStats.js`): mismo día de cierre, tramos e historial, con sus propios cierres.
@@ -420,7 +452,7 @@ Los modales mantienen su ancho (en rem, así que crecen en proporción con la es
 Todo se guarda en `localStorage` del navegador y del dispositivo que uses. Si además inicias sesión, se copia en tu cuenta (sección siguiente). Sin cuenta:
 
 - Si borras los datos del sitio o usas otro navegador/dispositivo, no verás tus hábitos.
-- Hábitos, finanzas, estadísticas y Dipas se guardan en claves separadas (`atomdip:v1`, `atomdip:finance:v2`, `atomdip:stats:v1` y `atomdip:dipas:v1`). Un respaldo sin estadísticas conserva las que tengas. Las recaídas y ocurrencias (`slips`), las carpetas (`items`) y la duración de los temporizadores (`timer`, en segundos) van dentro de los hábitos y entran en los respaldos; la cuenta en curso (`atomdip:timers:v1`) no, e importar un respaldo la detiene. Dipas (claves API, ajustes y conversación) no entra en los respaldos.
+- Hábitos, finanzas, estadísticas y Dipas se guardan en claves separadas (`atomdip:v1`, `atomdip:finance:v2`, `atomdip:stats:v1`, `atomdip:goals:v1`, `atomdip:notes:v1`, `atomdip:years:v1` y `atomdip:dipas:v1`). Un respaldo sin estadísticas conserva las que tengas. Las recaídas y ocurrencias (`slips`), las carpetas (`items`) y la duración de los temporizadores (`timer`, en segundos) van dentro de los hábitos y entran en los respaldos; la cuenta en curso (`atomdip:timers:v1`) no, e importar un respaldo la detiene. Dipas (claves API, ajustes y conversación) no entra en los respaldos.
 - Los eventos de un solo día se guardan como hábitos con frecuencia `{ type: 'once', date }`. Los respaldos antiguos importan sin cambios; una versión antigua de la app no entendería un respaldo con eventos de un día.
 - Usa **Exportar respaldo** (menú *Más opciones* de la cabecera) para guardar un archivo `.json` y **Importar respaldo** para restaurarlo o pasarlo a otro dispositivo. El archivo se valida antes de aplicarse. Los respaldos antiguos (solo hábitos) siguen importando y no tocan tus finanzas; los respaldos de finanzas de versiones anteriores (con el ingreso fijo único, con o sin días de pago) también importan y se migran a ingresos fijos como se explica arriba.
 
@@ -428,10 +460,10 @@ Todo se guarda en `localStorage` del navegador y del dispositivo que uses. Si ad
 
 *Más opciones › Ajustes*, en la cabecera. El punto de color indica el estado (tonos de Ciber Cian; el menú lo dice con texto): menta, sincronizado; azul, sincronizando; ámbar, pendiente o esperando tu respuesta; magenta, detenido (Ajustes dice por qué).
 
-- **Qué se sube**: hábitos, carpetas, completados, finanzas (con los porcentajes), recaídas y ocurrencias de los hábitos a dejar o moderar, estadísticas (cierres de Hábitos y de Finanzas, día de cierre y racha máxima), conversación de Dipas, motor y modelos elegidos, apariencia (modo, estilo y tema). **Qué no**: claves de IA, la aceptación del Gemini compartido, la cuenta en curso de los temporizadores y la sesión. Es una lista blanca: `src/lib/cloud/document.js`.
+- **Qué se sube**: hábitos, carpetas, completados, finanzas (con los porcentajes), recaídas y ocurrencias de los hábitos a dejar o moderar, estadísticas (cierres de Hábitos y de Finanzas, día de cierre y racha máxima), metas, notas y diario (sin cifrar), resúmenes anuales, conversación de Dipas, motor y modelos elegidos, apariencia (modo, estilo y tema). **Qué no**: claves de IA, la aceptación del Gemini compartido, la cuenta en curso de los temporizadores y la sesión. Es una lista blanca: `src/lib/cloud/document.js`.
 - **Cuándo**: siempre se guarda antes en el navegador; a los 2,5 s se sube en segundo plano, y también al ocultar la pestaña. Se baja al abrir, al volver a la pestaña y al recuperar la conexión. Sin red, los cambios esperan y se reintentan.
 - **Primer inicio de sesión**: si hay datos en este navegador, pregunta entre *Subir datos de este navegador a mi cuenta* y *Cargar los datos de la nube*. Con *Ahora no* no cambia nada en ningún lado.
-- **Cambios en dos dispositivos**: si cambiaron secciones distintas (Hábitos, Finanzas, Dipas), se unen. Si cambió la misma, pregunta; los cierres mensuales se unen solos (si los dos cerraron el mismo mes, queda el recálculo más reciente o, si no hay, el primer cierre). Lo que se reemplaza queda en *Ajustes › Copias de seguridad* (las 3 últimas por cuenta, en ese navegador).
+- **Cambios en dos dispositivos**: si cambiaron secciones distintas, se unen. Metas, notas, diario, resúmenes y estadísticas se unen solos (una nota editada en los dos queda en sus dos versiones). Si cambió Hábitos, Finanzas o Dipas en los dos lados, pregunta; los cierres mensuales se unen solos (si los dos cerraron el mismo mes, queda el recálculo más reciente o, si no hay, el primer cierre). Lo que se reemplaza queda en *Ajustes › Copias de seguridad* (las 3 últimas por cuenta, en ese navegador).
 - **Cerrar sesión**: eliges dejar los datos en el navegador o quitarlos (recomendado en equipos compartidos). Avisa si hay cambios sin subir.
 - **Otra cuenta en el mismo navegador**: los datos de la primera nunca se suben a la segunda. Para pasarlos a propósito, usa *Exportar* e *Importar respaldo*.
 - **Borrar**: *Ajustes › Borrar mis datos de la nube* elimina la fila y cierra la sesión. Para eliminar también la cuenta (el correo), quien administra el proyecto la borra en Supabase › Authentication › Users; eso borra sus datos en cascada.
@@ -454,7 +486,7 @@ Para desarrollo, copia `.env.example` como `.env.local` (git lo ignora) y comple
 
 **Plan gratuito**: un proyecto con poca actividad durante unos 7 días se pausa; se reactiva desde el panel ([detalles](https://supabase.com/docs/guides/platform/free-project-pausing)). Mientras tanto la app sigue con los datos del navegador y los cambios quedan pendientes.
 
-**Al cambiar el formato de los datos**, sube `SCHEMA` en `src/lib/cloud/document.js`: así una app antigua deja de sincronizar en vez de borrar campos que no conoce. Ahora es la 9 (mensajes de Dipas dictados o con foto; la 8 trajo el modo claro y familias de temas; la 7 trajo la apariencia; la 6 trajo la hora en hábitos, carpetas y subtareas; la 5 trajo los hábitos a dejar o moderar y los cierres de Finanzas; la 4 trajo las versiones pasadas de los hábitos; la 3 trajo estadísticas y la 2, bloques y etiquetas); los documentos anteriores se convierten al leerlos y **no hace falta volver a ejecutar el SQL**. Un dispositivo con la app antigua abierta avisará de que hay que recargarla.
+**Al cambiar el formato de los datos**, sube `SCHEMA` en `src/lib/cloud/document.js`: así una app antigua deja de sincronizar en vez de borrar campos que no conoce. Ahora es la 10 (metas, notas y diario, resúmenes y archivado anual, otras monedas y suscripciones; la 9 trajo los mensajes de Dipas dictados o con foto; la 8 trajo el modo claro y familias de temas; la 7 trajo la apariencia; la 6 trajo la hora en hábitos, carpetas y subtareas; la 5 trajo los hábitos a dejar o moderar y los cierres de Finanzas; la 4 trajo las versiones pasadas de los hábitos; la 3 trajo estadísticas y la 2, bloques y etiquetas); los documentos anteriores se convierten al leerlos y **no hace falta volver a ejecutar el SQL**. Un dispositivo con la app antigua abierta avisará de que hay que recargarla.
 
 ## Correr en local
 
@@ -520,7 +552,10 @@ AtomDip/
 │   │   ├── StatsView.jsx          # Vista "Estadísticas" (Hábitos y Finanzas: nota, racha, frases, cierre mensual)
 │   │   ├── QuitList.jsx           # Hábitos a dejar o moderar de un día
 │   │   ├── FinanceView.jsx        # Vista "Finanzas" (resumen, periodo, historial)
-│   │   ├── finance/               # Modales y bloques de Finanzas (50/30/20, gastos, ingresos y gastos fijos, moneda, etiquetas, historial)
+│   │   ├── GoalsView.jsx          # Hábitos › Metas
+│   │   ├── NotesView.jsx          # Hábitos › Notas y diario
+│   │   ├── YearView.jsx           # Estadísticas › Año: resumen, descarga, archivado y recuperación
+│   │   ├── finance/               # Modales y bloques de Finanzas (50/30/20, gastos, ingresos y gastos fijos, suscripciones, monedas, etiquetas, historial)
 │   │   ├── CalendarView.jsx       # Calendario mensual/semanal y detalle del día
 │   │   ├── CalendarFinance.jsx    # Ingresos y gastos en el calendario (marcas, líneas y detalle)
 │   │   ├── HabitList.jsx          # Lista de hábitos (marcar o gestionar)
@@ -544,6 +579,13 @@ AtomDip/
 │       │   ├── providers/         # config.js (proveedores y modelos), gemini.js, groq.js, anthropic.js, local.js, errors.js
 │       │   └── local/             # Modo Local: text.js, dates.js, events.js, schedule.js, purchase.js, format.js, router.js, match.js (búsqueda difusa), delete.js (borrar), income.js (ingresos extra), spend.js (gastos), dropFixed.js (eliminar un gasto fijo), fixed.js (ingresos fijos), loan.js (préstamos), monthly.js (estadísticas), plan.js (planes de mejora), mark.js (pedidos de marcar o corregir un día), folder.js (carpetas), routine.js (rutinas), timer.js y duration.js (temporizadores),
 │       │                          # titles.js (títulos), tasks.js (separar tareas), habit.js, rename.js, move.js, edit.js (diálogo), context.js (lo último mencionado), amend.js (corregir la tarjeta pendiente)
+│       ├── goals.js               # Metas: reglas, penalización y unión (useGoals.js: estado)
+│       ├── notes.js               # Notas y diario: límites, validación y unión (useNotes.js: estado)
+│       ├── fx.js                  # Otras monedas: conversión, tipos por confirmar y desglose
+│       ├── subs.js                # Suscripciones
+│       ├── years.js               # Resúmenes anuales
+│       ├── purge.js               # Archivado de un año y sus comprobaciones (yearActions.js: acciones de la interfaz)
+│       ├── marks.js, merge.js, digest.js, section.js  # Marcas de archivado, unión, huellas y lectura de secciones
 │       ├── useStore.js            # Estado, persistencia en localStorage, validación y respaldo
 │       ├── look.js                # Apariencia (modo, familia y tema): lista, validación, unión y pintado (useLook.js: preferencia)
 │       ├── timeline.js            # Integridad temporal: cómo era cada hábito en un día pasado y textos de día cerrado
@@ -567,7 +609,7 @@ AtomDip/
 │       ├── useToday.js            # Fecha de hoy que se actualiza al pasar la medianoche
 │       ├── habits.js              # Colores, frecuencia, texto de lista vacía
 │       └── dates.js               # Utilidades de fechas
-├── tests/                         # Pruebas de Dipas, carpetas, horas y orden, temporizadores, el proxy, Finanzas, la migración, Calendario, estadísticas de Hábitos y Finanzas, hábitos a dejar o moderar, integridad temporal, sincronización y seguridad (npm test)
+├── tests/                         # Pruebas de Dipas, carpetas, horas y orden, temporizadores, el proxy, Finanzas, la migración, Calendario, estadísticas de Hábitos y Finanzas, hábitos a dejar o moderar, integridad temporal, sincronización y seguridad, metas, monedas, notas y archivado (npm test)
 ├── index.html
 ├── vite.config.js
 ├── tailwind.config.js

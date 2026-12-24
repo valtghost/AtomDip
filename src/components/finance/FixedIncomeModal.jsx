@@ -2,26 +2,28 @@ import { useState } from 'react'
 import { ChevronDown, Copy, Trash2 } from 'lucide-react'
 import HoldToDeleteButton from '../HoldToDeleteButton.jsx'
 import Modal, { Field, ModalFooter, Switch, fieldCls } from './Modal.jsx'
-import { DATE_RE, centsToInput, formatMoney, parseAmount } from '../../lib/finance.js'
+import { DATE_RE, formatMoney } from '../../lib/finance.js'
+import { MoneyFields, moneyLabel, useMoneyInput } from './MoneyFields.jsx'
 import { effectiveDay, isDay, occurrencesBetween } from '../../lib/recurrence.js'
 import { fmtShort, fromKey, toKey } from '../../lib/dates.js'
 
 // Crear / editar un ingreso fijo: un nombre, un monto y un día del mes. Si alguien cobra dos veces
 // al mes, crea dos ingresos (o usa "Duplicar"). La fecha de inicio queda en "Opciones avanzadas".
 // `draft` (opcional) rellena un ingreso NUEVO, p. ej. al duplicar otro.
-export default function FixedIncomeModal({ rule, draft, currency, today, onSave, onDelete, onDuplicate, onClose }) {
+export default function FixedIncomeModal({ rule, draft, finance, today, onSave, onDelete, onDuplicate, onClose }) {
   const base = rule || draft
   const [name, setName] = useState(base?.name || '')
-  const [amount, setAmount] = useState(centsToInput(base?.amount))
+  const amount = useMoneyInput(base, finance, rule)
+  const currency = finance.currency
   const [day, setDay] = useState(base ? String(base.day) : '')
   const [startDate, setStartDate] = useState(rule?.startDate || today)
   const [active, setActive] = useState(rule ? rule.active : true)
   const [advanced, setAdvanced] = useState(false)
   const [errors, setErrors] = useState({})
-  const clear = (k) => setErrors((x) => ({ ...x, [k]: '' }))
+  const clear = (k) => setErrors((x) => ({ ...x, [k]: '', form: '' }))
 
   const money = (c) => formatMoney(c, currency)
-  const cents = parseAmount(amount)
+  const cents = amount.baseCents
   const dayNum = /^\d{1,2}$/.test(day.trim()) ? Number(day) : NaN
   const validStart = DATE_RE.test(startDate)
 
@@ -36,14 +38,14 @@ export default function FixedIncomeModal({ rule, draft, currency, today, onSave,
 
   const submit = (e) => {
     e.preventDefault()
-    const errs = {}
+    const errs = amount.errors('1500 o 1500.50')
     if (!name.trim()) errs.name = 'Ponle un nombre (ej. Sueldo o Depa 2B – Carlos).'
-    if (cents == null || cents <= 0) errs.amount = 'Escribe un monto mayor a 0 (ej. 1500 o 1500.50).'
     if (!isDay(dayNum)) errs.day = 'Escribe un día del 1 al 31.'
     if (!validStart) { errs.startDate = 'Elige una fecha de inicio válida.'; setAdvanced(true) }
     setErrors(errs)
     if (Object.keys(errs).length) return
-    onSave({ ...(rule ? { id: rule.id } : {}), name: name.trim(), amount: cents, day: dayNum, startDate, active })
+    const r = onSave({ ...(rule ? { id: rule.id } : {}), name: name.trim(), ...amount.payload(), day: dayNum, startDate, active })
+    if (!r.ok) return setErrors({ form: r.error })
     onClose()
   }
 
@@ -76,11 +78,9 @@ export default function FixedIncomeModal({ rule, draft, currency, today, onSave,
           onChange={(e) => { setName(e.target.value); clear('name') }} />
       </Field>
 
-      <div className="grid grid-cols-2 gap-4">
-        <Field label={`Monto (${currency})`} error={errors.amount}>
-          <input inputMode="decimal" className={`${fieldCls} tabular-nums`} value={amount} placeholder="0.00" aria-invalid={!!errors.amount}
-            onChange={(e) => { setAmount(e.target.value); clear('amount') }} />
-        </Field>
+      <MoneyFields money={amount} finance={finance} errors={errors} clear={clear} />
+
+      <div>
         <Field label="Día del mes" error={errors.day} hint={dayNum > 28 && dayNum <= 31 ? 'En meses más cortos, el último día.' : undefined}>
           <input type="number" inputMode="numeric" min={1} max={31} className={`${fieldCls} tabular-nums`} value={day} placeholder="1–31" aria-invalid={!!errors.day}
             onChange={(e) => { setDay(e.target.value); clear('day') }} />
@@ -89,7 +89,8 @@ export default function FixedIncomeModal({ rule, draft, currency, today, onSave,
 
       {cents > 0 && isDay(dayNum) && (
         <p aria-live="polite" className="rounded-xl bg-slate-100 px-3 py-2.5 text-xs leading-relaxed muted dark:bg-ink-800">
-          Se abonará <strong className="font-medium text-slate-700 dark:text-frost">{money(cents)}</strong> el día {dayNum} de cada mes.
+          Se abonará <strong className="font-medium text-slate-700 dark:text-frost">{amount.foreign ? `${moneyLabel(amount.cents, amount.currency)} (${money(cents)})` : money(cents)}</strong> el día {dayNum} de cada mes.
+          {amount.foreign && ' Cada abono usa este tipo y queda por confirmar.'}
           {rule
             ? ' Los cambios solo afectan a los próximos abonos.'
             : !active ? ' Está pausado: no se abonará hasta que lo actives.'
@@ -102,6 +103,7 @@ export default function FixedIncomeModal({ rule, draft, currency, today, onSave,
         <span className="text-sm">Activo</span>
         <Switch checked={active} onChange={setActive} label="Ingreso fijo activo" />
       </div>
+      {errors.form && <p className="text-sm text-danger" role="alert">{errors.form}</p>}
 
       <div>
         <button type="button" onClick={() => setAdvanced((v) => !v)} aria-expanded={advanced}

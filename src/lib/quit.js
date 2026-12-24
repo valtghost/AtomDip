@@ -89,10 +89,10 @@ export const prorated = (limit, from, { start, end }) => (from <= start ? limit 
 export const penaltyOf = ({ kind, used, limit = 0 }) =>
   Math.min(COST.cap, kind === 'quit_strict' ? used * COST.quit_strict : Math.max(0, used - limit) * COST.quit_limit)
 
-// Racha limpia: días terminados y seguidos sin registro. Con uno hoy, 0.
-function cleanRun(x, today) {
-  let best = 0
-  let from = x.from
+// Racha limpia: días terminados y seguidos sin registro. Con uno hoy, 0. carry: lo que venía de un año archivado (marks.js).
+function cleanRun(x, today, carry) {
+  let best = carry?.best || 0
+  let from = carry?.from || x.from
   for (const d of x.days) {
     if (d < from || d > today) continue
     best = Math.max(best, daysBetween(from, shift(d, -1)))
@@ -100,6 +100,15 @@ function cleanRun(x, today) {
   }
   const streak = daysBetween(from, shift(today, -1))
   return { streak, best: Math.max(best, streak) }
+}
+
+// Lo mismo visto al terminar el día `to`, para archivar lo anterior: { id: { from (desde cuándo está limpio), best } }.
+export function quitCarry(habits, archive, slips, to, prev = {}) {
+  return Object.fromEntries(histories(habits, archive, slips).filter((x) => !x.gone && x.from <= to).map((x) => {
+    const past = { ...x, days: x.days.filter((d) => d <= to) }
+    const from = past.days.length ? shift(past.days.at(-1), 1) : prev[x.id]?.from || x.from
+    return [x.id, { from, best: cleanRun(past, shift(to, 1), prev[x.id]).best }]
+  }))
 }
 
 // Lo que pasó en un ciclo con uno de ellos, o null si no contó ningún día.
@@ -123,7 +132,7 @@ function cycle(x, slips, period, today) {
 
 // -> [{ id, name, kind, used, limit?, over?, days, clean, penalty, streak?, best?, today?, next?, gone? }], los que más
 // restan primero. days: días terminados que contaron. limit: el de este ciclo. next: la regla que vale desde el próximo.
-export function quitStats(habits, slips, period, today, archive = []) {
+export function quitStats(habits, slips, period, today, archive = [], carry = {}) {
   return histories(habits, archive, slips).map((x) => {
     const c = cycle(x, slips, period, today)
     if (!c) return null
@@ -132,7 +141,7 @@ export function quitStats(habits, slips, period, today, archive = []) {
     if (x.gone) return { ...row, gone: true }
     const live = x.versions.at(-1)
     const changed = live.habitKind !== c.kind || (!strict && live.monthlyLimit !== c.base)
-    return { ...row, ...cleanRun(x, today), today: slipsOn(slips, today, x.id), ...(changed ? { next: live.habitKind === 'quit_strict' ? 'quit_strict' : live.monthlyLimit } : {}) }
+    return { ...row, ...cleanRun(x, today, carry[x.id]), today: slipsOn(slips, today, x.id), ...(changed ? { next: live.habitKind === 'quit_strict' ? 'quit_strict' : live.monthlyLimit } : {}) }
   }).filter(Boolean).sort((a, b) => b.penalty - a.penalty || (a.name < b.name ? -1 : 1))
 }
 

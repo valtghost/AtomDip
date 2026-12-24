@@ -10,7 +10,9 @@
 //    ocurrencias entre max(startDate, lastProcessed + 1) y hoy, y lastProcessed pasa a ser hoy.
 //  - Cada movimiento generado lleva `ruleId` + `occurrence` (fecha de la ocurrencia). Ese par es una
 //    clave única: aunque lastProcessed se pierda (respaldo antiguo, dos pestañas) no se duplica.
-//  - Una regla nunca genera ocurrencias antes de su `startDate`.
+//  - Una regla nunca genera ocurrencias antes de su `startDate` ni en un año ya archivado (`purged`, ver purge.js).
+//  - Una suscripción es un gasto fijo con `sub`: mensual, o anual en su mes (`sub.month`).
+//  - `fx` (moneda distinta de la base) se copia en cada movimiento como tipo por confirmar (ver fx.js).
 import { addDays, fromKey, toKey } from './dates.js'
 
 export const isDay = (d) => Number.isInteger(d) && d >= 1 && d <= 31
@@ -43,8 +45,8 @@ export function monthOccurrences(days, amounts, y, m) {
   return [...map.entries()].sort(([a], [b]) => (a < b ? -1 : 1)).map(([date, amount]) => ({ date, amount }))
 }
 
-// Ocurrencias en el rango [from, to] (inclusive, claves 'YYYY-MM-DD').
-export function occurrencesBetween(days, amounts, from, to) {
+// Ocurrencias en el rango [from, to] (inclusive, claves 'YYYY-MM-DD'). month (1-12): solo en ese mes del año.
+export function occurrencesBetween(days, amounts, from, to, month = 0) {
   if (!from || !to || from > to || !days.length) return []
   const s = fromKey(from)
   const e = fromKey(to)
@@ -52,7 +54,7 @@ export function occurrencesBetween(days, amounts, from, to) {
   let y = s.getFullYear()
   let m = s.getMonth()
   while (y < e.getFullYear() || (y === e.getFullYear() && m <= e.getMonth())) {
-    for (const o of monthOccurrences(days, amounts, y, m)) if (o.date >= from && o.date <= to) out.push(o)
+    if (!month || month === m + 1) for (const o of monthOccurrences(days, amounts, y, m)) if (o.date >= from && o.date <= to) out.push(o)
     if (++m > 11) { m = 0; y++ }
   }
   return out
@@ -65,18 +67,23 @@ export function incomeRule(r) {
   return { id: r.id, kind: 'income', days: [r.day], amounts: [r.amount], active: r.active, startDate: r.startDate, lastProcessed: r.lastProcessed, src: r }
 }
 
+// Mes en que se cobra lo anual; 0 = todos los meses.
+const yearlyMonth = (r) => (r.sub?.cycle === 'yearly' ? r.sub.month : 0)
+// Lo que pesa al mes: lo anual, repartido en 12.
+export const monthlyAmount = (r) => (yearlyMonth(r) ? Math.round(r.amount / 12) : r.amount)
+
 export function expenseRule(r) {
-  return { id: r.id, kind: 'expense', days: [r.day], amounts: [r.amount], active: r.active, startDate: r.startDate, lastProcessed: r.lastProcessed, src: r }
+  return { id: r.id, kind: 'expense', days: [r.day], month: yearlyMonth(r), amounts: [r.amount], active: r.active, startDate: r.startDate, lastProcessed: r.lastProcessed, src: r }
 }
 
 export function allRules(state) {
   return [...(state.fixedIncomes || []).map(incomeRule), ...(state.fixedExpenses || []).map(expenseRule)]
 }
 
-// Rango pendiente de procesar de una regla, o null si no hay nada que hacer.
-export function dueRange(rule, today) {
+// Rango pendiente de procesar de una regla, o null si no hay nada que hacer. purgedTo: hasta dónde está archivado.
+export function dueRange(rule, today, purgedTo = '') {
   if (!rule.active) return null
-  const from = maxKey(rule.startDate, rule.lastProcessed && nextKey(rule.lastProcessed))
+  const from = maxKey(rule.startDate, rule.lastProcessed && nextKey(rule.lastProcessed), purgedTo && nextKey(purgedTo))
   return from <= today ? { from, to: today } : null
 }
 
@@ -84,7 +91,7 @@ export function dueRange(rule, today) {
 export function projectedBetween(rule, from, to, today) {
   if (!rule || !rule.active) return []
   const start = maxKey(from, rule.startDate, nextKey(today), rule.lastProcessed && nextKey(rule.lastProcessed))
-  return occurrencesBetween(rule.days, rule.amounts, start, to).filter((o) => o.amount > 0)
+  return occurrencesBetween(rule.days, rule.amounts, start, to, rule.month).filter((o) => o.amount > 0)
 }
 
 // Próxima ocurrencia de una regla activa a partir de hoy (inclusive si aún no se procesó), o null.
@@ -92,8 +99,8 @@ export function nextOccurrence(rule, today) {
   if (!rule || !rule.active) return null
   const from = maxKey(today, rule.startDate, rule.lastProcessed && nextKey(rule.lastProcessed))
   const f = fromKey(from)
-  const to = toKey(new Date(f.getFullYear(), f.getMonth() + 2, 0))
-  return occurrencesBetween(rule.days, rule.amounts, from, to)[0] || null
+  const to = toKey(new Date(f.getFullYear(), f.getMonth() + (rule.month ? 14 : 2), 0))
+  return occurrencesBetween(rule.days, rule.amounts, from, to, rule.month)[0] || null
 }
 
 // ---------- Procesamiento ----------
@@ -108,13 +115,13 @@ export function processRecurring(state, today, { now = Date.now() } = {}) {
   const newExpenses = []
 
   const run = (rule) => {
-    const range = dueRange(rule, today)
+    const range = dueRange(rule, today, state.purged?.to)
     if (!range) return false
-    for (const o of occurrencesBetween(rule.days, rule.amounts, range.from, range.to)) {
+    for (const o of occurrencesBetween(rule.days, rule.amounts, range.from, range.to, rule.month)) {
       const key = occurrenceKey(rule.id, o.date)
       if (o.amount <= 0 || existing.has(key)) continue
       existing.add(key)
-      const base = { id: movementId(rule.id, o.date), amount: o.amount, date: o.date, ruleId: rule.id, occurrence: o.date, createdAt: now }
+      const base = { id: movementId(rule.id, o.date), amount: o.amount, date: o.date, ruleId: rule.id, occurrence: o.date, createdAt: now, ...(rule.src.fx ? { fx: { ...rule.src.fx, est: true } } : {}) }
       if (rule.kind === 'income') newIncomes.push({ ...base, description: rule.src.name || 'Ingreso fijo' })
       else newExpenses.push({ ...base, description: rule.src.name, block: rule.src.block, tag: rule.src.tag })
     }

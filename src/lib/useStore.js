@@ -7,6 +7,7 @@ import { isDuration } from './timers.js'
 import { liftTime, padTime } from './times.js'
 import { DEFAULT_LIMIT, DEFAULT_MAX, isQuit, limitError, MAX_SLIPS, normalizeSlips, quitFields, slipsOn, withSlip } from './quit.js'
 import { markSuspect } from './cloud/suspect.js'
+import { cleanMark } from './marks.js'
 
 export const HABITS_KEY = 'atomdip:v1'
 const KEY = HABITS_KEY
@@ -46,7 +47,7 @@ function normalizeHabit(h, taken) {
     id,
     name: name.slice(0, 120),
     goal: typeof h.goal === 'string' ? h.goal.slice(0, 60) : '',
-    color: typeof h.color === 'string' ? h.color : 'emerald',
+    color: typeof h.color === 'string' ? h.color.slice(0, 20) : 'emerald',
     freq,
     ...(time ? { time } : {}),
     createdAt,
@@ -69,32 +70,35 @@ const withArchive = (archive) => (archive?.length ? { archive } : {})
 
 const withSlips = (slips) => (slips && Object.keys(slips).length ? { slips } : {})
 
-// Valida y normaliza { habits, completions, archive?, slips? }. Lanza Error con mensaje legible si no es válido.
+// Valida y normaliza { habits, completions, archive?, slips?, purged? (año archivado, ver marks.js) }. Lanza Error con mensaje legible si no es válido.
 export function validateData(data) {
   if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('El archivo no contiene datos de AtomDip.')
   if (data.app && data.app !== EXPORT_APP) throw new Error('El archivo no es un respaldo de AtomDip.')
   if (!Array.isArray(data.habits)) throw new Error('Falta la lista de hábitos.')
 
+  const purged = cleanMark(data.purged)
+  const kept = (h) => !purged || h.freq.type !== 'once' || h.freq.date > purged.to
   const taken = new Set(data.habits.map((h) => h?.id))
-  const habits = data.habits.map((h) => normalizeHabit(h, taken))
+  const habits = data.habits.map((h) => normalizeHabit(h, taken)).filter(kept)
   const ids = new Set()
   for (const h of habits) {
     if (ids.has(h.id)) throw new Error('Hay hábitos con identificador repetido.')
     ids.add(h.id)
   }
-  const archive = normalizeArchive(data.archive)
+  const archive = normalizeArchive(data.archive).filter((a) => kept(a) && !(purged && a.to <= purged.to))
   for (const id of idsOf([...habits, ...archive])) ids.add(id)
 
   const src = data.completions ?? {}
   if (typeof src !== 'object' || Array.isArray(src)) throw new Error('El historial de completados es inválido.')
   const completions = {}
   for (const [k, list] of Object.entries(src)) {
-    if (!DATE_RE.test(k) || !Array.isArray(list)) continue
+    if (!DATE_RE.test(k) || !Array.isArray(list) || (purged && k <= purged.to)) continue
     const valid = [...new Set(list.filter((x) => typeof x === 'string' && ids.has(x)))]
     if (valid.length) completions[k] = valid
   }
   const slips = normalizeSlips(data.slips, new Set([...habits, ...archive].filter(isQuit).map((h) => h.id)))
-  return { habits, completions, ...withArchive(archive), ...withSlips(slips) }
+  if (purged) for (const k of Object.keys(slips)) if (k <= purged.to) delete slips[k]
+  return { habits, completions, ...withArchive(archive), ...withSlips(slips), ...(purged ? { purged } : {}) }
 }
 
 // ---------- Cambios ----------
@@ -170,7 +174,7 @@ export function applySave(state, list, today) {
 // por si acaso, se descarta cualquier sección `dipas` o con claves que llegue en `extra`.
 export function buildBackup(state, extra = {}, now = new Date()) {
   const { dipas: _d, settings: _s, keys: _k, apiKey: _a, ...safeExtra } = extra || {}
-  return { app: EXPORT_APP, version: EXPORT_VERSION, exportedAt: now.toISOString(), ...safeExtra, habits: state.habits, completions: state.completions, ...withArchive(state.archive), ...withSlips(state.slips) }
+  return { app: EXPORT_APP, version: EXPORT_VERSION, exportedAt: now.toISOString(), ...safeExtra, habits: state.habits, completions: state.completions, ...withArchive(state.archive), ...withSlips(state.slips), ...(state.purged ? { purged: state.purged } : {}) }
 }
 
 export function downloadJson(name, text) {
@@ -320,6 +324,7 @@ export function useStore() {
     completions: state.completions, // solo lectura
     archive: state.archive || NONE, // cómo eran los hábitos en días pasados (timeline.js)
     slips: state.slips || NO_SLIPS, // recaídas y ocurrencias (quit.js), solo lectura
+    purged: state.purged, // hasta dónde está archivado el detalle (marks.js)
     slip,
     isDone,
     toggle,

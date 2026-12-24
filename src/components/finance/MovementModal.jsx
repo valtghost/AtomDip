@@ -3,7 +3,8 @@ import { Trash2 } from 'lucide-react'
 import HoldToDeleteButton from '../HoldToDeleteButton.jsx'
 import { BlockPicker, TagField } from './ExpenseFields.jsx'
 import Modal, { Field, ModalFooter, fieldCls } from './Modal.jsx'
-import { DATE_RE, centsToInput, parseAmount } from '../../lib/finance.js'
+import { DATE_RE } from '../../lib/finance.js'
+import { MoneyFields, useMoneyInput } from './MoneyFields.jsx'
 
 // Crear / editar un gasto (kind="expense"), un ingreso extra (kind="extra") o editar un abono de
 // ingreso fijo ya registrado (kind="income"). Editar un movimiento automático no lo duplica:
@@ -11,7 +12,7 @@ import { DATE_RE, centsToInput, parseAmount } from '../../lib/finance.js'
 export default function MovementModal({ kind, item, defaultDate, finance, onSave, onDelete, onClose }) {
   const isExpense = kind === 'expense'
   const isIncome = kind === 'income'
-  const [amount, setAmount] = useState(centsToInput(item?.amount))
+  const money = useMoneyInput(item, finance, item)
   const [date, setDate] = useState(item?.date || defaultDate)
   const [description, setDescription] = useState(item?.description || '')
   const [block, setBlock] = useState(item?.block || '')
@@ -20,23 +21,23 @@ export default function MovementModal({ kind, item, defaultDate, finance, onSave
 
   const submit = (e) => {
     e.preventDefault()
-    const cents = parseAmount(amount)
-    const errs = {}
-    if (cents == null || cents <= 0) errs.amount = 'Escribe un monto mayor a 0 (ej. 250 o 250.50).'
+    const errs = money.errors('250 o 250.50')
     if (!DATE_RE.test(date)) errs.date = 'Elige una fecha válida.'
     if (isExpense && !block) errs.block = 'Elige a qué bloque pertenece.'
     if (kind === 'extra' && !description.trim()) errs.description = 'Describe de dónde viene este ingreso.'
     setErrors(errs)
     if (Object.keys(errs).length) return
-    onSave({
+    const r = onSave({
       ...(item?.id ? { id: item.id } : {}),
-      amount: cents,
+      ...money.payload(),
       date,
       description: description.trim(),
       ...(isExpense ? { block, tag } : {}),
     })
+    if (!r.ok) return setErrors({ form: r.error })
     onClose()
   }
+  const clear = (k) => setErrors((x) => ({ ...x, [k]: '', form: '' }))
 
   const title = isIncome ? 'Abono de ingreso fijo' : isExpense ? (item ? 'Editar gasto' : 'Nuevo gasto') : (item ? 'Editar ingreso extra' : 'Nuevo ingreso extra')
 
@@ -65,10 +66,8 @@ export default function MovementModal({ kind, item, defaultDate, finance, onSave
         </p>
       )}
 
-      <Field label={`Monto (${finance.currency})`} error={errors.amount}>
-        <input autoFocus inputMode="decimal" className={`${fieldCls} text-base tabular-nums`} value={amount} placeholder="0.00"
-          aria-invalid={!!errors.amount} onChange={(e) => { setAmount(e.target.value); setErrors((x) => ({ ...x, amount: '' })) }} />
-      </Field>
+      <MoneyFields money={money} finance={finance} errors={errors} clear={clear} autoFocus amountClass="!text-base" />
+      {item?.fx?.est && <p className="text-xs text-warn">Tipo por confirmar: si cambias el monto o el tipo queda confirmado; o confírmalo en «Tipos por confirmar».</p>}
 
       {isExpense && <BlockPicker value={block} onChange={(b) => { setBlock(b); setErrors((x) => ({ ...x, block: '' })) }} error={errors.block} />}
       {isExpense && <TagField finance={finance} block={block} value={tag} onChange={setTag} />}
@@ -85,6 +84,7 @@ export default function MovementModal({ kind, item, defaultDate, finance, onSave
             onChange={(e) => { setDescription(e.target.value); setErrors((x) => ({ ...x, description: '' })) }} />
         </Field>
       )}
+      {errors.form && <p className="text-sm text-danger" role="alert">{errors.form}</p>}
     </Modal>
   )
 }

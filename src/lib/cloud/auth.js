@@ -1,11 +1,13 @@
 // Cuenta: validación de los formularios, mensajes y regreso desde los enlaces del correo.
 // Los mensajes no dicen si un correo tiene cuenta o no.
+import { isValidCurrency } from '../fx.js'
+
 export const MIN_PASSWORD = 8
 
-export function checkCredentials({ email, password, repeat }, mode) {
+export function checkCredentials({ email, password, repeat, currency }, mode) {
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(email || '').trim())) return 'Escribe un correo válido.'
   if (mode === 'reset') return ''
-  return checkPassword(password, mode === 'signup' ? repeat : undefined, mode === 'signup')
+  return checkPassword(password, mode === 'signup' ? repeat : undefined, mode === 'signup') || (mode === 'signup' && !isValidCurrency(currency) ? 'Elige tu moneda principal.' : '')
 }
 
 export function checkPassword(password, repeat, isNew = true) {

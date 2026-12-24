@@ -1,17 +1,20 @@
 import { useState } from 'react'
 import { checkCredentials, MIN_PASSWORD } from '../../lib/cloud/auth.js'
 import { fieldCls, Segmented } from '../finance/Modal.jsx'
+import { CURRENCIES } from '../../lib/finance.js'
 import PasswordField from './PasswordField.jsx'
 import { linkBtn, primaryBtn } from './status.js'
 
 const SUBMIT = { signin: 'Iniciar sesión', signup: 'Crear cuenta', reset: 'Enviar enlace' }
 
 // Iniciar sesión, crear cuenta y recuperar contraseña. Las contraseñas solo viven en este formulario.
-export default function AuthForm({ cloud }) {
+// moneyIn: moneda de los montos que ya hay en este navegador ('' si no hay): la cuenta nueva usa esa misma.
+export default function AuthForm({ cloud, moneyIn = '' }) {
   const [mode, setMode] = useState('signin')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [repeat, setRepeat] = useState('')
+  const [currency, setCurrency] = useState(moneyIn)
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState(null) // { tone, text, resend }
 
@@ -24,7 +27,7 @@ export default function AuthForm({ cloud }) {
   const submit = (e) => {
     e.preventDefault()
     if (busy) return
-    const bad = checkCredentials({ email, password, repeat }, mode)
+    const bad = checkCredentials({ email, password, repeat, currency }, mode)
     if (bad) return setMsg({ tone: 'error', text: bad })
     const to = email.trim()
     act(async () => {
@@ -32,7 +35,7 @@ export default function AuthForm({ cloud }) {
         const r = await cloud.resetPassword(to)
         return r.ok ? { tone: 'ok', text: 'Si ese correo tiene una cuenta, te llegará un enlace para elegir otra contraseña. Mira también en spam.' } : { tone: 'error', text: r.error }
       }
-      const r = mode === 'signup' ? await cloud.signUp(to, password) : await cloud.signIn(to, password)
+      const r = mode === 'signup' ? await cloud.signUp(to, password, currency) : await cloud.signIn(to, password)
       if (!r.ok) return { tone: 'error', text: r.error, resend: r.code === 'email_not_confirmed' }
       setPassword('')
       setRepeat('')
@@ -57,7 +60,15 @@ export default function AuthForm({ cloud }) {
       {mode === 'signup' && (
         <>
           <PasswordField label="Repite la contraseña" value={repeat} onChange={setRepeat} autoComplete="new-password" />
-          <p className="text-xs muted"><strong className="font-medium text-slate-700 dark:text-slate-300">Privacidad.</strong> Tus hábitos, finanzas y conversaciones con Dipas se guardarán en la base de datos (Supabase) del autor de AtomDip. Otros usuarios no pueden verlos, pero quien administra el proyecto sí. Tus claves de IA no se suben nunca. Puedes borrar tus datos de la nube cuando quieras.</p>
+          <label className="block space-y-1.5">
+            <span className="text-xs muted">Moneda principal</span>
+            <select className={fieldCls} value={currency} disabled={!!moneyIn} onChange={(e) => setCurrency(e.target.value)} required>
+              <option value="">Elige una…</option>
+              {[...new Set([...CURRENCIES, moneyIn].filter(Boolean))].map((c) => <option key={c} value={c}>{c}</option>)}
+            </select>
+            <span className="block text-xs muted">{moneyIn ? `Tus montos de este navegador están en ${moneyIn}: tu cuenta usará esa.` : 'Tus totales de Finanzas se verán en ella. Después podrás registrar operaciones en otras.'}</span>
+          </label>
+          <p className="text-xs muted"><strong className="font-medium text-slate-700 dark:text-slate-300">Privacidad.</strong> Tus hábitos, metas, finanzas, notas, diario y conversaciones con Dipas se guardarán, sin cifrar, en la base de datos (Supabase) del autor de AtomDip. Otros usuarios no pueden verlos, pero quien administra el proyecto sí. Tus claves de IA no se suben nunca. Puedes borrar tus datos de la nube cuando quieras.</p>
         </>
       )}
       {msg && (

@@ -9,6 +9,11 @@ import { validateStats } from '../stats.js'
 import { LOOK_KEY, readLook, validateLook } from '../look.js'
 import { buildDoc, isEmptyDoc, rebaseLook, rebaseMeta, SCHEMA, summarize } from './document.js'
 import { SUSPECT_KEY } from './suspect.js'
+import { isValidCurrency } from '../fx.js'
+import { GOALS_KEY, NOTES_KEY, YEARS_KEY } from '../section.js'
+import { validateGoals } from '../goals.js'
+import { validateNotes } from '../notes.js'
+import { validateYears } from '../years.js'
 
 export const META_KEY = 'atomdip:sync:v1'
 export const BACKUPS_KEY = 'atomdip:sync:backups:v1'
@@ -27,16 +32,18 @@ export function createLocal(store = globalThis.localStorage, announce = () => gl
   return {
     // Lanza { kind: 'local' } si lo guardado no se puede leer: así nunca se sube algo a medias.
     read() {
-      try { return buildDoc({ habits: json(HABITS_KEY), finance: loadFinance(store), dipas: json(DIPAS_KEY), stats: json(STATS_KEY), look: readLook(store) }) } catch { throw fail('local') }
+      try { return buildDoc({ habits: json(HABITS_KEY), finance: loadFinance(store), dipas: json(DIPAS_KEY), stats: json(STATS_KEY), look: readLook(store), goals: json(GOALS_KEY), notes: json(NOTES_KEY), years: json(YEARS_KEY) }) } catch { throw fail('local') }
     },
     // Todo o nada (se validan también las copias guardadas por versiones anteriores). Las claves de IA de este navegador se conservan, salvo wipeKeys.
-    write(doc, { wipeKeys = false } = {}) {
+    // only: solo esas secciones (el resto ni se toca).
+    write(doc, { wipeKeys = false, only = null } = {}) {
       let mine
       try { mine = sanitizeDipas(json(DIPAS_KEY) || {}).settings } catch { mine = sanitizeDipas({}).settings }
       const settings = { ...mine, provider: doc.dipas.provider, models: doc.dipas.models, ...(wipeKeys ? { keys: emptyKeys(), proxyOk: false, audioOk: false, imageOk: false } : {}) }
-      const next = [[HABITS_KEY, doc.habits], [FINANCE_KEY, validateFinance(doc.finance)], [DIPAS_KEY, { settings, messages: doc.dipas.messages }]]
-      if (doc.stats) next.push([STATS_KEY, validateStats(doc.stats)]) // una copia sin estadísticas no borra las de aquí
-      if (doc.look) next.push([LOOK_KEY, validateLook(doc.look)])
+      const all = [['habits', HABITS_KEY, doc.habits], ['finance', FINANCE_KEY, validateFinance(doc.finance)], ['dipas', DIPAS_KEY, { settings, messages: doc.dipas.messages }]]
+      // Una copia antigua sin alguna de estas secciones no borra la de aquí.
+      for (const [s, key, validate] of [['stats', STATS_KEY, validateStats], ['look', LOOK_KEY, validateLook], ['goals', GOALS_KEY, validateGoals], ['notes', NOTES_KEY, validateNotes], ['years', YEARS_KEY, validateYears]]) if (doc[s]) all.push([s, key, validate(doc[s])])
+      const next = all.filter(([s]) => !only || only.includes(s)).map(([, k, v]) => [k, v])
       const before = next.map(([k]) => [k, store.getItem(k)])
       try {
         for (const [k, v] of next) if (k === FINANCE_KEY) saveFinance(v, store); else store.setItem(k, JSON.stringify(v))
@@ -47,7 +54,7 @@ export function createLocal(store = globalThis.localStorage, announce = () => gl
       announce()
     },
 
-    // { owner, version, prints, processed, empty, at, sending: [{ version, prints, processed, empty }] }
+    // { owner, version, prints, processed, stamps, purged, empty, at, sending: [{ version, prints, processed, stamps, purged, empty }] }
     // schema: formato con el que se calcularon las huellas (sin él, el de las versiones con categorías).
     meta: () => {
       const m = soft(META_KEY)
@@ -57,6 +64,8 @@ export function createLocal(store = globalThis.localStorage, announce = () => gl
     },
     setMeta: (m) => { try { if (m) store.setItem(META_KEY, JSON.stringify({ ...m, schema: SCHEMA })); else store.removeItem(META_KEY) } catch { throw fail('quota') } },
     sessionUser: () => { const u = soft(AUTH_KEY)?.user; return u?.id ? { id: u.id, email: u.email || '' } : null },
+    // Moneda elegida al crear la cuenta (viaja en los datos del usuario de Supabase), o ''.
+    signupCurrency: () => { const c = soft(AUTH_KEY)?.user?.user_metadata?.currency; return isValidCurrency(c) ? c : '' },
     suspect: () => !!store.getItem(SUSPECT_KEY),
     clearSuspect: () => store.removeItem(SUSPECT_KEY),
 

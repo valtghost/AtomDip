@@ -9,6 +9,7 @@ import { splitText } from '../lib/budgetSplit.js'
 import PillGroup from './SlidingPill.jsx'
 import { closingDayText, dayText, isClosingDay, LAST, monthName, pctOf, RANGES, rangeOf } from '../lib/stats.js'
 import { Field, selectCls } from './finance/Modal.jsx'
+import YearView from './YearView.jsx'
 import { linkBtn, plainBtn, primaryBtn } from './cloud/status.js'
 
 const TONE = { low: 'text-danger', mid: 'text-warn', high: 'text-ok' }
@@ -108,6 +109,25 @@ function Quits({ rows }) {
   )
 }
 
+const GOAL_STATE = { met: 'Cumplida a tiempo', late: 'Cumplida tarde', overdue: 'Vencida', dropped: 'Abandonada' }
+
+// Metas que pasaron algo en el ciclo (o, en un cierre guardado, las que restaron).
+function Goals({ rows }) {
+  return (
+    <ul className="space-y-1.5">
+      {rows.map((g, k) => {
+        const minus = g.state === 'overdue' || g.state === 'dropped'
+        return (
+          <li key={g.id || k} className="flex items-baseline justify-between gap-3 text-sm">
+            <span className="min-w-0 break-words">{g.title}<span className="block text-xs muted">{GOAL_STATE[g.state]}</span></span>
+            <span className={`shrink-0 text-xs tabular-nums ${minus ? 'font-medium text-warn' : 'muted'}`}>{minus ? '−' : g.state === 'met' ? '+' : ''}{g.state === 'late' ? 'No suma ni resta' : points(g.points)}</span>
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
+
 // Bloques del presupuesto: lo gastado frente a lo asignado.
 function Blocks({ blocks, currency, finished }) {
   return (
@@ -166,6 +186,7 @@ function Closing({ c, money, open, onToggle, onRecalc }) {
           </div>
           {money ? <Blocks blocks={c.blocks} currency={c.currency} finished /> : <Items items={c.items} events={c.events} />}
           {c.quits && <Quits rows={c.quits} />}
+          {c.goals && <div className="space-y-1.5"><h4 className="text-sm font-medium">Metas que restaron</h4><Goals rows={c.goals} /></div>}
           {asking ? (
             <div className="flex flex-wrap items-center gap-3 text-xs">
               <span className="basis-full text-warn">Vuelve a calcular la nota con {money ? 'los movimientos y porcentajes de ahora' : 'el historial guardado'}. Quedará anotado que se recalculó.</span>
@@ -296,13 +317,13 @@ const TOP = 'grid gap-4 sm:grid-cols-2 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,.8
 const BOTTOM = 'grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_24rem]'
 const seedOf = (today) => Number(today.slice(8))
 
-function HabitStats({ m, stats, api, onAsk }) {
+function HabitStats({ m, stats, api, onAsk, onGoals }) {
   const phrases = useMemo(() => advice(m), [m])
   return (
     <div className="space-y-6">
       <div className={TOP}>
         <Score pct={m.pct} empty="Aparecerá cuando termine el primer día con algo programado, o al marcar lo de hoy.">
-          {m.total > 0 ? `${m.done} de ${m.total} cumplidos hasta hoy` : 'Solo tienes hábitos a dejar o moderar: se parte de 100'}{m.penalty > 0 && ` · −${points(m.penalty)} por recaídas o excesos`}
+          {m.total > 0 ? `${m.done} de ${m.total} cumplidos hasta hoy` : 'Solo tienes hábitos a dejar o moderar: se parte de 100'}{m.penalty > 0 && ` · −${points(m.penalty)} por recaídas o excesos`}{m.goalPenalty > 0 && ` · −${points(m.goalPenalty)} por metas`}
         </Score>
         <section className="card px-5 py-4" aria-label="Racha">
           <h2 className="text-sm muted">Racha</h2>
@@ -325,7 +346,14 @@ function HabitStats({ m, stats, api, onAsk }) {
               <p className="text-xs muted">{CLEAN_NOTE}</p>
             </section>
           )}
+          <section className="card space-y-3 px-5 py-4">
+            <h2 className="section-title">Metas</h2>
+            {m.goals.length ? <Goals rows={m.goals} /> : <p className="text-sm muted">Ninguna meta se cumplió, venció ni se abandonó en este ciclo.</p>}
+            {m.goalPenalty > 0 && <p className="text-xs muted">Restan {points(m.goalPenalty)} de la nota de este ciclo{m.pct == null && ' (no hay nota de hábitos de la que restar)'}.</p>}
+            <button type="button" className={`${linkBtn} min-h-9`} onClick={onGoals}>Ver metas</button>
+          </section>
           <Ranges pct={m.pct}>
+            <li>Las metas vencidas sin cumplir y las abandonadas restan sus puntos (hasta 30 por ciclo). Cumplirlas no sube la nota.</li>
             <li>Cada actividad programada un día cuenta como una. Una carpeta cuenta cuando completas todas sus subtareas, igual que en Hoy.</li>
             <li>Solo cuentan los días transcurridos desde que creaste cada hábito. Hoy suma lo que marques y no resta lo pendiente.</li>
             <li>Los hábitos a dejar o moderar no suman: restan {COST.quit_strict} puntos por día con recaída y {COST.quit_limit} por cada ocurrencia sobre el límite (hasta {COST.cap} por hábito), y ese día rompe la racha.</li>
@@ -378,20 +406,21 @@ function MoneyStats({ m, api, onAsk }) {
 }
 
 // onAsk(texto): abre Dipas con ese mensaje escrito.
-export default function StatsView({ stats: api, onAsk }) {
+// year: { actions, purged, years, signedIn, hasBackups, onOpenSettings } (YearView).
+export default function StatsView({ stats: api, onAsk, onGoals, year }) {
   const { metrics: m, money, stats } = api
   const [scope, setScope] = useState('habits')
-  const period = scope === 'habits' ? m.period : money.period
-  const tabs = [['habits', 'Hábitos', m.due], ['finance', 'Finanzas', money.due]]
+  const period = scope === 'finance' ? money.period : m.period
+  const tabs = [['habits', 'Hábitos', m.due], ['finance', 'Finanzas', money.due], ['year', 'Año']]
   return (
     <section className="space-y-6">
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <p className="text-sm muted">Estadísticas</p>
-          <h1 className="page-title mt-1">{cap(monthName(period.month))}</h1>
-          <p className="mt-1 text-sm muted">{spanText(period)}</p>
+          <h1 className="page-title mt-1">{scope === 'year' ? 'Resumen anual' : cap(monthName(period.month))}</h1>
+          {scope !== 'year' && <p className="mt-1 text-sm muted">{spanText(period)}</p>}
         </div>
-        <PillGroup index={scope === 'habits' ? 0 : 1} pillClassName="rounded-md pill-on" role="radiogroup" aria-label="Estadísticas de" className="flex rounded-lg border border-slate-200 p-0.5 text-sm dark:border-ink-700">
+        <PillGroup index={tabs.findIndex(([k]) => k === scope)} pillClassName="rounded-md pill-on" role="radiogroup" aria-label="Estadísticas de" className="flex rounded-lg border border-slate-200 p-0.5 text-sm dark:border-ink-700">
           {tabs.map(([k, l, due]) => (
             <button key={k} type="button" role="radio" aria-checked={scope === k} onClick={() => setScope(k)} className={`relative rounded-md px-3 py-1.5 ${scope === k ? 'font-medium text-accent' : 'muted'}`}>
               {l}{due && <><span aria-hidden="true" className="ml-1.5 inline-block h-1.5 w-1.5 rounded-full bg-warn align-middle" /><span className="sr-only">, falta cerrar {monthName(due.month)}</span></>}
@@ -399,7 +428,9 @@ export default function StatsView({ stats: api, onAsk }) {
           ))}
         </PillGroup>
       </header>
-      {scope === 'habits' ? <HabitStats m={m} stats={stats} api={api} onAsk={onAsk} /> : <MoneyStats m={money} api={api} onAsk={onAsk} />}
+      {scope === 'habits' && <HabitStats m={m} stats={stats} api={api} onAsk={onAsk} onGoals={onGoals} />}
+      {scope === 'finance' && <MoneyStats m={money} api={api} onAsk={onAsk} />}
+      {scope === 'year' && <YearView {...year} stats={stats} onClose={api.close} onCloseFinance={api.closeFinance} />}
     </section>
   )
 }

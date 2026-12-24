@@ -15,7 +15,7 @@
 // Los gastos sí se pueden editar con fecha pasada (la regla de solo lectura es de los hábitos): un ciclo sin
 // cerrar se recalcula al momento; uno cerrado conserva su copia hasta que se recalcule a propósito.
 import { isValidKey } from './dates.js'
-import { BLOCKS, formatMoney, isValidCurrency, MAX_CENTS, periodSummary } from './finance.js'
+import { BLOCKS, isValidCurrency, MAX_CENTS, periodSummary } from './finance.js'
 import { allocate, isValidSplit, splitOf, SPLIT_KEYS } from './budgetSplit.js'
 import { cap, dayText, isMonth, monthName, periodAt, periodOf, rangeOf, shiftDay, shiftMonth } from './periods.js'
 
@@ -24,7 +24,7 @@ const MAX_CYCLES = 120
 export const blockLabel = (id) => BLOCKS.find((b) => b.id === id).label
 
 // stats de Hábitos -> lo mismo con los cierres de Finanzas, para periods.js.
-const own = (stats) => ({ closingDay: stats.closingDay, closings: stats.financeClosings || {} })
+export const own = (stats) => ({ closingDay: stats.closingDay, closings: stats.financeClosings || {} })
 
 // Lo único que decide la nota. spent: { needs, wants, savings } en centavos.
 // -> { pct, blocks: [{ id, assigned, spent, over, short }], deviation, clean }
@@ -105,8 +105,6 @@ export function weakBlocks(c, finished = c.finished ?? true) {
     .filter((b) => b.amount > 0).sort((a, b) => b.amount - a.amount)
 }
 
-export const weakBlockText = (b, currency) => `${b.label}: ${formatMoney(b.amount, currency)} ${b.over ? 'por encima de lo asignado' : 'por debajo de lo asignado'}`
-
 // Cierra un ciclo, o lo recalcula si force es true. -> stats nuevo, o lanza Error legible.
 export function closeFinanceMonth(stats, { finance, today }, month, { force = false, now = Date.now() } = {}) {
   if (!isMonth(month)) throw new Error('Ese mes no es válido.')
@@ -116,6 +114,7 @@ export function closeFinanceMonth(stats, { finance, today }, month, { force = fa
   const name = monthName(month)
   if (old && !force) throw new Error(`${cap(name)} ya está cerrado en Finanzas con ${old.pct} %.`)
   if (p.end >= today) throw new Error(`El periodo de ${name} termina el ${dayText(p.end)}: se puede cerrar desde el ${dayText(shiftDay(p.end, 1))}.`)
+  if (finance.purged && p.start <= finance.purged.to) throw new Error(`El detalle de ${name} se archivó: ${old ? 'su cierre ya no se puede recalcular' : 'ya no se puede cerrar'}.`)
   const c = cycleStats(finance, p, today)
   if (c.pct == null) throw new Error(`En ${name} faltan ingresos o gastos registrados: ${old ? 'se conserva el cierre que tenías' : 'queda sin nota'}.`)
   const closing = {

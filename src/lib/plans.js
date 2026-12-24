@@ -1,6 +1,6 @@
 // Planes de mejora para lo más flojo de un mes (lógica pura, determinista). Son recomendaciones generales de
 // cambio de conducta: no citan estudios ni enlaces, y así se dice siempre (GENERAL_NOTE). No cambian ningún dato.
-import { fold, GOAL, phrasesOf, quote, weakOf, weakQuits } from './advice.js'
+import { fold, GOAL, phrasesOf, weakOf, weakQuits } from './advice.js'
 import { weakBlocks } from './financeStats.js'
 import { slipWord } from './quit.js'
 
@@ -89,7 +89,6 @@ function quitArea(q) {
 const moneyArea = (b) => ({ name: b.label, kind: 'finance', reason: b.over ? 'por encima de lo asignado' : 'por debajo de lo asignado', principle: PRINCIPLE.finance, steps: MONEY[b.id][1], topic: MONEY[b.id][0] })
 
 export const isQuitTopic = (name) => QUIT.some(([re]) => re.test(fold(name)))
-export const healthNoteFor = (name) => QUIT.find(([re]) => re.test(fold(name)))?.[3] || ''
 
 // scope: 'habits' | 'finance'. s: un mes de monthStats, un ciclo de financeStats o un cierre guardado.
 // -> { areas: [{ name, kind, reason, principle, steps, topic, health? }], note }, sin áreas si no hay nada flojo.

@@ -6,6 +6,9 @@ import { emptyDoc } from './document.js'
 import { createEngine } from './engine.js'
 import { AUTH_KEY, createLocal, META_KEY } from './local.js'
 import { createRemote } from './remote.js'
+import { isValidCurrency } from '../fx.js'
+import { importGoals } from '../goals.js'
+import { createYearActions } from '../yearActions.js'
 
 const FOCUS_EVERY = 10000 // al volver a la pestaña, como mucho una consulta cada 10 s
 const link = CLOUD && typeof location !== 'undefined' ? readAuthLink(location.href) : null
@@ -139,8 +142,11 @@ export function useCloud({ data, dipas, clearTimers }) {
   }, [core])
 
   const signIn = useCallback((email, password) => auth((a) => a.signInWithPassword({ email, password })), [auth])
-  const signUp = useCallback(async (email, password) => {
-    const r = await auth((a) => a.signUp({ email, password, options: { emailRedirectTo: appUrl(location.href) } }))
+  // currency: moneda principal, obligatoria. Viaja en los datos del usuario porque el correo se puede confirmar en otro
+  // navegador; se aplica al entrar por primera vez si no hay montos ni en la nube ni aquí (engine.js).
+  const signUp = useCallback(async (email, password, currency) => {
+    if (!isValidCurrency(currency)) return { ok: false, error: 'Elige tu moneda principal.' }
+    const r = await auth((a) => a.signUp({ email, password, options: { emailRedirectTo: appUrl(location.href), data: { currency } } }))
     return r.ok ? { ok: true, confirm: !r.data.session } : r
   }, [auth])
   const resend = useCallback((email) => auth((a) => a.resend({ type: 'signup', email, options: { emailRedirectTo: appUrl(location.href) } })), [auth])
@@ -231,7 +237,8 @@ export function useCloud({ data, dipas, clearTimers }) {
       await lock(() => {
         const now = core.local.read()
         core.local.addBackup(b.owner, 'restore', now)
-        core.local.write(b.doc)
+        // Restaurar no reabre ni quita metas: se unen con las de ahora.
+        core.local.write(b.doc.goals ? { ...b.doc, goals: importGoals(now.goals, b.doc.goals) } : b.doc)
       })
       live.current.clearTimers()
       refreshBackups()
@@ -241,6 +248,11 @@ export function useCloud({ data, dipas, clearTimers }) {
       return { ok: false, error: 'No se pudo restaurar: no hay espacio en este navegador. No se cambió nada.' }
     }
   }, [core, quiet, refreshBackups])
+  // Resumen anual y archivado del año (yearActions.js), con o sin cuenta. Con sesión, archivar exige estar al día.
+  const year = useMemo(() => createYearActions({
+    local: core?.local || createLocal(), lock,
+    synced: async () => { if (!live.current.user) return true; await core.engine?.sync(); return core.engine?.state.phase === 'synced' },
+  }), [core])
   const removeBackup = useCallback((id) => { core.local.removeBackup(id); refreshBackups() }, [core, refreshBackups])
 
   return {
@@ -253,6 +265,6 @@ export function useCloud({ data, dipas, clearTimers }) {
     resolve,
     dismissChoice: useCallback(() => core.engine.dismiss(), [core]),
     reopenChoice: useCallback(() => core.engine.reopen(), [core]),
-    restoreBackup, removeBackup,
+    restoreBackup, removeBackup, year,
   }
 }
