@@ -11,3 +11,6 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) {
     navigator.serviceWorker.register('./sw.js').catch(() => {})
   })
 }
+
+// Modo prueba del perfil (dev/): solo con `npm run dev`. Al compilar esto desaparece, y devOnlyPlugin (vite.config.js) lo garantiza.
+if (import.meta.env.DEV) import('../dev/index.jsx')

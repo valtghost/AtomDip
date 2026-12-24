@@ -364,3 +364,12 @@ desliza a los lados en pantallas estrechas.
 - **Vínculo a algo eliminado**: se conserva y se muestra como eliminado; no suma a otra meta.
 - **Automáticos y Dipas**: sin subtipo. Clasificar un automático cuenta como edición al sincronizar.
 - **Altas desde el gasto**: el modal se abre encima (`behind` deja inerte el de abajo) y vuelve con lo creado ya elegido. Escape cierra solo el de arriba.
+
+## 16. Modo prueba del perfil (`dev/`)
+
+Solo con `npm run dev`. **Sustituye lo que se pinta, nunca los datos**: monta su propia raíz de React fuera de `<App>` y llena `ProfileParts.jsx` y `Hero.jsx` con valores inventados.
+
+- **Dirección única**: `dev/` importa de `src/`; de `src/`, solo `main.jsx` lo nombra, tras `import.meta.env.DEV`. Ninguna regla de `src/lib` acepta valores de prueba.
+- **Sin estado**: nada de almacenamiento, red, sesión ni acciones de la app. No añadas una forma de activarlo por URL, preferencia o variable.
+- **Fuera de lo publicado**: `devOnlyPlugin` (`vite.config.js`) detiene la compilación si entra un archivo de `dev/`. Su CSS es propio porque Tailwind lee las clases de `src/`.
+- `tests/profile-lab.test.js` compila de verdad y vigila las tres reglas.

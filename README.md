@@ -569,6 +569,15 @@ npm run build      # genera dist/
 npm run preview    # sirve dist/ en http://localhost:4173
 ```
 
+### Modo prueba del perfil (solo desarrollo)
+
+Para ver marcos, rachas, XP e insignias sin tener que ganarlos: `npm run dev` y botón **Modo prueba**, abajo a la izquierda en cualquier pestaña. No hace falta cuenta.
+
+- **Presets** de nivel 1, 15, 40 y 75; nivel, avance y XP; las cuatro rachas, con deslizador o número; e insignias, todas, ninguna o las que elijas.
+- **Restaurar estado real** (o Escape) lo cierra y descarta lo elegido; recargar, también.
+- Solo pinta, en memoria y sobre tu app, que no cambia: no guarda, no sincroniza y no publica nada. El Perfil sigue pidiendo cuenta.
+- No existe en `npm run build` ni en la web publicada: vive en `dev/`, fuera de `src/`, y la compilación se detiene si algo de ahí intentara entrar (`tests/profile-lab.test.js`).
+
 Pruebas (runner nativo de Node, sin dependencias; carpeta `tests/`):
 
 ```bash
@@ -604,6 +613,7 @@ AtomDip/
 │   └── icons/                     # Iconos de la app (SVG, 192, 512, maskable, apple-touch)
 ├── proxy/                         # Proxy opcional de Gemini (Cloudflare Worker): worker.js, rules.js, wrangler.toml, README
 ├── supabase/schema.sql            # Tabla user_data, perfil público, socios e imágenes, con sus políticas RLS
+├── dev/                           # Modo prueba del perfil: solo con npm run dev, nunca se publica
 ├── csp.js                         # Política de seguridad de contenido que se añade al compilar (csp-hosts.js: servicios de precios)
 ├── .env.example                   # Variables de Supabase (sin valores)
 ├── src/
@@ -616,7 +626,7 @@ AtomDip/
 │   │   ├── HoldToDeleteButton.jsx # Botón "mantener para eliminar"
 │   │   ├── ExpandingSearch.jsx    # Búsqueda expandible (Historial de Finanzas)
 │   │   ├── TodayView.jsx          # Vista "Hoy"
-│   │   ├── ProfileView.jsx        # Vista "Perfil" (ProfileFrame, StreakEmblem y BadgeMedal: marcos, emblemas y medallas en SVG)
+│   │   ├── ProfileView.jsx        # Vista "Perfil" (ProfileParts: lo que solo pinta, común con el modo prueba; ProfileFrame, StreakEmblem y BadgeMedal: marcos, emblemas y medallas en SVG)
 │   │   ├── Select.jsx, FilePicker.jsx, NameField.jsx  # Selector propio (no uses <select>), elegir archivo y nombre del usuario
 │   │   ├── HabitManager.jsx       # Hábitos: selección múltiple
 │   │   ├── StatsView.jsx          # Vista "Estadísticas" (Hábitos y Finanzas: nota, racha, frases, cierre mensual)
