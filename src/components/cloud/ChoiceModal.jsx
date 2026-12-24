@@ -60,7 +60,7 @@ export default function ChoiceModal({ cloud, onExport }) {
   const later = () => { if (!busy) cloud.dismissChoice() }
   const btn = (p) => (t.main === p ? primaryBtn : plainBtn)
   const Side = ({ title, text, sub }) => (
-    <div className="rounded-xl border border-stone-200 p-3 dark:border-ink-700">
+    <div className="rounded-xl border border-slate-200 p-3 dark:border-ink-700">
       <p className="text-xs muted">{title}</p>
       <p className="mt-1 text-sm">{text}</p>
       {sub && <p className="mt-1 text-xs muted">{sub}</p>}
@@ -77,11 +77,11 @@ export default function ChoiceModal({ cloud, onExport }) {
         <p className="text-xs muted">{t.note}</p>
         {foreign && (
           <label className="flex items-center gap-2 text-sm">
-            <input type="checkbox" className="accent-emerald-500" checked={keys} onChange={(e) => setKeys(e.target.checked)} />
+            <input type="checkbox" className="accent-accent" checked={keys} onChange={(e) => setKeys(e.target.checked)} />
             Borrar también las claves de IA guardadas aquí
           </label>
         )}
-        {cloud.sync.error && <p className="text-sm text-rose-600 dark:text-rose-400" role="alert">{syncError(cloud.sync.error)}</p>}
+        {cloud.sync.error && <p className="text-sm text-danger" role="alert">{syncError(cloud.sync.error)}</p>}
         <div className="flex flex-col gap-2">
           {t.local && <button type="button" disabled={busy} onClick={() => pick('local')} className={btn('local')}>{t.local}</button>}
           {t.cloud && <button type="button" disabled={busy || (c.kind === 'first' && c.cloudEmpty)} onClick={() => pick('cloud')} className={btn('cloud')}>{t.cloud}</button>}

@@ -57,11 +57,11 @@ export default function AuthForm({ cloud }) {
       {mode === 'signup' && (
         <>
           <PasswordField label="Repite la contraseña" value={repeat} onChange={setRepeat} autoComplete="new-password" />
-          <p className="text-xs muted"><strong className="font-medium text-stone-700 dark:text-stone-300">Privacidad.</strong> Tus hábitos, finanzas y conversaciones con Dipas se guardarán en la base de datos (Supabase) del autor de AtomDip. Otros usuarios no pueden verlos, pero quien administra el proyecto sí. Tus claves de IA no se suben nunca. Puedes borrar tus datos de la nube cuando quieras.</p>
+          <p className="text-xs muted"><strong className="font-medium text-slate-700 dark:text-slate-300">Privacidad.</strong> Tus hábitos, finanzas y conversaciones con Dipas se guardarán en la base de datos (Supabase) del autor de AtomDip. Otros usuarios no pueden verlos, pero quien administra el proyecto sí. Tus claves de IA no se suben nunca. Puedes borrar tus datos de la nube cuando quieras.</p>
         </>
       )}
       {msg && (
-        <p className={`text-sm ${msg.tone === 'error' ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-600 dark:text-emerald-400'}`} role={msg.tone === 'error' ? 'alert' : 'status'}>
+        <p className={`text-sm ${msg.tone === 'error' ? 'text-danger' : 'text-ok'}`} role={msg.tone === 'error' ? 'alert' : 'status'}>
           {msg.text} {msg.resend && <button type="button" disabled={busy} onClick={resend} className="underline underline-offset-2">Reenviar enlace</button>}
         </p>
       )}

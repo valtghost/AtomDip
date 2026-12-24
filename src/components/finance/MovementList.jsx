@@ -28,15 +28,15 @@ function Row({ kind, item, index, currency, onEdit, onDelete }) {
     <li data-fin-id={item.id} className="fade-up" style={{ animationDelay: `${Math.min(index, 10) * 25}ms` }}>
       <div className="flex items-center gap-3 py-2 pl-4 pr-2">
         {isIncome
-          ? <Wallet size={14} className="shrink-0 text-emerald-500" aria-hidden="true" />
+          ? <Wallet size={14} className="shrink-0 text-ok" aria-hidden="true" />
           : isExtra
-          ? <TrendingUp size={14} className="shrink-0 text-emerald-500" aria-hidden="true" />
+          ? <TrendingUp size={14} className="shrink-0 text-ok" aria-hidden="true" />
           : <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: blockOf(item.block).color }} aria-hidden="true" />}
         <button type="button" onClick={() => onEdit(kind, item)} className="min-w-0 flex-1 rounded-md text-left">
           <span className="block truncate text-sm font-medium">{title}{item.ruleId && <AutoBadge />}</span>
           <span className="block truncate text-xs muted">{meta}</span>
         </button>
-        <span className={`shrink-0 text-sm font-medium tabular-nums ${isExtra ? 'text-emerald-600 dark:text-emerald-400' : ''}`}>
+        <span className={`shrink-0 text-sm font-medium tabular-nums ${isExtra ? 'text-ok' : ''}`}>
           {isExtra ? '+' : '−'}{formatMoney(item.amount, currency)}
         </span>
         <button {...menu.button}><Ellipsis size={16} /></button>
@@ -44,7 +44,7 @@ function Row({ kind, item, index, currency, onEdit, onDelete }) {
       {menu.open && (
         <div id={menu.id} className="flex items-center gap-1 px-2 pb-2">
           <button type="button" className={rowAction} onClick={() => onEdit(kind, item)} aria-label={`Editar ${title}`}><Pencil size={14} />Editar</button>
-          <HoldToDeleteButton className="icon-btn ml-auto h-9 w-9 hover:!text-rose-500" onConfirm={() => onDelete(kind, item)} label={`Eliminar ${title}`}
+          <HoldToDeleteButton className="icon-btn ml-auto h-9 w-9 hover:!text-danger" onConfirm={() => onDelete(kind, item)} label={`Eliminar ${title}`}
             hint={item.ruleId ? 'Mantén pulsado para eliminar (automático: no se volverá a generar)' : undefined}
             confirmText={`¿Eliminar "${title}" (${formatMoney(item.amount, currency)})?${item.ruleId ? '\nEs un movimiento automático: no se volverá a generar.' : ''}`} />
         </div>

@@ -15,7 +15,7 @@
 //   lo ya registrado. No hay ninguna para marcar hábitos, y ninguna cambia un día que ya pasó
 //   (lib/timeline.js): editar, mover o eliminar vale desde hoy. Nada puede borrar ingresos fijos ni movimientos, ni cambiar porcentajes.
 import { addDays, DAY_NAMES, fromKey, toKey, weekdayIndex } from '../dates.js'
-import { fmtOnceLong, freqLabel, isScheduled, uid } from '../habits.js'
+import { COLOR_LABELS, DEFAULT_COLOR, fmtOnceLong, freqLabel, isScheduled, uid } from '../habits.js'
 import { scheduledOn } from '../timeline.js'
 import { isQuit, limitText, quitFields } from '../quit.js'
 import { pastGuard } from './local/mark.js'
@@ -50,6 +50,9 @@ const dateProp = { type: 'string', description: 'Fecha YYYY-MM-DD (ya resuelta p
 const TIME_PROP = { type: 'string', pattern: '^([01]\\d|2[0-3]):[0-5]\\d$', description: 'Hora de inicio en HH:MM de 24 h ("15:00"), solo si la dijo. Nunca en el título ni en la nota.' }
 const TIMER_PROP = { type: 'number', exclusiveMinimum: 0, description: 'Duración en minutos, si la dijo ("15 minutos" = 15): es su temporizador. Nunca en el título ni en la nota.' }
 
+// Las claves son históricas: se explica qué tono pinta cada una.
+const COLOR_PROP = { type: 'string', enum: COLOR_NAMES, description: `Color opcional: ${COLOR_NAMES.map((c) => `${c} = ${COLOR_LABELS[c].toLowerCase()}`).join(', ')}.` }
+
 const SCOPE = { type: 'string', enum: ['habits', 'finance'], description: '"finance" para Finanzas (cumplimiento del presupuesto). Omítelo para hábitos.' }
 
 export const TOOL_DEFS = [
@@ -74,7 +77,7 @@ export const TOOL_DEFS = [
               note: { type: 'string', maxLength: MAX_NOTE, description: 'Nota corta opcional (lugar, con quién). Sin hora ni duración.' },
               time: TIME_PROP,
               timer_minutes: TIMER_PROP,
-              color: { type: 'string', enum: COLOR_NAMES },
+              color: COLOR_PROP,
               stated_weekday: { type: 'integer', minimum: 0, maximum: 6, description: 'Día de la semana que mencionó el usuario: 0 = lunes … 6 = domingo. Omítelo si no lo mencionó.' },
             },
             required: ['title', 'date'],
@@ -103,7 +106,7 @@ export const TOOL_DEFS = [
               name: { type: 'string', maxLength: MAX_TITLE, description: 'Nombre corto y limpio, p. ej. "Salir a correr" (no "Crea un hábito para salir a correr por las mañanas"; el momento va en goal).' },
               goal: { type: 'string', maxLength: MAX_NOTE, description: 'Meta o nota corta opcional ("20 páginas"). Sin hora ni duración.' },
               time: TIME_PROP,
-              color: { type: 'string', enum: COLOR_NAMES },
+              color: COLOR_PROP,
               days: { type: 'array', items: { type: 'integer', minimum: 0, maximum: 6 }, description: 'Días: 0 = lunes, 1 = martes, … 6 = domingo.' },
               daily: { type: 'boolean', description: 'true si es todos los días (en lugar de days).' },
               timer_minutes: TIMER_PROP,
@@ -144,7 +147,7 @@ export const TOOL_DEFS = [
                 type: 'array', minItems: 1, maxItems: MAX_SUBTASKS, description: 'Subtareas cortas: { name: "Curl con barra 3×10" }, { name: "Cálculo", time: "08:00" }.',
                 items: { type: 'object', properties: { name: { type: 'string', maxLength: MAX_SUBTASK_NAME }, time: TIME_PROP }, required: ['name'] },
               },
-              color: { type: 'string', enum: COLOR_NAMES },
+              color: COLOR_PROP,
             },
             required: ['name', 'items'],
           },
@@ -803,7 +806,7 @@ export function buildTimerProposal(v, habits, todayKey) {
   return {
     kind: 'timer',
     items: [{
-      key: itemKey(), id: habit?.id || '', name: habit?.name || v.name, color: habit?.color || 'sky', freq, seconds: v.seconds, prev: habit?.timer || 0, include: true, now: today, start: today,
+      key: itemKey(), id: habit?.id || '', name: habit?.name || v.name, color: habit?.color || DEFAULT_COLOR, freq, seconds: v.seconds, prev: habit?.timer || 0, include: true, now: today, start: today,
       ...(habit && !today && v.date === todayKey ? { warning: 'Hoy no te toca: el temporizador queda listo para sus días.' } : {}),
     }],
   }

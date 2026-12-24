@@ -16,7 +16,7 @@ export function BlockPicker({ value, onChange, error, hint }) {
           const on = value === b.id
           return (
             <button type="button" key={b.id} role="radio" aria-checked={on} onClick={() => onChange(b.id)}
-              className={`flex min-h-11 flex-col items-center justify-center gap-1 rounded-lg border px-1.5 py-1.5 text-center text-xs leading-tight ${on ? 'border-stone-500 bg-stone-100 font-medium dark:border-stone-400 dark:bg-ink-700' : 'border-stone-200 muted hover:border-stone-400 dark:border-ink-700 dark:hover:border-ink-600'}`}>
+              className={`flex min-h-11 flex-col items-center justify-center gap-1 rounded-lg border px-1.5 py-1.5 text-center text-xs leading-tight ${on ? 'border-accent/70 bg-accent/10 font-medium' : 'border-slate-200 muted hover:border-slate-400 dark:border-ink-700 dark:hover:border-ink-600'}`}>
               <span className="h-2 w-2 rounded-full" style={{ backgroundColor: b.color }} aria-hidden="true" />
               {b.label}
             </button>
@@ -24,7 +24,7 @@ export function BlockPicker({ value, onChange, error, hint }) {
         })}
       </div>
       {hint && !error && <span className="block text-xs muted">{hint}</span>}
-      {error && <span className="block text-xs text-rose-600 dark:text-rose-400" role="alert">{error}</span>}
+      {error && <span className="block text-xs text-danger" role="alert">{error}</span>}
     </div>
   )
 }
@@ -41,7 +41,7 @@ export function TagField({ finance, block, value, onChange }) {
       {options.length > 0 && (
         <div className="flex flex-wrap gap-1.5" role="group" aria-label="Etiquetas que ya usas">
           {options.map((t) => (
-            <button type="button" key={t} onClick={() => onChange(t)} className={`${chip} border-stone-200 muted hover:border-stone-400 hover:text-stone-900 dark:border-ink-600 dark:hover:border-stone-500 dark:hover:text-stone-100`}>{t}</button>
+            <button type="button" key={t} onClick={() => onChange(t)} className={`${chip} border-slate-200 muted hover:border-slate-400 hover:text-slate-900 dark:border-ink-600 dark:hover:border-slate-500 dark:hover:text-frost`}>{t}</button>
           ))}
         </div>
       )}

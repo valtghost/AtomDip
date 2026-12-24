@@ -21,7 +21,7 @@ import { splitTasks } from './tasks.js'
 
 const ALL = [0, 1, 2, 3, 4, 5, 6]
 const WEEKDAYS = [0, 1, 2, 3, 4]
-const COLORS = ['sky', 'violet', 'rose', 'amber', 'orange', 'teal', 'emerald', 'slate']
+const COLORS = ['teal', 'violet', 'rose', 'amber', 'orange', 'emerald', 'sky', 'slate']
 
 const SPECIAL = [
   [/\b(?:todos\s+los\s+dias|a\s+diario|diario|diariamente|cada\s+dia|de\s+lunes\s+a\s+domingo)\b/, ALL],

@@ -5,6 +5,7 @@ import { toKey } from '../lib/dates.js'
 import { closedError } from '../lib/timeline.js'
 import { SHARED_NAME } from '../lib/motion.js'
 import HoldToDeleteButton from './HoldToDeleteButton.jsx'
+import { DEFAULT_COLOR } from '../lib/habits.js'
 import { timeOf } from '../lib/times.js'
 import TimeField, { halfTime } from './TimeField.jsx'
 import { ColorField, draftFreq, fieldInput, FreqField, readFreq } from './HabitFields.jsx'
@@ -13,7 +14,7 @@ import Modal, { ModalFooter } from './finance/Modal.jsx'
 // compact: solo el icono en pantallas estrechas.
 export function NewFolderButton({ onClick, compact }) {
   return (
-    <button type="button" onClick={onClick} aria-label="Nueva carpeta" title="Nueva carpeta" className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-lg px-2.5 py-2 text-sm muted hover:bg-stone-100 hover:text-stone-900 dark:hover:bg-ink-700 dark:hover:text-stone-100">
+    <button type="button" onClick={onClick} aria-label="Nueva carpeta" title="Nueva carpeta" className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-lg px-2.5 py-2 text-sm muted hover:bg-slate-100 hover:text-slate-900 dark:hover:bg-ink-700 dark:hover:text-frost">
       <FolderPlus size={18} /><span className={compact ? 'hidden sm:inline' : ''}>Nueva carpeta</span>
     </button>
   )
@@ -29,7 +30,7 @@ const row = (item) => ({ key: `r${seq++}`, id: item?.id, name: item?.name || '',
 // Crear o editar una carpeta: nombre, color, días y subtareas. Las que quedan vacías se ignoran.
 export default function FolderModal({ folder, onSave, onClose }) {
   const [name, setName] = useState(folder?.name || '')
-  const [color, setColor] = useState(folder?.color || 'sky')
+  const [color, setColor] = useState(folder?.color || DEFAULT_COLOR)
   const [freq, setFreq] = useState(() => draftFreq(folder?.freq || { type: 'weekly' }))
   const [time, setTime] = useState(() => timeOf(folder))
   const [clocks, setClocks] = useState([]) // subtareas con el campo de hora abierto
@@ -101,7 +102,7 @@ export default function FolderModal({ folder, onSave, onClose }) {
                 {!timed && <button type="button" className="icon-btn shrink-0" onClick={() => setClocks([...clocks, r.key])} aria-label={`Poner hora a la subtarea ${i + 1}`} title="Poner hora"><Clock size={15} /></button>}
                 {/* Las guardadas pueden tener marcas: se eliminan manteniendo pulsado, como el resto. */}
                 {r.id
-                  ? <HoldToDeleteButton className="icon-btn shrink-0 hover:!text-rose-500" onConfirm={remove} label={`Eliminar ${r.name}`} hint="Mantén pulsado para eliminar" confirmText={`¿Eliminar "${r.name}"? Al guardar desaparece desde hoy; los días pasados la conservan.`} />
+                  ? <HoldToDeleteButton className="icon-btn shrink-0 hover:!text-danger" onConfirm={remove} label={`Eliminar ${r.name}`} hint="Mantén pulsado para eliminar" confirmText={`¿Eliminar "${r.name}"? Al guardar desaparece desde hoy; los días pasados la conservan.`} />
                   : <button type="button" className="icon-btn shrink-0" onClick={remove} aria-label={`Quitar subtarea ${i + 1}`}><X size={15} /></button>}
                 </div>
                 {timed && <TimeField autoFocus={clocks.includes(r.key)} value={r.time} label={`Hora de la subtarea ${i + 1}`} onBlur={() => setClocks((c) => c.filter((k) => k !== r.key))}
@@ -110,10 +111,10 @@ export default function FolderModal({ folder, onSave, onClose }) {
             )
           })}
         </ul>
-        <button type="button" onClick={() => insert(rows.length)} className="inline-flex items-center gap-1.5 rounded-lg px-1 py-1.5 text-sm text-emerald-600 hover:underline dark:text-emerald-400"><Plus size={15} />Agregar subtarea</button>
+        <button type="button" onClick={() => insert(rows.length)} className="inline-flex items-center gap-1.5 rounded-lg px-1 py-1.5 text-sm text-accent hover:underline"><Plus size={15} />Agregar subtarea</button>
       </div>
 
-      {error && <p className="text-sm text-rose-600 dark:text-rose-400" role="alert">{error}</p>}
+      {error && <p className="text-sm text-danger" role="alert">{error}</p>}
     </Modal>
   )
 }

@@ -59,7 +59,7 @@ function SplitBar({ draft, onChange }) {
   return (
     <div ref={bar} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={end} onPointerCancel={end} onLostPointerCapture={end}
       className="relative flex h-11 cursor-ew-resize touch-pan-y select-none items-center">
-      <div className="flex h-5 w-full overflow-hidden rounded-full bg-stone-200 dark:bg-ink-700" aria-hidden="true">
+      <div className="flex h-5 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-ink-700" aria-hidden="true">
         {BLOCKS.map((b) => (
           <div key={b.id} className={`h-full ${dragging ? '' : 'transition-[width] duration-200'}`} style={{ width: `${(draft[b.id] / scale) * 100}%`, backgroundColor: b.color }} />
         ))}
@@ -69,14 +69,14 @@ function SplitBar({ draft, onChange }) {
           aria-label={`Límite entre ${BLOCKS[i].label} y ${BLOCKS[i + 1].label}`}
           aria-valuemin={i === 0 ? 0 : edges[0]} aria-valuemax={i === 0 ? edges[1] : total} aria-valuenow={v}
           aria-valuetext={`${BLOCKS[i].label} ${draft[BLOCKS[i].id]} %, ${BLOCKS[i + 1].label} ${draft[BLOCKS[i + 1].id]} %`}
-          className={`absolute top-1/2 h-8 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full border border-stone-300 bg-white shadow outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 dark:border-ink-950 ${dragging ? '' : 'transition-[left] duration-200'}`}
+          className={`absolute top-1/2 h-8 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full border border-slate-300 bg-white shadow outline-none focus-visible:ring-2 focus-visible:ring-accent dark:border-ink-950 ${dragging ? '' : 'transition-[left] duration-200'}`}
           style={{ left: `${(v / scale) * 100}%` }} />
       ))}
     </div>
   )
 }
 
-const stepCls = 'inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-stone-500 hover:bg-stone-100 hover:text-stone-900 disabled:pointer-events-none disabled:opacity-30 dark:text-stone-400 dark:hover:bg-ink-700 dark:hover:text-stone-100'
+const stepCls = 'inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900 disabled:pointer-events-none disabled:opacity-30 dark:text-slate-400 dark:hover:bg-ink-700 dark:hover:text-frost'
 
 // Editor de los porcentajes del método. Trabaja sobre un borrador: nada cambia hasta Guardar, que solo
 // se habilita cuando la suma es 100. Cada número se edita sin mover los otros; el botón «Ajustar a…»
@@ -132,15 +132,15 @@ export default function BudgetSplitModal({ split, income, monthLabel, currency, 
       onSubmit={submit}
       footer={
         <div className="flex items-center justify-end gap-2 pt-1">
-          <button type="button" onClick={onClose} className="min-h-11 rounded-lg px-4 text-sm muted hover:bg-stone-100 dark:hover:bg-ink-700">Cancelar</button>
-          <button type="submit" disabled={!ok} className="min-h-11 rounded-lg bg-emerald-500 px-5 text-sm font-medium text-ink-950 hover:bg-emerald-400 disabled:pointer-events-none disabled:opacity-40">Guardar</button>
+          <button type="button" onClick={onClose} className="min-h-11 rounded-lg px-4 text-sm muted hover:bg-slate-100 dark:hover:bg-ink-700">Cancelar</button>
+          <button type="submit" disabled={!ok} className="min-h-11 rounded-lg btn-primary px-5 text-sm font-medium disabled:pointer-events-none disabled:opacity-40">Guardar</button>
         </div>
       }
     >
       <div ref={content} className="space-y-3">
         <p className="text-xs muted">
           {income > 0
-            ? <>Ingresos de {monthLabel}: <span className="font-medium tabular-nums text-stone-800 dark:text-stone-200">{money(income)}</span> (acreditados, por llegar y extras).</>
+            ? <>Ingresos de {monthLabel}: <span className="font-medium tabular-nums text-slate-800 dark:text-frost">{money(income)}</span> (acreditados, por llegar y extras).</>
             : <>Aún no hay ingresos en {monthLabel}: los montos aparecerán cuando los agregues.</>}
         </p>
 
@@ -159,7 +159,7 @@ export default function BudgetSplitModal({ split, income, monthLabel, currency, 
                 <span className="relative">
                   <input
                     type="text" inputMode="numeric" autoComplete="off" maxLength={3} aria-label={`Porcentaje de ${b.label}`} aria-invalid={!ok}
-                    className="h-11 w-[4.25rem] rounded-lg border border-stone-300 bg-transparent pl-2 pr-6 text-right text-base font-medium tabular-nums dark:border-ink-600"
+                    className="h-11 w-[4.25rem] rounded-lg border border-slate-300 bg-transparent pl-2 pr-6 text-right text-base font-medium tabular-nums dark:border-ink-600"
                     value={typing?.id === b.id ? typing.text : draft[b.id]}
                     onFocus={(e) => e.target.select()}
                     onChange={(e) => {
@@ -184,15 +184,15 @@ export default function BudgetSplitModal({ split, income, monthLabel, currency, 
           ))}
         </ul>
 
-        <div className="flex min-h-[3.3125rem] flex-wrap items-center justify-between gap-x-3 border-t border-stone-200 pt-2 dark:border-ink-700">
+        <div className="flex min-h-[3.3125rem] flex-wrap items-center justify-between gap-x-3 border-t border-slate-200 pt-2 dark:border-ink-700">
           <p className="text-sm tabular-nums" role="status">
             <span className="font-medium">Total {total}%</span>
-            {!ok && <span className="text-amber-600 dark:text-amber-400"> · {total > 100 ? `sobran ${total - 100}` : `faltan ${100 - total}`}</span>}
+            {!ok && <span className="text-warn"> · {total > 100 ? `sobran ${total - 100}` : `faltan ${100 - total}`}</span>}
           </p>
           {!ok ? (
-            <button type="button" onClick={() => replace(fitted)} className="min-h-11 rounded-lg border border-stone-300 px-3 text-sm tabular-nums hover:bg-stone-100 dark:border-ink-600 dark:hover:bg-ink-800">Ajustar a {splitText(fitted, ' / ')}</button>
+            <button type="button" onClick={() => replace(fitted)} className="min-h-11 rounded-lg border border-slate-300 px-3 text-sm tabular-nums hover:bg-slate-100 dark:border-ink-600 dark:hover:bg-ink-800">Ajustar a {splitText(fitted, ' / ')}</button>
           ) : !isDefaultSplit(draft) && (
-            <button type="button" onClick={() => replace({ ...DEFAULT_SPLIT })} className="min-h-11 rounded-lg px-2 text-xs muted hover:text-stone-900 hover:underline dark:hover:text-stone-100">Restablecer {DEFAULT_TEXT}</button>
+            <button type="button" onClick={() => replace({ ...DEFAULT_SPLIT })} className="min-h-11 rounded-lg px-2 text-xs muted hover:text-slate-900 hover:underline dark:hover:text-frost">Restablecer {DEFAULT_TEXT}</button>
           )}
         </div>
 

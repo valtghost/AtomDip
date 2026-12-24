@@ -33,10 +33,10 @@ export default function TodayView({ habits, slips, quitRows, onSlip, isDone, onT
             <span className="muted">{done} de {list.length} completados</span>
             <span className="font-medium tabular-nums">{pct}%</span>
           </div>
-          <div className="h-1.5 overflow-hidden rounded-full bg-stone-200 dark:bg-ink-700">
-            <div className="h-full rounded-full bg-emerald-500 transition-all duration-500" style={{ width: `${pct}%` }} />
+          <div className="h-1.5 overflow-hidden rounded-full bg-slate-200 dark:bg-ink-700">
+            <div className={`h-full rounded-full ${done === list.length ? 'bg-ok' : 'bg-accent'} transition-all duration-500`} style={{ width: `${pct}%` }} />
           </div>
-          {done === list.length && <p className="mt-3 text-sm text-emerald-600 dark:text-emerald-400">Día completo. Así se construye la constancia.</p>}
+          {done === list.length && <p className="mt-3 text-sm text-ok">Día completo. Así se construye la constancia.</p>}
         </div>
       )}
 

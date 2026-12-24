@@ -15,10 +15,10 @@ export default function DayTimeline({ habits, date, isDone }) {
   const at = rows.findIndex((r) => minutesOf(r.time) >= minutesOf(clock))
   const cut = at < 0 ? rows.length : at
   const mark = (
-    <li key="now" className="relative flex items-center gap-3 py-1 text-xs font-medium text-emerald-700 dark:text-emerald-400" aria-current="time">
+    <li key="now" className="relative flex items-center gap-3 py-1 text-xs font-medium text-accent" aria-current="time">
       <span className="w-[4.5rem] shrink-0 text-right tabular-nums">{show(clock)}</span>
-      <span className="relative z-10 h-2.5 w-2.5 shrink-0 rounded-full bg-emerald-500 ring-4 ring-emerald-500/20" aria-hidden="true" />
-      <span>Ahora</span><span className="h-px flex-1 bg-emerald-500/40" aria-hidden="true" />
+      <span className="relative z-10 h-2.5 w-2.5 shrink-0 rounded-full bg-accent ring-4 ring-accent/20" aria-hidden="true" />
+      <span>Ahora</span><span className="h-px flex-1 bg-accent/40" aria-hidden="true" />
     </li>
   )
   const row = (r) => (
@@ -26,7 +26,7 @@ export default function DayTimeline({ habits, date, isDone }) {
       <span className="w-[4.5rem] shrink-0 text-right text-xs tabular-nums">{show(r.time)}</span>
       <span className="relative z-10 h-2.5 w-2.5 shrink-0 rounded-full border-2 bg-white dark:bg-ink-900" style={{ borderColor: colorOf(r.color), ...(r.done ? { backgroundColor: colorOf(r.color) } : {}) }} aria-hidden="true" />
       <span className="min-w-0 flex-1 break-words">{r.name}{r.folder && <span className="block text-xs muted">{r.folder}</span>}</span>
-      <span className={`shrink-0 text-xs tabular-nums ${r === next ? 'font-medium text-emerald-700 dark:text-emerald-400' : 'muted'}`}>{leftText(r)}</span>
+      <span className={`shrink-0 text-xs tabular-nums ${r === next ? 'font-medium text-accent' : 'muted'}`}>{leftText(r)}</span>
     </li>
   )
   return (
@@ -35,7 +35,7 @@ export default function DayTimeline({ habits, date, isDone }) {
         ? <><span className="muted">{next.left === 0 ? 'Ahora' : `En ${fmtSpan(next.left)}`}:</span> <span className="font-medium">{next.name}</span></>
         : <span className="muted">No queda nada con hora por hoy.</span>}</p>
       {/* La vertical pasa por el centro de los puntos: 4.5rem de la hora + .75rem de hueco + medio punto. */}
-      <ol className="relative before:absolute before:bottom-2 before:left-[5.5625rem] before:top-2 before:w-px before:-translate-x-1/2 before:bg-stone-200 dark:before:bg-ink-700">
+      <ol className="relative before:absolute before:bottom-2 before:left-[5.5625rem] before:top-2 before:w-px before:-translate-x-1/2 before:bg-slate-200 dark:before:bg-ink-700">
         {rows.slice(0, cut).map(row)}{mark}{rows.slice(cut).map(row)}
       </ol>
     </section>

@@ -1,6 +1,6 @@
 // Service worker de AtomDip: cachea la app shell para uso offline.
 // Rutas relativas al scope, así funciona en cualquier subruta (GitHub Pages).
-const VERSION = 'atomdip-v1'
+const VERSION = 'atomdip-v2'
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png']
 
 self.addEventListener('install', (event) => {

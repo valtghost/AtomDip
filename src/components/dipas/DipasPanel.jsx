@@ -31,11 +31,11 @@ const FEW = 5 // sugerencias a la vista; el resto, tras «Más ideas»
 
 function Chips({ dipas, onPick }) {
   const [all, setAll] = useState(false)
-  const chip = 'rounded-full border px-2.5 py-1 text-left text-xs muted hover:text-stone-900 dark:hover:text-stone-100'
+  const chip = 'rounded-full border px-2.5 py-1 text-left text-xs muted hover:text-slate-900 dark:hover:text-frost'
   return (
     <div className="flex flex-wrap gap-1.5" role="group" aria-label="Sugerencias">
       {(all ? CHIPS : CHIPS.slice(0, FEW)).map((c) => (
-        <button key={c.label} type="button" onClick={() => onPick(c)} disabled={dipas.busy} className={`${chip} border-stone-200 hover:border-emerald-500/50 disabled:opacity-50 dark:border-ink-700`}>{c.label}</button>
+        <button key={c.label} type="button" onClick={() => onPick(c)} disabled={dipas.busy} className={`${chip} border-slate-200 hover:border-accent/50 disabled:opacity-50 dark:border-ink-700`}>{c.label}</button>
       ))}
       <button type="button" aria-expanded={all} onClick={() => setAll(!all)} className={`${chip} border-transparent font-medium`}>{all ? 'Menos' : 'Más ideas'}</button>
     </div>
@@ -46,17 +46,17 @@ function Chips({ dipas, onPick }) {
 // tanto. A la vista queda lo que hay que saber para decidir; el detalle, en «Más información».
 function ProxyNotice({ dipas, synced }) {
   return (
-    <div role="region" aria-label="Aviso de privacidad" className="space-y-2 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-sm">
+    <div role="region" aria-label="Aviso de privacidad" className="space-y-2 rounded-xl border border-warn/40 bg-warn/10 p-3 text-sm">
       <p className="font-medium">Antes de empezar: ¿Gemini o Local?</p>
       <p>Con Gemini, tus mensajes y los datos de hábitos y finanzas que Dipas use (también lo que registras para dejar o moderar) van a Google a través del servidor del autor de AtomDip. Google puede usarlos para mejorar sus productos y personas pueden revisarlos: no escribas nada sensible.</p>
       <details className="text-xs">
-        <summary className="cursor-pointer rounded font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/60">Más información</summary>
+        <summary className="cursor-pointer rounded font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60">Más información</summary>
         <p className="mt-1.5">Cada mensaje lleva también el resumen de tu mes: notas de Hábitos y Finanzas, racha, nombres de los hábitos más flojos y lo que registraste en los que quieres dejar o moderar, como fumar o beber. Lo anterior aplica a la capa gratuita de Gemini.</p>
         <p className="mt-1.5">Con Local, {synced ? 'los mensajes se interpretan aquí y solo se copian en tu cuenta' : 'nada sale de tu navegador'}. Puedes cambiar en Ajustes.</p>
       </details>
       <div className="flex flex-wrap gap-2">
-        <button type="button" onClick={dipas.acceptProxy} className="rounded-lg bg-emerald-500 px-3 py-2 text-sm font-medium text-ink-950 hover:bg-emerald-400">Usar Gemini</button>
-        <button type="button" onClick={() => dipas.setProvider('local')} className="rounded-lg border border-stone-300 px-3 py-2 text-sm font-medium hover:bg-stone-100 dark:border-ink-600 dark:hover:bg-ink-700">Usar Local</button>
+        <button type="button" onClick={dipas.acceptProxy} className="rounded-lg btn-primary px-3 py-2 text-sm font-medium">Usar Gemini</button>
+        <button type="button" onClick={() => dipas.setProvider('local')} className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium hover:bg-slate-100 dark:border-ink-600 dark:hover:bg-ink-700">Usar Local</button>
       </div>
     </div>
   )
@@ -182,20 +182,20 @@ export default function DipasPanel({ dipas, synced = false, draft = '', onClose 
         role="dialog"
         aria-modal={mobile ? 'true' : 'false'}
         aria-labelledby={titleId}
-        className="fade-up fixed inset-x-0 bottom-0 z-[45] flex h-[92dvh] flex-col overflow-hidden rounded-t-2xl border border-stone-200 bg-white shadow-2xl dark:border-ink-700 dark:bg-ink-900 sm:inset-x-auto sm:bottom-6 sm:right-6 sm:h-[min(42rem,calc(100dvh-3rem))] sm:w-[26rem] sm:rounded-2xl"
+        className="fade-up fixed inset-x-0 bottom-0 z-[45] flex h-[92dvh] flex-col overflow-hidden rounded-t-2xl border border-slate-200 bg-white shadow-2xl dark:border-ink-700 dark:bg-ink-900 sm:inset-x-auto sm:bottom-6 sm:right-6 sm:h-[min(42rem,calc(100dvh-3rem))] sm:w-[26rem] sm:rounded-2xl"
       >
-        <header className="flex items-center gap-1 border-b border-stone-200 px-3 py-2.5 dark:border-ink-700">
+        <header className="flex items-center gap-1 border-b border-slate-200 px-3 py-2.5 dark:border-ink-700">
           {showSettings && dipas.ready ? (
             <button type="button" className="icon-btn" onClick={() => setView('chat')} aria-label="Volver al chat"><ChevronLeft size={18} /></button>
           ) : (
-            <span className="flex h-9 w-9 items-center justify-center text-emerald-500"><Sparkles size={18} /></span>
+            <span className="flex h-9 w-9 items-center justify-center text-dipas-text"><Sparkles size={18} /></span>
           )}
           <h2 id={titleId} className="flex flex-1 items-baseline gap-2 font-semibold">
             {showSettings ? 'Ajustes de Dipas' : 'Dipas'}
             {!showSettings && <span className="text-xs font-normal muted">{dipas.providerInfo.short}</span>}
           </h2>
           {!showSettings && dipas.messages.length > 0 && (
-            <HoldToDeleteButton className="icon-btn hover:!text-rose-500" iconSize={16} exitTarget={null} onConfirm={dipas.clear}
+            <HoldToDeleteButton className="icon-btn hover:!text-danger" iconSize={16} exitTarget={null} onConfirm={dipas.clear}
               label="Borrar conversación" hint="Mantén pulsado para borrar la conversación" confirmText="¿Borrar toda la conversación con Dipas?" />
           )}
           {!showSettings && <button type="button" className="icon-btn" onClick={() => setView('settings')} aria-label="Ajustes de Dipas"><Settings size={18} /></button>}
@@ -203,7 +203,7 @@ export default function DipasPanel({ dipas, synced = false, draft = '', onClose 
         </header>
 
         {dipas.storageError && (
-          <div role="alert" className="flex items-start justify-between gap-2 border-b border-amber-500/30 bg-amber-500/10 px-4 py-2 text-xs text-amber-700 dark:text-amber-300">
+          <div role="alert" className="flex items-start justify-between gap-2 border-b border-warn/30 bg-warn/10 px-4 py-2 text-xs text-warn">
             <span>{dipas.storageError}</span>
             <button type="button" className="shrink-0 opacity-70 hover:opacity-100" onClick={dipas.dismissStorageError} aria-label="Cerrar aviso"><X size={14} /></button>
           </div>
@@ -229,19 +229,19 @@ export default function DipasPanel({ dipas, synced = false, draft = '', onClose 
               {dipas.busy && !dipas.streaming && (
                 <p className="flex items-center gap-2 text-sm muted" role="status">
                   <span className="flex gap-1" aria-hidden="true">
-                    {[0, 1, 2].map((i) => <span key={i} className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-500" style={{ animationDelay: `${i * 150}ms` }} />)}
+                    {[0, 1, 2].map((i) => <span key={i} className="h-1.5 w-1.5 animate-pulse rounded-full bg-dipas-text" style={{ animationDelay: `${i * 150}ms` }} />)}
                   </span>
                   Dipas está pensando…
                 </p>
               )}
             </div>
 
-            <div className="border-t border-stone-200 px-3 pb-[calc(.75rem+env(safe-area-inset-bottom))] pt-2.5 dark:border-ink-700 sm:pb-3">
-              {(error || blocked) && <p className={`mb-2 px-1 text-xs ${error ? 'text-rose-600 dark:text-rose-400' : 'muted'}`} role={error ? 'alert' : undefined}>{error || `Confirma o cancela la propuesta.${amendable ? ' También puedes corregirla: «pásalo para mañana».' : ''}`}</p>}
+            <div className="border-t border-slate-200 px-3 pb-[calc(.75rem+env(safe-area-inset-bottom))] pt-2.5 dark:border-ink-700 sm:pb-3">
+              {(error || blocked) && <p className={`mb-2 px-1 text-xs ${error ? 'text-danger' : 'muted'}`} role={error ? 'alert' : undefined}>{error || `Confirma o cancela la propuesta.${amendable ? ' También puedes corregirla: «pásalo para mañana».' : ''}`}</p>}
               <div className="flex items-end gap-2">
                 <button type="button" onClick={() => setWeb((w) => !w)} aria-pressed={web} disabled={dipas.busy}
                   aria-label="Buscar en la web (solo el próximo mensaje)" title="Buscar en la web (solo el próximo mensaje)"
-                  className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border transition-colors disabled:opacity-40 ${web ? 'border-emerald-500 bg-emerald-500/15 text-emerald-600 dark:text-emerald-400' : 'border-stone-300 muted hover:bg-stone-100 dark:border-ink-600 dark:hover:bg-ink-700'}`}>
+                  className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border transition-colors disabled:opacity-40 ${web ? 'border-accent bg-accent/15 text-accent' : 'border-slate-300 muted hover:bg-slate-100 dark:border-ink-600 dark:hover:bg-ink-700'}`}>
                   <Globe size={16} />
                 </button>
                 <textarea
@@ -253,16 +253,16 @@ export default function DipasPanel({ dipas, synced = false, draft = '', onClose 
                   placeholder={web ? 'Qué busco en la web…' : 'Escribe a Dipas…'}
                   aria-label="Mensaje para Dipas"
                   maxLength={20000}
-                  className="max-h-40 min-h-[2.5rem] flex-1 resize-none rounded-xl border border-stone-300 bg-transparent px-3 py-2 text-sm placeholder:text-stone-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/60 dark:border-ink-600"
+                  className="max-h-40 min-h-[2.5rem] flex-1 resize-none rounded-xl border border-slate-300 bg-transparent px-3 py-2 text-sm placeholder:text-slate-500 dark:placeholder:text-slate-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 dark:border-ink-600"
                 />
                 {dipas.busy ? (
                   <button type="button" onClick={dipas.stop} aria-label="Detener" title="Detener"
-                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-stone-300 hover:bg-stone-100 dark:border-ink-600 dark:hover:bg-ink-700">
+                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-300 hover:bg-slate-100 dark:border-ink-600 dark:hover:bg-ink-700">
                     <Square size={14} fill="currentColor" />
                   </button>
                 ) : (
                   <button type="button" onClick={submit} disabled={!text.trim()} aria-label="Enviar" title="Enviar (Enter; Shift+Enter: nueva línea)"
-                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-500 text-ink-950 hover:bg-emerald-400 disabled:opacity-40">
+                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl btn-primary disabled:opacity-40">
                     <ArrowUp size={18} strokeWidth={2.5} />
                   </button>
                 )}
@@ -270,7 +270,7 @@ export default function DipasPanel({ dipas, synced = false, draft = '', onClose 
               <div className="mt-1.5 px-1 text-[11px] muted lg:text-[.6875rem]">
                 {foot.more ? (
                   <details>
-                    <summary className="cursor-pointer list-none rounded [&::-webkit-details-marker]:hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/60">{foot.text} <span className="underline underline-offset-2">Más info</span></summary>
+                    <summary className="cursor-pointer list-none rounded [&::-webkit-details-marker]:hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60">{foot.text} <span className="underline underline-offset-2">Más info</span></summary>
                     <p className="mt-1">{foot.more}</p>
                   </details>
                 ) : foot.text}

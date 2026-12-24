@@ -1,18 +1,30 @@
 import { fromKey, toKey, weekdayIndex } from './dates.js'
 import { isQuit } from './quit.js'
 
+// Colores de hábitos y carpetas. Se guarda la CLAVE, nunca el tono: las claves son las de siempre (datos,
+// respaldos, nube y versiones anteriores siguen valiendo) y cada una se ve con el neón de su mismo matiz.
+// Aquí está el tono del tema oscuro; lo que se pinta sale de --hue-* en index.css (el claro usa variantes
+// más oscuras). El orden es el del selector.
 export const COLORS = {
-  emerald: '#10b981',
-  sky: '#38bdf8',
-  violet: '#a78bfa',
-  rose: '#fb7185',
-  amber: '#fbbf24',
-  orange: '#fb923c',
-  teal: '#2dd4bf',
-  slate: '#94a3b8',
+  teal: '#00F0FF',
+  emerald: '#00FFC8',
+  violet: '#9D4EDD',
+  rose: '#FF2E63',
+  amber: '#FFB800',
+  orange: '#FF6B00',
+  sky: '#3A86FF',
+  slate: '#94A3B8',
 }
+export const COLOR_LABELS = {
+  teal: 'Cian eléctrico', emerald: 'Menta neón', violet: 'Violeta neón', rose: 'Magenta coral',
+  amber: 'Ámbar neón', orange: 'Naranja pulso', sky: 'Azul láser', slate: 'Acero frío',
+}
+export const DEFAULT_COLOR = 'teal'
 
-export const colorOf = (name) => (Object.hasOwn(COLORS, name) ? COLORS[name] : COLORS.emerald)
+const known = (name) => (Object.hasOwn(COLORS, name) ? name : DEFAULT_COLOR)
+// Relleno o borde (alpha opcional) y su variante legible como texto pequeño.
+export const colorOf = (name, alpha = 1) => `rgb(var(--hue-${known(name)}) / ${alpha})`
+export const colorText = (name) => `rgb(var(--hue-${known(name)}-text))`
 
 export const uid = () => (crypto.randomUUID ? crypto.randomUUID() : String(Date.now() + Math.random()))
 

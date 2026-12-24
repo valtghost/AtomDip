@@ -150,25 +150,25 @@ export default function App() {
     <div className="mx-auto flex min-h-screen max-w-3xl flex-col px-4 pb-36 pt-5 sm:pb-24 sm:pt-8 lg:max-w-6xl lg:px-8">
       <header className="mb-8 flex items-center justify-between">
         <div className="flex items-center gap-2.5">
-          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-500/15 text-emerald-500">
+          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-accent/15 text-accent">
             <svg viewBox="0 0 32 32" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="16" cy="16" r="3.5" fill="currentColor" /><ellipse cx="16" cy="16" rx="13" ry="5.5" /><ellipse cx="16" cy="16" rx="13" ry="5.5" transform="rotate(60 16 16)" /><ellipse cx="16" cy="16" rx="13" ry="5.5" transform="rotate(120 16 16)" /></svg>
           </span>
           <span className="text-lg font-semibold tracking-tight">AtomDip</span>
         </div>
 
         {/* pastilla deslizante: el fondo de la pestaña activa se desliza y se estira (SlidingPill) */}
-        <nav ref={navRef} className="relative hidden rounded-xl border border-stone-200 p-1 dark:border-ink-700 sm:flex">
-          <Pill className="rounded-lg bg-stone-200 dark:bg-ink-700" />
+        <nav ref={navRef} className="relative hidden rounded-xl border border-slate-200 p-1 dark:border-ink-700 sm:flex">
+          <Pill className="rounded-lg pill-on" />
           {TABS.map(({ id, label }) => (
-            <button key={id} onClick={() => setTab(id)} className={`relative rounded-lg px-4 py-1.5 text-sm ${tab === id ? 'font-medium' : 'muted hover:text-stone-900 dark:hover:text-stone-100'}`}><span data-mag className="mag-label">{label}</span></button>
+            <button key={id} onClick={() => setTab(id)} className={`relative rounded-lg px-4 py-1.5 text-sm ${tab === id ? 'font-medium text-accent' : 'muted hover:text-slate-900 dark:hover:text-frost'}`}><span data-mag className="mag-label">{label}</span></button>
           ))}
         </nav>
 
         <div className="flex items-center gap-1">
-          <button className={`icon-btn relative lg:w-auto lg:gap-1.5 lg:px-2.5 ${tab === 'stats' ? '!text-emerald-700 dark:!text-emerald-400' : ''}`} onClick={() => setTab('stats')} aria-current={tab === 'stats' ? 'page' : undefined}
+          <button className={`icon-btn relative lg:w-auto lg:gap-1.5 lg:px-2.5 ${tab === 'stats' ? '!text-accent' : ''}`} onClick={() => setTab('stats')} aria-current={tab === 'stats' ? 'page' : undefined}
             aria-label={due ? `Estadísticas. Falta cerrar ${due}` : 'Estadísticas'} title={due ? `Estadísticas · Falta cerrar ${due}` : 'Estadísticas'}>
             <ChartNoAxesColumn size={18} /><span className="hidden text-sm lg:inline">Estadísticas</span>
-            {due && <span aria-hidden="true" className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-amber-500" />}
+            {due && <span aria-hidden="true" className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-warn" />}
           </button>
           {/* Lo secundario: tema, respaldos y ajustes. El punto es el estado de la copia en la nube. */}
           <Menu label={look ? `Más opciones. ${look.label}` : 'Más opciones'} title={look ? `Más opciones · ${look.label}` : 'Más opciones'}
@@ -185,21 +185,21 @@ export default function App() {
           </Menu>
           <input ref={fileRef} type="file" accept="application/json,.json" className="hidden" onChange={onImportFile} />
           {/* imán: data-magnet; el <span> interior es el contenido que se desplaza más */}
-          {tab !== 'finance' && <button data-magnet onClick={(e) => openModal({}, e.currentTarget)} className="flex items-center gap-1.5 rounded-lg bg-emerald-500 px-3 py-2 text-sm font-medium text-ink-950 hover:bg-emerald-400">
+          {tab !== 'finance' && <button data-magnet onClick={(e) => openModal({}, e.currentTarget)} className="flex items-center gap-1.5 rounded-lg btn-primary px-3 py-2 text-sm font-medium">
             <span className="flex items-center gap-1.5"><Plus size={16} strokeWidth={2.5} /><span className="hidden md:inline">Nuevo hábito</span></span>
           </button>}
         </div>
       </header>
 
       {[[storageError, dismissStorageError], [stats.storageError, stats.dismissStorageError], [fin.storageError, fin.dismissStorageError]].map(([msg, dismiss], i) => msg && (
-        <div key={i} role="alert" className="mb-6 flex items-start justify-between gap-3 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-700 dark:text-amber-300">
+        <div key={i} role="alert" className="mb-6 flex items-start justify-between gap-3 rounded-xl border border-warn/30 bg-warn/10 px-4 py-3 text-sm text-warn">
           <span>{msg}</span>
           <button className="shrink-0 opacity-70 hover:opacity-100" onClick={dismiss} aria-label="Cerrar aviso"><X size={16} /></button>
         </div>
       ))}
 
       {cloud.notice && (
-        <div role={cloud.notice.tone === 'ok' ? 'status' : 'alert'} className={`mb-6 flex items-start justify-between gap-3 rounded-xl border px-4 py-3 text-sm ${cloud.notice.tone === 'ok' ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300' : 'border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300'}`}>
+        <div role={cloud.notice.tone === 'ok' ? 'status' : 'alert'} className={`mb-6 flex items-start justify-between gap-3 rounded-xl border px-4 py-3 text-sm ${cloud.notice.tone === 'ok' ? 'border-ok/30 bg-ok/10 text-ok' : 'border-warn/30 bg-warn/10 text-warn'}`}>
           <span>{cloud.notice.text}</span>
           <button className="shrink-0 opacity-70 hover:opacity-100" onClick={cloud.clearNotice} aria-label="Cerrar aviso"><X size={16} /></button>
         </div>
@@ -227,9 +227,9 @@ export default function App() {
         )} />
       </main>
 
-      <nav className="fixed inset-x-0 bottom-0 z-40 flex border-t border-stone-200 bg-stone-50/90 pb-[env(safe-area-inset-bottom)] backdrop-blur dark:border-ink-700 dark:bg-ink-950/90 sm:hidden">
+      <nav className="fixed inset-x-0 bottom-0 z-40 flex border-t border-slate-200 bg-slate-50/90 pb-[env(safe-area-inset-bottom)] backdrop-blur dark:border-ink-700 dark:bg-ink-950/90 sm:hidden">
         {TABS.map(({ id, label, icon: Icon }) => (
-          <button key={id} onClick={() => setTab(id)} className={`flex flex-1 flex-col items-center gap-1 py-2.5 text-xs ${tab === id ? 'font-medium text-emerald-700 dark:text-emerald-400' : 'muted'}`}>
+          <button key={id} onClick={() => setTab(id)} className={`flex flex-1 flex-col items-center gap-1 py-2.5 text-xs ${tab === id ? 'font-medium text-accent' : 'muted'}`}>
             <Icon size={20} />{label}
           </button>
         ))}

@@ -4,8 +4,8 @@ import { PROVIDER_IDS, PROVIDERS, proxyModel, WEB_NOTE } from '../../lib/dipas/p
 import { fieldCls, selectCls } from '../finance/Modal.jsx'
 
 const CUSTOM = '__custom__'
-const link = 'text-emerald-600 underline-offset-2 hover:underline dark:text-emerald-400'
-const strong = 'font-medium text-stone-700 dark:text-stone-300'
+const link = 'text-accent underline-offset-2 hover:underline'
+const strong = 'font-medium text-slate-700 dark:text-slate-300'
 
 // Cómo conseguir la clave (corto). Nunca se pide pegarla en el chat.
 function KeySteps({ p }) {
@@ -63,7 +63,7 @@ function KeyForm({ dipas, p, onSaved }) {
     setMsg({ tone: r.warning ? 'warn' : 'ok', text: r.warning || 'Clave guardada en este navegador.' })
     if (!r.warning) onSaved?.()
   }
-  const tone = { error: 'text-rose-600 dark:text-rose-400', warn: 'text-amber-600 dark:text-amber-400', ok: 'text-emerald-600 dark:text-emerald-400' }
+  const tone = { error: 'text-danger', warn: 'text-warn', ok: 'text-ok' }
 
   return (
     <form onSubmit={save} className="space-y-2">
@@ -74,15 +74,15 @@ function KeyForm({ dipas, p, onSaved }) {
           <input id={keyId} type={show ? 'text' : 'password'} autoComplete="off" spellCheck={false} autoCapitalize="off" autoCorrect="off"
             className={`${fieldCls} pr-10 font-mono`} placeholder={has ? 'Pega una clave nueva para reemplazarla' : p.keyPlaceholder} value={value}
             onChange={(e) => { setValue(e.target.value); setMsg(null) }} />
-          <button type="button" className="absolute inset-y-0 right-0 flex w-10 items-center justify-center muted hover:text-stone-900 dark:hover:text-stone-100"
+          <button type="button" className="absolute inset-y-0 right-0 flex w-10 items-center justify-center muted hover:text-slate-900 dark:hover:text-frost"
             onClick={() => setShow((s) => !s)} aria-label={show ? 'Ocultar clave' : 'Mostrar clave'} aria-pressed={show}>
             {show ? <EyeOff size={16} /> : <Eye size={16} />}
           </button>
         </div>
-        <button type="submit" disabled={!value.trim()} className="shrink-0 rounded-lg bg-emerald-500 px-3 py-2 text-sm font-medium text-ink-950 hover:bg-emerald-400 disabled:opacity-40">Guardar</button>
+        <button type="submit" disabled={!value.trim()} className="shrink-0 rounded-lg btn-primary px-3 py-2 text-sm font-medium disabled:opacity-40">Guardar</button>
       </div>
       {msg && <p className={`text-xs ${tone[msg.tone]}`} role={msg.tone === 'error' ? 'alert' : 'status'}>{msg.text}</p>}
-      {has && <button type="button" onClick={() => { dipas.clearKey(p.id); setMsg({ tone: 'ok', text: 'Clave borrada de este navegador.' }) }} className="text-xs text-rose-600 hover:underline dark:text-rose-400">Borrar clave de este navegador</button>}
+      {has && <button type="button" onClick={() => { dipas.clearKey(p.id); setMsg({ tone: 'ok', text: 'Clave borrada de este navegador.' }) }} className="text-xs text-danger hover:underline">Borrar clave de este navegador</button>}
     </form>
   )
 }
@@ -119,11 +119,11 @@ function ModelPicker({ dipas, p }) {
         <form onSubmit={saveCustom} className="flex gap-2">
           <input aria-label="Nombre del modelo personalizado" className={`${fieldCls} font-mono`} spellCheck={false} autoCapitalize="off" placeholder={p.models[0].id}
             value={draft} onChange={(e) => { setDraft(e.target.value); setErr('') }} />
-          <button type="submit" disabled={!draft.trim()} className="shrink-0 rounded-lg border border-stone-300 px-3 py-2 text-sm hover:bg-stone-100 disabled:opacity-40 dark:border-ink-600 dark:hover:bg-ink-700">Usar</button>
+          <button type="submit" disabled={!draft.trim()} className="shrink-0 rounded-lg border border-slate-300 px-3 py-2 text-sm hover:bg-slate-100 disabled:opacity-40 dark:border-ink-600 dark:hover:bg-ink-700">Usar</button>
         </form>
       )}
       {custom && !err && !inList && current && <p className="text-xs muted">En uso: <span className="font-mono">{current}</span></p>}
-      {err && <p className="text-xs text-rose-600 dark:text-rose-400" role="alert">{err}</p>}
+      {err && <p className="text-xs text-danger" role="alert">{err}</p>}
     </div>
   )
 }
@@ -142,7 +142,7 @@ export default function DipasSettings({ dipas, synced = false, onDone }) {
             const on = dipas.provider === id
             return (
               <button key={id} type="button" role="radio" aria-checked={on} disabled={dipas.busy} onClick={() => dipas.setProvider(id)}
-                className={`rounded-xl border px-3 py-2 text-left transition-colors disabled:opacity-50 ${on ? 'border-emerald-500 bg-emerald-500/10' : 'border-stone-200 hover:border-emerald-500/50 dark:border-ink-700'}`}>
+                className={`rounded-xl border px-3 py-2 text-left transition-colors disabled:opacity-50 ${on ? 'border-accent bg-accent/10' : 'border-slate-200 hover:border-accent/50 dark:border-ink-700'}`}>
                 <span className="block font-medium">{info.label}</span>
                 <span className="block text-xs muted">{info.tag}{info.needsKey && dipas.hasKeyFor(id) ? ' · clave guardada' : ''}</span>
               </button>
@@ -155,23 +155,23 @@ export default function DipasSettings({ dipas, synced = false, onDone }) {
       </fieldset>
 
       {p.id === 'local' ? (
-        <div className="space-y-2 rounded-xl border border-stone-200 p-3.5 dark:border-ink-700">
+        <div className="space-y-2 rounded-xl border border-slate-200 p-3.5 dark:border-ink-700">
           <p className="font-medium">Modo Local: respuesta inmediata, sin clave y sin conexión</p>
           <p className="muted">Entiende frases cortas y concretas («mañana dentista a las 10», «¿me alcanza para 400?») y te pregunta lo que falte. Para texto libre o búsqueda web, elige Gemini, Groq o Claude.</p>
-          {onDone && <button type="button" onClick={onDone} className="mt-1 rounded-lg bg-emerald-500 px-3 py-1.5 text-sm font-medium text-ink-950 hover:bg-emerald-400">Ir al chat</button>}
+          {onDone && <button type="button" onClick={onDone} className="mt-1 rounded-lg btn-primary px-3 py-1.5 text-sm font-medium">Ir al chat</button>}
         </div>
       ) : (
         <>
           {dipas.viaProxy && (
-            <div className="space-y-2 rounded-xl border border-stone-200 p-3.5 dark:border-ink-700">
+            <div className="space-y-2 rounded-xl border border-slate-200 p-3.5 dark:border-ink-700">
               <p className="font-medium">Gemini compartido: funciona sin clave</p>
               <p className="muted">Tiene un tope diario entre todos los visitantes y no busca en la web. Si guardas tu propia clave, Dipas la usa y habla directo con Google.</p>
-              {onDone && <button type="button" onClick={onDone} className="mt-1 rounded-lg bg-emerald-500 px-3 py-1.5 text-sm font-medium text-ink-950 hover:bg-emerald-400">Ir al chat</button>}
+              {onDone && <button type="button" onClick={onDone} className="mt-1 rounded-lg btn-primary px-3 py-1.5 text-sm font-medium">Ir al chat</button>}
             </div>
           )}
           {!dipas.hasKeyFor(p.id) && (
-            <div className="space-y-2 rounded-xl border border-stone-200 p-3.5 dark:border-ink-700">
-              <p className="flex items-center gap-2 font-medium"><KeyRound size={16} className="text-emerald-500" />Consigue tu clave de {p.label}{p.id === 'anthropic' ? '' : ' (gratis)'}</p>
+            <div className="space-y-2 rounded-xl border border-slate-200 p-3.5 dark:border-ink-700">
+              <p className="flex items-center gap-2 font-medium"><KeyRound size={16} className="text-accent" />Consigue tu clave de {p.label}{p.id === 'anthropic' ? '' : ' (gratis)'}</p>
               <KeySteps p={p} />
               <p className="text-xs muted">Pega la clave solo aquí, nunca en el chat.</p>
             </div>
@@ -184,7 +184,7 @@ export default function DipasSettings({ dipas, synced = false, onDone }) {
         </>
       )}
 
-      <div className="space-y-1.5 border-t border-stone-200 pt-4 text-xs muted dark:border-ink-700">
+      <div className="space-y-1.5 border-t border-slate-200 pt-4 text-xs muted dark:border-ink-700">
         <Privacy id={p.id} viaProxy={dipas.viaProxy} synced={synced} />
         <p>Las claves se guardan solo en este navegador (una por proveedor), se envían únicamente a su proveedor y no se incluyen en <em>Exportar respaldo</em>, en tu cuenta en la nube ni en la conversación. Cualquiera con acceso a este navegador podría usarlas: no las guardes en equipos compartidos.</p>
       </div>

@@ -60,10 +60,10 @@ export default function FixedIncomeModal({ rule, draft, currency, today, onSave,
               <HoldToDeleteButton variant="label" exitTarget={null} onConfirm={() => { onDelete(rule.id); onClose() }} label={`Eliminar ${rule.name}`}
                 hint="Mantén pulsado para eliminar (los abonos ya registrados se quedan)"
                 confirmText={`¿Eliminar el ingreso fijo "${rule.name}"? Dejará de abonarse; los abonos ya registrados se quedan en el historial.`}
-                className="inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm text-rose-600 dark:text-rose-400 hover:bg-rose-500/10">
+                className="inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm text-danger hover:bg-danger/10">
                 <Trash2 size={15} />Eliminar
               </HoldToDeleteButton>
-              <button type="button" onClick={() => onDuplicate(rule)} className="inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm muted hover:bg-stone-100 dark:hover:bg-ink-700" title="Crear otro ingreso con los mismos datos">
+              <button type="button" onClick={() => onDuplicate(rule)} className="inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm muted hover:bg-slate-100 dark:hover:bg-ink-700" title="Crear otro ingreso con los mismos datos">
                 <Copy size={15} />Duplicar
               </button>
             </div>
@@ -88,8 +88,8 @@ export default function FixedIncomeModal({ rule, draft, currency, today, onSave,
       </div>
 
       {cents > 0 && isDay(dayNum) && (
-        <p aria-live="polite" className="rounded-xl bg-stone-100 px-3 py-2.5 text-xs leading-relaxed muted dark:bg-ink-800">
-          Se abonará <strong className="font-medium text-stone-700 dark:text-stone-200">{money(cents)}</strong> el día {dayNum} de cada mes.
+        <p aria-live="polite" className="rounded-xl bg-slate-100 px-3 py-2.5 text-xs leading-relaxed muted dark:bg-ink-800">
+          Se abonará <strong className="font-medium text-slate-700 dark:text-frost">{money(cents)}</strong> el día {dayNum} de cada mes.
           {rule
             ? ' Los cambios solo afectan a los próximos abonos.'
             : !active ? ' Está pausado: no se abonará hasta que lo actives.'
@@ -105,7 +105,7 @@ export default function FixedIncomeModal({ rule, draft, currency, today, onSave,
 
       <div>
         <button type="button" onClick={() => setAdvanced((v) => !v)} aria-expanded={advanced}
-          className="inline-flex items-center gap-1 text-xs muted hover:text-stone-900 dark:hover:text-stone-100">
+          className="inline-flex items-center gap-1 text-xs muted hover:text-slate-900 dark:hover:text-frost">
           <ChevronDown size={14} className={`transition-transform ${advanced ? 'rotate-180' : ''}`} aria-hidden="true" />Opciones avanzadas
         </button>
         {advanced && (

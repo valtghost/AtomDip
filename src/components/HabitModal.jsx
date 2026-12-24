@@ -7,6 +7,7 @@ import { fmtDuration } from '../lib/timers.js'
 import { DEFAULT_LIMIT, DEFAULT_MAX, habitKindOf, isQuitKind, limitError } from '../lib/quit.js'
 import { ColorField, draftFreq, fieldInput as field, FreqField, KindField, LimitField, readFreq } from './HabitFields.jsx'
 import { Switch } from './finance/Modal.jsx'
+import { DEFAULT_COLOR } from '../lib/habits.js'
 import { noteOf, timeOf } from '../lib/times.js'
 import TimeField, { halfTime } from './TimeField.jsx'
 import TimerPicker from './TimerPicker.jsx'
@@ -15,7 +16,7 @@ export default function HabitModal({ habit, check, onSave, onClose }) {
   const [name, setName] = useState(habit?.name || '')
   const [goal, setGoal] = useState(() => noteOf(habit)) // una hora escrita en la nota se muestra en su campo
   const [time, setTime] = useState(() => timeOf(habit))
-  const [color, setColor] = useState(habit?.color || 'emerald')
+  const [color, setColor] = useState(habit?.color || DEFAULT_COLOR)
   const [freq, setFreq] = useState(() => draftFreq(habit?.freq))
   const [kind, setKind] = useState(() => habitKindOf(habit))
   const [limits, setLimits] = useState({ limit: String(habit?.monthlyLimit ?? DEFAULT_LIMIT), max: String(habit?.maxMonthlyLimit ?? DEFAULT_MAX) })
@@ -72,7 +73,7 @@ export default function HabitModal({ habit, check, onSave, onClose }) {
     <div data-overlay className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-0 backdrop-blur-sm sm:items-center sm:p-4" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       {picker ? (
         <TimerPicker value={seconds} minHeight={picker} onBack={closePicker} onApply={(v) => { setSeconds(v); setError(''); closePicker() }} />
-      ) : <form ref={formRef} onSubmit={submit} noValidate className="fade-up max-h-[92vh] w-full max-w-md space-y-5 overflow-y-auto rounded-t-2xl border border-stone-200 bg-white p-5 shadow-2xl dark:border-ink-700 dark:bg-ink-900 sm:rounded-2xl">
+      ) : <form ref={formRef} onSubmit={submit} noValidate className="fade-up max-h-[92vh] w-full max-w-md space-y-5 overflow-y-auto rounded-t-2xl border border-slate-200 bg-white p-5 shadow-2xl dark:border-ink-700 dark:bg-ink-900 sm:rounded-2xl">
         <div className="flex items-center justify-between">
           <h2 className="text-lg font-semibold" style={habit ? undefined : shared}>{habit ? 'Editar hábito' : 'Nuevo hábito'}</h2>
           <button type="button" className="icon-btn" onClick={onClose} aria-label="Cerrar"><X size={18} /></button>
@@ -104,19 +105,19 @@ export default function HabitModal({ habit, check, onSave, onClose }) {
           <span className="flex items-center gap-3">
             {timed && (
               <button ref={clockRef} type="button" onClick={openPicker} aria-label={seconds ? `Temporizador: ${fmtDuration(seconds)}. Cambiar` : 'Elegir la duración del temporizador'}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-stone-300 px-2.5 py-1.5 text-sm hover:border-emerald-500/60 dark:border-ink-600">
-                <Clock size={16} className="text-emerald-500" />{seconds ? fmtDuration(seconds) : 'Elegir'}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm hover:border-accent/60 dark:border-ink-600">
+                <Clock size={16} className="text-accent" />{seconds ? fmtDuration(seconds) : 'Elegir'}
               </button>
             )}
             <Switch checked={timed} onChange={(v) => { setTimed(v); setError('') }} label="Tiempo" />
           </span>
         </div>}
 
-        {error && <p role="alert" className="text-sm text-rose-600 dark:text-rose-400">{error}</p>}
+        {error && <p role="alert" className="text-sm text-danger">{error}</p>}
 
         <div className="flex justify-end gap-2 pt-1">
-          <button type="button" onClick={onClose} className="rounded-lg px-4 py-2 text-sm muted hover:bg-stone-100 dark:hover:bg-ink-700">Cancelar</button>
-          <button type="submit" className="rounded-lg bg-emerald-500 px-4 py-2 text-sm font-medium text-ink-950 hover:bg-emerald-400">Guardar</button>
+          <button type="button" onClick={onClose} className="rounded-lg px-4 py-2 text-sm muted hover:bg-slate-100 dark:hover:bg-ink-700">Cancelar</button>
+          <button type="submit" className="rounded-lg btn-primary px-4 py-2 text-sm font-medium">Guardar</button>
         </div>
       </form>}
     </div>

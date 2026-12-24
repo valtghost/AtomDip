@@ -48,7 +48,7 @@ export default function ExpandingSearch({ value, onChange, placeholder = 'Buscar
   return (
     <div ref={wrap} className={`xsearch h-9 ${className}`} data-open={open}>
       <div className="xsearch-box">
-        <span className="xsearch-frame absolute inset-0 rounded-lg border border-stone-300 bg-white dark:border-ink-600 dark:bg-ink-900" aria-hidden="true" />
+        <span className="xsearch-frame absolute inset-0 rounded-lg border border-slate-300 bg-white dark:border-ink-600 dark:bg-ink-900" aria-hidden="true" />
         <label htmlFor={id} className="sr-only">{label}</label>
         <input
           ref={input}
@@ -61,9 +61,9 @@ export default function ExpandingSearch({ value, onChange, placeholder = 'Buscar
           placeholder={placeholder}
           tabIndex={open ? 0 : -1}
           aria-hidden={open ? undefined : true}
-          className="xsearch-input relative h-full w-full rounded-lg bg-transparent pl-9 pr-16 text-sm placeholder:text-stone-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-500/60 dark:[color-scheme:dark]"
+          className="xsearch-input relative h-full w-full rounded-lg bg-transparent pl-9 pr-16 text-sm placeholder:text-slate-500 dark:placeholder:text-slate-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/60 dark:[color-scheme:dark]"
         />
-        <kbd className="xsearch-kbd pointer-events-none absolute right-2 top-1/2 hidden -translate-y-1/2 rounded border border-stone-300 px-1.5 py-0.5 font-sans text-[10px] leading-none lg:text-[.625rem] muted dark:border-ink-600 [@media(hover:hover)]:inline-block" aria-hidden="true">
+        <kbd className="xsearch-kbd pointer-events-none absolute right-2 top-1/2 hidden -translate-y-1/2 rounded border border-slate-300 px-1.5 py-0.5 font-sans text-[10px] leading-none lg:text-[.625rem] muted dark:border-ink-600 [@media(hover:hover)]:inline-block" aria-hidden="true">
           {mac ? '⌘K' : 'Ctrl K'}
         </kbd>
       </div>
@@ -76,10 +76,10 @@ export default function ExpandingSearch({ value, onChange, placeholder = 'Buscar
         aria-controls={id}
         aria-keyshortcuts={mac ? 'Meta+K' : 'Control+K'}
         title={`${label} (${mac ? '⌘K' : 'Ctrl K'})`}
-        className="xsearch-toggle rounded-lg hover:bg-stone-100 dark:hover:bg-ink-700"
+        className="xsearch-toggle rounded-lg hover:bg-slate-100 dark:hover:bg-ink-700"
       />
       {/* la lupa va después del botón para que su fondo al pasar el cursor no la tape */}
-      <span className="xsearch-lens text-stone-500 dark:text-stone-400" aria-hidden="true"><Search size={15} /></span>
+      <span className="xsearch-lens text-slate-500 dark:text-slate-400" aria-hidden="true"><Search size={15} /></span>
     </div>
   )
 }

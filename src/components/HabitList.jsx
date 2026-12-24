@@ -65,17 +65,17 @@ export default function HabitList({ habits, mode = 'day', date, isDone, onToggle
 
 // role="alert" y una `key` nueva en cada intento: el lector de pantalla lo anuncia también si se repite.
 function LockHint({ text }) {
-  return <p role="alert" className="flex items-center gap-1.5 px-4 pb-3 text-xs text-amber-700 dark:text-amber-400"><Lock size={12} className="shrink-0" aria-hidden="true" />{text}</p>
+  return <p role="alert" className="flex items-center gap-1.5 px-4 pb-3 text-xs text-warn"><Lock size={12} className="shrink-0" aria-hidden="true" />{text}</p>
 }
 const lockProps = (lock) => (lock ? { 'aria-disabled': true, title: lock } : {})
 const lockCls = (lock) => (lock ? 'cursor-not-allowed' : '')
 
-const doneText = (done) => (done ? 'text-stone-500 line-through dark:text-stone-400' : '')
+const doneText = (done) => (done ? 'text-slate-500 line-through dark:text-slate-400' : '')
 
 function Tick({ color, done, small, lock }) {
   return (
-    <span className={`flex shrink-0 items-center justify-center border-2 ${lock ? 'opacity-50' : ''} ${small ? 'h-5 w-5 rounded-md' : 'h-6 w-6 rounded-full'}`} style={{ borderColor: color, backgroundColor: done ? color : 'transparent' }}>
-      <Check size={small ? 12 : 14} strokeWidth={3} className={`text-ink-950 transition-opacity ${done ? 'opacity-100' : 'opacity-0'}`} />
+    <span className={`flex shrink-0 items-center justify-center border-2 ${done ? 'border-ok bg-ok' : ''} ${lock ? 'opacity-50' : ''} ${small ? 'h-5 w-5 rounded-md' : 'h-6 w-6 rounded-full'}`} style={done ? undefined : { borderColor: color }}>
+      <Check size={small ? 12 : 14} strokeWidth={3} className={`text-on-ok transition-opacity ${done ? 'opacity-100' : 'opacity-0'}`} />
     </span>
   )
 }
@@ -86,7 +86,7 @@ function When({ time, note, inline }) {
   if (!time && !note) return null
   return (
     <span className={`text-xs muted ${inline ? 'shrink-0' : 'block truncate'}`}>
-      {time && <span className="font-medium tabular-nums text-stone-700 dark:text-stone-300">{show(time)}</span>}{time && note && ' · '}{note}
+      {time && <span className="font-medium tabular-nums text-slate-700 dark:text-slate-300">{show(time)}</span>}{time && note && ' · '}{note}
     </span>
   )
 }
@@ -139,7 +139,7 @@ function FolderRow({ h, date, isDone, day }) {
             const on = isDone(i.id, date)
             return (
               <li key={i.id}>
-                <button type="button" onClick={() => day.press(i.id)} aria-pressed={on} {...lockProps(day.lock)} className={`flex w-full items-center gap-3 rounded-lg px-2 py-2 text-left text-sm ${day.lock ? 'cursor-not-allowed' : 'hover:bg-stone-100 dark:hover:bg-ink-800'}`}>
+                <button type="button" onClick={() => day.press(i.id)} aria-pressed={on} {...lockProps(day.lock)} className={`flex w-full items-center gap-3 rounded-lg px-2 py-2 text-left text-sm ${day.lock ? 'cursor-not-allowed' : 'hover:bg-slate-100 dark:hover:bg-ink-800'}`}>
                   <Tick color={c} done={on} small lock={day.lock} />
                   <span className={`min-w-0 flex-1 break-words transition-colors ${doneText(on)}`}>{i.name}</span>
                   <When time={i.time} inline />
@@ -161,7 +161,7 @@ function ManageRow({ h, onEdit, onDelete }) {
   const c = colorOf(h.color)
   const folder = isFolder(h)
   return (
-    <div className="flex h-full items-center gap-3 border-b border-stone-200/80 py-3 dark:border-ink-700/70">
+    <div className="flex h-full items-center gap-3 border-b border-slate-200/80 py-3 dark:border-ink-700/70">
       {folder ? <Folder size={16} className="shrink-0" style={{ color: c }} aria-hidden="true" /> : <span className={`h-3 w-3 shrink-0 ${isQuit(h) ? 'rounded-sm' : 'rounded-full'}`} style={{ backgroundColor: c }} />}
       <div className="min-w-0 flex-1">
         <p className="truncate font-medium">
@@ -170,13 +170,13 @@ function ManageRow({ h, onEdit, onDelete }) {
         </p>
         <p className="flex flex-wrap items-center gap-x-2 text-xs muted">
           {isQuit(h) ? limitText(h) : freqLabel(h.freq)}
-          {time && <span className="font-medium tabular-nums text-stone-700 dark:text-stone-300">{show(time)}</span>}
+          {time && <span className="font-medium tabular-nums text-slate-700 dark:text-slate-300">{show(time)}</span>}
           {h.timer && <span className="inline-flex items-center gap-1"><Clock size={12} aria-hidden="true" />{fmtDuration(h.timer)}</span>}
         </p>
         {folder && <p className="truncate text-xs muted">{h.items.length === 1 ? '1 subtarea' : `${h.items.length} subtareas`}: {sortItems(h.items).map((i) => (i.time ? `${show(i.time)} ${i.name}` : i.name)).join(', ')}</p>}
       </div>
       <button className="icon-btn" onClick={(e) => onEdit(h, e)} aria-label={`Editar ${h.name}`}><Pencil size={16} /></button>
-      <HoldToDeleteButton className="icon-btn hover:!text-rose-500" iconSize={16} onConfirm={() => onDelete(h)} label={`Eliminar ${h.name}`}
+      <HoldToDeleteButton className="icon-btn hover:!text-danger" iconSize={16} onConfirm={() => onDelete(h)} label={`Eliminar ${h.name}`}
         hint="Mantén pulsado para eliminar (lo que ya pasó se conserva)" confirmText={`¿Eliminar "${h.name}"? Desaparece desde hoy${folder ? ', con sus subtareas' : ''}; los días pasados se conservan en el Calendario y en tu nota.`} />
     </div>
   )

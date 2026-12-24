@@ -16,7 +16,7 @@ import { byDateDesc, fixedPlan, formatMoney, inPeriod, periodLabel, periodOf, pe
 import { fromKey, toKey } from '../lib/dates.js'
 import { useToday } from '../lib/useToday.js'
 
-const NEG = 'text-rose-600 dark:text-rose-400'
+const NEG = 'text-danger'
 
 // Bajo el Disponible actual: lo que quedaría al descontar los gastos fijos que aún se cargarán en el
 // periodo (y al sumar los abonos de ingresos fijos que aún llegan). No cambia el Disponible actual.
@@ -118,7 +118,7 @@ export default function FinanceView({ fin, focus, onFocused }) {
         </div>
         <div className="flex items-center gap-1">
           <button className="icon-btn" onClick={() => move(-1)} aria-label="Periodo anterior"><ChevronLeft size={18} /></button>
-          <button className="rounded-lg px-2.5 py-1.5 text-sm muted hover:bg-stone-100 disabled:opacity-40 dark:hover:bg-ink-700" onClick={() => setAnchor(null)} disabled={isCurrent && !anchor}>Actual</button>
+          <button className="rounded-lg px-2.5 py-1.5 text-sm muted hover:bg-slate-100 disabled:opacity-40 dark:hover:bg-ink-700" onClick={() => setAnchor(null)} disabled={isCurrent && !anchor}>Actual</button>
           <button className="icon-btn" onClick={() => move(1)} aria-label="Periodo siguiente"><ChevronRight size={18} /></button>
           <Menu label="Opciones de Finanzas" icon={<EllipsisVertical size={18} />}>
             {(close) => (
@@ -143,7 +143,7 @@ export default function FinanceView({ fin, focus, onFocused }) {
           <div className="min-w-0 space-y-6">
             <div className="card px-5 py-5">
               <p className="text-sm muted">{isCurrent ? 'Disponible actual' : 'Disponible en este periodo'}</p>
-              <p className={`mt-1 text-3xl font-semibold tracking-tight tabular-nums sm:text-4xl ${summary.available < 0 ? 'text-rose-600 dark:text-rose-400' : ''}`}>{money(summary.available)}</p>
+              <p className={`mt-1 text-3xl font-semibold tracking-tight tabular-nums sm:text-4xl ${summary.available < 0 ? 'text-danger' : ''}`}>{money(summary.available)}</p>
               <Projection summary={summary} money={money} />
 
               <dl className="mt-5 grid grid-cols-3 gap-3 text-sm">
@@ -154,7 +154,7 @@ export default function FinanceView({ fin, focus, onFocused }) {
                 </div>
                 <div className="min-w-0">
                   <dt className="text-xs muted">Extras</dt>
-                  <dd className="mt-0.5 truncate font-medium tabular-nums text-emerald-600 dark:text-emerald-400">+{money(summary.extraTotal)}</dd>
+                  <dd className="mt-0.5 truncate font-medium tabular-nums text-ok">+{money(summary.extraTotal)}</dd>
                   <dd className="text-[11px] muted lg:text-[.6875rem]">{summary.extras.length} mov.</dd>
                 </div>
                 <div className="min-w-0">
@@ -164,16 +164,16 @@ export default function FinanceView({ fin, focus, onFocused }) {
                 </div>
               </dl>
               {!hasIncomes && (
-                <button onClick={() => setModal({ type: 'fixedIncome' })} className="mt-4 text-sm text-emerald-600 hover:underline dark:text-emerald-400">Agregar ingreso fijo</button>
+                <button onClick={() => setModal({ type: 'fixedIncome' })} className="mt-4 text-sm text-accent hover:underline">Agregar ingreso fijo</button>
               )}
             </div>
 
             <div className="flex flex-wrap gap-2">
               {/* imán: data-magnet; el <span> interior se desplaza más */}
-              <button data-magnet onClick={() => setModal({ type: 'expense' })} className="flex items-center gap-1.5 rounded-lg bg-emerald-500 px-3 py-2 text-sm font-medium text-ink-950 hover:bg-emerald-400">
+              <button data-magnet onClick={() => setModal({ type: 'expense' })} className="flex items-center gap-1.5 rounded-lg btn-primary px-3 py-2 text-sm font-medium">
                 <span className="flex items-center gap-1.5"><Minus size={16} strokeWidth={2.5} />Gasto</span>
               </button>
-              <button data-magnet onClick={() => setModal({ type: 'extra' })} className="flex items-center gap-1.5 rounded-lg border border-stone-300 px-3 py-2 text-sm font-medium hover:bg-stone-100 dark:border-ink-600 dark:hover:bg-ink-800">
+              <button data-magnet onClick={() => setModal({ type: 'extra' })} className="flex items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium hover:bg-slate-100 dark:border-ink-600 dark:hover:bg-ink-800">
                 <span className="flex items-center gap-1.5"><Plus size={16} strokeWidth={2.5} />Ingreso extra</span>
               </button>
             </div>

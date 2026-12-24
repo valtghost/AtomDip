@@ -11,8 +11,8 @@ import { closingDayText, dayText, isClosingDay, LAST, monthName, pctOf, RANGES, 
 import { Field, selectCls } from './finance/Modal.jsx'
 import { linkBtn, plainBtn, primaryBtn } from './cloud/status.js'
 
-const TONE = { low: 'text-rose-600 dark:text-rose-400', mid: 'text-amber-700 dark:text-amber-400', high: 'text-emerald-700 dark:text-emerald-400' }
-const FILL = { low: 'bg-rose-500', mid: 'bg-amber-500', high: 'bg-emerald-500' }
+const TONE = { low: 'text-danger', mid: 'text-warn', high: 'text-ok' }
+const FILL = { low: 'bg-danger', mid: 'bg-warn', high: 'bg-ok' }
 const DAYS = Array.from({ length: 28 }, (_, i) => i + 1)
 const EVERY = 9000 // ms entre frases
 const cycles = (n) => `${n} ${n === 1 ? 'ciclo' : 'ciclos'}`
@@ -23,7 +23,7 @@ const spanText = (p) => `${dayText(p.start)} – ${dayText(p.end)}`
 
 function Bar({ pct }) {
   return (
-    <div className="h-1.5 overflow-hidden rounded-full bg-stone-200 dark:bg-ink-700" aria-hidden="true">
+    <div className="h-1.5 overflow-hidden rounded-full bg-slate-200 dark:bg-ink-700" aria-hidden="true">
       <div className={`h-full rounded-full transition-all duration-500 motion-reduce:transition-none ${FILL[rangeOf(pct).id]}`} style={{ width: `${pct}%` }} />
     </div>
   )
@@ -73,7 +73,7 @@ function Items({ items, events }) {
           <li key={i.id || k}>
             <div className="mb-1 flex items-baseline justify-between gap-3 text-sm">
               <span className="min-w-0 truncate">{i.name}{i.gone && <span className="text-xs muted"> · eliminado</span>}</span>
-              <span className="shrink-0 text-xs tabular-nums muted">{i.partial > 0 && `${days(i.partial)} a medias · `}{i.done} de {i.total} · <span className="font-medium text-stone-900 dark:text-stone-100">{pct}%</span></span>
+              <span className="shrink-0 text-xs tabular-nums muted">{i.partial > 0 && `${days(i.partial)} a medias · `}{i.done} de {i.total} · <span className="font-medium text-slate-900 dark:text-frost">{pct}%</span></span>
             </div>
             <Bar pct={pct} />
           </li>
@@ -93,7 +93,7 @@ function Quits({ rows }) {
           <li key={q.id || k} className="text-sm">
             <div className="flex items-baseline justify-between gap-3">
               <span className="min-w-0 truncate">{q.name}{q.gone && <span className="text-xs muted"> · eliminado</span>}</span>
-              <span className={`shrink-0 text-xs tabular-nums ${q.penalty ? 'font-medium text-amber-700 dark:text-amber-400' : 'muted'}`}>{q.penalty ? `−${points(q.penalty)}` : 'Sin puntos en contra'}</span>
+              <span className={`shrink-0 text-xs tabular-nums ${q.penalty ? 'font-medium text-warn' : 'muted'}`}>{q.penalty ? `−${points(q.penalty)}` : 'Sin puntos en contra'}</span>
             </div>
             <p className="text-xs tabular-nums muted">
               {limit ? `${q.used} de ${q.limit} en el ciclo` : `${q.used} ${slipWord(q.kind, q.used)}`}
@@ -121,10 +121,10 @@ function Blocks({ blocks, currency, finished }) {
           <li key={b.id}>
             <div className="mb-1 flex flex-wrap items-baseline justify-between gap-x-3 text-sm">
               <span>{blockLabel(b.id)}</span>
-              <span className="text-xs tabular-nums muted">{formatMoney(b.spent, currency)} de {formatMoney(b.assigned, currency)} · <span className={bad ? 'font-medium text-amber-700 dark:text-amber-400' : ''}>{state}</span></span>
+              <span className="text-xs tabular-nums muted">{formatMoney(b.spent, currency)} de {formatMoney(b.assigned, currency)} · <span className={bad ? 'font-medium text-danger' : ''}>{state}</span></span>
             </div>
-            <div className="h-1.5 overflow-hidden rounded-full bg-stone-200 dark:bg-ink-700" aria-hidden="true">
-              <div className={`h-full rounded-full ${bad ? 'bg-amber-500' : 'bg-emerald-500'}`} style={{ width: `${b.assigned ? Math.min(100, (b.spent / b.assigned) * 100) : b.spent ? 100 : 0}%` }} />
+            <div className="h-1.5 overflow-hidden rounded-full bg-slate-200 dark:bg-ink-700" aria-hidden="true">
+              <div className={`h-full rounded-full ${bad ? 'bg-danger' : 'bg-accent'}`} style={{ width: `${b.assigned ? Math.min(100, (b.spent / b.assigned) * 100) : b.spent ? 100 : 0}%` }} />
             </div>
             {b.tags?.length > 0 && <p className="mt-1 truncate text-xs muted">Lo que más pesa: {b.tags.map((t) => `${t.tag} ${formatMoney(t.amount, currency)}`).join(' · ')}</p>}
           </li>
@@ -137,7 +137,7 @@ function Blocks({ blocks, currency, finished }) {
 // Un cierre por debajo de la meta invita a pedir un plan. Abre el chat con la frase escrita, sin enviarla.
 function AskDipas({ onAsk, scope, month }) {
   return (
-    <div className="space-y-2 rounded-xl bg-stone-100 px-4 py-3 dark:bg-ink-800">
+    <div className="space-y-2 rounded-xl bg-slate-100 px-4 py-3 dark:bg-ink-800">
       <p className="text-sm">Quedó por debajo del 85%. Dipas puede ayudarte a ajustar una o dos cosas para el próximo ciclo.</p>
       <button type="button" className={`${plainBtn} inline-flex items-center gap-1.5`} onClick={() => onAsk(`Dame un plan para mi cierre de ${scope === 'finance' ? 'finanzas' : 'hábitos'} de ${monthName(month)}`)}><MessageCircle size={16} aria-hidden="true" />Pedir consejo a Dipas</button>
     </div>
@@ -151,7 +151,7 @@ function Closing({ c, money, open, onToggle, onRecalc }) {
   const [asking, setAsking] = useState(false)
   const id = useId()
   return (
-    <li className="border-t border-stone-200 first:border-t-0 dark:border-ink-700">
+    <li className="border-t border-slate-200 first:border-t-0 dark:border-ink-700">
       <button type="button" aria-expanded={open} aria-controls={id} onClick={() => { setAsking(false); onToggle() }} className="flex w-full items-center gap-3 rounded-lg py-3 text-left text-sm">
         <span className="min-w-0 flex-1">{cap(monthName(c.month))}{c.recalculatedAt && <span className="muted"> · recalculado</span>}</span>
         <span className={`font-medium tabular-nums ${TONE[c.range]}`}>{c.pct}%</span>
@@ -168,7 +168,7 @@ function Closing({ c, money, open, onToggle, onRecalc }) {
           {c.quits && <Quits rows={c.quits} />}
           {asking ? (
             <div className="flex flex-wrap items-center gap-3 text-xs">
-              <span className="basis-full text-amber-700 dark:text-amber-400">Vuelve a calcular la nota con {money ? 'los movimientos y porcentajes de ahora' : 'el historial guardado'}. Quedará anotado que se recalculó.</span>
+              <span className="basis-full text-warn">Vuelve a calcular la nota con {money ? 'los movimientos y porcentajes de ahora' : 'el historial guardado'}. Quedará anotado que se recalculó.</span>
               <button type="button" className={linkBtn} onClick={() => { setAsking(false); onRecalc() }}>Recalcular</button>
               <button type="button" className={linkBtn} onClick={() => setAsking(false)}>Cancelar</button>
             </div>
@@ -259,7 +259,7 @@ function Closings({ scope, m, closings, closingDay, onClose, onDay, onAsk }) {
           {m.last && needsAdvice(m.last.pct) && <AskDipas onAsk={onAsk} scope={scope} month={m.last.month} />}
         </div>
       )}
-      <p role="status" className={`text-sm ${msg ? '' : 'hidden'} ${msg?.ok ? 'text-emerald-700 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>{msg?.text}</p>
+      <p role="status" className={`text-sm ${msg ? '' : 'hidden'} ${msg?.ok ? 'text-ok' : 'text-danger'}`}>{msg?.text}</p>
       <Field label="Día de cierre" hint="Vale para Hábitos y Finanzas. Cambia los periodos sin cerrar; los meses cerrados se quedan como están.">
         <select className={selectCls} value={String(closingDay)} onChange={(e) => changeDay(e.target.value)}>
           <option value={LAST}>Último día del mes</option>
@@ -391,10 +391,10 @@ export default function StatsView({ stats: api, onAsk }) {
           <h1 className="page-title mt-1">{cap(monthName(period.month))}</h1>
           <p className="mt-1 text-sm muted">{spanText(period)}</p>
         </div>
-        <PillGroup index={scope === 'habits' ? 0 : 1} pillClassName="rounded-md bg-stone-200 dark:bg-ink-700" role="radiogroup" aria-label="Estadísticas de" className="flex rounded-lg border border-stone-200 p-0.5 text-sm dark:border-ink-700">
+        <PillGroup index={scope === 'habits' ? 0 : 1} pillClassName="rounded-md pill-on" role="radiogroup" aria-label="Estadísticas de" className="flex rounded-lg border border-slate-200 p-0.5 text-sm dark:border-ink-700">
           {tabs.map(([k, l, due]) => (
-            <button key={k} type="button" role="radio" aria-checked={scope === k} onClick={() => setScope(k)} className={`relative rounded-md px-3 py-1.5 ${scope === k ? 'font-medium' : 'muted'}`}>
-              {l}{due && <><span aria-hidden="true" className="ml-1.5 inline-block h-1.5 w-1.5 rounded-full bg-amber-500 align-middle" /><span className="sr-only">, falta cerrar {monthName(due.month)}</span></>}
+            <button key={k} type="button" role="radio" aria-checked={scope === k} onClick={() => setScope(k)} className={`relative rounded-md px-3 py-1.5 ${scope === k ? 'font-medium text-accent' : 'muted'}`}>
+              {l}{due && <><span aria-hidden="true" className="ml-1.5 inline-block h-1.5 w-1.5 rounded-full bg-warn align-middle" /><span className="sr-only">, falta cerrar {monthName(due.month)}</span></>}
             </button>
           ))}
         </PillGroup>

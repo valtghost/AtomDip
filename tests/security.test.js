@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import { buildCsp, cspPlugin } from '../csp.js'
 import { buildDoc, checkedRow, emptyDoc } from '../src/lib/cloud/document.js'
-import { colorOf, COLORS } from '../src/lib/habits.js'
+import { colorOf, DEFAULT_COLOR } from '../src/lib/habits.js'
 
 const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8')
 
@@ -46,5 +46,5 @@ test('nada fuera de la lista blanca llega a la nube, aunque falle un paso anteri
 })
 
 test('un color desconocido (o un nombre de propiedad de Object) usa el de por defecto', () => {
-  for (const c of ['constructor', '__proto__', 'red;x', undefined]) assert.equal(colorOf(c), COLORS.emerald)
+  for (const c of ['constructor', '__proto__', 'red;x', undefined]) assert.equal(colorOf(c), colorOf(DEFAULT_COLOR))
 })

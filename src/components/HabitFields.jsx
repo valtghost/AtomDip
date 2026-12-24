@@ -1,5 +1,5 @@
 // Campos comunes de los modales de hábito y de carpeta.
-import { COLORS } from '../lib/habits.js'
+import { COLOR_LABELS, COLORS, colorOf } from '../lib/habits.js'
 import { DAY_LABELS, DAY_NAMES, isValidKey, toKey } from '../lib/dates.js'
 import { DEFAULT_LIMIT } from '../lib/quit.js'
 import PillGroup from './SlidingPill.jsx'
@@ -15,8 +15,8 @@ export function KindField({ value, onChange, options = KINDS.map(([k]) => k) }) 
   return (
     <div className="space-y-2">
       <span className="text-xs muted">¿Qué quieres hacer?</span>
-      <PillGroup index={list.findIndex(([k]) => k === value)} pillClassName="rounded-md bg-stone-200 dark:bg-ink-700" className="flex rounded-lg border border-stone-200 p-0.5 text-sm dark:border-ink-700" role="radiogroup" aria-label="Tipo de hábito">
-        {list.map(([k, l]) => <button type="button" role="radio" aria-checked={value === k} key={k} onClick={() => onChange(k)} className={`relative flex-1 whitespace-nowrap rounded-md px-1.5 py-1.5 sm:px-3 ${value === k ? 'font-medium' : 'muted'}`}>{l}</button>)}
+      <PillGroup index={list.findIndex(([k]) => k === value)} pillClassName="rounded-md pill-on" className="flex rounded-lg border border-slate-200 p-0.5 text-sm dark:border-ink-700" role="radiogroup" aria-label="Tipo de hábito">
+        {list.map(([k, l]) => <button type="button" role="radio" aria-checked={value === k} key={k} onClick={() => onChange(k)} className={`relative flex-1 whitespace-nowrap rounded-md px-1.5 py-1.5 sm:px-3 ${value === k ? 'font-medium text-accent' : 'muted'}`}>{l}</button>)}
       </PillGroup>
       {KIND_HINT[value] && <p className="text-xs muted">{KIND_HINT[value]}</p>}
     </div>
@@ -41,7 +41,7 @@ export function LimitField({ limit, max, onChange, editing }) {
 }
 
 const FREQS = [['daily', 'Diario'], ['weekly', 'Días específicos'], ['once', 'Un solo día']]
-export const fieldInput = 'w-full rounded-lg border border-stone-300 bg-transparent px-3 py-2 text-sm placeholder:text-stone-400 dark:border-ink-600'
+export const fieldInput = 'w-full rounded-lg border border-slate-300 bg-transparent px-3 py-2 text-sm placeholder:text-slate-500 dark:placeholder:text-slate-400 dark:border-ink-600'
 
 // La frecuencia en edición conserva días y fecha al cambiar de tipo.
 export const draftFreq = (freq) => ({ type: freq?.type || 'daily', days: freq?.days || [], date: freq?.date || toKey(new Date()) })
@@ -56,11 +56,11 @@ export function ColorField({ value, onChange }) {
   return (
     <div className="space-y-1.5">
       <span className="text-xs muted">Color</span>
-      <div className="flex flex-wrap gap-2">
-        {Object.entries(COLORS).map(([k, c]) => (
-          <button type="button" key={k} onClick={() => onChange(k)} aria-label={k} aria-pressed={value === k}
-            className={`h-7 w-7 rounded-full ring-offset-2 ring-offset-white dark:ring-offset-ink-900 ${value === k ? 'ring-2 ring-stone-500 dark:ring-stone-300' : ''}`}
-            style={{ backgroundColor: c }} />
+      <div className="flex flex-wrap gap-1.5 sm:gap-2">
+        {Object.keys(COLORS).map((k) => (
+          <button type="button" key={k} onClick={() => onChange(k)} aria-label={COLOR_LABELS[k]} title={COLOR_LABELS[k]} aria-pressed={value === k}
+            className={`h-7 w-7 rounded-full ring-offset-2 ring-offset-white dark:ring-offset-ink-900 ${value === k ? 'ring-2 ring-slate-700 dark:ring-frost' : ''}`}
+            style={{ backgroundColor: colorOf(k), ...(value === k ? { '--tw-shadow': `0 0 12px 3px ${colorOf(k, 0.45)}` } : {}) }} />
         ))}
       </div>
     </div>
@@ -74,9 +74,9 @@ export function FreqField({ value, onChange }) {
     <div className="space-y-2">
       <span className="text-xs muted">Frecuencia</span>
       {/* pastilla deslizante (SlidingPill) */}
-      <PillGroup index={FREQS.findIndex(([k]) => k === type)} pillClassName="rounded-md bg-stone-200 dark:bg-ink-700" className="flex rounded-lg border border-stone-200 p-0.5 text-sm dark:border-ink-700">
+      <PillGroup index={FREQS.findIndex(([k]) => k === type)} pillClassName="rounded-md pill-on" className="flex rounded-lg border border-slate-200 p-0.5 text-sm dark:border-ink-700">
         {FREQS.map(([k, l]) => (
-          <button type="button" key={k} onClick={() => onChange({ ...value, type: k })} className={`relative flex-1 whitespace-nowrap rounded-md px-1.5 py-1.5 sm:px-3 ${type === k ? 'font-medium' : 'muted'}`}>{l}</button>
+          <button type="button" key={k} onClick={() => onChange({ ...value, type: k })} className={`relative flex-1 whitespace-nowrap rounded-md px-1.5 py-1.5 sm:px-3 ${type === k ? 'font-medium text-accent' : 'muted'}`}>{l}</button>
         ))}
       </PillGroup>
       {type === 'once' && (
@@ -89,7 +89,7 @@ export function FreqField({ value, onChange }) {
         <div className="flex justify-between gap-1.5 pt-1">
           {DAY_LABELS.map((l, i) => (
             <button type="button" key={i} title={DAY_NAMES[i]} aria-pressed={days.includes(i)} onClick={() => toggleDay(i)}
-              className={`h-10 flex-1 rounded-lg border text-sm font-medium ${days.includes(i) ? 'border-emerald-500 bg-emerald-500 text-ink-950' : 'border-stone-300 muted hover:border-stone-400 dark:border-ink-600'}`}>
+              className={`h-10 flex-1 rounded-lg border text-sm font-medium ${days.includes(i) ? 'border-accent bg-accent text-on-accent' : 'border-slate-300 muted hover:border-slate-400 dark:border-ink-600'}`}>
               {l}
             </button>
           ))}

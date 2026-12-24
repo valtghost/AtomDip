@@ -5,7 +5,8 @@ import { CLEAN_NOTE, MAX_SLIPS, slipWord } from '../lib/quit.js'
 import { LOCK_TEXT } from '../lib/timeline.js'
 
 const days = (n) => `${n} ${n === 1 ? 'día' : 'días'}`
-const btn = 'inline-flex items-center gap-1.5 rounded-lg border border-stone-300 px-3 py-2 text-sm hover:bg-stone-100 dark:border-ink-600 dark:hover:bg-ink-800'
+const btn = 'inline-flex items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-2 text-sm hover:bg-slate-100 dark:border-ink-600 dark:hover:bg-ink-800'
+const slipBtn = 'inline-flex items-center rounded-lg border border-danger/60 bg-danger/5 px-3 py-2 text-sm font-medium text-danger hover:bg-danger/10'
 
 // Hábitos a dejar o moderar de un día. No llevan casilla a propósito: aquí se anota lo que NO se quería hacer,
 // con su nombre, para que nadie lo pulse creyendo que cumple. Solo hoy se anota o se deshace.
@@ -40,7 +41,7 @@ function Row({ h, n, row, open, future, onSlip }) {
       {open && (
         <div className="flex flex-wrap items-center gap-2">
           {strict && n > 0 ? <span className="py-2 text-sm">Recaída anotada hoy. Mañana empieza otro día limpio.</span> : (
-            <button type="button" className={btn} disabled={n >= MAX_SLIPS} onClick={() => onSlip(1)} aria-label={`${strict ? 'Registrar recaída' : 'Registrar una ocurrencia'}: ${h.name}`}>{strict ? 'Registrar recaída' : 'Registrar una'}</button>
+            <button type="button" className={strict ? slipBtn : btn} disabled={n >= MAX_SLIPS} onClick={() => onSlip(1)} aria-label={`${strict ? 'Registrar recaída' : 'Registrar una ocurrencia'}: ${h.name}`}>{strict ? 'Registrar recaída' : 'Registrar una'}</button>
           )}
           {!strict && n > 0 && <span className="text-sm tabular-nums" role="status">Hoy: {n}</span>}
           {n > 0 && <button type="button" className={`${btn} border-transparent dark:border-transparent`} onClick={() => onSlip(-1)} aria-label={`Deshacer: ${h.name}`}><Undo2 size={14} aria-hidden="true" />Deshacer</button>}
@@ -54,7 +55,7 @@ function Status({ row: r }) {
   const clean = r.streak ? `${days(r.streak)} sin registro` : r.today || r.best ? 'Empiezas de nuevo hoy' : 'Primer día'
   return (
     <p className="text-xs tabular-nums muted">
-      {r.kind === 'quit_limit' && <><span className={r.over ? 'font-medium text-amber-700 dark:text-amber-400' : ''}>{r.used} de {r.limit} este ciclo{r.over ? ` · ${r.over} por encima` : ''}</span> · </>}
+      {r.kind === 'quit_limit' && <><span className={r.over ? 'font-medium text-danger' : ''}>{r.used} de {r.limit} este ciclo{r.over ? ` · ${r.over} por encima` : ''}</span> · </>}
       {clean}{r.best > r.streak && ` · mejor racha: ${days(r.best)}`}
     </p>
   )

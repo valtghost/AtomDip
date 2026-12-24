@@ -3,6 +3,73 @@
 @tailwind utilities;
 
 /* ==========================================================================
+   Paleta. Ajusta los colores aquí (canales RGB sueltos, para poder darles opacidad).
+   :root = tema claro (acentos oscurecidos: el neón no se lee sobre blanco) · .dark = tema oscuro.
+   accent: acción, pestaña activa, progreso · ok: hecho y positivo · danger: recaída, exceso, borrar
+   warn: avisos y gastos del calendario · info: sincronizando · dipas: asistente
+   --hue-*: los 8 colores de hábitos y carpetas (claves de lib/habits.js); -text: legible en pequeño.
+   ========================================================================== */
+:root {
+  --ink-950: 7 9 15;        /* #07090F fondo */
+  --ink-900: 15 20 32;      /* #0F1420 superficies */
+  --ink-800: 22 29 45;      /* #161D2D relieve, al pasar el cursor */
+  --ink-700: 35 44 64;      /* #232C40 bordes y carriles */
+  --ink-600: 53 65 90;      /* #35415A bordes de campos */
+  --frost: 240 244 255;     /* #F0F4FF texto principal */
+
+  --accent: 12 107 133;     /* #0C6B85 */
+  --accent-hover: 14 85 107;
+  --on-accent: 255 255 255;
+  --ok: 4 108 78;           /* #046C4E */
+  --on-ok: 255 255 255;
+  --danger: 190 18 60;      /* #BE123C */
+  --danger-hover: 159 18 57;
+  --on-danger: 255 255 255;
+  --warn: 133 88 0;         /* #855800 */
+  --info: 29 78 216;        /* #1D4ED8 */
+  --dipas: 126 34 206;      /* #7E22CE */
+  --dipas-text: 126 34 206;
+  --glow: 0 0 #0000;
+  --glow-strong: 0 0 #0000;
+  --glow-danger: 0 0 #0000;
+
+  --hue-teal: 12 107 133;    --hue-teal-text: var(--hue-teal);
+  --hue-emerald: 4 108 78;   --hue-emerald-text: var(--hue-emerald);
+  --hue-violet: 126 34 206;  --hue-violet-text: var(--hue-violet);
+  --hue-rose: 190 18 60;     --hue-rose-text: var(--hue-rose);
+  --hue-amber: 133 88 0;     --hue-amber-text: var(--hue-amber);
+  --hue-orange: 175 54 10;   --hue-orange-text: var(--hue-orange);
+  --hue-sky: 29 78 216;      --hue-sky-text: var(--hue-sky);
+  --hue-slate: 71 85 105;    --hue-slate-text: var(--hue-slate);
+}
+.dark {
+  --accent: 0 240 255;      /* #00F0FF cian eléctrico */
+  --accent-hover: 92 246 255;
+  --on-accent: 7 9 15;
+  --ok: 0 255 200;          /* #00FFC8 menta neón */
+  --on-ok: 7 9 15;
+  --danger: 255 46 99;      /* #FF2E63 magenta coral */
+  --danger-hover: 255 92 133;
+  --on-danger: 7 9 15;
+  --warn: 255 184 0;        /* #FFB800 ámbar neón */
+  --info: 58 134 255;       /* #3A86FF azul láser */
+  --dipas: 157 78 221;      /* #9D4EDD violeta neón */
+  --dipas-text: 192 140 245; /* #C08CF5: el violeta puro no llega a 4,5:1 como texto */
+  --glow: 0 0 10px rgb(var(--accent) / .16);
+  --glow-strong: 0 0 16px rgb(var(--accent) / .32);
+  --glow-danger: 0 0 16px rgb(var(--danger) / .3);
+
+  --hue-teal: 0 240 255;
+  --hue-emerald: 0 255 200;
+  --hue-violet: 157 78 221;  --hue-violet-text: 192 140 245;
+  --hue-rose: 255 46 99;     --hue-rose-text: 255 92 133;
+  --hue-amber: 255 184 0;
+  --hue-orange: 255 107 0;
+  --hue-sky: 58 134 255;     --hue-sky-text: 107 164 255;
+  --hue-slate: 148 163 184;
+}
+
+/* ==========================================================================
    Escala de la interfaz en PC (solo desde lg = 1024 px). Ajusta todo aquí.
    Tailwind mide en rem, así que basta con cambiar el font-size de <html>: todo (textos,
    espacios, columnas, ancho máximo del contenedor, modales) crece con el ancho de la ventana.
@@ -32,21 +99,34 @@
 }
 
 @layer base {
-  html { -webkit-tap-highlight-color: transparent; }
-  body { @apply bg-stone-50 text-stone-800 antialiased dark:bg-ink-950 dark:text-stone-200 transition-colors duration-300; font-family: Inter, ui-sans-serif, system-ui, sans-serif; }
+  html { -webkit-tap-highlight-color: transparent; color-scheme: light; }
+  html.dark { color-scheme: dark; scrollbar-color: rgb(var(--ink-600)) transparent; }
+  ::selection { background: rgb(var(--accent) / .28); }
+  body { @apply bg-slate-50 text-slate-800 antialiased dark:bg-ink-950 dark:text-frost transition-colors duration-300; font-family: Inter, ui-sans-serif, system-ui, sans-serif; }
   button { @apply transition-all duration-200; }
-  button:focus-visible, input:focus-visible { @apply outline-none ring-2 ring-emerald-500/60; }
+  button:focus-visible, input:focus-visible { @apply outline-none ring-2 ring-accent/60; }
 }
 @layer components {
-  .card { @apply rounded-2xl border border-stone-200/80 bg-white dark:border-ink-700/70 dark:bg-ink-900; }
+  .card { @apply rounded-2xl border border-slate-200/80 bg-white dark:border-ink-700/70 dark:bg-ink-900; }
   /* lista en un solo recuadro: filas separadas por una línea fina, no una tarjeta por fila */
-  .rows { @apply card divide-y divide-stone-200/70 dark:divide-ink-700/60; }
-  .muted { @apply text-stone-600 dark:text-stone-400; }
+  .rows { @apply card divide-y divide-slate-200/70 dark:divide-ink-700/60; }
+  .muted { @apply text-slate-600 dark:text-slate-400; }
   /* jerarquía: título de pestaña, título de sección, estado vacío */
   .page-title { @apply text-2xl font-semibold tracking-tight sm:text-3xl; }
   .section-title { @apply text-base font-medium; }
   .empty { @apply card px-6 py-8 text-center text-sm leading-relaxed muted; text-wrap: balance; }
-  .icon-btn { @apply inline-flex h-9 w-9 items-center justify-center rounded-lg text-stone-500 hover:bg-stone-100 hover:text-stone-900 dark:text-stone-400 dark:hover:bg-ink-700 dark:hover:text-stone-100; }
+  /* botones llenos: texto oscuro sobre el neón; el anillo de foco va separado para verse sobre el propio color */
+  .btn-primary { @apply bg-accent text-on-accent shadow-glow; }
+  .btn-primary:enabled:hover { @apply bg-accent-hover shadow-glow-strong; }
+  .btn-danger { @apply bg-danger text-on-danger; }
+  .btn-danger:enabled:hover { @apply bg-danger-hover shadow-glow-danger; }
+  .btn-primary:focus-visible, .btn-danger:focus-visible, .dipas-fab:focus-visible { @apply ring-2 ring-slate-800 ring-offset-2 ring-offset-white dark:ring-frost dark:ring-offset-ink-950; }
+  /* fondo de la pestaña o segmento activo (SlidingPill); el texto activo va en text-accent */
+  .pill-on { @apply bg-accent/10 ring-1 ring-inset ring-accent/40; }
+  /* botón flotante de Dipas: mismo degradado en ambos temas, con texto oscuro */
+  .dipas-fab { color: #07090F; background: linear-gradient(100deg, #9D4EDD, #00F0FF); box-shadow: var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000), 0 4px 14px rgb(0 0 0 / .3); }
+  .dark .dipas-fab:hover { @apply shadow-glow-strong; }
+  .icon-btn { @apply inline-flex h-9 w-9 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-ink-700 dark:hover:text-frost; }
 }
 @keyframes fadeUp { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 /* fill "backwards" (antes "both"): se ve igual, pero al terminar suelta opacity/transform
@@ -145,13 +225,13 @@
 }
 
 /* --- Finanzas: fila abierta desde el Calendario (FinanceView.jsx) --------- */
-@keyframes financeFocus { 0%, 60% { box-shadow: 0 0 0 2px rgb(16 185 129 / .6); } 100% { box-shadow: 0 0 0 2px transparent; } }
+@keyframes financeFocus { 0%, 60% { box-shadow: 0 0 0 2px rgb(var(--accent) / .6); } 100% { box-shadow: 0 0 0 2px transparent; } }
 .finance-focus > :first-child { border-radius: 1rem; animation: financeFocus 2.2s var(--ease); }
 
 /* --- hold-to-delete: botón de papelera (HoldToDeleteButton.jsx) ---------- */
 /* Variante "icon": la papelera conserva su tamaño; al pulsar, una píldora superpuesta
    (absoluta, sin mover nada) se despliega hacia la izquierda con clip-path y un relleno
-   rojo claro avanza de izquierda a derecha (scaleX). Al completar: rojo + «Eliminado». */
+   magenta tenue avanza de izquierda a derecha (scaleX). Al completar: magenta + «Eliminado». */
 .hold-btn {
   position: relative;
   -webkit-touch-callout: none;   /* sin menú contextual / lupa en long-press táctil */
@@ -190,7 +270,7 @@
 .hold-face-done { opacity: 0; }
 .hold-btn[data-hold="done"] .hold-face-hold { opacity: 0; }
 .hold-btn[data-hold="done"] .hold-face-done { opacity: 1; }
-/* Capas de color (solo opacity/transform): fondo, relleno rojo claro y fondo rojo final. */
+/* Capas de color (solo opacity/transform): fondo, relleno magenta tenue y fondo magenta final. */
 .hold-layers { position: relative; overflow: hidden; border-radius: inherit; }
 .hold-layers > span { position: absolute; inset: 0; border-radius: inherit; }
 .hold-fill {

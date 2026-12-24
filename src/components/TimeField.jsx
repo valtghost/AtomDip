@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Clock, X } from 'lucide-react'
 import { useFmtTime } from '../lib/useTime.js'
 
-const input = 'rounded-lg border border-stone-300 bg-transparent px-2.5 py-1.5 text-sm tabular-nums dark:border-ink-600 dark:[color-scheme:dark]'
+const input = 'rounded-lg border border-slate-300 bg-transparent px-2.5 py-1.5 text-sm tabular-nums dark:border-ink-600 dark:[color-scheme:dark]'
 
 // Hora opcional con el selector del dispositivo (que muestra 12 o 24 h según el sistema, no según Ajustes).
 export default function TimeField({ value, onChange, label = 'Hora', autoFocus, onBlur, className = '' }) {
@@ -27,7 +27,7 @@ export function TimeChip({ value, assumed, label, onChange }) {
   if (open) return <TimeField autoFocus value={value} label={label} onChange={onChange} onBlur={() => setOpen(false)} />
   return (
     <button type="button" onClick={() => setOpen(true)} aria-label={`${label}: ${value ? show(value) : 'sin hora'}${assumed ? ', supuesta' : ''}. Cambiar`} title="Cambiar la hora"
-      className={`inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-xs font-medium tabular-nums ${assumed ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300' : 'bg-stone-200/70 hover:bg-stone-200 dark:bg-ink-700 dark:hover:bg-ink-600'}`}>
+      className={`inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-xs font-medium tabular-nums ${assumed ? 'bg-warn/15 text-warn' : 'bg-slate-200/70 hover:bg-slate-200 dark:bg-ink-700 dark:hover:bg-ink-600'}`}>
       <Clock size={12} aria-hidden="true" />{value ? show(value) : 'Sin hora'}{assumed && ' ?'}
     </button>
   )

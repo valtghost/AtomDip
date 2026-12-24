@@ -135,16 +135,16 @@ export default function HoldToDeleteButton({
 
   const layers = (
     <span className="hold-layers" aria-hidden="true">
-      {variant === 'icon' && <span className="bg-white ring-1 ring-inset ring-rose-500/25 dark:bg-ink-900" />}
-      <span className="hold-fill bg-rose-500/20" />
-      <span className="hold-done-bg bg-rose-500" />
+      {variant === 'icon' && <span className="bg-white ring-1 ring-inset ring-danger/25 dark:bg-ink-900" />}
+      <span className="hold-fill bg-danger/20" />
+      <span className="hold-done-bg bg-danger" />
     </span>
   )
   const status = (
     <span className="sr-only" role="status" aria-live="polite">{phase === 'done' ? 'Eliminado' : tip ? hint : ''}</span>
   )
   const tipEl = (
-    <span className="hold-tip rounded-lg border border-stone-200 bg-white px-2 py-1 text-xs text-stone-700 shadow-lg dark:border-ink-700 dark:bg-ink-900 dark:text-stone-200" aria-hidden="true">{hint}</span>
+    <span className="hold-tip rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs text-slate-700 shadow-lg dark:border-ink-700 dark:bg-ink-900 dark:text-frost" aria-hidden="true">{hint}</span>
   )
 
   if (variant === 'label') {
@@ -154,7 +154,7 @@ export default function HoldToDeleteButton({
           className={`hold-btn hold-btn-label ${className}`} {...handlers}>
           {layers}
           <span className="hold-face-std">{children}</span>
-          <span className="hold-face-done text-white" aria-hidden="true"><Trash2 size={iconSize} />Eliminado</span>
+          <span className="hold-face-done text-on-danger" aria-hidden="true"><Trash2 size={iconSize} />Eliminado</span>
           {tipEl}
         </button>
         {status}
@@ -169,8 +169,8 @@ export default function HoldToDeleteButton({
         <Trash2 size={iconSize} />
         <span className="hold-pill" aria-hidden="true">
           {layers}
-          <span className="hold-face hold-face-hold text-rose-600 dark:text-rose-400">Mantén pulsado<span className="hold-face-icon"><Trash2 size={iconSize} /></span></span>
-          <span className="hold-face hold-face-done text-white">Eliminado<span className="hold-face-icon"><Trash2 size={iconSize} /></span></span>
+          <span className="hold-face hold-face-hold text-slate-900 dark:text-frost">Mantén pulsado<span className="hold-face-icon"><Trash2 size={iconSize} /></span></span>
+          <span className="hold-face hold-face-done text-on-danger">Eliminado<span className="hold-face-icon"><Trash2 size={iconSize} /></span></span>
         </span>
         {tipEl}
       </button>

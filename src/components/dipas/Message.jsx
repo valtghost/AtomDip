@@ -1,9 +1,9 @@
 import { AlertCircle, Globe, Info, RotateCcw } from 'lucide-react'
 import { hostOf, safeUrl } from '../../lib/dipas/providers/stream.js'
 
-const link = 'text-emerald-600 underline-offset-2 hover:underline dark:text-emerald-400'
+const link = 'text-accent underline-offset-2 hover:underline'
 // Indicador sutil al final del texto mientras llega por streaming.
-const Cursor = () => <span aria-hidden="true" className="ml-0.5 inline-block h-[1em] w-[2px] translate-y-[2px] animate-pulse bg-emerald-500" />
+const Cursor = () => <span aria-hidden="true" className="ml-0.5 inline-block h-[1em] w-[2px] translate-y-[2px] animate-pulse bg-dipas-text" />
 
 // Markdown mínimo y seguro, propio: solo párrafos, **negritas** y listas ("- ", "* ", "1. ").
 // Todo se renderiza como elementos de React (texto escapado); nunca dangerouslySetInnerHTML.
@@ -53,7 +53,7 @@ function Sources({ sources }) {
   const list = (sources || []).map((s) => ({ ...s, url: safeUrl(s.url) })).filter((s) => s.url)
   if (!list.length) return null
   return (
-    <div className="mt-2 border-t border-stone-200 pt-2 dark:border-ink-700">
+    <div className="mt-2 border-t border-slate-200 pt-2 dark:border-ink-700">
       <p className="text-xs muted">Fuentes</p>
       <ol className="mt-1 list-decimal space-y-0.5 pl-5 text-xs">
         {list.map((s) => {
@@ -77,7 +77,7 @@ function SearchSuggestions({ html }) {
   return (
     <iframe title="Sugerencias de Google Search" sandbox="allow-popups allow-popups-to-escape-sandbox" referrerPolicy="no-referrer"
       srcDoc={`<!doctype html><meta charset="utf-8"><meta name="color-scheme" content="dark light"><base target="_blank"><style>html,body{margin:0;background:transparent}</style>${html}`}
-      className="mt-2 block h-12 w-full rounded-lg border-0" />
+      className="mt-2 block h-12 w-full rounded-lg border-0" style={{ colorScheme: 'dark light' }} />
   )
 }
 
@@ -85,7 +85,7 @@ export default function Message({ msg, onRetryLocal }) {
   if (msg.role === 'user') {
     return (
       <div className="flex justify-end">
-        <div className="max-w-[85%] whitespace-pre-wrap break-words rounded-2xl rounded-br-md bg-emerald-500/15 px-3.5 py-2 text-sm text-stone-900 dark:text-stone-100">
+        <div className="max-w-[85%] whitespace-pre-wrap break-words rounded-2xl rounded-br-md bg-accent/10 px-3.5 py-2 text-sm text-slate-900 dark:text-frost">
           {msg.web && <span className="mb-0.5 flex items-center gap-1 text-xs muted"><Globe size={12} aria-hidden="true" />Búsqueda web</span>}
           {msg.text}
           {msg.truncated && <span className="mt-1 block text-xs muted">Mensaje recortado por longitud.</span>}
@@ -97,13 +97,13 @@ export default function Message({ msg, onRetryLocal }) {
     const err = msg.tone === 'error'
     const Icon = err ? AlertCircle : Info
     return (
-      <div role={err ? 'alert' : undefined} className={`flex items-start gap-2 rounded-xl px-3 py-2 text-sm ${err ? 'border border-rose-500/30 bg-rose-500/10 text-rose-700 dark:text-rose-300' : 'muted'}`}>
+      <div role={err ? 'alert' : undefined} className={`flex items-start gap-2 rounded-xl px-3 py-2 text-sm ${err ? 'border border-danger/30 bg-danger/10 text-danger' : 'muted'}`}>
         <Icon size={16} className="mt-0.5 shrink-0" />
         <span className="min-w-0 flex-1">
           {msg.text}
           {msg.retryOf && !msg.retryUsed && onRetryLocal && (
             <button type="button" onClick={() => onRetryLocal(msg.id)}
-              className="mt-2 flex items-center gap-1.5 rounded-lg border border-rose-500/40 px-2.5 py-1 text-xs font-medium hover:bg-rose-500/10">
+              className="mt-2 flex items-center gap-1.5 rounded-lg border border-danger/40 px-2.5 py-1 text-xs font-medium hover:bg-danger/10">
               <RotateCcw size={13} />Reintentar en modo local
             </button>
           )}

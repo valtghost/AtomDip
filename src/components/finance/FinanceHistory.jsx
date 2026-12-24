@@ -124,8 +124,8 @@ export default function FinanceHistory({ finance, period, today, onEdit, onDelet
         )}
 
         <div className="flex items-center gap-3 lg:col-span-4">
-        {canMore && <button type="button" aria-expanded={more} onClick={() => setMore(!more)} className="inline-flex min-h-9 items-center gap-1.5 text-xs muted hover:text-stone-900 dark:hover:text-stone-100"><SlidersHorizontal size={14} aria-hidden="true" />{more ? 'Menos filtros' : 'Bloque y etiqueta'}{active > 0 && ` (${active})`}</button>}
-        {hasFilters && <button type="button" onClick={reset} className="min-h-9 text-xs muted hover:text-stone-900 dark:hover:text-stone-100">Limpiar filtros</button>}
+        {canMore && <button type="button" aria-expanded={more} onClick={() => setMore(!more)} className="inline-flex min-h-9 items-center gap-1.5 text-xs muted hover:text-slate-900 dark:hover:text-frost"><SlidersHorizontal size={14} aria-hidden="true" />{more ? 'Menos filtros' : 'Bloque y etiqueta'}{active > 0 && ` (${active})`}</button>}
+        {hasFilters && <button type="button" onClick={reset} className="min-h-9 text-xs muted hover:text-slate-900 dark:hover:text-frost">Limpiar filtros</button>}
         </div>
       </div>
 
@@ -140,7 +140,7 @@ export default function FinanceHistory({ finance, period, today, onEdit, onDelet
             </div>
             <div>
               <p className="text-xs muted">Ingresos</p>
-              <p className="mt-0.5 text-lg font-semibold tabular-nums text-emerald-600 dark:text-emerald-400">{money(earned)}</p>
+              <p className="mt-0.5 text-lg font-semibold tabular-nums text-ok">{money(earned)}</p>
             </div>
           </div>
 

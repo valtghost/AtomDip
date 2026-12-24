@@ -12,13 +12,13 @@ export default function DipasLauncher({ ref, onOpen, hidden, attention }) {
       onClick={onOpen}
       aria-label="Abrir Dipas, asistente"
       aria-haspopup="dialog"
-      className={`fixed right-4 z-30 flex items-center gap-1.5 rounded-full border border-stone-200 bg-white/90 p-3 text-sm font-medium shadow-lg backdrop-blur hover:border-emerald-500/50 hover:text-stone-900 dark:border-ink-700 dark:bg-ink-900/90 dark:hover:text-stone-100 sm:bottom-6 sm:right-6 sm:px-4 sm:py-2.5 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] ${hidden ? 'pointer-events-none opacity-0' : ''}`}
+      className={`fixed right-4 z-30 flex items-center gap-1.5 rounded-full dipas-fab p-3 text-sm font-semibold sm:bottom-6 sm:right-6 sm:px-4 sm:py-2.5 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] ${hidden ? 'pointer-events-none opacity-0' : ''}`}
       tabIndex={hidden ? -1 : undefined}
       aria-hidden={hidden || undefined}
     >
-      <Sparkles size={18} className="text-emerald-500" />
+      <Sparkles size={18} />
       <span className="hidden sm:inline">Dipas</span>
-      {attention && <span className="absolute right-1 top-1 h-2.5 w-2.5 rounded-full bg-emerald-500 ring-2 ring-white dark:ring-ink-900" />}
+      {attention && <span className="absolute right-1 top-1 h-2.5 w-2.5 rounded-full bg-warn ring-2 ring-white dark:ring-ink-950" />}
     </button>
   )
 }

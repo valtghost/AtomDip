@@ -11,7 +11,7 @@ const signed = (x, currency, short) => `${x.kind === 'income' ? '+' : '−'}${fo
 function Mark({ item, className = 'h-2 w-2' }) {
   const income = item.kind === 'income'
   return (
-    <svg viewBox="0 0 10 10" aria-hidden="true" className={`shrink-0 ${income ? 'text-emerald-500' : 'text-amber-600 dark:text-amber-400'} ${className}`}
+    <svg viewBox="0 0 10 10" aria-hidden="true" className={`shrink-0 ${income ? 'text-ok' : 'text-warn'} ${className}`}
       fill={item.scheduled ? 'none' : 'currentColor'} stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round">
       <path d={income ? 'M5 1.5 9 8.5H1Z' : 'M5 8.5 1 1.5H9Z'} />
     </svg>
@@ -36,7 +36,7 @@ export function FinanceLines({ items, max = Infinity, maxLg = max, amounts = fal
   return (
     <span aria-hidden="true" className={`w-full flex-col ${amounts ? 'gap-1' : 'gap-0.5'} ${className}`}>
       {items.slice(0, Math.max(max, maxLg)).map((x, i) => (
-        <span key={x.key} className={`w-full items-start gap-1 px-0.5 text-left text-[10px] leading-tight text-stone-600 dark:text-stone-300 sm:text-[11px] lg:text-[.6875rem] ${i >= max ? 'hidden lg:flex' : 'flex'}`}>
+        <span key={x.key} className={`w-full items-start gap-1 px-0.5 text-left text-[10px] leading-tight text-slate-600 dark:text-slate-300 sm:text-[11px] lg:text-[.6875rem] ${i >= max ? 'hidden lg:flex' : 'flex'}`}>
           <Mark item={x} className="mt-[.2em] h-[.7em] w-[.7em]" />
           <span className="min-w-0 flex-1">
             <span className="block truncate">{x.name}</span>
@@ -62,13 +62,13 @@ export function FinanceDayList({ items, currency, onOpen }) {
         {items.map((x, i) => (
           <li key={x.key} className="fade-up" style={{ animationDelay: `${Math.min(i, 10) * 30}ms` }}>
             <button type="button" onClick={() => onOpen(x)} title="Ver en Finanzas"
-              className="card flex w-full items-center gap-3 py-2.5 pl-4 pr-2.5 text-left hover:border-stone-300 dark:hover:border-ink-600">
+              className="card flex w-full items-center gap-3 py-2.5 pl-4 pr-2.5 text-left hover:border-slate-300 dark:hover:border-ink-600">
               <Mark item={x} className="h-3 w-3" />
               <span className="min-w-0 flex-1">
                 <span className="block break-words text-sm font-medium">{x.name}</span>
                 <span className="block text-xs muted">{typeLabel(x)} · {x.scheduled ? 'Programado' : 'Registrado'}</span>
               </span>
-              <span className={`shrink-0 text-sm font-medium tabular-nums ${x.kind === 'income' ? 'text-emerald-600 dark:text-emerald-400' : ''}`}>{signed(x, currency)}</span>
+              <span className={`shrink-0 text-sm font-medium tabular-nums ${x.kind === 'income' ? 'text-ok' : ''}`}>{signed(x, currency)}</span>
               <ChevronRight size={14} className="shrink-0 muted" aria-hidden="true" />
               <span className="sr-only">Ver en Finanzas</span>
             </button>

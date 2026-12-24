@@ -2,7 +2,7 @@
 // filtros del historial y validación de datos. Todos los montos se manejan en CENTAVOS
 // (enteros) para evitar errores de coma flotante.
 import { addDays, fromKey, toKey } from './dates.js'
-import { COLORS, uid } from './habits.js'
+import { colorOf, uid } from './habits.js'
 import { cleanTag, mergeTags, tagKey } from './tags.js'
 import { DEFAULT_SPLIT, allocate, normalizeSplit, splitOf } from './budgetSplit.js'
 import { effectiveDay, incomeRule, isDay, projectedBetween, expenseRule, splitAmount } from './recurrence.js'
@@ -14,9 +14,9 @@ export const MAX_CENTS = 100_000_000_000 // 1.000 millones de unidades
 // Los porcentajes no están aquí: los elige el usuario (state.budgetSplit, ver budgetSplit.js).
 
 export const BLOCKS = [
-  { id: 'needs', label: 'Necesidades', color: COLORS.sky },
-  { id: 'wants', label: 'Gustos', color: COLORS.violet },
-  { id: 'savings', label: 'Ahorro / Inversión', color: COLORS.emerald },
+  { id: 'needs', label: 'Necesidades', color: colorOf('sky') },
+  { id: 'wants', label: 'Gustos', color: colorOf('violet') },
+  { id: 'savings', label: 'Ahorro / Inversión', color: colorOf('emerald') },
 ]
 export const BLOCK_IDS = BLOCKS.map((b) => b.id)
 export const blockOf = (id) => BLOCKS.find((b) => b.id === id) || BLOCKS[0]

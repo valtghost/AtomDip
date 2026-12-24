@@ -6,7 +6,7 @@ import Menu, { MenuChoice } from './Menu.jsx'
 import QuitList from './QuitList.jsx'
 import { FinanceDayList, FinanceLines, FinanceMarks } from './CalendarFinance.jsx'
 import { DAY_LABELS, addDays, fmtLong, fmtMonth, fmtShort, isSameDay, monthGrid, toKey, weekDays } from '../lib/dates.js'
-import { colorOf, NO_HABITS } from '../lib/habits.js'
+import { colorOf, colorText, NO_HABITS } from '../lib/habits.js'
 import { isFolder } from '../lib/folders.js'
 import { scheduledOn } from '../lib/timeline.js'
 import { quitsOn } from '../lib/quit.js'
@@ -21,8 +21,8 @@ const readFilter = () => {
   try { return normalizeFilter(localStorage.getItem(FILTER_KEY)) } catch { return 'all' }
 }
 
-const SEG_CLS = 'flex rounded-lg border border-stone-200 p-0.5 text-sm dark:border-ink-700'
-const segBtn = (on) => `relative rounded-md px-2 py-1 sm:px-3 ${on ? 'font-medium' : 'muted'}`
+const SEG_CLS = 'flex rounded-lg border border-slate-200 p-0.5 text-sm dark:border-ink-700'
+const segBtn = (on) => `relative rounded-md px-2 py-1 sm:px-3 ${on ? 'font-medium text-accent' : 'muted'}`
 
 // `finance` es el estado de Finanzas (solo lectura); `onOpenFinance(item)` lleva a la pestaña Finanzas.
 // `archive`: cómo eran los hábitos antes (los días pasados se ven como fueron). Solo se marca hoy.
@@ -83,18 +83,18 @@ export default function CalendarView({ habits, archive, slips, quitRows, onSlip,
         <h1 className="page-title lg:mr-auto">{title}</h1>
         {/* pastillas deslizantes (SlidingPill) */}
         <div className="order-last flex w-full items-center justify-between gap-2 lg:w-auto">
-          <PillGroup index={mode === 'month' ? 0 : 1} pillClassName="rounded-md bg-stone-200 dark:bg-ink-700" className={SEG_CLS}>
+          <PillGroup index={mode === 'month' ? 0 : 1} pillClassName="rounded-md pill-on" className={SEG_CLS}>
             {[['month', 'Mes'], ['week', 'Semana']].map(([k, l]) => (
               <button key={k} onClick={() => setMode(k)} className={segBtn(mode === k)}>{l}</button>
             ))}
           </PillGroup>
-          <Menu label={`Mostrar en el calendario: ${filterLabel}`} title="Qué mostrar" className="inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2.5 text-sm muted hover:bg-stone-100 dark:hover:bg-ink-700" icon={<><ListFilter size={16} aria-hidden="true" />{filterLabel}</>}>
+          <Menu label={`Mostrar en el calendario: ${filterLabel}`} title="Qué mostrar" className="inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2.5 text-sm muted hover:bg-slate-100 dark:hover:bg-ink-700" icon={<><ListFilter size={16} aria-hidden="true" />{filterLabel}</>}>
             {(close) => <MenuChoice label="Mostrar" options={CALENDAR_FILTERS} value={filter} onChange={(k) => { chooseFilter(k); close() }} />}
           </Menu>
         </div>
         <div className="flex items-center gap-1 sm:gap-2">
           <button className="icon-btn" onClick={() => move(-1)} aria-label="Anterior"><ChevronLeft size={18} /></button>
-          <button className="rounded-lg px-2.5 py-1.5 text-sm muted hover:bg-stone-100 dark:hover:bg-ink-700" onClick={goToday}>Hoy</button>
+          <button className="rounded-lg px-2.5 py-1.5 text-sm muted hover:bg-slate-100 dark:hover:bg-ink-700" onClick={goToday}>Hoy</button>
           <button className="icon-btn" onClick={() => move(1)} aria-label="Siguiente"><ChevronRight size={18} /></button>
         </div>
       </div>
@@ -118,10 +118,10 @@ export default function CalendarView({ habits, archive, slips, quitRows, onSlip,
                 data-magnet
                 onClick={() => setSelected(d)}
                 className={`flex flex-col items-center gap-1.5 rounded-xl border px-1 pb-2 pt-1.5 text-sm ${mode === 'week' ? 'min-h-[7.5rem] sm:min-h-[9rem] lg:min-h-[12rem]' : 'min-h-[3.75rem] sm:min-h-[5.5rem] lg:min-h-[7.5rem]'} ${
-                  isSel ? 'border-emerald-500/70 bg-emerald-500/5' : 'border-transparent hover:bg-stone-100 dark:hover:bg-ink-800'
+                  isSel ? 'border-accent/70 bg-accent/5' : 'border-transparent hover:bg-slate-100 dark:hover:bg-ink-800'
                 } ${outside ? 'opacity-35' : ''}`}
               >
-                <span className={`flex h-6 w-6 items-center justify-center rounded-full text-xs tabular-nums ${isToday ? 'bg-emerald-500 font-semibold text-ink-950' : ''}`}>{d.getDate()}</span>
+                <span className={`flex h-6 w-6 items-center justify-center rounded-full text-xs tabular-nums ${isToday ? 'bg-accent font-semibold text-on-accent' : ''}`}>{d.getDate()}</span>
 
                 {mode === 'month' ? (
                   <>
@@ -181,13 +181,12 @@ function Dot({ h, done }) {
 }
 
 function Chip({ h, done, time = '', count = '', className = '' }) {
-  const c = colorOf(h.color)
   return (
     <span
-      className={`block w-full truncate rounded px-1 py-0.5 text-left text-[10px] leading-tight sm:text-[11px] lg:text-[.6875rem] ${done ? 'line-through opacity-60' : ''}${className ? ` ${className}` : ''}`}
-      style={{ backgroundColor: done ? `${c}33` : `${c}1f`, color: c, borderLeft: `2px solid ${c}` }}
+      className={`block w-full truncate rounded px-1 py-0.5 text-left text-[10px] leading-tight sm:text-[11px] lg:text-[.6875rem] ${done ? 'line-through' : ''}${className ? ` ${className}` : ''}`}
+      style={{ backgroundColor: colorOf(h.color, done ? 0.05 : 0.12), color: colorText(h.color), borderLeft: `2px solid ${colorOf(h.color)}` }}
     >
-      {time && <span className="block tabular-nums opacity-80">{time}</span>}{h.name}{count && <span className="tabular-nums opacity-80"> {count}</span>}
+      {time && <span className="block tabular-nums">{time}</span>}{h.name}{count && <span className="tabular-nums"> {count}</span>}
     </span>
   )
 }

@@ -5,7 +5,7 @@
 // Cada validador devuelve { ok: true, value } o { ok: false, error } (error legible, en español,
 // que se devuelve al modelo como tool_result con is_error para que corrija o pregunte).
 import { addDays, fromKey, isValidKey, toKey, weekdayIndex, DAY_NAMES } from '../dates.js'
-import { COLORS } from '../habits.js'
+import { COLORS, DEFAULT_COLOR } from '../habits.js'
 import { BLOCKS, MAX_CENTS, parseAmount } from '../finance.js'
 import { cleanTag, MAX_TAG, tagKey } from '../tags.js'
 import { isDay } from '../recurrence.js'
@@ -182,7 +182,7 @@ export function validateHabits(input, { keep } = {}) {
     const dur = readTimer(h, `${n} ("${name}"): `)
     if (at.error || dur.error) return fail(at.error || dur.error)
     const w = readWhen({ name, note: h.goal, time: at.time, timer: dur.timer }, keep)
-    const color = COLOR_NAMES.includes(h.color) ? h.color : 'emerald'
+    const color = COLOR_NAMES.includes(h.color) ? h.color : DEFAULT_COLOR
     out.push({ name: w.name, goal: w.note, color, freq, ...extras(w) })
   }
   return ok(out)

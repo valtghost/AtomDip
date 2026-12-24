@@ -87,7 +87,7 @@ Pestaña *Finanzas*, junto a *Hoy* y *Calendario*.
 
 El *Calendario* muestra los ingresos y gastos junto a los hábitos, con el nombre que les pusiste. Es de **solo lectura** y se calcula al momento desde *Finanzas* (`src/lib/calendarFinance.js`): no se guarda nada aparte, así que editar o borrar allí cambia el calendario.
 
-- **Marcas**: ▲ verde = ingreso, ▼ ámbar = gasto. Relleno = registrado; solo contorno = programado. La forma los distingue de los hábitos (círculos y etiquetas con fondo) también sin depender del color.
+- **Marcas**: ▲ menta = ingreso, ▼ ámbar = gasto. Relleno = registrado; solo contorno = programado. La forma los distingue de los hábitos (círculos y etiquetas con fondo) también sin depender del color.
 - **Qué sale**: hoy y los días pasados, solo los movimientos registrados, con su fecha y monto reales. Después de hoy, además, las próximas fechas de los ingresos y gastos fijos **activos** (desde su fecha de inicio; día 29–31 → último día en meses cortos). Un movimiento automático que borraste no reaparece, y nada sale dos veces.
 - **Celdas**: en *Mes*, hasta 3 marcas en móvil, 1 línea en tablet y 2 en PC, con «+N»; *Semana* muestra todos los nombres y, desde tablet, el monto.
 - **Detalle del día**: secciones *Hábitos* y *Finanzas*, con monto, estado y balance del día si hay más de un movimiento. Al pulsar un movimiento se abre *Finanzas* en el periodo de esa fecha con su fila resaltada (si está programado, la del ingreso o gasto fijo).
@@ -325,6 +325,24 @@ No pasa por el proxy de Gemini (hace falta tu propia clave), sin proxys de terce
 - No se cuentan ingresos extra ni gastos variables futuros; lo pausado no cuenta. Estas suposiciones se devuelven con el resultado para que Dipas las explique.
 - Dipas lee tus porcentajes (no supone 50/30/20) pero no los cambia: se editan en Finanzas.
 
+## Colores
+
+Toda la paleta está al principio de `src/index.css` (`:root` = tema claro, `.dark` = tema oscuro) y `tailwind.config.js` le da nombre (`bg-accent`, `text-danger`…). Los componentes no llevan tonos sueltos.
+
+| Variable | Oscuro | Claro | Para qué |
+| --- | --- | --- | --- |
+| `--ink-950` / `--ink-900` / `--frost` | `#07090F` / `#0F1420` / `#F0F4FF` | — | Fondo, superficies y texto principal |
+| `--accent` | `#00F0FF` | `#0C6B85` | Acción, pestaña activa, barras de progreso, foco |
+| `--ok` | `#00FFC8` | `#046C4E` | Hecho, ingresos, positivo |
+| `--danger` | `#FF2E63` | `#BE123C` | Recaída, exceso, borrar, error |
+| `--warn` | `#FFB800` | `#855800` | Avisos y gastos del calendario |
+| `--info` | `#3A86FF` | `#1D4ED8` | Sincronizando |
+| `--dipas` | `#9D4EDD` (texto: `#C08CF5`) | `#7E22CE` | Dipas; su botón va en degradado `#9D4EDD` → `#00F0FF` |
+
+El tema claro usa variantes más oscuras porque el neón no se lee sobre blanco. `tests/theme.test.js` comprueba el contraste AA (4,5:1) en los dos temas.
+
+**Colores de hábitos y carpetas** (`--hue-*`): se guarda una clave, no el tono, así que los datos, respaldos y copias de antes siguen valiendo y se ven con el neón de su mismo matiz: `teal` cian (por defecto), `emerald` menta, `violet` violeta, `rose` magenta, `amber` ámbar, `orange` naranja, `sky` azul, `slate` acero. Una casilla hecha se pinta en menta; el color propio sigue en el aro pendiente, la lista de Hábitos y el Calendario.
+
 ## Animaciones
 
 Animaciones de movimiento (solo `opacity`, `transform`/`translate`, `filter` y, en rellenos y recortes, `clip-path`; la pastilla de pestañas anima `left`/`right`). No cambian colores, tamaños ni el diseño en reposo. Todo se ajusta en las variables de `:root` de la sección *Animaciones* de `src/index.css`:
@@ -335,7 +353,7 @@ Animaciones de movimiento (solo `opacity`, `transform`/`translate`, `filter` y, 
 | **Shared element** | Al editar un hábito, su título viaja de la fila al campo *Nombre* del modal (y vuelve al cerrar); el botón *Nuevo hábito* viaja a la cabecera del modal. Usa la View Transitions API; sin soporte se abre sin animar. | `--dur`, `--ease` |
 | **Magnification** | Efecto lupa tipo dock en la barra de pestañas de escritorio: la pestaña más cercana al cursor crece más y sus vecinas menos. Solo con ratón. | `--mag-max` (crecimiento máximo, `0.2` = +20 %), `--mag-sigma` (ancho de la campana en px), `--mag-dur` (suavizado) |
 | **Blur** | Al pasar el cursor o enfocar con teclado un hábito de la lista, los demás se desenfocan ligeramente. Solo con 2+ hábitos y en dispositivos con hover; con 2–3 hábitos usa el 60 % del desenfoque. | `--blur-amount`, `--blur-opacity`, `--blur-dur` |
-| **Mantener para eliminar** | Todas las papeleras (hábitos, ingresos y gastos fijos, movimientos y el botón *Eliminar* de los modales) se confirman manteniéndolas pulsadas: un relleno rojo claro avanza de izquierda a derecha; si sueltas antes, se vacía hacia atrás; al completarse se pone roja, dice «Eliminado» y la fila sale. En las listas, la papelera conserva su tamaño y una píldora superpuesta se despliega hacia la izquierda (no mueve nada). Ratón, táctil (sin menú de long-press; arrastrar el dedo fuera cancela) y teclado (mantener Espacio/Enter). Un toque corto muestra «Mantén pulsado para eliminar». Con lector de pantalla (clic sin pulsación) se pide confirmación. Sustituye a los avisos `confirm`. | `--hold-dur` (1,5 s), `--hold-ease` (llenado), `--hold-release` (vaciado), `--hold-done-pause` (cuánto se ve «Eliminado»), `--hold-exit-dur` (salida de la fila) |
+| **Mantener para eliminar** | Todas las papeleras (hábitos, ingresos y gastos fijos, movimientos y el botón *Eliminar* de los modales) se confirman manteniéndolas pulsadas: un relleno magenta tenue avanza de izquierda a derecha; si sueltas antes, se vacía hacia atrás; al completarse se pone roja, dice «Eliminado» y la fila sale. En las listas, la papelera conserva su tamaño y una píldora superpuesta se despliega hacia la izquierda (no mueve nada). Ratón, táctil (sin menú de long-press; arrastrar el dedo fuera cancela) y teclado (mantener Espacio/Enter). Un toque corto muestra «Mantén pulsado para eliminar». Con lector de pantalla (clic sin pulsación) se pide confirmación. Sustituye a los avisos `confirm`. | `--hold-dur` (1,5 s), `--hold-ease` (llenado), `--hold-release` (vaciado), `--hold-done-pause` (cuánto se ve «Eliminado»), `--hold-exit-dur` (salida de la fila) |
 | **Imán** | Las celdas del calendario (mes y semana), *Nuevo hábito*, *Gasto*, *Ingreso extra* y el control *Resumen/Historial* se acercan un poco al cursor cuando está a menos de 150 px, y su texto/icono algo más. Al alejarse vuelven con suavidad. Solo con ratón; un único listener global con `requestAnimationFrame`, sin re-render. Se marca con `data-magnet` (`data-magnet="group"` + `data-magnet-inner` en controles segmentados). | `--magnet-radius` (px), `--magnet-pull`, `--magnet-pull-inner`, `--magnet-strength` (factor por zona; el calendario usa `.6`), `--magnet-dur`, `--magnet-return` |
 | **Pastilla deslizante** | En todas las pestañas y controles segmentados (barra de escritorio, *Mes/Semana*, *Resumen/Historial*, *Diario/Días específicos*) el fondo activo es una pastilla compartida que se desliza: el borde delantero va primero y el trasero le alcanza después, así se estira y vuelve a su tamaño. Se recoloca sola al redimensionar (ResizeObserver). La barra inferior del móvil no tiene pastilla (marca la pestaña con color), así que no cambia. | `--pill-lead`, `--pill-trail`, `--pill-lag`, `--pill-ease-lead`, `--pill-ease-trail` |
 | **Búsqueda expandible** | En *Finanzas › Historial*, junto a *Movimientos*: una lupa que al pulsarla (o con `Ctrl K` / `⌘K` en Mac, solo con el historial abierto) se desenrolla hacia la izquierda hasta un campo ancho con «Buscar movimientos» y el atajo a la derecha. Escape lo vacía y lo pliega; al perder el foco vacío, se pliega. | `--search-dur` |
@@ -367,7 +385,7 @@ Todo se guarda en `localStorage` del navegador y del dispositivo que uses. Si ad
 
 ## Cuenta y sincronización
 
-*Más opciones › Ajustes*, en la cabecera. El punto de color indica el estado: verde, sincronizado; azul, sincronizando; ámbar, pendiente o esperando tu respuesta; rojo, detenido (Ajustes dice por qué).
+*Más opciones › Ajustes*, en la cabecera. El punto de color indica el estado: menta, sincronizado; azul, sincronizando; ámbar, pendiente o esperando tu respuesta; magenta, detenido (Ajustes dice por qué).
 
 - **Qué se sube**: hábitos, carpetas, completados, finanzas (con los porcentajes), recaídas y ocurrencias de los hábitos a dejar o moderar, estadísticas (cierres de Hábitos y de Finanzas, día de cierre y racha máxima), conversación de Dipas, motor y modelos elegidos. **Qué no**: claves de IA, la aceptación del Gemini compartido, la cuenta en curso de los temporizadores, el tema y la sesión. Es una lista blanca: `src/lib/cloud/document.js`.
 - **Cuándo**: siempre se guarda antes en el navegador; a los 2,5 s se sube en segundo plano, y también al ocultar la pestaña. Se baja al abrir, al volver a la pestaña y al recuperar la conexión. Sin red, los cambios esperan y se reintentan.
@@ -451,7 +469,7 @@ AtomDip/
 ├── src/
 │   ├── App.jsx                    # Layout, pestañas, tema, exportar/importar
 │   ├── main.jsx                   # Punto de entrada; registra el service worker en producción
-│   ├── index.css                  # Tailwind, estilos base y animaciones (variables en :root)
+│   ├── index.css                  # Paleta (:root claro, .dark oscuro), estilos base y animaciones
 │   ├── components/
 │   │   ├── CrossfadePanels.jsx    # Crossfade entre pestañas
 │   │   ├── SlidingPill.jsx        # Pastilla deslizante de pestañas y controles segmentados

@@ -26,13 +26,13 @@ export default function FixedIncomes({ rules, currency, today, monthly, incoming
       {rules.length === 0 ? (
         <div className="empty">
           <p>Sueldo, alquileres… Con tu ingreso claro, el resto del plan se ordena solo. Se suman el día que cobras.</p>
-          <button type="button" onClick={onNew} className="mt-3 inline-flex items-center gap-1.5 text-emerald-600 hover:underline dark:text-emerald-400"><Plus size={15} />Agregar ingreso fijo</button>
+          <button type="button" onClick={onNew} className="mt-3 inline-flex items-center gap-1.5 text-accent hover:underline"><Plus size={15} />Agregar ingreso fijo</button>
         </div>
       ) : (
         <ul className="rows">
           {rules.map((r) => <Row key={r.id} r={r} today={today} money={money} onEdit={onEdit} onDuplicate={onDuplicate} onDelete={onDelete} onToggle={onToggle} />)}
           <li>
-            <button type="button" onClick={onNew} className="flex w-full items-center gap-1.5 rounded-b-2xl px-4 py-2.5 text-sm muted hover:bg-stone-100 hover:text-stone-900 dark:hover:bg-ink-800 dark:hover:text-stone-100">
+            <button type="button" onClick={onNew} className="flex w-full items-center gap-1.5 rounded-b-2xl px-4 py-2.5 text-sm muted hover:bg-slate-100 hover:text-slate-900 dark:hover:bg-ink-800 dark:hover:text-frost">
               <Plus size={16} />Nuevo ingreso fijo
             </button>
           </li>
@@ -49,12 +49,12 @@ function Row({ r, today, money, onEdit, onDuplicate, onDelete, onToggle }) {
   return (
     <li data-fin-id={r.id}>
       <div className="flex items-center gap-3 py-2 pl-4 pr-2">
-        <Wallet size={14} className={`shrink-0 text-emerald-500 ${r.active ? '' : 'opacity-50'}`} aria-hidden="true" />
+        <Wallet size={14} className={`shrink-0 text-ok ${r.active ? '' : 'opacity-50'}`} aria-hidden="true" />
         <button type="button" onClick={() => onEdit(r)} className={`min-w-0 flex-1 rounded-md text-left ${r.active ? '' : 'opacity-60'}`}>
           <span className="block truncate text-sm font-medium">{r.name}</span>
           <span className="block truncate text-xs muted">{meta}</span>
         </button>
-        <span className={`shrink-0 text-sm font-medium tabular-nums text-emerald-600 dark:text-emerald-400 ${r.active ? '' : 'opacity-60'}`}>+{money(r.amount)}</span>
+        <span className={`shrink-0 text-sm font-medium tabular-nums text-ok ${r.active ? '' : 'opacity-60'}`}>+{money(r.amount)}</span>
         <button {...menu.button}><Ellipsis size={16} /></button>
       </div>
       {menu.open && (
@@ -62,7 +62,7 @@ function Row({ r, today, money, onEdit, onDuplicate, onDelete, onToggle }) {
           <span className="inline-flex items-center gap-2 px-2 text-xs"><Switch checked={r.active} onChange={(v) => onToggle(r.id, v)} label={`${r.active ? 'Pausar' : 'Activar'} ${r.name}`} /><span className="max-[374px]:sr-only">{r.active ? 'Activo' : 'Pausado'}</span></span>
           <button type="button" className={rowAction} onClick={() => onEdit(r)} aria-label={`Editar ${r.name}`}><Pencil size={14} />Editar</button>
           <button type="button" className={rowAction} onClick={() => onDuplicate(r)} aria-label={`Duplicar ${r.name}`}><Copy size={14} />Duplicar</button>
-          <HoldToDeleteButton className="icon-btn ml-auto h-9 w-9 hover:!text-rose-500" onConfirm={() => onDelete(r)} label={`Eliminar ${r.name}`}
+          <HoldToDeleteButton className="icon-btn ml-auto h-9 w-9 hover:!text-danger" onConfirm={() => onDelete(r)} label={`Eliminar ${r.name}`}
             hint="Mantén pulsado para eliminar (los abonos ya registrados se quedan)"
             confirmText={`¿Eliminar el ingreso fijo "${r.name}"? Dejará de abonarse; los abonos ya registrados se quedan en el historial.`} />
         </div>
