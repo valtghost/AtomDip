@@ -11,7 +11,7 @@ Guía personal de hábitos con calendario. Muestra exactamente qué te toca hace
 - **Finanzas**: varios ingresos fijos (sueldo, alquileres…) que se abonan solos, gastos fijos recurrentes, ingresos extra, gastos por bloque con etiquetas libres, método 50/30/20 con porcentajes editables y periodo quincenal o mensual (ver abajo).
 - **Dejar y moderar**: hábitos que quieres dejar del todo o limitar al mes, con su propia racha (ver *Dejar y moderar*).
 - **Estadísticas**: tu nota del mes en Hábitos y en Finanzas (0-100 %), racha, lo que más te cuesta con un ancla concreta para cada caso, y cierre mensual con historial (ver *Estadísticas*).
-- Modo oscuro por defecto con opción a modo claro, diseño responsivo.
+- Modo oscuro por defecto o claro, con ocho temas (cuatro neón y cuatro sobrios) en *Ajustes › Apariencia*. Diseño responsivo.
 - **Dipas**: asistente básico (modo Local gratis sin IA, o IA con tu clave gratuita de Gemini o Groq; Anthropic opcional) que agenda actividades, convierte un horario en hábitos, crea carpetas con subtareas, pone temporizadores, responde si te alcanza para una compra, renombra, mueve o elimina hábitos y eventos, registra gastos, ingresos extra y préstamos, elimina gastos fijos y crea ingresos fijos o les cambia el día, siempre con tu confirmación (ver abajo).
 - **PWA**: se puede instalar en el celular o el escritorio y funciona sin conexión.
 - **Respaldo**: exporta e importa tus datos (hábitos, carpetas, estadísticas y finanzas) como JSON desde el menú *Más opciones* (⋮) de la cabecera.
@@ -327,23 +327,30 @@ No pasa por el proxy de Gemini (hace falta tu propia clave), sin proxys de terce
 
 ## Colores
 
-### Temas y Apariencia
+### Apariencia
 
-*Más opciones › Ajustes › Temas y Apariencia*. El tema se aplica al elegirlo, sin recargar:
+*Más opciones › Ajustes › Apariencia*. Todo se aplica al elegirlo, sin recargar: **Modo** (Oscuro o Claro), **Estilo** (Neón, con resplandor, o Sin neón, mate) y uno de los **cuatro temas** de ese estilo. Al cambiar de estilo se pasa al tema del mismo puesto.
 
-| Tema (`data-theme`) | Fondo / tarjeta / texto | Acento | Éxito | Alerta | Botón de Dipas |
+| Tema (`data-theme`) | Fondo / tarjeta | Acento | Éxito | Alerta | Botón de Dipas |
 | --- | --- | --- | --- | --- | --- |
-| Ciber Cian (`cyber-cyan`, por defecto) | `#07090F` / `#0F1420` / `#F0F4FF` | `#00F0FF` | `#00FFC8` | `#FF2E63` | `#9D4EDD` → `#00F0FF` |
-| Pulso Violeta (`violet-pulse`) | `#0C0714` / `#160D26` / `#F3EEFF` | `#BC13FE` | `#00F0FF` | `#FF2E97` | `#BC13FE` → `#8E5DFF` |
-| Noche Synthwave (`synthwave`) | `#12081F` / `#1D1030` / `#F8F0FF` | `#FF6A00` | `#B620E0` | `#FF2E63` | `#FF6A00` → `#B620E0` |
-| Verde Láser (`laser-green`) | `#0B0B0B` / `#141714` / `#ECFDF5` | `#39FF14` | `#00FFC8` | `#FF5F1F` | `#39FF14` → `#00FFC8` |
+| **Neón** (`data-neon="on"`) | | | | | |
+| Ciber Cian (`cyber-cyan`, por defecto) | `#07090F` / `#0F1420` | `#00F0FF` | `#00FFC8` | `#FF2E63` | `#9D4EDD` → `#00F0FF` |
+| Pulso Violeta (`violet-pulse`) | `#0C0714` / `#160D26` | `#BC13FE` | `#00F0FF` | `#FF2E97` | `#BC13FE` → `#8E5DFF` |
+| Noche Synthwave (`synthwave`) | `#12081F` / `#1D1030` | `#FF6A00` | `#B620E0` | `#FF2E63` | `#FF6A00` → `#B620E0` |
+| Verde Láser (`laser-green`) | `#0B0B0B` / `#141714` | `#39FF14` | `#00FFC8` | `#FF5F1F` | `#39FF14` → `#00FFC8` |
+| **Sin neón** (`data-neon="off"`) | | | | | |
+| Jade Obsidiana (`jade-obsidian`) | `#0A0D0C` / `#121816` | `#10B981` | `#34D399` | `#E63946` | `#34D399` → `#10B981` |
+| Pizarra Ámbar (`slate-amber`) | `#0F1115` / `#171B22` | `#E09F3E` | `#52B788` | `#D64045` | `#E8B260` → `#D08C2B` |
+| Acero Nórdico (`nordic-steel`) | `#0D1117` / `#161D26` | `#58A6FF` | `#3FB950` | `#F85149` | `#79B8FF` → `#4A94EA` |
+| Carbón Carmesí (`charcoal-crimson`) | `#110C0E` / `#1B1316` | `#D9777F` | `#84A98C` | `#C1121F` | `#E3939A` → `#C96A73` |
 
-- **Efecto neón (glow)**: apagado (`data-neon="off"`) quita los resplandores y suaviza los bordes de acento un 25 %. Las sombras negras de relieve se quedan.
-- **Modo claro**: los fondos y el resplandor son del modo oscuro. En claro, cada tema cambia los acentos, con tonos más oscuros que se leen sobre blanco. Claro u oscuro se elige aparte, en *Más opciones*.
-- **Legibilidad**: donde el tono pedido no llega a 4,5:1 como texto pequeño se usa una variante solo para el texto: `#D36BFF` por `#BC13FE` y `#D883F5` por `#B620E0`. En Synthwave la marca de hecho es blanca, y el degradado de Dipas termina algo más allá del borde del botón.
-- **Dónde se guarda**: `atomdip:look` (`{ theme, neon, at }`). Con sesión viaja a tus otros dispositivos y gana la última elección, sin preguntar. No entra en los respaldos ni en las copias de seguridad: restaurar datos no cambia el tema. Un tema desconocido se ve como Ciber Cian.
+- **Sin neón** no tiene ningún resplandor y suaviza los bordes de acento un 25 %. Las sombras negras de relieve se quedan. Sus temas definen también texto, bordes, avisos y Dipas: no heredan nada de Ciber Cian.
+- **Modo claro**: cada tema tiene su fondo y sus bordes teñidos, tarjetas blancas y acentos más oscuros que se leen sobre blanco. En Neón conserva un resplandor suave.
+- **Legibilidad**: donde el tono pedido no llega a 4,5:1 como texto pequeño se usa una variante solo para texto, barras y puntos: `#D36BFF` por `#BC13FE`, `#D883F5` por `#B620E0`, y en las alertas sobrias `#F2707A`, `#EB767A`, `#FF7B72` y `#FF5A4F` (esta, además, se distingue del acento rosado de Carbón Carmesí). El texto de los botones es negro o blanco, el que se lea.
+- **Dónde se guarda**: `atomdip:look` (`{ baseMode, neonMode, themeId, at, baseAt }`; las dos últimas, cuándo se eligieron el tema y el modo). Con sesión viaja a tus otros dispositivos y gana la última elección de cada cosa, sin preguntar. No entra en los respaldos ni en las copias de seguridad: restaurar datos no cambia el tema. Un tema desconocido cae al primero de su familia; uno de la otra familia, al de su mismo puesto.
+- **Lo guardado antes** se traduce solo: con el neón apagado, el tema pasa al sobrio del mismo puesto (sus colores cambian), y el modo claro, que estaba en `atomdip:theme`, se conserva y pasa a sincronizarse.
 - No cambian con el tema: los colores de hábitos y carpetas, los iconos de la app ni el color de arranque del manifiesto.
-- **Añadir un tema**: `THEMES` en `src/lib/look.js`, sus bloques en `src/index.css` y su fondo en el script de `index.html`; `tests/theme.test.js` avisa si no coinciden o falta contraste. Sube `SCHEMA`: una app antigua no lo conocería.
+- **Añadir un tema**: `THEMES` en `src/lib/look.js`, sus dos bloques en `src/index.css` y sus fondos en el script de `index.html`, siempre uno por familia; `tests/theme.test.js` avisa si no coinciden, falta un tono o falta contraste. Sube `SCHEMA`: una app antigua no lo conocería.
 
 ### Variables
 
@@ -352,6 +359,7 @@ Toda la paleta está al principio de `src/index.css` (`:root` = modo claro, `.da
 | Variable | Oscuro | Claro | Para qué |
 | --- | --- | --- | --- |
 | `--ink-950` / `--ink-900` / `--frost` | `#07090F` / `#0F1420` / `#F0F4FF` | — | Fondo, superficies y texto principal |
+| `--slate-50` … `--slate-300` | — | `#F8FAFC` … `#CBD5E1` | Fondo, relieve y bordes (las tarjetas son blancas) |
 | `--accent` | `#00F0FF` | `#0C6B85` | Acción, pestaña activa, barras de progreso, foco |
 | `--ok` | `#00FFC8` | `#046C4E` | Hecho, ingresos, positivo |
 | `--danger` | `#FF2E63` | `#BE123C` | Recaída, exceso, borrar, error |
@@ -359,7 +367,7 @@ Toda la paleta está al principio de `src/index.css` (`:root` = modo claro, `.da
 | `--info` | `#3A86FF` | `#1D4ED8` | Sincronizando |
 | `--dipas` | `#9D4EDD` (texto: `#C08CF5`) | `#7E22CE` | Dipas; su botón va en degradado `#9D4EDD` → `#00F0FF` |
 
-El modo claro usa variantes más oscuras porque el neón no se lee sobre blanco. `tests/theme.test.js` comprueba el contraste AA (4,5:1) en los cuatro temas, en claro y oscuro.
+El modo claro usa variantes más oscuras porque el neón no se lee sobre blanco. `tests/theme.test.js` comprueba el contraste AA (4,5:1) en los ocho temas, en claro y oscuro.
 
 **Colores de hábitos y carpetas** (`--hue-*`): se guarda una clave, no el tono, así que los datos, respaldos y copias de antes siguen valiendo y se ven con el neón de su mismo matiz: `teal` cian (por defecto), `emerald` menta, `violet` violeta, `rose` magenta, `amber` ámbar, `orange` naranja, `sky` azul, `slate` acero. Una casilla hecha se pinta en el color de éxito del tema; el color propio sigue en el aro pendiente, la lista de Hábitos y el Calendario.
 
@@ -407,7 +415,7 @@ Todo se guarda en `localStorage` del navegador y del dispositivo que uses. Si ad
 
 *Más opciones › Ajustes*, en la cabecera. El punto de color indica el estado (tonos de Ciber Cian; el menú lo dice con texto): menta, sincronizado; azul, sincronizando; ámbar, pendiente o esperando tu respuesta; magenta, detenido (Ajustes dice por qué).
 
-- **Qué se sube**: hábitos, carpetas, completados, finanzas (con los porcentajes), recaídas y ocurrencias de los hábitos a dejar o moderar, estadísticas (cierres de Hábitos y de Finanzas, día de cierre y racha máxima), conversación de Dipas, motor y modelos elegidos, tema y efecto neón. **Qué no**: claves de IA, la aceptación del Gemini compartido, la cuenta en curso de los temporizadores, el modo claro u oscuro y la sesión. Es una lista blanca: `src/lib/cloud/document.js`.
+- **Qué se sube**: hábitos, carpetas, completados, finanzas (con los porcentajes), recaídas y ocurrencias de los hábitos a dejar o moderar, estadísticas (cierres de Hábitos y de Finanzas, día de cierre y racha máxima), conversación de Dipas, motor y modelos elegidos, apariencia (modo, estilo y tema). **Qué no**: claves de IA, la aceptación del Gemini compartido, la cuenta en curso de los temporizadores y la sesión. Es una lista blanca: `src/lib/cloud/document.js`.
 - **Cuándo**: siempre se guarda antes en el navegador; a los 2,5 s se sube en segundo plano, y también al ocultar la pestaña. Se baja al abrir, al volver a la pestaña y al recuperar la conexión. Sin red, los cambios esperan y se reintentan.
 - **Primer inicio de sesión**: si hay datos en este navegador, pregunta entre *Subir datos de este navegador a mi cuenta* y *Cargar los datos de la nube*. Con *Ahora no* no cambia nada en ningún lado.
 - **Cambios en dos dispositivos**: si cambiaron secciones distintas (Hábitos, Finanzas, Dipas), se unen. Si cambió la misma, pregunta; los cierres mensuales se unen solos (si los dos cerraron el mismo mes, queda el recálculo más reciente o, si no hay, el primer cierre). Lo que se reemplaza queda en *Ajustes › Copias de seguridad* (las 3 últimas por cuenta, en ese navegador).
@@ -433,7 +441,7 @@ Para desarrollo, copia `.env.example` como `.env.local` (git lo ignora) y comple
 
 **Plan gratuito**: un proyecto con poca actividad durante unos 7 días se pausa; se reactiva desde el panel ([detalles](https://supabase.com/docs/guides/platform/free-project-pausing)). Mientras tanto la app sigue con los datos del navegador y los cambios quedan pendientes.
 
-**Al cambiar el formato de los datos**, sube `SCHEMA` en `src/lib/cloud/document.js`: así una app antigua deja de sincronizar en vez de borrar campos que no conoce. Ahora es la 7 (tema y efecto neón; la 6 trajo la hora en hábitos, carpetas y subtareas; la 5 trajo los hábitos a dejar o moderar y los cierres de Finanzas; la 4 trajo las versiones pasadas de los hábitos; la 3 trajo estadísticas y la 2, bloques y etiquetas); los documentos anteriores se convierten al leerlos y **no hace falta volver a ejecutar el SQL**. Un dispositivo con la app antigua abierta avisará de que hay que recargarla.
+**Al cambiar el formato de los datos**, sube `SCHEMA` en `src/lib/cloud/document.js`: así una app antigua deja de sincronizar en vez de borrar campos que no conoce. Ahora es la 8 (modo claro y familias de temas; la 7 trajo la apariencia; la 6 trajo la hora en hábitos, carpetas y subtareas; la 5 trajo los hábitos a dejar o moderar y los cierres de Finanzas; la 4 trajo las versiones pasadas de los hábitos; la 3 trajo estadísticas y la 2, bloques y etiquetas); los documentos anteriores se convierten al leerlos y **no hace falta volver a ejecutar el SQL**. Un dispositivo con la app antigua abierta avisará de que hay que recargarla.
 
 ## Correr en local
 
@@ -524,7 +532,7 @@ AtomDip/
 │       │   └── local/             # Modo Local: text.js, dates.js, events.js, schedule.js, purchase.js, format.js, router.js, match.js (búsqueda difusa), delete.js (borrar), income.js (ingresos extra), spend.js (gastos), dropFixed.js (eliminar un gasto fijo), fixed.js (ingresos fijos), loan.js (préstamos), monthly.js (estadísticas), plan.js (planes de mejora), mark.js (pedidos de marcar o corregir un día), folder.js (carpetas), routine.js (rutinas), timer.js y duration.js (temporizadores),
 │       │                          # titles.js (títulos), tasks.js (separar tareas), habit.js, rename.js, move.js, edit.js (diálogo), context.js (lo último mencionado), amend.js (corregir la tarjeta pendiente)
 │       ├── useStore.js            # Estado, persistencia en localStorage, validación y respaldo
-│       ├── look.js                # Temas y efecto neón: lista, validación, unión y pintado (useLook.js: preferencia)
+│       ├── look.js                # Apariencia (modo, familia y tema): lista, validación, unión y pintado (useLook.js: preferencia)
 │       ├── timeline.js            # Integridad temporal: cómo era cada hábito en un día pasado y textos de día cerrado
 │       ├── stats.js               # Estadísticas: periodos, porcentaje, racha, cierres, validación y unión (useStats.js: estado y guardado)
 │       ├── periods.js             # Periodos de cierre y tramos, comunes a Hábitos y Finanzas

@@ -12,7 +12,7 @@ import { Field, selectCls } from './finance/Modal.jsx'
 import { linkBtn, plainBtn, primaryBtn } from './cloud/status.js'
 
 const TONE = { low: 'text-danger', mid: 'text-warn', high: 'text-ok' }
-const FILL = { low: 'bg-danger', mid: 'bg-warn', high: 'bg-ok' }
+const FILL = { low: 'bg-danger-text', mid: 'bg-warn', high: 'bg-ok' }
 const DAYS = Array.from({ length: 28 }, (_, i) => i + 1)
 const EVERY = 9000 // ms entre frases
 const cycles = (n) => `${n} ${n === 1 ? 'ciclo' : 'ciclos'}`
@@ -124,7 +124,7 @@ function Blocks({ blocks, currency, finished }) {
               <span className="text-xs tabular-nums muted">{formatMoney(b.spent, currency)} de {formatMoney(b.assigned, currency)} · <span className={bad ? 'font-medium text-danger' : ''}>{state}</span></span>
             </div>
             <div className="h-1.5 overflow-hidden rounded-full bg-slate-200 dark:bg-ink-700" aria-hidden="true">
-              <div className={`h-full rounded-full ${bad ? 'bg-danger' : 'bg-accent'}`} style={{ width: `${b.assigned ? Math.min(100, (b.spent / b.assigned) * 100) : b.spent ? 100 : 0}%` }} />
+              <div className={`h-full rounded-full ${bad ? 'bg-danger-text' : 'bg-accent'}`} style={{ width: `${b.assigned ? Math.min(100, (b.spent / b.assigned) * 100) : b.spent ? 100 : 0}%` }} />
             </div>
             {b.tags?.length > 0 && <p className="mt-1 truncate text-xs muted">Lo que más pesa: {b.tags.map((t) => `${t.tag} ${formatMoney(t.amount, currency)}`).join(' · ')}</p>}
           </li>

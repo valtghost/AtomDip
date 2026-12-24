@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import { changeLook, defaultLook, LOOK_KEY, readLook } from './look.js'
+import { changeLook, defaultLook, LOOK_KEY, OLD_BASE_KEY, readLook } from './look.js'
 
 // Apariencia elegida: al cambiarla se repinta al momento, también en las otras pestañas y al bajarla de la nube.
 const subs = new Set()
@@ -14,7 +14,7 @@ let last = { raw: undefined, look: null } // el mismo objeto mientras no cambie 
 function current() {
   if (unsaved) return unsaved
   let raw = null
-  try { raw = localStorage.getItem(LOOK_KEY) } catch {}
+  try { raw = `${localStorage.getItem(LOOK_KEY)}|${localStorage.getItem(OLD_BASE_KEY)}` } catch {}
   if (raw !== last.raw) last = { raw, look: readLook() }
   return last.look
 }

@@ -4,11 +4,15 @@
 
 /* ==========================================================================
    Paleta. Ajusta los colores aquí (canales RGB sueltos, para poder darles opacidad).
-   :root = modo claro (acentos oscurecidos: el neón no se lee sobre blanco) · .dark = modo oscuro, los dos con
-   el tema Ciber Cian. Los otros temas (lib/look.js) cambian solo lo suyo con [data-theme], más abajo.
+   :root = modo claro (acentos oscurecidos: los tonos vivos no se leen sobre blanco) · .dark = modo oscuro, los
+   dos con el tema Ciber Cian. Los otros siete (lib/look.js) van más abajo: [data-theme] en claro y, después,
+   .dark[data-theme] en oscuro, que debe repetir todo lo que cambie el claro (tienen la misma especificidad).
+   Los cuatro temas de la familia Sin neón definen todos sus tonos: no heredan ninguno de Ciber Cian.
+   ink-*, frost: superficies y texto del modo oscuro · slate-50…300: fondo, relieve y bordes del modo claro
+   (las tarjetas son blancas); en oscuro, slate-300 y 400 son el texto secundario.
    accent: acción, pestaña activa, progreso · ok: hecho y positivo · danger: recaída, exceso, borrar
    warn: avisos y gastos del calendario · info: sincronizando · dipas: asistente
-   -text: el mismo color, legible como texto pequeño · --edge: intensidad de los bordes de acento
+   -text: el mismo color, legible como texto pequeño (y, en danger, como barra o punto) · --edge: intensidad de los bordes de acento
    --hue-*: los 8 colores de hábitos y carpetas (claves de lib/habits.js); -text: legible en pequeño.
    ========================================================================== */
 :root {
@@ -18,6 +22,12 @@
   --ink-700: 35 44 64;      /* #232C40 bordes y carriles */
   --ink-600: 53 65 90;      /* #35415A bordes de campos */
   --frost: 240 244 255;     /* #F0F4FF texto principal */
+  --slate-50: 248 250 252;  /* #F8FAFC fondo en claro */
+  --slate-100: 241 245 249;
+  --slate-200: 226 232 240;
+  --slate-300: 203 213 225;
+  --slate-400: 148 163 184;
+  --slate-500: 90 106 129;  /* algo más oscuro que el de Tailwind: se lee sobre los ocho fondos claros */
 
   --accent: 12 107 133;     /* #0C6B85 */
   --accent-hover: 14 85 107;
@@ -33,13 +43,14 @@
   --dipas-text: 126 34 206;
   --accent-text: var(--accent);
   --ok-text: var(--ok);
+  --danger-text: var(--danger);
   --dipas-from: 157 78 221; /* botón de Dipas, igual en claro y oscuro: #9D4EDD → #00F0FF */
   --dipas-to: 0 240 255;
   --dipas-end: 100%;
   --edge: 1;
-  --glow: 0 0 #0000;
-  --glow-strong: 0 0 #0000;
-  --glow-danger: 0 0 #0000;
+  --glow: 0 1px 10px rgb(var(--accent) / .28);
+  --glow-strong: 0 2px 16px rgb(var(--accent) / .42);
+  --glow-danger: 0 2px 16px rgb(var(--danger) / .38);
 
   --hue-teal: 12 107 133;    --hue-teal-text: var(--hue-teal);
   --hue-emerald: 4 108 78;   --hue-emerald-text: var(--hue-emerald);
@@ -51,6 +62,8 @@
   --hue-slate: 71 85 105;    --hue-slate-text: var(--hue-slate);
 }
 .dark {
+  --slate-300: 203 213 225;
+  --slate-400: 148 163 184;
   --accent: 0 240 255;      /* #00F0FF cian eléctrico */
   --accent-hover: 92 246 255;
   --on-accent: 7 9 15;
@@ -77,8 +90,12 @@
   --hue-slate: 148 163 184;
 }
 
-/* ---------- Temas: primero sus acentos en claro, luego la paleta oscura ---------- */
+/* ---------- Familia Neón: primero en claro, luego en oscuro ---------- */
 :root[data-theme="violet-pulse"] {
+  --slate-50: 249 245 254;
+  --slate-100: 242 235 251;
+  --slate-200: 228 217 243;
+  --slate-300: 206 190 228;
   --accent: 138 18 190;     /* #8A12BE */
   --accent-hover: 112 14 156;
   --ok: 12 107 133;         /* #0C6B85 */
@@ -90,6 +107,10 @@
   --dipas-to: 142 93 255;
 }
 :root[data-theme="synthwave"] {
+  --slate-50: 254 247 241;
+  --slate-100: 250 238 228;
+  --slate-200: 240 222 208;
+  --slate-300: 222 198 180;
   --accent: 168 67 0;       /* #A84300 */
   --accent-hover: 138 55 0;
   --ok: 138 22 171;         /* #8A16AB */
@@ -100,6 +121,10 @@
   --dipas-end: 122%;        /* el violeta puro queda justo fuera: el texto oscuro no llega a 4,5:1 encima */
 }
 :root[data-theme="laser-green"] {
+  --slate-50: 244 250 242;
+  --slate-100: 234 243 231;
+  --slate-200: 213 227 209;
+  --slate-300: 186 205 181;
   --accent: 23 107 11;      /* #176B0B */
   --accent-hover: 17 84 8;
   --ok: 10 106 93;          /* #0A6A5D */
@@ -111,6 +136,7 @@
   --dipas-to: 0 255 200;
 }
 .dark[data-theme="violet-pulse"] {
+  --slate-300: 203 213 225;
   --ink-950: 12 7 20;       /* #0C0714 */
   --ink-900: 22 13 38;      /* #160D26 */
   --ink-800: 31 20 52;
@@ -128,6 +154,7 @@
   --dipas-text: 211 107 255;
 }
 .dark[data-theme="synthwave"] {
+  --slate-300: 203 213 225;
   --ink-950: 18 8 31;       /* #12081F */
   --ink-900: 29 16 48;      /* #1D1030 */
   --ink-800: 39 24 62;
@@ -143,6 +170,7 @@
   --dipas-text: 255 106 0;
 }
 .dark[data-theme="laser-green"] {
+  --slate-300: 203 213 225;
   --ink-950: 11 11 11;      /* #0B0B0B */
   --ink-900: 20 23 20;      /* #141714 */
   --ink-800: 28 33 28;
@@ -158,7 +186,169 @@
   --dipas-text: 57 255 20;
 }
 
-/* Sin efecto neón: ningún resplandor y bordes de acento más suaves. Las sombras negras (relieve) se quedan. */
+/* ---------- Familia Sin neón: mate, con sus propios tonos (también warn, info y Dipas) ---------- */
+:root[data-theme="jade-obsidian"] {
+  --slate-50: 242 248 245;
+  --slate-100: 231 241 236;
+  --slate-200: 209 224 217;
+  --slate-300: 180 200 191;
+  --accent: 6 105 74;       /* #06694A */
+  --accent-hover: 5 82 57;  /* #055239 */
+  --ok: 40 112 47;          /* #28702F */
+  --danger: 185 37 50;      /* #B92532 */
+  --danger-hover: 150 28 39; /* #961C27 */
+  --warn: 128 86 0;         /* #805600 */
+  --info: 31 92 158;        /* #1F5C9E */
+  --dipas: var(--accent);
+  --dipas-text: var(--accent);
+  --dipas-from: 52 211 153; /* #34D399 */
+  --dipas-to: 16 185 129;   /* #10B981 */
+}
+:root[data-theme="slate-amber"] {
+  --slate-50: 250 247 241;
+  --slate-100: 243 237 226;
+  --slate-200: 228 219 203;
+  --slate-300: 206 194 173;
+  --accent: 138 83 0;       /* #8A5300 */
+  --accent-hover: 110 66 0; /* #6E4200 */
+  --ok: 42 107 74;          /* #2A6B4A */
+  --danger: 176 42 48;      /* #B02A30 */
+  --danger-hover: 142 32 38; /* #8E2026 */
+  --warn: 107 97 0;         /* #6B6100 */
+  --info: 43 92 158;        /* #2B5C9E */
+  --dipas: var(--accent);
+  --dipas-text: var(--accent);
+  --dipas-from: 232 178 96; /* #E8B260 */
+  --dipas-to: 208 140 43;   /* #D08C2B */
+}
+:root[data-theme="nordic-steel"] {
+  --slate-50: 241 245 250;
+  --slate-100: 230 237 245;
+  --slate-200: 208 219 231;
+  --slate-300: 178 193 210;
+  --accent: 11 92 173;      /* #0B5CAD */
+  --accent-hover: 9 74 140; /* #094A8C */
+  --ok: 26 110 46;          /* #1A6E2E */
+  --danger: 184 35 28;      /* #B8231C */
+  --danger-hover: 149 27 21; /* #951B15 */
+  --warn: 128 84 0;         /* #805400 */
+  --info: 91 75 181;        /* #5B4BB5 */
+  --dipas: var(--accent);
+  --dipas-text: var(--accent);
+  --dipas-from: 121 184 255; /* #79B8FF */
+  --dipas-to: 74 148 234;   /* #4A94EA */
+}
+:root[data-theme="charcoal-crimson"] {
+  --slate-50: 251 245 246;
+  --slate-100: 245 234 236;
+  --slate-200: 231 215 218;
+  --slate-300: 211 190 194;
+  --accent: 143 68 83;      /* #8F4453 */
+  --accent-hover: 116 53 66; /* #743542 */
+  --ok: 69 107 76;          /* #456B4C */
+  --danger: 193 18 31;      /* #C1121F */
+  --danger-hover: 156 14 24; /* #9C0E18 */
+  --warn: 133 88 0;         /* #855800 */
+  --info: 58 95 148;        /* #3A5F94 */
+  --dipas: var(--accent);
+  --dipas-text: var(--accent);
+  --dipas-from: 227 147 154; /* #E3939A */
+  --dipas-to: 201 106 115;  /* #C96A73 */
+}
+.dark[data-theme="jade-obsidian"] {
+  --ink-950: 10 13 12;      /* #0A0D0C */
+  --ink-900: 18 24 22;      /* #121816 */
+  --ink-800: 27 36 33;      /* #1B2421 */
+  --ink-700: 42 56 51;      /* #2A3833 */
+  --ink-600: 66 85 78;      /* #42554E */
+  --frost: 232 240 236;     /* #E8F0EC */
+  --slate-300: 198 211 205; /* #C6D3CD */
+  --slate-400: 147 165 157; /* #93A59D */
+  --accent: 16 185 129;     /* #10B981 */
+  --accent-hover: 44 200 146; /* #2CC892 */
+  --on-accent: 0 0 0;
+  --ok: 52 211 153;         /* #34D399 */
+  --on-ok: 0 0 0;
+  --danger: 230 57 70;      /* #E63946 */
+  --danger-text: 242 112 122; /* #F2707A: el puro se queda en 4,3:1 sobre las tarjetas */
+  --danger-hover: 238 92 103; /* #EE5C67 */
+  --on-danger: 0 0 0;
+  --warn: 217 164 65;       /* #D9A441 */
+  --info: 111 163 216;      /* #6FA3D8 */
+  --dipas: var(--accent);
+  --dipas-text: var(--accent);
+}
+.dark[data-theme="slate-amber"] {
+  --ink-950: 15 17 21;      /* #0F1115 */
+  --ink-900: 23 27 34;      /* #171B22 */
+  --ink-800: 32 38 47;      /* #20262F */
+  --ink-700: 48 56 68;      /* #303844 */
+  --ink-600: 71 82 96;      /* #475260 */
+  --frost: 236 238 242;     /* #ECEEF2 */
+  --slate-300: 203 208 216; /* #CBD0D8 */
+  --slate-400: 156 165 178; /* #9CA5B2 */
+  --accent: 224 159 62;     /* #E09F3E */
+  --accent-hover: 232 178 96; /* #E8B260 */
+  --on-accent: 0 0 0;
+  --ok: 82 183 136;         /* #52B788 */
+  --on-ok: 0 0 0;
+  --danger: 214 64 69;      /* #D64045 */
+  --danger-text: 235 118 122; /* #EB767A: el puro se queda en 3,9:1 */
+  --danger-hover: 224 91 96; /* #E05B60 */
+  --on-danger: 0 0 0;
+  --warn: 216 194 74;       /* #D8C24A */
+  --info: 127 166 217;      /* #7FA6D9 */
+  --dipas: var(--accent);
+  --dipas-text: var(--accent);
+}
+.dark[data-theme="nordic-steel"] {
+  --ink-950: 13 17 23;      /* #0D1117 */
+  --ink-900: 22 29 38;      /* #161D26 */
+  --ink-800: 31 40 51;      /* #1F2833 */
+  --ink-700: 45 56 70;      /* #2D3846 */
+  --ink-600: 70 83 100;     /* #465364 */
+  --frost: 230 237 243;     /* #E6EDF3 */
+  --slate-300: 195 205 216; /* #C3CDD8 */
+  --slate-400: 148 161 176; /* #94A1B0 */
+  --accent: 88 166 255;     /* #58A6FF */
+  --accent-hover: 121 184 255; /* #79B8FF */
+  --on-accent: 0 0 0;
+  --ok: 63 185 80;          /* #3FB950 */
+  --on-ok: 0 0 0;
+  --danger: 248 81 73;      /* #F85149 */
+  --danger-text: 255 123 114; /* #FF7B72 */
+  --danger-hover: 255 123 114; /* #FF7B72 */
+  --on-danger: 0 0 0;
+  --warn: 210 153 34;       /* #D29922 */
+  --info: 154 165 247;      /* #9AA5F7 */
+  --dipas: var(--accent);
+  --dipas-text: var(--accent);
+}
+.dark[data-theme="charcoal-crimson"] {
+  --ink-950: 17 12 14;      /* #110C0E */
+  --ink-900: 27 19 22;      /* #1B1316 */
+  --ink-800: 39 28 32;      /* #271C20 */
+  --ink-700: 59 43 48;      /* #3B2B30 */
+  --ink-600: 88 67 73;      /* #584349 */
+  --frost: 243 234 236;     /* #F3EAEC */
+  --slate-300: 216 201 205; /* #D8C9CD */
+  --slate-400: 176 159 164; /* #B09FA4 */
+  --accent: 217 119 127;    /* #D9777F */
+  --accent-hover: 227 147 154; /* #E3939A */
+  --on-accent: 0 0 0;
+  --ok: 132 169 140;        /* #84A98C */
+  --on-ok: 0 0 0;
+  --danger: 193 18 31;      /* #C1121F */
+  --danger-text: 255 90 79; /* #FF5A4F: el puro se queda en 2,9:1; más vivo que el acento para no confundirse con él */
+  --danger-hover: 212 42 54; /* #D42A36 */
+  --on-danger: 255 255 255;
+  --warn: 212 160 76;       /* #D4A04C */
+  --info: 143 169 207;      /* #8FA9CF */
+  --dipas: var(--accent);
+  --dipas-text: var(--accent);
+}
+
+/* Sin neón: ningún resplandor y bordes de acento más suaves. Las sombras negras (relieve) se quedan. */
 :root[data-neon="off"] {
   --glow: 0 0 #0000;
   --glow-strong: 0 0 #0000;
@@ -213,7 +403,7 @@
   .page-title { @apply text-2xl font-semibold tracking-tight sm:text-3xl; }
   .section-title { @apply text-base font-medium; }
   .empty { @apply card px-6 py-8 text-center text-sm leading-relaxed muted; text-wrap: balance; }
-  /* botones llenos: texto oscuro sobre el neón; el anillo de foco va separado para verse sobre el propio color */
+  /* botones llenos: el texto (on-*) es el que se lee sobre cada tono; el anillo de foco va separado para verse sobre el propio color */
   .btn-primary { @apply bg-accent text-on-accent shadow-glow; }
   .btn-primary:enabled:hover { @apply bg-accent-hover shadow-glow-strong; }
   .btn-danger { @apply bg-danger text-on-danger; }
@@ -223,7 +413,7 @@
   .pill-on { @apply bg-accent/10 ring-1 ring-inset; --tw-ring-color: rgb(var(--accent) / calc(.4 * var(--edge))); }
   /* botón flotante de Dipas: mismo degradado en claro y oscuro, con texto negro */
   .dipas-fab { color: #000; background: linear-gradient(100deg, rgb(var(--dipas-from)), rgb(var(--dipas-to)) var(--dipas-end)); box-shadow: var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000), 0 4px 14px rgb(0 0 0 / .3); }
-  .dark .dipas-fab:hover { @apply shadow-glow-strong; }
+  .dipas-fab:hover { box-shadow: var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000), 0 4px 14px rgb(0 0 0 / .3), var(--glow-strong); }
   .icon-btn { @apply inline-flex h-9 w-9 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-ink-700 dark:hover:text-frost; }
 }
 @keyframes fadeUp { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }

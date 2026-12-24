@@ -1,5 +1,6 @@
 import { AlertCircle, Globe, Info, RotateCcw } from 'lucide-react'
 import { hostOf, safeUrl } from '../../lib/dipas/providers/stream.js'
+import { useLook } from '../../lib/useLook.js'
 
 const link = 'text-accent underline-offset-2 hover:underline'
 // Indicador sutil al final del texto mientras llega por streaming.
@@ -74,10 +75,11 @@ function Sources({ sources }) {
 // Sugerencias de búsqueda que Google exige mostrar con Grounding (HTML/CSS de Google). Se aíslan
 // en un iframe con sandbox sin scripts ni mismo origen; los enlaces abren en pestaña nueva.
 function SearchSuggestions({ html }) {
+  const { baseMode } = useLook() // el de la app, no el del sistema
   return (
     <iframe title="Sugerencias de Google Search" sandbox="allow-popups allow-popups-to-escape-sandbox" referrerPolicy="no-referrer"
-      srcDoc={`<!doctype html><meta charset="utf-8"><meta name="color-scheme" content="dark light"><base target="_blank"><style>html,body{margin:0;background:transparent}</style>${html}`}
-      className="mt-2 block h-12 w-full rounded-lg border-0" style={{ colorScheme: 'dark light' }} />
+      srcDoc={`<!doctype html><meta charset="utf-8"><meta name="color-scheme" content="${baseMode}"><base target="_blank"><style>html,body{margin:0;background:transparent}</style>${html}`}
+      className="mt-2 block h-12 w-full rounded-lg border-0" style={{ colorScheme: baseMode }} />
   )
 }
 

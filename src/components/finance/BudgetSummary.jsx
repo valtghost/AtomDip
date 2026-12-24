@@ -2,7 +2,7 @@ import { SlidersHorizontal } from 'lucide-react'
 import { formatMoney } from '../../lib/finance.js'
 import { splitText } from '../../lib/budgetSplit.js'
 
-const OVER = 'rgb(var(--danger))'
+const OVER = 'rgb(var(--danger-text))' // la variante que se distingue sobre las tarjetas
 const TOTAL = 'rgb(var(--accent))'
 // Rayado para lo comprometido (gastos fijos aún por cargar): mismo color, más tenue.
 const stripes = (c) => `repeating-linear-gradient(135deg, ${c} 0 3px, transparent 3px 6px)`

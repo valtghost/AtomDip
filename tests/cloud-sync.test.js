@@ -3,9 +3,10 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createEngine } from '../src/lib/cloud/engine.js'
 import { AUTH_KEY, createLocal, META_KEY } from '../src/lib/cloud/local.js'
-import { emptyDoc, SCHEMA, toRow } from '../src/lib/cloud/document.js'
+import { emptyDoc, fingerprint, SCHEMA, toRow } from '../src/lib/cloud/document.js'
 import { SUSPECT_KEY } from '../src/lib/cloud/suspect.js'
 import { defaultFinance } from '../src/lib/finance.js'
+import { THEMES } from '../src/lib/look.js'
 
 const KEY = `AIza${'FaKe0_-x'.repeat(4)}abc`
 
@@ -325,10 +326,10 @@ test('dos pestañas: comparten ficha y no se pisan; si se cierra la sesión, la 
   assert.equal(a.map.has(META_KEY), false)
 })
 
-// ---------- Apariencia (tema y neón) ----------
-const look = (b, theme, at, neon = true) => b.put('atomdip:look', { theme, neon, at })
-const themeOf = (b) => b.local.read().look.theme
-const cloudTheme = (net, uid = 'ana') => net.rows.get(uid).data.look.theme
+// ---------- Apariencia (base, familia y tema) ----------
+const look = (b, themeId, at, more = {}) => b.put('atomdip:look', { baseMode: 'dark', neonMode: THEMES[themeId].neon, themeId, at, baseAt: 0, ...more })
+const themeOf = (b) => b.local.read().look.themeId
+const cloudTheme = (net, uid = 'ana') => net.rows.get(uid).data.look.themeId
 
 test('apariencia: viaja entre dispositivos y nunca pregunta; gana la última elegida', async () => {
   const { net, a } = await linked()
@@ -339,12 +340,12 @@ test('apariencia: viaja entre dispositivos y nunca pregunta; gana la última ele
   await b.engine.sync()
   assert.equal(themeOf(b), 'synthwave')
   // Los dos lo cambian sin verse, y además uno cambia hábitos.
-  look(a, 'laser-green', 300, false)
+  look(a, 'nordic-steel', 300)
   await a.engine.sync()
   look(b, 'violet-pulse', 200)
   b.habits('Leer', 'Correr')
   await b.engine.sync()
-  assert.deepEqual([b.engine.state.phase, themeOf(b), b.local.read().look.neon, cloudTheme(net)], ['synced', 'laser-green', false, 'laser-green'])
+  assert.deepEqual([b.engine.state.phase, themeOf(b), b.local.read().look.neonMode, cloudTheme(net)], ['synced', 'nordic-steel', 'off', 'nordic-steel'])
   assert.deepEqual(net.names('ana'), ['Leer', 'Correr'])
   look(b, 'cyber-cyan', 400)
   await b.engine.sync()
@@ -409,4 +410,36 @@ test('apariencia: una fila y una ficha de la versión 6 no cuentan como cambio; 
   assert.deepEqual([net.rows.get('ana').schema_version, cloudTheme(net)], [SCHEMA, 'laser-green'])
   a.map.set('atomdip:look', '{roto') // un tema dañado no detiene la sincronización de los datos
   assert.equal(themeOf(a), 'cyber-cyan')
+})
+
+test('apariencia: la base clara viaja aparte del tema, y cada una conserva su última elección', async () => {
+  const { net, a } = await linked()
+  const b = browser(net)
+  await b.login('ana')
+  look(a, 'slate-amber', 300)
+  await a.engine.sync()
+  look(b, 'cyber-cyan', 0, { baseMode: 'light', baseAt: 200 }) // sin ver el tema de a
+  await b.engine.sync()
+  await a.engine.sync()
+  for (const l of [a.local.read().look, b.local.read().look, net.rows.get('ana').data.look]) assert.deepEqual(l, { baseMode: 'light', neonMode: 'off', themeId: 'slate-amber', at: 300, baseAt: 200 })
+})
+
+test('apariencia de la versión 7: se traduce sin contar como cambio, y el modo claro que no se subía ahora sí', async () => {
+  const { net, a } = await linked()
+  const old = { theme: 'synthwave', neon: false, at: 100 }
+  net.rows.get('ana').data.look = old
+  net.rows.get('ana').schema_version = 7
+  const meta = JSON.parse(a.map.get(META_KEY))
+  a.put('atomdip:look', old)
+  meta.prints.look = fingerprint({ ...a.local.read(), look: old }).look // la que dejó la versión 7
+  a.map.set(META_KEY, JSON.stringify({ ...meta, schema: 7 }))
+  const writes = net.writes
+  assert.equal(a.engine.unsynced(), false)
+  await a.engine.sync()
+  assert.deepEqual([a.engine.state.phase, net.writes, themeOf(a)], ['synced', writes, 'nordic-steel'])
+  a.map.set('atomdip:theme', 'light')
+  await a.engine.sync()
+  const b = browser(net)
+  await b.login('ana')
+  assert.deepEqual([net.rows.get('ana').schema_version, b.local.read().look], [SCHEMA, { baseMode: 'light', neonMode: 'off', themeId: 'nordic-steel', at: 100, baseAt: 1 }])
 })

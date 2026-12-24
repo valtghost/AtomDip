@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { CalendarDays, ChartNoAxesColumn, Download, EllipsisVertical, ListChecks, Moon, Plus, Settings, Sun, SunMedium, Upload, Wallet, X } from 'lucide-react'
+import { useCallback, useLayoutEffect, useRef, useState } from 'react'
+import { CalendarDays, ChartNoAxesColumn, Download, EllipsisVertical, ListChecks, Plus, Settings, SunMedium, Upload, Wallet, X } from 'lucide-react'
 import { useStore } from './lib/useStore.js'
 import { useFinance } from './lib/useFinance.js'
 import { useStats } from './lib/useStats.js'
@@ -61,7 +61,7 @@ export default function App() {
   // Hábitos, Calendario y Finanzas se actualizan solos). Todo pasa por Confirmar / Cancelar.
   const dipas = useDipas({ habits, archive, completions, isDone, saveHabits, deleteHabit, finance: fin.finance, saveExtra: fin.saveExtra, saveExpense: fin.saveExpense, deleteFixedExpense: fin.deleteFixedExpense, saveFixedIncome: fin.saveFixedIncome, startTimer: timers.start, stats })
   // Cuenta y copia en la nube (opcional). Los datos se guardan siempre antes en este navegador.
-  const theme = useLook() // tema de color y neón (Ajustes)
+  const theme = useLook() // apariencia (Ajustes): claro u oscuro, familia y tema
   const cloud = useCloud({ data: [theme, habits, completions, slips, fin.finance, dipas.streaming ? null : dipas.messages, dipas.models, dipas.auto, dipas.provider, stats.stats], dipas, clearTimers: timers.clearAll })
   const look = syncLook(cloud)
   const due = [[stats.metrics.due, 'Hábitos'], [stats.money.due, 'Finanzas']].filter(([d]) => d).map(([d, l]) => `${monthName(d.month)} en ${l}`).join(' y ')
@@ -104,12 +104,8 @@ export default function App() {
     sharedFrom.current = null
     closeShared(from, () => setModal(null))
   }, [])
-  const [dark, setDark] = useState(() => document.documentElement.classList.contains('dark'))
 
-  useLayoutEffect(() => paintLook(theme, dark), [theme, dark])
-  useEffect(() => {
-    try { localStorage.setItem('atomdip:theme', dark ? 'dark' : 'light') } catch {}
-  }, [dark])
+  useLayoutEffect(() => paintLook(theme), [theme])
 
   // hold-to-delete: la confirmación es mantener pulsada la papelera (HoldToDeleteButton).
   const askDelete = (h) => deleteHabit(h.id)
@@ -173,12 +169,11 @@ export default function App() {
             <ChartNoAxesColumn size={18} /><span className="hidden text-sm lg:inline">Estadísticas</span>
             {due && <span aria-hidden="true" className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-warn" />}
           </button>
-          {/* Lo secundario: tema, respaldos y ajustes. El punto es el estado de la copia en la nube. */}
+          {/* Lo secundario: ajustes y respaldos. El punto es el estado de la copia en la nube. */}
           <Menu label={look ? `Más opciones. ${look.label}` : 'Más opciones'} title={look ? `Más opciones · ${look.label}` : 'Más opciones'}
             icon={<><EllipsisVertical size={18} />{look && <span aria-hidden="true" className={`absolute right-1.5 top-1.5 h-2 w-2 rounded-full ${look.dot}`} />}</>}>
             {(close) => (
               <>
-                <MenuItem icon={dark ? <Sun size={16} /> : <Moon size={16} />} onClick={() => { setDark((d) => !d); close() }}>{dark ? 'Modo claro' : 'Modo oscuro'}</MenuItem>
                 <MenuItem icon={<Settings size={16} />} note={look?.label} onClick={() => { close(); setSettingsOpen(true) }}>Ajustes</MenuItem>
                 <MenuLine />
                 <MenuItem icon={<Download size={16} />} onClick={() => { exportAll(); close() }}>Exportar respaldo</MenuItem>

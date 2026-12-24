@@ -7,7 +7,7 @@ import { DIPAS_KEY, emptyKeys, sanitizeDipas } from '../dipas/history.js'
 import { STATS_KEY } from '../useStats.js'
 import { validateStats } from '../stats.js'
 import { LOOK_KEY, readLook, validateLook } from '../look.js'
-import { buildDoc, isEmptyDoc, rebaseMeta, SCHEMA, summarize } from './document.js'
+import { buildDoc, isEmptyDoc, rebaseLook, rebaseMeta, SCHEMA, summarize } from './document.js'
 import { SUSPECT_KEY } from './suspect.js'
 
 export const META_KEY = 'atomdip:sync:v1'
@@ -52,7 +52,8 @@ export function createLocal(store = globalThis.localStorage, announce = () => gl
     meta: () => {
       const m = soft(META_KEY)
       if (!m || typeof m.owner !== 'string' || !m.prints || !m.processed) return null
-      return m.schema ? m : rebaseMeta(m, soft(LEGACY_KEY))
+      const base = m.schema ? m : rebaseMeta(m, soft(LEGACY_KEY))
+      return m.schema >= 8 ? base : rebaseLook(base, soft(LOOK_KEY))
     },
     setMeta: (m) => { try { if (m) store.setItem(META_KEY, JSON.stringify({ ...m, schema: SCHEMA })); else store.removeItem(META_KEY) } catch { throw fail('quota') } },
     sessionUser: () => { const u = soft(AUTH_KEY)?.user; return u?.id ? { id: u.id, email: u.email || '' } : null },

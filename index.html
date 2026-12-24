@@ -16,18 +16,31 @@
     <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
     <link rel="manifest" href="./manifest.webmanifest" />
     <script>
-      // Antes del primer pintado, para que no parpadee. Igual que paintLook (src/lib/look.js).
+      // Antes del primer pintado, para que no parpadee. Igual que readLook y paintLook (src/lib/look.js).
       try {
+        // familia: [tema, barra del navegador en oscuro, en claro]
+        var all = {
+          on: [['cyber-cyan', '#07090F', '#F8FAFC'], ['violet-pulse', '#0C0714', '#F9F5FE'], ['synthwave', '#12081F', '#FEF7F1'], ['laser-green', '#0B0B0B', '#F4FAF2']],
+          off: [['jade-obsidian', '#0A0D0C', '#F2F8F5'], ['slate-amber', '#0F1115', '#FAF7F1'], ['nordic-steel', '#0D1117', '#F1F5FA'], ['charcoal-crimson', '#110C0E', '#FBF5F6']]
+        };
+        var raw = null;
+        try { raw = JSON.parse(localStorage.getItem('atomdip:look')); } catch (e) {}
+        raw = Object(raw);
+        var has = Object.prototype.hasOwnProperty;
+        var old = !has.call(raw, 'themeId');
+        var id = old ? raw.theme : raw.themeId;
+        var mode = old ? (raw.neon === false ? 'off' : 'on') : raw.neonMode;
+        var light = has.call(raw, 'baseMode') ? raw.baseAt > 0 && raw.baseMode === 'light' : localStorage.getItem('atomdip:theme') === 'light';
+        var at = -1, home = 'on';
+        for (var f in all) for (var i = 0; i < 4; i++) if (all[f][i][0] === id) { at = i; home = f; }
+        if (!(raw.at > 0)) { at = 0; mode = 'on'; }
+        else if (mode !== 'on' && mode !== 'off') mode = home;
+        var theme = all[mode][Math.max(at, 0)];
         var root = document.documentElement;
-        var bars = { 'cyber-cyan': '#07090F', 'violet-pulse': '#0C0714', 'synthwave': '#12081F', 'laser-green': '#0B0B0B' };
-        var light = localStorage.getItem('atomdip:theme') === 'light';
         if (light) root.classList.remove('dark');
-        var look = null;
-        try { look = JSON.parse(localStorage.getItem('atomdip:look')); } catch (e) {}
-        var theme = look && look.at > 0 && Object.prototype.hasOwnProperty.call(bars, look.theme) ? look.theme : 'cyber-cyan';
-        root.setAttribute('data-theme', theme);
-        if (look && look.at > 0 && look.neon === false) root.setAttribute('data-neon', 'off');
-        document.querySelector('meta[name="theme-color"]').setAttribute('content', light ? '#F8FAFC' : bars[theme]);
+        root.setAttribute('data-theme', theme[0]);
+        root.setAttribute('data-neon', mode);
+        document.querySelector('meta[name="theme-color"]').setAttribute('content', theme[light ? 2 : 1]);
       } catch (e) {}
     </script>
   </head>

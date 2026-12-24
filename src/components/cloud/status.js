@@ -2,7 +2,7 @@
 export function syncLook({ user, sync }) {
   if (!user) return null
   if (sync.phase === 'choice') return { dot: 'bg-warn', label: 'Sincronización en pausa: falta tu respuesta' }
-  if (sync.phase === 'error') return { dot: 'bg-danger', label: 'No se está sincronizando' }
+  if (sync.phase === 'error') return { dot: 'bg-danger-text', label: 'No se está sincronizando' }
   if (sync.phase === 'pending') return { dot: 'bg-warn', label: 'Cambios por sincronizar' }
   if (sync.phase === 'syncing') return { dot: 'bg-info', label: 'Sincronizando…' }
   if (sync.phase === 'synced') return { dot: 'bg-ok', label: 'Sincronizado' }

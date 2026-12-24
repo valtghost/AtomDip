@@ -12,17 +12,19 @@ export default {
         // Fondo, superficie, relieve y bordes del tema oscuro (se usan con dark:)
         ink: { 950: v('ink-950'), 900: v('ink-900'), 800: v('ink-800'), 700: v('ink-700'), 600: v('ink-600') },
         frost: v('frost'),
+        // Fondo, relieve y bordes del modo claro, y texto secundario; los oscuros (600-900) son los de Tailwind.
+        slate: Object.fromEntries([50, 100, 200, 300, 400, 500].map((n) => [n, v(`slate-${n}`)])),
         // Por significado: cambian solos con el tema (sin dark:). `on-*` es el texto sobre ese color.
         accent: v('accent'), 'accent-hover': v('accent-hover'), 'on-accent': v('on-accent'),
         ok: v('ok'), 'on-ok': v('on-ok'),
-        danger: v('danger'), 'danger-hover': v('danger-hover'), 'on-danger': v('on-danger'),
+        danger: v('danger'), 'danger-text': v('danger-text'), 'danger-hover': v('danger-hover'), 'on-danger': v('on-danger'),
         warn: v('warn'),
         info: v('info'),
         dipas: v('dipas'), 'dipas-text': v('dipas-text'),
       },
       // Como texto y como borde, el acento usa su variante: legible en pequeño (-text) y más suave sin neón (--edge).
-      textColor: { accent: v('accent-text'), ok: v('ok-text') },
-      borderColor: { accent: 'rgb(var(--accent) / calc(<alpha-value> * var(--edge)))' },
+      textColor: { accent: v('accent-text'), ok: v('ok-text'), danger: v('danger-text') },
+      borderColor: { accent: 'rgb(var(--accent) / calc(<alpha-value> * var(--edge)))', danger: v('danger-text') },
       boxShadow: { glow: 'var(--glow)', 'glow-strong': 'var(--glow-strong)', 'glow-danger': 'var(--glow-danger)' },
     },
   },

@@ -1,10 +1,10 @@
 // Documento que se sincroniza (lógica pura). Es una LISTA BLANCA: solo sale de aquí lo que se nombra
 // abajo, en cinco secciones:
 //   habits:  { habits, completions, archive?, slips? }   finance: Finanzas completas   dipas: { provider, models, messages }
-//   look: tema de color, efecto neón y cuándo se eligieron (gana lo último, sin preguntar)
+//   look: base clara u oscura, familia, tema y cuándo se eligieron (gana lo último, sin preguntar)
 //   stats: día de cierre, cierres mensuales (de Hábitos y de Finanzas) y racha máxima (se unen solas, ver mergeStats)
 // Nunca salen: claves de IA, la aceptación del Gemini compartido (es por navegador), la cuenta en curso
-// de los temporizadores, el modo claro u oscuro ni la sesión de Supabase.
+// de los temporizadores, ni la sesión de Supabase.
 //
 // SCHEMA: subirlo SIEMPRE que se añada o cambie un campo. Una app con un número menor deja de
 // sincronizar (no podría conservar lo que no conoce) hasta que se actualice.
@@ -21,7 +21,8 @@ import { defaultLook, validateLook } from '../look.js'
 // 1: con categorías · 2: bloque + etiqueta (los documentos 1 se migran al leerlos) · 3: estadísticas · 4: versiones
 // pasadas de los hábitos (archive, since) · 5: hábitos a dejar o moderar (habitKind, slips) y cierres de Finanzas
 // 6: hora (time) en hábitos, carpetas y subtareas · 7: apariencia (look)
-export const SCHEMA = 7
+// 8: apariencia con base (baseMode) y familias de temas (neonMode, themeId)
+export const SCHEMA = 8
 export const MAX_BYTES = 3_000_000
 export const SECTIONS = ['habits', 'finance', 'dipas', 'stats', 'look']
 export const SECTION_LABEL = { habits: 'Hábitos', finance: 'Finanzas', dipas: 'Dipas', stats: 'Estadísticas', look: 'Apariencia' }
@@ -138,6 +139,14 @@ export function rebaseMeta(meta, raw) {
   } catch {
     return meta
   }
+}
+
+// Lo mismo con la apariencia guardada antes de la 8 ({ theme, neon, at }): traducirla no es una elección nueva.
+// El modo claro de antes, que no se subía, sí queda pendiente de subir.
+export function rebaseLook(meta, raw) {
+  const before = raw ?? { theme: 'cyber-cyan', neon: true, at: 0 }
+  if (meta.prints.look !== hash(stable(before))) return meta
+  return { ...meta, prints: { ...meta.prints, look: hash(stable(validateLook(before))) } }
 }
 
 export const baseOf = (doc) => ({ prints: fingerprint(doc), processed: processedOf(doc) })
