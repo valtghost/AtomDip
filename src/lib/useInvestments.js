@@ -18,8 +18,8 @@ export function createInvestmentActions({ fin, read, update, today = () => toKey
   const attempt = (fn) => { try { return fn() } catch (e) { return failed(e.message) } }
 
   // La compra como gasto de Ahorro / Inversión, en la moneda en la que se hizo.
-  const purchase = (inv) => ({
-    id: purchaseId(inv.id), date: inv.buyDate, description: tr('Compra: {name}', { name: inv.name }), block: 'savings', tag: tr('Inversión'), subtype: 'investment', investmentId: inv.id, amount: costOf(inv),
+  const purchase = (inv, tag = '') => ({
+    id: purchaseId(inv.id), date: inv.buyDate, description: tr('Compra: {name}', { name: inv.name }), block: 'savings', tag: tag.trim() || tr('Inversión'), subtype: 'investment', investmentId: inv.id, amount: costOf(inv),
     fx: inv.buyCurrency === inv.baseCurrency ? null : { amount: inv.costBasis, currency: inv.buyCurrency, rate: inv.fxRateAtBuy },
   })
   const expenseOf = (id) => fin().finance.expenses.find((x) => x.id === purchaseId(id))
@@ -27,12 +27,13 @@ export function createInvestmentActions({ fin, read, update, today = () => toKey
   const restore = (list, id, before) => { if (before) fin().saveLinked(list, { fx: null, ...before }); else fin().removeLinked(list, id) }
 
   return {
-    // draft: ver investmentError. expense: registrar también la compra como gasto. -> { ok, id?, error?, need? }
-    create: (draft, { expense = false } = {}) => attempt(() => {
+    // draft: ver investmentError. expense: registrar también la compra como gasto, con tag (o «Inversión»). id: el del formulario que la
+    // crea; repetir la llamada con el mismo no crea ni descuenta otra vez. -> { ok, id?, error?, need? }
+    create: (draft, { expense = false, id = newId(), tag } = {}) => attempt(() => {
       if (needsBaseCurrency(fin().finance)) return { ok: false, need: 'currency', error: tr('Primero elige tu moneda principal.') }
-      const id = newId()
+      if (get(id)) return { ok: true, id }
       const next = createInvestment(read(), draft, { ...env(), id })
-      if (expense) { const r = fin().saveLinked('expenses', purchase(next.items.find((x) => x.id === id))); if (!r.ok) return r }
+      if (expense) { const r = fin().saveLinked('expenses', purchase(next.items.find((x) => x.id === id), tag)); if (!r.ok) return r }
       const r = update((s) => createInvestment(s, draft, { ...env(), id }))
       if (!r.ok && expense) fin().removeLinked('expenses', purchaseId(id))
       return r.ok ? { ok: true, id } : failed(r.error)

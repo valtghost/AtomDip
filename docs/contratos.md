@@ -161,13 +161,14 @@ baseCurrency, displayCurrency, manual?, status: active|closed, closedAt, finalSe
 - **Compra**: no crea un gasto. `create(draft, { expense: true })` lo registra en Ahorro / Inversión, etiqueta «Inversión», con id fijo
   `buy.<id>`. Ofrecerlo sin marcar: si la compra ya está en Gastos, se contaría dos veces. Nace como Inversión: suma a una meta
   de ahorro solo si pide esa etiqueta (sección 15). `edit` corrige ese gasto a la vez.
+  `create` acepta `id` (uno por formulario): repetir la llamada con el mismo id no crea ni descuenta otra vez. `tag`: etiqueta del gasto.
 - **Corregir**: costo, fecha, cantidad, símbolo y moneda, solo activa y nunca con una compra posterior a un retorno. Terminada: solo
   nombre y moneda de consulta.
 - **Terminar**: resultado = retornos + venta − costo, en moneda principal, congelado en `finalSettlement { cost, returned, proceeds,
   result, recorded }`. La venta entra como ingreso extra vinculado con id fijo `settle.<id>` (`record: false` si ya estaba
   registrada como ingreso suelto). Sus ingresos quedan bloqueados hasta `reopen`, que quita el de la venta. `drift`: otro
   dispositivo cambió algo y las cifras ya no coinciden; avisar y ofrecer reabrir.
-- **Eliminar** no toca Finanzas: sus ingresos quedan como ingresos normales.
+- **Eliminar** no toca Finanzas: quedan sus ingresos y el gasto de la compra, que sigue en Disponible, Historial y pirámide hasta que se borre.
 - **Moneda principal**: con inversiones no se puede cambiar (`setCurrency` lo dice). Si un respaldo trae otra, `mismatch`: se ve, pero
   no suma en los totales.
 - **Valor** = cantidad × precio. Sin cantidad, precio o tipo de cambio no hay valor, y `needs` dice qué falta. `rateNow` da tipo, fecha y origen:
@@ -381,6 +382,9 @@ desliza a los lados en pantallas estrechas.
 - **Vínculo a algo eliminado**: se conserva y se muestra como eliminado; no suma a otra meta.
 - **Automáticos y Dipas**: sin subtipo. Clasificar un automático cuenta como edición al sincronizar.
 - **Altas desde el gasto**: el modal se abre encima (`behind` deja inerte el de abajo) y vuelve con lo creado ya elegido. Escape cierra solo el de arriba.
+- **Inversión nueva desde un gasto nuevo** (`record`): la registra `create(draft, { id, expense: true, tag })`, que crea el gasto `buy.<id>`, y se cierran los dos formularios en el mismo
+  cambio de estado. El gasto que se escribía no se guarda aparte: su etiqueta y su detonante pasan al movimiento. Si decía otro monto, vale el de la inversión (el gasto `buy.<id>`
+  siempre es su costo) y se avisa antes. Cancelar deja el gasto como estaba. **Desde un gasto ya registrado** solo se vincula: ya está descontado.
 
 ## 16. Modo prueba del perfil (`dev/`)
 
@@ -549,3 +553,12 @@ La alarma de un hábito (`habit.<id>`) no guarda hora ni días: los lee del háb
   Medir (`offsetWidth`, `getBoundingClientRect`) al montar cada fila obliga a recolocar la página: se mide al pulsar.
 - En listas, solo las primeras filas llevan `fade-up` (`ENTER`).
 - **Pestañas**: la nueva se dibuja a trozos (`useDeferredValue` en `App`) y el panel que sale no se vuelve a dibujar (`hold` en `CrossfadePanels`).
+
+## 28. Fechas y paneles de un campo (`datepick.js`, `usePopover.js`, `components/DatePicker.jsx`)
+
+- **Nunca `type="date"`**: `DatePicker` en todas partes (`tests/datepicker.test.js`). Valor y límites son claves `YYYY-MM-DD`; `''`, sin elegir, y solo se puede volver a ello con `clearable`.
+- **Límites**: `min` y `max` incluidos; ni el teclado ni un acceso rápido salen de ellos. El formulario valida igual que antes.
+- **Accesos** (`quick`): `GOAL_DATES`, `PAST_DATES` o los ids de `QUICK`. «Fin de año» es el 31 de diciembre; si ya no cabe en el límite, el del año siguiente.
+- **Foco**: al abrir va al día; al elegir o con Escape vuelve al campo; al salir con Tab o pulsar fuera, el panel se cierra y el formulario no.
+- **`usePopover`** (lo comparten `Select` y `DatePicker`): capa superior del navegador, colocación y cierre. El panel solo entra con `fade-up`.
+- **Pruebas sin navegador** (`tests/shallow.js`): pinta un componente y deja usar sus controles; no ejecuta efectos, así que foco y medidas se comprueban en un navegador.

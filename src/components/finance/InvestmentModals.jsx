@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import Modal, { Field, ModalFooter, Segmented, fieldCls } from './Modal.jsx'
+import DatePicker from '../DatePicker.jsx'
+import { PAST_DATES } from '../../lib/datepick.js'
 import Select from '../Select.jsx'
 import { MoneyFields, useMoneyInput } from './MoneyFields.jsx'
 import { CURRENCIES, formatMoney } from '../../lib/finance.js'
@@ -14,6 +16,7 @@ import { PriceConsent, StockKey } from './PriceSetup.jsx'
 import { dayText, unitName } from './priceText.js'
 import { ASSET_TYPES, closeError, closePreview, costOf, MAX_NAME, METALS, parseScaled, resultText, scaledText, unitCostText, UNITS } from '../../lib/investments.js'
 import Outcome from './Outcome.jsx'
+import { uid } from '../../lib/habits.js'
 import { m, tr } from '../../lib/i18n.js'
 import { trx } from '../trx.js'
 
@@ -27,7 +30,8 @@ const askFor = (kind) => (kind === 'nopast' ? tr('No hay precio de ese día.') :
 
 // Alta y edición. Terminada, o registrada con otra moneda principal: solo nombre y moneda de consulta.
 // El activo sale del nombre y el precio, del mercado en la fecha de compra (useBuying.js); con el monto, las unidades se estiman solas.
-// from: { money, date } del gasto que se está anotando (NewInvestmentModal): entonces no se ofrece registrarlo otra vez. onCreated(id).
+// from: { money, date, record?, tag? } del gasto que se está anotando (NewInvestmentModal). record: ese gasto es nuevo y lo registra este formulario,
+// con el monto de aquí; sin él ya existe y no se ofrece registrarlo otra vez. onCreated(id, { name, amount }), en moneda principal.
 export function InvestmentModal({ item, from, finance, today, api, prices, onClose, onCreated, onNeedCurrency }) {
   const base = finance.currency
   const limited = !!item && (item.status === 'closed' || item.baseCurrency !== base)
@@ -43,6 +47,7 @@ export function InvestmentModal({ item, from, finance, today, api, prices, onClo
   const [buyDate, setBuyDate] = useState(item?.buyDate || (from?.date && from.date <= today ? from.date : today))
   const [display, setDisplay] = useState(item?.displayCurrency || base)
   const [expense, setExpense] = useState(false)
+  const [newId] = useState(uid) // uno por formulario: guardar dos veces no crea dos
   const [errors, setErrors] = useState({})
   const clear = (k) => setErrors((x) => ({ ...x, [k]: '', form: '' }))
 
@@ -108,11 +113,11 @@ export function InvestmentModal({ item, from, finance, today, api, prices, onClo
         fxRateAtBuy: money.foreign ? money.rateValue : RATE_SCALE, displayCurrency: display,
         ...(market && fill && unitPrice && q ? { buyUnitPrice: unitPrice } : {}),
       }
-      r = item ? api.edit(item.id, draft) : api.create(draft, { expense })
+      r = item ? api.edit(item.id, draft) : api.create(draft, { id: newId, expense: from ? !!from.record : expense, tag: from?.tag })
     }
     if (r.need === 'currency') return onNeedCurrency()
     if (!r.ok) return setErrors({ form: r.error })
-    if (!item) onCreated?.(r.id)
+    if (!item) onCreated?.(r.id, { name: name.trim(), amount: money.baseCents })
     onClose()
   }
   const changeType = (t) => { setType(t); setPicked(null); setTyping(false); clear('form') }
@@ -151,7 +156,7 @@ export function InvestmentModal({ item, from, finance, today, api, prices, onClo
             </div>
           )}
           <Field label={tr('Fecha de compra')} hint={tr('El día en que pagaste.')}>
-            <input type="date" className={fieldCls} value={buyDate} max={today} onChange={(e) => { setBuyDate(e.target.value); clear('form') }} />
+            <DatePicker value={buyDate} max={today} quick={PAST_DATES} onChange={(k) => { setBuyDate(k); clear('form') }} />
           </Field>
           <MoneyFields money={money} finance={finance} errors={errors} clear={clear} rateNote={rateNote} hint={tr('Lo que pagaste en total, no por unidad.')} />
           {askPaid && (
@@ -182,7 +187,7 @@ export function InvestmentModal({ item, from, finance, today, api, prices, onClo
       </Field>
       {!item && (
         <>
-          {from ? <p className="text-xs muted">{tr('El gasto es el que estabas anotando: al guardar vuelves a él, con esta inversión elegida.')}</p> : <label className="flex cursor-pointer items-start gap-2.5 text-sm">
+          {from?.record ? <Recording before={from.money?.amount} now={money.baseCents} currency={base} /> : from ? <p className="text-xs muted">{tr('El gasto es el que estabas anotando: al guardar vuelves a él, con esta inversión elegida.')}</p> : <label className="flex cursor-pointer items-start gap-2.5 text-sm">
             <input type="checkbox" className="mt-0.5 check" checked={expense} onChange={(e) => setExpense(e.target.checked)} />
             <span>{trx('Registrar también como gasto de Ahorro / Inversión<1>No lo marques si ya anotaste ese gasto: se contaría dos veces.</1>', { 1: (c) => <span className="block text-xs muted">{c}</span> })}
             </span>
@@ -195,11 +200,21 @@ export function InvestmentModal({ item, from, finance, today, api, prices, onClo
   )
 }
 
+// Lo que pasará con el gasto que se estaba anotando. Si ya decía otro monto, manda el de la inversión, y se dice antes de guardar.
+function Recording({ before, now, currency }) {
+  return (
+    <div className="space-y-1 text-xs" aria-live="polite">
+      <p className="muted">{tr('Al guardar se registra también el gasto, una sola vez: se descuenta de tu disponible y suma en Ahorro / Inversión.')}</p>
+      {before > 0 && now > 0 && before !== now && <p className="text-warn tabular-nums">{tr('Tu gasto decía {before}: se registrará {now}.', { before: formatMoney(before, currency), now: formatMoney(now, currency) })}</p>}
+    </div>
+  )
+}
+
 // Alta desde el formulario de un gasto. Los precios se consultan solo mientras está abierta, y solo el del activo que se escribe.
 const NONE = []
-export function NewInvestmentModal({ money, date, ...props }) {
+export function NewInvestmentModal({ money, date, record, tag, ...props }) {
   const prices = usePrices(NONE, props.finance)
-  return <InvestmentModal {...props} from={{ money, date }} prices={prices} onNeedCurrency={props.onClose} />
+  return <InvestmentModal {...props} from={{ money, date, record, tag }} prices={prices} onNeedCurrency={props.onClose} />
 }
 
 // Valor actual, opcional y aparte del alta: cuánto vale hoy, no cuánto costó.
@@ -286,7 +301,7 @@ export function CloseModal({ item, finance, today, api, onClose }) {
       ) : (
         <>
           <Field label={tr('Fecha en que terminó')}>
-            <input type="date" className={fieldCls} value={date} min={item.buyDate} max={today} onChange={(e) => { setDate(e.target.value); clear('form') }} />
+            <DatePicker value={date} min={item.buyDate} max={today} quick={PAST_DATES} onChange={(k) => { setDate(k); clear('form') }} />
           </Field>
           <p className="text-xs muted">{tr('Lo que recibiste al venderla, sin contar los retornos ya anotados. 0 si no recibiste nada.')}</p>
           <MoneyFields money={money} finance={finance} errors={errors} clear={clear} autoFocus />

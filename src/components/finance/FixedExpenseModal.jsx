@@ -3,6 +3,7 @@ import { Trash2 } from 'lucide-react'
 import HoldToDeleteButton from '../HoldToDeleteButton.jsx'
 import { BlockPicker, TagField } from './ExpenseFields.jsx'
 import Modal, { Field, ModalFooter, Segmented, Switch, fieldCls } from './Modal.jsx'
+import DatePicker from '../DatePicker.jsx'
 import Select from '../Select.jsx'
 import { MoneyFields, useMoneyInput } from './MoneyFields.jsx'
 import { subError } from '../../lib/subs.js'
@@ -130,7 +131,7 @@ export default function FixedExpenseModal({ rule: saved, draft, asSub = false, d
       <Preview finance={finance} extra={debtRules(debts, finance, today)} periodType={periodType} rule={saved} cents={money.baseCents} sub={sub} block={block} dayNum={dayNum} active={active} />
 
       <Field label={tr('Empieza el')} error={errors.startDate} hint={saved ? tr('Los cambios solo afectan a los próximos cargos.') : tr('Si el día de este mes ya pasó, el primer cargo será el próximo mes (salvo que elijas una fecha anterior).')}>
-        <input type="date" className={fieldCls} value={startDate} aria-invalid={!!errors.startDate} onChange={(e) => { setStartDate(e.target.value); clear('startDate') }} />
+        <DatePicker value={startDate} invalid={!!errors.startDate} onChange={(k) => { setStartDate(k); clear('startDate') }} />
       </Field>
 
       <div className="flex items-center justify-between gap-3">

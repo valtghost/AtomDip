@@ -1,5 +1,7 @@
 import { useState } from 'react'
 import Modal, { Field, ModalFooter, Segmented, fieldCls } from './Modal.jsx'
+import DatePicker from '../DatePicker.jsx'
+import { PAST_DATES } from '../../lib/datepick.js'
 import { BlockPicker } from './ExpenseFields.jsx'
 import { MoneyFields, moneyLabel, useMoneyInput } from './MoneyFields.jsx'
 import Select from '../Select.jsx'
@@ -94,7 +96,7 @@ export function DebtModal({ item, finance, today, investments, api, onClose, onN
         </Field>
       </div>
       <Field label={item ? tr('Fecha de pago que tocaba al registrarla') : tr('Próxima fecha de pago')} error={errors.due} hint={tr('Las siguientes caen el mismo día de cada mes.')}>
-        <input type="date" className={fieldCls} value={due} aria-invalid={!!errors.due} onChange={(e) => { setDue(e.target.value); clear('due') }} />
+        <DatePicker value={due} invalid={!!errors.due} onChange={(k) => { setDue(k); clear('due') }} />
       </Field>
       {monthEnd && (
         <label className="flex cursor-pointer items-center gap-2.5 text-sm">
@@ -186,7 +188,7 @@ export function PaymentModal({ item, finance, debts, today, api, onClose }) {
             </div>
           )}
           <Field label={tr('Fecha en que lo pagaste')}>
-            <input type="date" className={fieldCls} value={date} max={today} onChange={(e) => { setDate(e.target.value); setError('') }} />
+            <DatePicker value={date} max={today} quick={PAST_DATES} onChange={(k) => { setDate(k); setError('') }} />
           </Field>
         </>
       )}

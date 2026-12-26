@@ -3,6 +3,8 @@ import { Trash2 } from 'lucide-react'
 import HoldToDeleteButton from '../HoldToDeleteButton.jsx'
 import { BlockPicker, TagField } from './ExpenseFields.jsx'
 import Modal, { Field, ModalFooter, fieldCls } from './Modal.jsx'
+import DatePicker from '../DatePicker.jsx'
+import { PAST_DATES } from '../../lib/datepick.js'
 import { DATE_RE } from '../../lib/finance.js'
 import { MoneyFields, useMoneyInput } from './MoneyFields.jsx'
 import ReturnLink from './ReturnLink.jsx'
@@ -22,9 +24,10 @@ import { tr, trn, quoted } from '../../lib/i18n.js'
 // ingreso fijo ya registrado (kind="income"). Editar un movimiento automático no lo duplica:
 // conserva su ruleId y su fecha de ocurrencia.
 // goals: metas ya resueltas. addForms: { goal, investment }, cada uno (props) => modal de alta; se abre encima y este queda
-// montado debajo, con lo que ya se había escrito.
+// montado debajo, con lo que ya se había escrito. Una inversión creada desde un gasto NUEVO ya lo registra ella (id fijo buy.<id>): se cierran los
+// dos a la vez y se avisa con onRegistered({ name, amount }). Al editar un gasto ya registrado solo se vincula, para no contarlo dos veces.
 // preset: { block, subtype, goalId?, fund?, investmentId? } para un gasto nuevo que ya sabe a dónde va (la pirámide).
-export default function MovementModal({ kind, item, preset, defaultDate, finance, investments = [], debts = [], goals = [], addForms = {}, linkTo, onSave, onDelete, onClose }) {
+export default function MovementModal({ kind, item, preset, defaultDate, finance, investments = [], debts = [], goals = [], addForms = {}, linkTo, onSave, onDelete, onRegistered, onClose }) {
   const isExpense = kind === 'expense'
   const isIncome = kind === 'income'
   const money = useMoneyInput(item, finance, item)
@@ -50,6 +53,13 @@ export default function MovementModal({ kind, item, preset, defaultDate, finance
   const [adding, setAdding] = useState('') // '' | 'goal' | 'investment'
   const savingBox = useRef(null)
   const doneAdding = () => { setAdding(''); requestAnimationFrame(() => savingBox.current?.focus({ preventScroll: true })) }
+  const linkCreated = (id) => setSaving((s) => ({ ...s, ...(adding === 'goal' ? { goalId: id, fund: false } : { investmentId: id }) }))
+  const buying = adding === 'investment' && !item
+  const bought = (id, purchase) => {
+    if (trigger) setMark('expense', purchaseId(id), trigger, finance.expenses.map((x) => x.id))
+    onRegistered?.(purchase)
+    onClose()
+  }
   // Detonante: no va en el gasto (marks.js). La pausa solo se sugiere; el botón de guardar sigue igual.
   const [marked] = useState(() => (isExpense ? markOf('expense', item?.id) : ''))
   const [trigger, setTrigger] = useState(marked)
@@ -136,7 +146,7 @@ export default function MovementModal({ kind, item, preset, defaultDate, finance
       {isExpense && <TagField finance={finance} block={block} value={tag} onChange={setTag} />}
 
       <Field label={tr('Fecha')} error={errors.date}>
-        <input type="date" required className={fieldCls} value={date} aria-invalid={!!errors.date} onChange={(e) => setDate(e.target.value)} />
+        <DatePicker value={date} quick={PAST_DATES} invalid={!!errors.date} onChange={setDate} />
       </Field>
 
       {/* Un gasto nuevo no lleva detalle; los que ya lo tienen (antiguos, automáticos o de Dipas) lo conservan. */}
@@ -158,7 +168,7 @@ export default function MovementModal({ kind, item, preset, defaultDate, finance
     {pause === 'open' && <PauseModal onClose={() => setPause('')} onConfirm={() => { setPause(''); submit() }} />}
     {adding && addForms[adding]?.({
       money: money.baseCents > 0 ? { amount: money.baseCents, ...(money.foreign ? { fx: { amount: money.cents, currency: money.currency, rate: money.rateValue } } : {}) } : undefined, date,
-      onCreated: (id) => setSaving((s) => ({ ...s, ...(adding === 'goal' ? { goalId: id, fund: false } : { investmentId: id }) })), onClose: doneAdding,
+      ...(buying ? { record: true, tag } : {}), onCreated: buying ? bought : linkCreated, onClose: doneAdding,
     })}
     </>
   )

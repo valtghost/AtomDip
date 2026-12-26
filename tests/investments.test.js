@@ -294,3 +294,20 @@ test('sincronizar varias veces con dos dispositivos no duplica el retorno vincul
     assert.deepEqual([doc.finance.extras.length, returnsOf(doc.finance, 'oro').map((r) => r.amount), position(doc.investments.items[0], doc.finance, { today: TODAY }).returned], [1, [2000], 2000])
   }
 })
+
+test('la compra registrada con la inversión no se duplica al sincronizar varias veces dos dispositivos', async () => {
+  const net = cloud()
+  const [a, b] = [device(net), device(net)]
+  const w = world(fin({ extras: [ret('a', 2000)] }))
+  const { id } = w.act.create(DRAFT, { id: 'fijo', expense: true })
+  assert.equal(w.act.create(DRAFT, { id: 'fijo', expense: true }).id, id) // el mismo formulario otra vez
+  a.local.write(buildDoc({ finance: w.finance, investments: w.state }))
+  await a.login()
+  if (a.engine.state.phase === 'choice') await a.engine.resolve('local')
+  await b.login()
+  for (let i = 0; i < 3; i++) { await a.engine.sync(); await b.engine.sync() }
+  for (const d of [a, b]) {
+    const doc = d.local.read()
+    assert.deepEqual([doc.investments.items.map((x) => x.id), doc.finance.expenses.map((e) => [e.id, e.amount])], [['fijo'], [[purchaseId('fijo'), 10000]]])
+  }
+})

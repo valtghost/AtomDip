@@ -234,7 +234,7 @@ function Card({ inv, p, debt, finance, prices, invest, run, onRates, onReturn, o
         {closed && !reopening && <button type="button" className={rowAction} onClick={() => setReopening(true)}>{tr('Reabrir')}</button>}
         <button type="button" className={rowAction} onClick={() => open('edit')}>{tr('Editar')}</button>
         <HoldToDeleteButton exitTarget={null} className="icon-btn ml-auto h-9 w-9 hover:!text-danger" onConfirm={() => run(invest.remove(inv.id))} label={tr('Eliminar {name}', { name: inv.name })}
-          hint={tr('Mantén pulsado para eliminar (sus ingresos se quedan)')} confirmText={tr('¿Eliminar «{name}»?\nSus ingresos se quedan en Finanzas como ingresos normales.', { name: inv.name })} />
+          hint={tr('Mantén pulsado para eliminar (sus ingresos y el gasto de la compra se quedan)')} confirmText={tr('¿Eliminar «{name}»?\nSus ingresos y el gasto de la compra se quedan en Finanzas. Si fue un error, elimina también ese gasto.', { name: inv.name })} />
       </div>
       {closed && reopening && (
         <div role="group" aria-label={tr('Reabrir inversión')} className="flex flex-wrap items-center gap-2 text-xs">

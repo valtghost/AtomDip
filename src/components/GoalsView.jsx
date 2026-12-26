@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { Check, RotateCcw } from 'lucide-react'
 import HoldToDeleteButton from './HoldToDeleteButton.jsx'
+import DatePicker from './DatePicker.jsx'
+import { GOAL_DATES } from '../lib/datepick.js'
 import Modal, { Field, ModalFooter, Segmented, fieldCls } from './finance/Modal.jsx'
 import { linkBtn, plainBtn, primaryBtn } from './cloud/status.js'
 import { canRemove, canReopen, goalError, linkable, MAX_TITLE, PENALTY, REWARD, TITLE_HINT } from '../lib/goals.js'
@@ -84,7 +86,7 @@ function GoalFields({ d, change, error, onlySaving = false, habits, currency, to
         </>
       )}
       <Field label={tr('Fecha límite')}>
-        <input type="date" className={fieldCls} value={d.targetDate} min={toKey(addDays(fromKey(today), 1))} onChange={(e) => change({ targetDate: e.target.value })} />
+        <DatePicker value={d.targetDate} min={toKey(addDays(fromKey(today), 1))} quick={GOAL_DATES} onChange={(targetDate) => change({ targetDate })} />
       </Field>
       <p className="text-xs muted">{tr('Al crearla ya no se puede cambiar ni posponer. A tiempo: +{reward} puntos. Si vence sin cumplirse: −{penalty} en la nota de ese mes. Solo hoy se puede eliminar.', { reward: REWARD, penalty: PENALTY })}</p>
       {error && <p className="text-sm text-danger" role="alert">{error}</p>}

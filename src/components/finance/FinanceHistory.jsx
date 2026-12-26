@@ -4,7 +4,7 @@ import MovementList from './MovementList.jsx'
 import ExpandingSearch from '../ExpandingSearch.jsx'
 import { useDebounced } from '../../lib/useDebounced.js'
 import { Bar } from './BudgetSummary.jsx'
-import { fieldCls } from './Modal.jsx'
+import DatePicker from '../DatePicker.jsx'
 import Select from '../Select.jsx'
 import { BLOCKS, blockOf, byDateDesc, filterMovements, formatMoney, groupByTag, NO_TAG, periodLabel, sumCents } from '../../lib/finance.js'
 import { fromKey, toKey } from '../../lib/dates.js'
@@ -96,11 +96,11 @@ export default function FinanceHistory({ finance, hiddenTo = '', period, today, 
           <div className="grid grid-cols-2 gap-3 lg:contents">
             <label className="block space-y-1.5">
               <span className="text-xs muted">{tr('Desde')}</span>
-              <input type="date" className={fieldCls} value={custom.from} max={custom.to || undefined} onChange={(e) => setCustom((c) => ({ ...c, from: e.target.value }))} />
+              <DatePicker clearable label={tr('Desde')} value={custom.from} max={custom.to} onChange={(from) => setCustom((c) => ({ ...c, from }))} />
             </label>
             <label className="block space-y-1.5">
               <span className="text-xs muted">{tr('Hasta')}</span>
-              <input type="date" className={fieldCls} value={custom.to} min={custom.from || undefined} onChange={(e) => setCustom((c) => ({ ...c, to: e.target.value }))} />
+              <DatePicker clearable label={tr('Hasta')} value={custom.to} min={custom.from} onChange={(to) => setCustom((c) => ({ ...c, to }))} />
             </label>
           </div>
         )}

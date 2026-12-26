@@ -1,6 +1,7 @@
-import { useContext, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { useContext, useEffect, useId, useRef, useState } from 'react'
 import { Check, ChevronDown } from 'lucide-react'
 import { moveIndex, placeList, typeahead } from '../lib/listbox.js'
+import { usePopover } from '../lib/usePopover.js'
 import { FieldContext, fieldCls } from './finance/Modal.jsx'
 
 const TYPING = 700 // ms entre letras de una misma búsqueda
@@ -25,35 +26,7 @@ export default function Select({ value, onChange, options, label, id, className 
   const close = () => { setOpen(false); setBox(null) }
   const pick = (i) => { close(); const o = options[i]; if (o && o[0] !== value) onChange(o[0]) }
 
-  useLayoutEffect(() => {
-    if (!shown) return
-    const el = list.current
-    try { el.showPopover?.() } catch { /* ya abierta */ }
-    const natural = { width: el.offsetWidth, height: el.scrollHeight + 2 }
-    const place = () => {
-      const r = button.current.getBoundingClientRect()
-      const view = { width: document.documentElement.clientWidth, height: document.documentElement.clientHeight }
-      if (r.bottom < 0 || r.top > view.height) return close()
-      setBox(placeList(r, natural, view))
-    }
-    const onScroll = (e) => { if (!el.contains(e.target)) place() }
-    const out = (e) => {
-      if (el.contains(e.target) || button.current.contains(e.target)) return
-      close()
-      // Pulsar el fondo oscuro con la lista abierta cierra la lista, no el formulario.
-      if (!e.target.matches?.('[data-overlay]')) return
-      const stop = (ev) => { ev.stopPropagation(); ev.preventDefault() }
-      document.addEventListener('mousedown', stop, { capture: true, once: true })
-      setTimeout(() => document.removeEventListener('mousedown', stop, true), 700)
-    }
-    const escape = (e) => { if (e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); close() } }
-    place()
-    window.addEventListener('resize', place)
-    window.addEventListener('scroll', onScroll, true)
-    window.addEventListener('keydown', escape, true)
-    document.addEventListener('pointerdown', out, true)
-    return () => { window.removeEventListener('resize', place); window.removeEventListener('scroll', onScroll, true); window.removeEventListener('keydown', escape, true); document.removeEventListener('pointerdown', out, true) }
-  }, [shown])
+  usePopover({ shown, button, panel: list, place: placeList, setBox, close })
 
   // La resaltada, siempre a la vista. Solo se mueve la lista, nunca la página.
   useEffect(() => {

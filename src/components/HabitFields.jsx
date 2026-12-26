@@ -1,4 +1,5 @@
 // Campos comunes de los modales de hábito y de carpeta.
+import DatePicker from './DatePicker.jsx'
 import { COLOR_LABELS, COLORS, colorOf } from '../lib/habits.js'
 import { dayLetter, isValidKey, toKey } from '../lib/dates.js'
 import { DEFAULT_LIMIT } from '../lib/quit.js'
@@ -82,10 +83,10 @@ export function FreqField({ value, onChange }) {
         ))}
       </PillGroup>
       {type === 'once' && (
-        <label className="block space-y-1.5 pt-1">
-          <span className="text-xs muted">{tr('Fecha')}</span>
-          <input type="date" className={`${fieldInput} dark:[color-scheme:dark]`} value={date} onChange={(e) => onChange({ ...value, date: e.target.value })} required />
-        </label>
+        <div className="space-y-1.5 pt-1">
+          <span className="text-xs muted" aria-hidden="true">{tr('Fecha')}</span>
+          <DatePicker label={tr('Fecha')} value={date} onChange={(d) => onChange({ ...value, date: d })} />
+        </div>
       )}
       {type === 'weekly' && (
         <div className="flex justify-between gap-1.5 pt-1">

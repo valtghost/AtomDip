@@ -19,6 +19,7 @@ import RatesModal from './finance/RatesModal.jsx'
 import PendingRates from './finance/PendingRates.jsx'
 import { CurrencyBreakdown } from './finance/MoneyFields.jsx'
 import Investments from './finance/Investments.jsx'
+import SavedNote from './finance/SavedNote.jsx'
 import { NewInvestmentModal } from './finance/InvestmentModals.jsx'
 import { NewGoalModal } from './GoalsView.jsx'
 import Menu, { MenuChoice, MenuItem, MenuLine } from './Menu.jsx'
@@ -75,6 +76,7 @@ export default function FinanceView({ fin, invest, debts: debtsApi, goalsApi, go
   const [filter, setFilter] = useState('all') // de Pagos recurrentes
   const [modal, setModalRaw] = useState(null) // { type: 'expense'|'extra'|'income'|'currency'|'fixedIncome'|'fixed'|'split', item?, draft?, linkTo?, preset? }
   const [refused, setRefused] = useState('') // por qué no se pudo borrar un movimiento
+  const [saved, setSaved] = useState(null) // { name, amount } de la inversión recién registrada desde un gasto
   const investments = invest.investments.items
   const { debts } = debtsApi
   const todayKey = toKey(today)
@@ -314,6 +316,7 @@ export default function FinanceView({ fin, invest, debts: debtsApi, goalsApi, go
           linkTo={modal.linkTo}
           onSave={{ expense: fin.saveExpense, extra: fin.saveExtra, income: fin.saveIncomeMovement }[modal.type]}
           onDelete={deleteFns[modal.type]}
+          onRegistered={setSaved}
           onClose={() => setModal(null)}
         />
       )}
@@ -359,6 +362,7 @@ export default function FinanceView({ fin, invest, debts: debtsApi, goalsApi, go
           onClose={() => setModal(null)}
         />
       )}
+      <SavedNote item={saved} currency={finance.currency} onDone={() => setSaved(null)} />
     </section>
   )
 }

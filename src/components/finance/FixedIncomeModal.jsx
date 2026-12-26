@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { ChevronDown, Copy, Trash2 } from 'lucide-react'
 import HoldToDeleteButton from '../HoldToDeleteButton.jsx'
 import Modal, { Field, ModalFooter, Switch, fieldCls } from './Modal.jsx'
+import DatePicker from '../DatePicker.jsx'
 import { DATE_RE, formatMoney } from '../../lib/finance.js'
 import { MoneyFields, moneyLabel, useMoneyInput } from './MoneyFields.jsx'
 import { effectiveDay, isDay, occurrencesBetween } from '../../lib/recurrence.js'
@@ -113,7 +114,7 @@ export default function FixedIncomeModal({ rule, draft, finance, today, onSave, 
         {advanced && (
           <div className="mt-3">
             <Field label={tr('Empieza el')} error={errors.startDate} hint={rule ? tr('Si eliges una fecha anterior, se registran los abonos que falten desde ahí.') : tr('Por defecto hoy. No se registran abonos anteriores a esta fecha.')}>
-              <input type="date" className={fieldCls} value={startDate} aria-invalid={!!errors.startDate} onChange={(e) => { setStartDate(e.target.value); clear('startDate') }} />
+              <DatePicker value={startDate} invalid={!!errors.startDate} onChange={(k) => { setStartDate(k); clear('startDate') }} />
             </Field>
           </div>
         )}
