@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Check, ChevronDown, Clock, Folder, Lock, Pencil } from 'lucide-react'
+import { Bell, BellOff, Check, ChevronDown, Clock, Folder, Lock, Pencil } from 'lucide-react'
 import HoldToDeleteButton from './HoldToDeleteButton.jsx'
 import HabitTimer, { TimerSound } from './HabitTimer.jsx'
 import { colorOf, freqLabel } from '../lib/habits.js'
@@ -22,7 +22,7 @@ import { tr } from '../lib/i18n.js'
 // shared element: [data-habit-title] es el título que viaja al modal de editar (App.jsx / lib/motion.js).
 // hold-to-delete: la papelera se mantiene pulsada para eliminar (HoldToDeleteButton).
 // `className`: clases extra (colocación en la rejilla de escritorio), en la lista o en el aviso vacío.
-export default function HabitList({ habits, mode = 'day', date, isDone, onToggle, timers, onEdit, onDelete, empty, selection, className = '' }) {
+export default function HabitList({ habits, mode = 'day', date, isDone, onToggle, timers, onEdit, onDelete, empty, selection, alarms, className = '' }) {
   const today = toKey(useToday())
   const [hint, setHint] = useState(null) // { id, key, n }: dónde se intentó marcar un día cerrado
   useEffect(() => {
@@ -46,7 +46,7 @@ export default function HabitList({ habits, mode = 'day', date, isDone, onToggle
     <ul className={`habit-list ${mode === 'manage' ? 'lg:grid lg:grid-cols-2 lg:gap-x-10' : 'rows'}${className && !lock ? ` ${className}` : ''}`}>
       {sortByTime(habits).map((h, i) => (
         <li key={h.id} className="fade-up" style={{ animationDelay: `${Math.min(i, 6) * 25}ms` }}>
-          {mode === 'manage' ? <ManageRow h={h} onEdit={onEdit} onDelete={onDelete} selection={selection} />
+          {mode === 'manage' ? <ManageRow h={h} onEdit={onEdit} onDelete={onDelete} selection={selection} alarms={alarms} />
             : isFolder(h) ? <FolderRow h={h} date={date} isDone={isDone} day={day} />
             : <DayRow h={h} date={date} done={isDone(h.id, date)} day={day} timers={timers} />}
         </li>
@@ -185,7 +185,8 @@ function useLongPress(run) {
   }
 }
 
-function ManageRow({ h, onEdit, onDelete, selection }) {
+// alarms: { on(id), set(id, on) }: la campana de los que tienen hora.
+function ManageRow({ h, onEdit, onDelete, selection, alarms }) {
   const picking = !!selection?.ids
   const press = useLongPress(selection && (() => { if (!picking) selection.start(h.id) }))
   const Row = picking ? 'label' : 'div'
@@ -194,6 +195,7 @@ function ManageRow({ h, onEdit, onDelete, selection }) {
   const note = noteOf(h)
   const c = colorOf(h.color)
   const folder = isFolder(h)
+  const bell = !!alarms?.on(h.id)
   return (
     <Row {...press} className={`flex h-full items-center gap-3 border-b border-slate-200/80 py-3 dark:border-ink-700/70 ${picking ? 'cursor-pointer select-none' : selection ? 'press-row' : ''} ${picking && selection.ids.has(h.id) ? 'bg-accent/10' : ''}`}>
       {picking && <input type="checkbox" checked={selection.ids.has(h.id)} onChange={() => selection.toggle(h.id)} aria-label={tr('Seleccionar {name}', { name: h.name })} className="check check-lg ml-2" />}
@@ -210,7 +212,7 @@ function ManageRow({ h, onEdit, onDelete, selection }) {
         </p>
         {folder && <p className="truncate text-xs muted">{h.items.length === 1 ? tr('1 subtarea') : tr('{length} subtareas', { length: h.items.length })}: {sortItems(h.items).map((i) => (i.time ? `${show(i.time)} ${i.name}` : i.name)).join(', ')}</p>}
       </div>
-      {!picking && <><button className="icon-btn" onClick={(e) => onEdit(h, e)} aria-label={tr('Editar {name}', { name: h.name })}><Pencil size={16} /></button>
+      {!picking && <>{alarms && time && <button type="button" className={`icon-btn ${bell ? '!text-accent' : ''}`} aria-pressed={bell} onClick={() => alarms.set(h.id, !bell)} aria-label={tr('Alarma de {name}', { name: h.name })} title={bell ? tr('Desactivar alarma') : tr('Activar alarma')}>{bell ? <Bell size={16} /> : <BellOff size={16} />}</button>}<button className="icon-btn" onClick={(e) => onEdit(h, e)} aria-label={tr('Editar {name}', { name: h.name })}><Pencil size={16} /></button>
       <HoldToDeleteButton className="icon-btn hover:!text-danger" iconSize={16} onConfirm={() => onDelete(h)} label={tr('Eliminar {name}', { name: h.name })}
         hint={tr('Mantén pulsado para eliminar (lo que ya pasó se conserva)')} confirmText={folder ? tr('¿Eliminar "{name}"? Desaparece desde hoy, con sus subtareas; los días pasados se conservan en el Calendario y en tu nota.', { name: h.name }) : tr('¿Eliminar "{name}"? Desaparece desde hoy; los días pasados se conservan en el Calendario y en tu nota.', { name: h.name })} /></>}
     </Row>

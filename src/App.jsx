@@ -9,6 +9,12 @@ import { useDebts } from './lib/useDebts.js'
 import { useNotes } from './lib/useNotes.js'
 import { useFood } from './lib/useFood.js'
 import { validateFood } from './lib/food.js'
+import { useSleep } from './sleep/useSleep.js'
+import { useAlarms } from './sleep/useAlarms.js'
+import { alarmPref } from './sleep/alarmPref.js'
+import { habitAlarm, validateSleep } from './sleep/sleep.js'
+import { timeOf } from './lib/times.js'
+import { uid } from './lib/habits.js'
 import { useYears } from './lib/useYears.js'
 import { validateYears } from './lib/years.js'
 import { validateGoals } from './lib/goals.js'
@@ -41,6 +47,10 @@ import FinanceView from './components/FinanceView.jsx'
 import GoalsView from './components/GoalsView.jsx'
 import NotesView from './components/NotesView.jsx'
 import FoodView from './components/food/FoodView.jsx'
+import { Bedside, SleepView } from './components/sleep/lazy.jsx'
+import AlarmRing from './components/sleep/AlarmRing.jsx'
+import NightModal from './components/sleep/NightModal.jsx'
+import { lightText } from './components/sleep/SleepToday.jsx'
 import { Segmented } from './components/finance/Modal.jsx'
 import CrossfadePanels from './components/CrossfadePanels.jsx'
 import DipasLauncher from './components/dipas/DipasLauncher.jsx'
@@ -80,8 +90,8 @@ const PANELS = [...TABS.map((t) => t.id), 'stats', 'profile']
 const MAX_IMPORT = 20_000_000 // bytes
 
 // Apartados de la pestaña Hábitos (sin pestañas nuevas en la barra).
-const SECTIONS = opts([['list', m('Hábitos')], ['goals', m('Metas')], ['notes', m('Notas')], ['food', m('Alimentación')]])
-const SECTION_TITLE = { get list() { return tr('Tus hábitos') }, get goals() { return tr('Tus metas') }, get notes() { return tr('Notas y diario') }, get food() { return tr('Alimentación') } }
+const SECTIONS = opts([['list', m('Hábitos')], ['goals', m('Metas')], ['notes', m('Notas')], ['food', m('Alimentación')], ['sleep', m('Sueño')]])
+const SECTION_TITLE = { get list() { return tr('Tus hábitos') }, get goals() { return tr('Tus metas') }, get notes() { return tr('Notas y diario') }, get food() { return tr('Alimentación') }, get sleep() { return tr('Sueño') } }
 
 export default function App() {
   useLang() // al cambiar de idioma se repinta todo
@@ -102,6 +112,21 @@ export default function App() {
   const { years, archive: yearArchive } = yearApi
   lockedYear.current = (date) => yearArchive.hidden('finance', date)
   const profile = useProfile({ habits, completions, archive, slips, purged, stats, finance: fin.finance, investments: invest.investments, food: food.food })
+  const sleep = useSleep(profile.region, food.food.base?.age) // sueño, alarmas y región: nunca van al perfil público ni a la IA
+  const [night, setNight] = useState(null) // registro de sueño abierto: { wake: instante del despertar o 0 }
+  const [bedside, setBedside] = useState(false) // modo mesita
+  const [asking, setAsking] = useState(false) // aviso de la primera alarma de este navegador
+  // Al despertar: con la hora de acostarse apuntada se guarda solo; si falta o no cuadra, se pregunta. Lo ya anotado hoy no se toca.
+  const wokeUp = () => {
+    const today = toKey(new Date())
+    if (sleep.sleep.nights[today]) return
+    const start = sleep.sleep.bed?.start
+    if (!start || !sleep.saveNight(today, { sleepStart: start, wakeTime: Date.now() }).ok) setNight({ wake: Date.now() })
+  }
+  const alarms = useAlarms({ alarms: sleep.sleep.alarms, habits, zone: sleep.zone, onWake: wokeUp, hold: bedside })
+  const warnAlarm = (r) => { if (r.ok && r.value.alarms.some((a) => a.on) && !alarmPref.get().told) setAsking(true); return r }
+  const sleepApi = { ...sleep, saveAlarm: (d) => warnAlarm(sleep.saveAlarm(d)), patchAlarm: (id, p) => (p.on ? warnAlarm(sleep.patchAlarm(id, p)) : sleep.patchAlarm(id, p)), linkHabit: (id, on) => (on ? warnAlarm(sleep.linkHabit(id, on)) : sleep.linkHabit(id, on)) }
+  const habitAlarms = { on: (id) => !!habitAlarm(sleep.sleep, id)?.on, set: sleepApi.linkHabit }
   const timers = useTimers(habits, profile.recordTimers)
   useFocusTimers(timers.runs)
   // Editar la duración, apagar «Tiempo» o eliminar descarta la cuenta que hubiera en curso.
@@ -110,8 +135,13 @@ export default function App() {
     if (changed.length) timers.clear(changed.map((h) => h.id))
     storeHabits(list)
   }
-  const saveHabit = (h) => saveHabits([h])
-  const deleteHabits = (ids) => { timers.clear(ids); removeHabits(ids) }
+  // alarm: ¿con alarma a su hora? undefined = no cambia. Un hábito nuevo recibe su id aquí para poder vincularla.
+  const saveHabit = (h, alarm) => {
+    const id = h.id || uid()
+    saveHabits([h.id ? h : { ...h, newId: id }])
+    if (alarm !== undefined) habitAlarms.set(id, alarm && !!timeOf(h))
+  }
+  const deleteHabits = (ids) => { timers.clear(ids); sleep.unlinkHabits(ids); removeHabits(ids) }
   const deleteHabit = (id) => deleteHabits([id])
   // Dipas: asistente (modo Local o IA con la clave del propio usuario). Solo PROPONE: crear o
   // borrar hábitos/eventos, añadir ingresos y gastos o eliminar un gasto fijo (con las mismas funciones de la app, así
@@ -120,13 +150,13 @@ export default function App() {
   const dipas = useDipas({ habits, archive, completions, isDone, saveHabits, deleteHabit, finance: fin.finance, saveExtra: fin.saveExtra, saveExpense: fin.saveExpense, deleteFixedExpense: fin.deleteFixedExpense, saveFixedIncome: fin.saveFixedIncome, startTimer: timers.start, stats, investments: invest, debts, goals, food, archivedYear: yearArchive.hidden, diary, name: profile.name })
   // Cuenta y copia en la nube (opcional). Los datos se guardan siempre antes en este navegador.
   const theme = useLook() // apariencia (Ajustes): claro u oscuro, familia y tema
-  const cloud = useCloud({ data: [theme, habits, completions, slips, fin.finance, dipas.streaming ? null : dipas.messages, dipas.models, dipas.auto, dipas.provider, stats.stats, goals.goals, notes.notes, years, invest.investments, debts.debts, profile.profile, food.food], dipas, clearTimers: timers.clearAll })
+  const cloud = useCloud({ data: [theme, habits, completions, slips, fin.finance, dipas.streaming ? null : dipas.messages, dipas.models, dipas.auto, dipas.provider, stats.stats, goals.goals, notes.notes, years, invest.investments, debts.debts, profile.profile, food.food, sleep.sleep], dipas, clearTimers: timers.clearAll })
   const look = syncLook(cloud)
   const access = profileAccess(cloud) // el Perfil pide cuenta; el resto de la app, no
   const inside = access === 'open' || access === 'local'
   const moneyIn = hasMoney(fin.finance) ? fin.finance.currency : ''
   const due = [[stats.metrics.due, tr('Hábitos')], [stats.money.due, tr('Finanzas')]].filter(([d]) => d).map(([d, l]) => tr('{month} en {l}', { month: monthName(d.month), l })).join(tr(' y '))
-  const exportAll = () => exportData({ finance: fin.finance, stats: stats.stats, goals: goals.goals, notes: notes.notes, years, investments: invest.investments, debts: debts.debts, profile: profile.view, food: food.food, ...(ownThemes(theme).length ? { themes: ownThemes(theme) } : {}) })
+  const exportAll = () => exportData({ finance: fin.finance, stats: stats.stats, goals: goals.goals, notes: notes.notes, years, investments: invest.investments, debts: debts.debts, profile: profile.view, food: food.food, sleep: sleep.sleep, ...(ownThemes(theme).length ? { themes: ownThemes(theme) } : {}) })
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [dipasOpen, setDipasOpen] = useState(false)
   const [draft, setDraft] = useState('') // mensaje escrito al abrir Dipas desde un cierre
@@ -147,6 +177,9 @@ export default function App() {
   const openGoals = () => { setSection('goals'); setTab('habits') }
   const openNotes = () => { setSection('notes'); setTab('habits') }
   const openFood = () => { setSection('food'); setTab('habits') }
+  const [sleepTab, setSleepTab] = useState('sleep') // Mi sueño | Alarmas
+  const openSleep = () => { setSection('sleep'); setSleepTab('sleep'); setTab('habits') }
+  const resetDay = profile.view.reset?.day || ''
   const [modal, setModal] = useState(null) // null | { habit?, folder? }
   // Movimiento o regla que se abrió desde el Calendario: Finanzas va a su periodo y lo resalta.
   const [financeFocus, setFinanceFocus] = useState(null) // null | { id, date }
@@ -217,16 +250,16 @@ export default function App() {
       const text = await file.text()
       const data = parseBackup(text)
       // Respaldos antiguos (solo hábitos) no traen "finance": en ese caso las finanzas no se tocan.
-      const { finance: rawFinance, stats: rawStats, goals: rawGoals, notes: rawNotes, years: rawYears, investments: rawInvestments, debts: rawDebts, profile: rawProfile, food: rawFood, themes: rawThemes } = JSON.parse(text)
+      const { finance: rawFinance, stats: rawStats, goals: rawGoals, notes: rawNotes, years: rawYears, investments: rawInvestments, debts: rawDebts, profile: rawProfile, food: rawFood, sleep: rawSleep, themes: rawThemes } = JSON.parse(text)
       const finance = rawFinance != null ? validateFinance(rawFinance) : null
       const closings = rawStats != null ? validateStats(rawStats) : null // los antiguos tampoco traen cierres mensuales
-      // Metas, notas, diario, resúmenes, inversiones, deudas, alimentación y lo ganado en el perfil nunca se reemplazan: se unen con los de aquí (los antiguos no los traen).
-      const extra = { goals: validateGoals(rawGoals), notes: validateNotes(rawNotes), years: validateYears(rawYears), investments: validateInvestments(rawInvestments), debts: validateDebts(rawDebts), profile: validateProfile(rawProfile), food: validateFood(rawFood) }
-      const more = extra.goals.items.length + extra.notes.notes.length + Object.keys(extra.notes.journal).length + extra.investments.items.length + extra.debts.items.length + Object.keys(extra.food.days).length
+      // Metas, notas, diario, resúmenes, inversiones, deudas, alimentación, sueño y lo ganado en el perfil nunca se reemplazan: se unen con los de aquí (los antiguos no los traen).
+      const extra = { goals: validateGoals(rawGoals), notes: validateNotes(rawNotes), years: validateYears(rawYears), investments: validateInvestments(rawInvestments), debts: validateDebts(rawDebts), profile: validateProfile(rawProfile), food: validateFood(rawFood), sleep: validateSleep(rawSleep) }
+      const more = extra.goals.items.length + extra.notes.notes.length + Object.keys(extra.notes.journal).length + extra.investments.items.length + extra.debts.items.length + Object.keys(extra.food.days).length + Object.keys(extra.sleep.nights).length + extra.sleep.alarms.length
       const folders = data.habits.filter(isFolder).length
       const what = folders ? tr('{length} hábito(s) y {folders} carpeta(s)', { length: data.habits.length - folders, folders }) : tr('{length} hábito(s)', { length: data.habits.length - folders })
       const note = closings ? tr('Estadísticas: se reemplazan por las del respaldo ({length} mes(es) cerrado(s)).', { length: Object.keys(closings.closings).length + Object.keys(closings.financeClosings || {}).length }) : tr('Estadísticas: se conservan tus meses cerrados.')
-      const union = more ? tr('\nLas metas, notas, entradas del diario, inversiones, deudas y comidas del respaldo se añaden a las que ya tienes.') : ''
+      const union = more ? tr('\nLas metas, notas, entradas del diario, inversiones, deudas, comidas, sueño y alarmas del respaldo se añaden a las que ya tienes.') : ''
       const before = epochOf(extra.profile) < epochOf(profile.profile) ? tr('\nEste respaldo es de antes de empezar de 0: vuelven sus datos, pero no suman nivel ni XP.') : ''
       const msg = finance
         ? tr('Se importarán {what} con su historial y tus finanzas ({length} ingreso(s) fijo(s), {length2} gasto(s), {length3} ingreso(s) extra).\n{note}{union}{before}\nEsto reemplazará tus hábitos y finanzas actuales. ¿Continuar?', { what, length: finance.fixedIncomes.length, length2: finance.expenses.length, length3: finance.extras.length, note, union, before })
@@ -235,9 +268,9 @@ export default function App() {
         timers.clearAll()
         replaceData(data)
         if (finance) fin.replaceFinance(finance)
-        const joined = [goals.merge(extra.goals), notes.merge(extra.notes), yearApi.merge(extra.years), invest.merge(extra.investments), debts.merge(extra.debts), food.merge(extra.food), profile.merge(extra.profile)].find((r) => !r.ok)
+        const joined = [goals.merge(extra.goals), notes.merge(extra.notes), yearApi.merge(extra.years), invest.merge(extra.investments), debts.merge(extra.debts), food.merge(extra.food), sleep.merge(extra.sleep), profile.merge(extra.profile)].find((r) => !r.ok)
         editLook((look) => ({ ...look, themes: addThemes(look, rawThemes).themes })) // temas propios: se añaden, sin cambiar el que se ve
-        if (joined) window.alert(tr('Las metas, notas, resúmenes, inversiones, deudas, la alimentación o el perfil del respaldo no se importaron: {error}', { error: joined.error }))
+        if (joined) window.alert(tr('Las metas, notas, resúmenes, inversiones, deudas, la alimentación, el sueño o el perfil del respaldo no se importaron: {error}', { error: joined.error }))
         if (closings) {
           const r = stats.replace(closings)
           if (!r.ok) window.alert(tr('Las estadísticas del respaldo no se importaron: {error}', { error: r.error }))
@@ -297,7 +330,7 @@ export default function App() {
         </div>
       </header>
 
-      {[[storageError, dismissStorageError], [stats.storageError, stats.dismissStorageError], [fin.storageError, fin.dismissStorageError], [goals.storageError, goals.dismissStorageError], [notes.storageError, notes.dismissStorageError], [yearApi.storageError, yearApi.dismissStorageError], [invest.storageError, invest.dismissStorageError], [debts.storageError, debts.dismissStorageError], [food.storageError, food.dismissStorageError], [profile.storageError, profile.dismissStorageError]].map(([msg, dismiss], i) => msg && (
+      {[[storageError, dismissStorageError], [stats.storageError, stats.dismissStorageError], [fin.storageError, fin.dismissStorageError], [goals.storageError, goals.dismissStorageError], [notes.storageError, notes.dismissStorageError], [yearApi.storageError, yearApi.dismissStorageError], [invest.storageError, invest.dismissStorageError], [debts.storageError, debts.dismissStorageError], [food.storageError, food.dismissStorageError], [sleep.storageError, sleep.dismissStorageError], [profile.storageError, profile.dismissStorageError]].map(([msg, dismiss], i) => msg && (
         <div key={i} role="alert" className="mb-6 flex items-start justify-between gap-3 rounded-xl border border-warn/30 bg-warn/10 px-4 py-3 text-sm text-warn">
           <span>{msg}</span>
           <button className="shrink-0 opacity-70 hover:opacity-100" onClick={dismiss} aria-label={tr('Cerrar aviso')}><X size={16} /></button>
@@ -312,18 +345,18 @@ export default function App() {
       )}
 
       <YearNotice prompt={yearApi.prompt} onOpen={openYear} onRead={(year) => yearApi.seen(year, 'archived')} />
-      {askCurrency && <FirstCurrency onSave={fin.setCurrency} name={profile.name} onName={profile.saveName} onLater={() => setCurrencyLater(true)} />}
+      {askCurrency && <FirstCurrency onSave={fin.setCurrency} name={profile.name} onName={profile.saveName} region={profile.region} onRegion={profile.saveRegion} onLater={() => setCurrencyLater(true)} />}
 
       <main className="flex-1">
         {/* crossfade: los paneles de pestaña se funden entre sí (ver CrossfadePanels) */}
         <CrossfadePanels active={tab} order={PANELS} render={(id) => (
           <>
             {id === 'today' && <TodayView habits={habits} slips={slips} quitRows={stats.metrics.quits} onSlip={slip} isDone={isDone} onToggle={toggle} timers={timers} onNewFolder={newFolder}
-              goalAlert={goalAlerts(stats.current())[0]} onOpenGoals={openGoals} finance={fin.finance} onOpenFinance={() => setTab('finance')} notes={notes} onOpenNotes={openNotes} food={food.food} onOpenFood={openFood}
-              signals={{ metrics: stats.metrics, period: stats.money.period, finance: fin.finance, investments: invest.investments, debts: debts.debts, goals: stats.goals, food: food.food, day: profile.view.reset?.day || '' }} />}
+              goalAlert={goalAlerts(stats.current())[0]} onOpenGoals={openGoals} finance={fin.finance} onOpenFinance={() => setTab('finance')} notes={notes} onOpenNotes={openNotes} food={food.food} onOpenFood={openFood} sleep={sleepApi} resetDay={resetDay} onOpenSleep={openSleep} onNight={(wake) => (wake ? wokeUp() : setNight({ wake }))}
+              signals={{ metrics: stats.metrics, period: stats.money.period, finance: fin.finance, investments: invest.investments, debts: debts.debts, goals: stats.goals, food: food.food, day: resetDay }} />}
             {id === 'calendar' && <CalendarView purgedTo={purged?.to} yearArchive={yearArchive} habits={habits} archive={archive} slips={slips} quitRows={stats.metrics.quits} onSlip={slip} isDone={isDone} onToggle={toggle} timers={timers} finance={fin.finance} debts={debts.debts} onOpenFinance={openInFinance} />}
             {id === 'finance' && <FinanceView fin={fin} invest={invest} debts={debts} goalsApi={goals} goals={stats.goals} profile={profile.view} onAsk={askDipas} yearArchive={yearArchive} focus={financeFocus} onFocused={clearFinanceFocus} />}
-            {id === 'stats' && <StatsView stats={stats} onAsk={askDipas} onGoals={openGoals} request={yearRequest} onRequestShown={yearShown}
+            {id === 'stats' && <StatsView stats={stats} sleep={sleepApi} resetDay={resetDay} onAsk={askDipas} onGoals={openGoals} request={yearRequest} onRequestShown={yearShown}
               year={{ actions: cloud.year, api: yearApi, purged: { habits: purged, finance: fin.finance.purged }, years, signedIn: !!cloud.user, hasBackups: cloud.backups.length > 0, onOpenSettings: () => setSettingsOpen(true) }} />}
             {id === 'profile' && !inside && <ProfileGate access={access} cloud={cloud} profile={profile} moneyIn={moneyIn} />}
             {id === 'profile' && inside && <ProfileView profile={profile} stats={stats} habits={habits} completions={completions} archive={archive} slips={slips} purged={purged} finance={fin.finance} investments={invest.investments} food={food.food} signedIn={!!cloud.user} social={social} />}
@@ -334,10 +367,11 @@ export default function App() {
                   {section === 'list' && <NewFolderButton onClick={newFolder} />}
                 </div>
                 <Segmented label={tr('Apartado')} compact className="sm:max-w-md" options={SECTIONS} value={section} onChange={setSection} />
-                {section === 'list' && <HabitManager habits={habits} goals={stats.goals} today={stats.metrics.today} onEdit={(h, e) => openModal({ habit: h, folder: isFolder(h) }, e?.currentTarget.closest('li')?.querySelector('[data-habit-title]'))} onDelete={askDelete} onDeleteMany={deleteHabits} onSelecting={setSelecting} />}
+                {section === 'list' && <HabitManager alarms={habitAlarms} habits={habits} goals={stats.goals} today={stats.metrics.today} onEdit={(h, e) => openModal({ habit: h, folder: isFolder(h) }, e?.currentTarget.closest('li')?.querySelector('[data-habit-title]'))} onDelete={askDelete} onDeleteMany={deleteHabits} onSelecting={setSelecting} />}
                 {section === 'goals' && <GoalsView api={goals} stats={stats} habits={habits} />}
                 {section === 'notes' && <NotesView api={notes} />}
                 {section === 'food' && <FoodView api={food} dipas={dipas} />}
+                {section === 'sleep' && <SleepView api={sleepApi} alarms={alarms} habits={habits} region={profile.region} onRegion={profile.saveRegion} day={resetDay} tab={sleepTab} onTab={setSleepTab} onNight={(wake) => (wake ? wokeUp() : setNight({ wake }))} onBedside={() => setBedside(true)} />}
                 <p className="pt-2 text-xs muted">{cloud.user ? tr('Tus datos viven en este navegador y se copian en tu cuenta. Respaldos: menú «Más opciones», arriba.') : tr('Tus datos viven en este navegador. Respaldos: menú «Más opciones», arriba.')}</p>
               </section>
             )}
@@ -355,15 +389,19 @@ export default function App() {
 
       {/* Dipas: esfera flotante (abajo a la derecha) y panel de chat */}
       <DipasLauncher ref={launcherRef} onOpen={() => setDipasOpen(true)} hidden={dipasOpen || selecting} state={orb} />
-      {dipasOpen && <DipasPanel dipas={dipas} synced={!!cloud.user} draft={draft} onClose={closeDipas} />}
+      {dipasOpen && <DipasPanel dipas={dipas} synced={!!cloud.user} draft={draft} light={lightText(sleep, toKey(new Date()), resetDay)} onClose={closeDipas} />}
 
       <TimerAlerts timers={timers} isDone={isDone} onToggle={toggle} />
+
+      {night && <NightModal api={sleep} wake={night.wake} onClose={() => setNight(null)} />}
+      {bedside && <Bedside api={sleep} alarms={alarms} onWake={wokeUp} onClose={() => setBedside(false)} />}
+      <AlarmRing api={alarms} asking={asking && !modal} onAsked={() => setAsking(false)} />
 
       <FocusModal />
       <CustomCursor />
 
-      {modal?.folder && <FolderModal folder={modal.habit} onSave={saveHabit} onClose={closeModal} />}
-      {modal && !modal.folder && <HabitModal habit={modal.habit} check={saveError} onSave={saveHabit} onClose={closeModal} />}
+      {modal?.folder && <FolderModal folder={modal.habit} alarm={habitAlarms.on(modal.habit?.id)} onSave={saveHabit} onClose={closeModal} />}
+      {modal && !modal.folder && <HabitModal habit={modal.habit} alarm={habitAlarms.on(modal.habit?.id)} check={saveError} onSave={saveHabit} onClose={closeModal} />}
 
       {settingsOpen && !cloud.recovery && (!cloud.sync.choice || cloud.sync.choice.dismissed) && <SettingsModal cloud={cloud} profile={profile} moneyIn={moneyIn} onExport={exportAll} onClose={() => setSettingsOpen(false)} />}
       {cloud.recovery ? <RecoveryModal cloud={cloud} /> : cloud.sync.choice && !cloud.sync.choice.dismissed && <ChoiceModal key={cloud.sync.choice.kind} cloud={cloud} onExport={exportAll} />}

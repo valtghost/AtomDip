@@ -1,4 +1,4 @@
-// «Empezar de 0»: borra todo el historial y deja el nivel al mínimo, sin tocar la identidad (foto, nombre, @username, insignias, socios) ni
+// «Empezar de 0»: borra todo el historial y deja el nivel al mínimo, sin tocar la identidad (foto, nombre, región, @username, insignias, socios) ni
 // las preferencias. Lógica pura más la acción sobre lo guardado (sin React). La marca de corte y sus garantías: epoch.js.
 import { toKey } from './dates.js'
 import { epochOf, healReset } from './epoch.js'
@@ -8,6 +8,7 @@ import { profileOf } from './progress.js'
 import { defaultProfile, validateProfile } from './profile.js'
 import { defaultStats } from './stats.js'
 import { emptyDoc } from './cloud/document.js'
+import { resetSleep } from '../sleep/sleep.js'
 import { m, tr } from './i18n.js'
 
 export const CONFIRM_WORD = m('EMPEZAR')
@@ -21,6 +22,7 @@ export const ERASED = [
   m('Movimientos, ingresos y gastos fijos, suscripciones y etiquetas'),
   m('Inversiones, deudas y metas, y el saldo declarado de tu fondo de emergencia'),
   m('Alimentación: objetivo, peso, datos base e insumos'),
+  m('Sueño: noches registradas, y las alarmas de tus hábitos'),
   m('Cierres mensuales, rachas y resúmenes anuales'),
   m('Conversaciones con Dipas, temporizadores en curso y las copias automáticas de este navegador'),
   m('Modo de conciencia y detonantes anotados'),
@@ -30,6 +32,7 @@ export const KEPT = [
   m('Foto o GIF, banner, @username y tu nombre'),
   m('Insignias ya desbloqueadas (no vuelven a dar XP)'),
   m('Socios y tu cuenta'),
+  m('Tus alarmas propias, el objetivo de sueño, y tu país y zona horaria'),
   m('Tema, temas propios, sonidos de interfaz, cursor, idioma, moneda, porcentajes del método, meses del fondo de emergencia, modos y sabiduría diaria activados o no, sonido de enfoque, día de cierre y claves de IA'),
 ]
 
@@ -38,7 +41,7 @@ export function startOver(doc, { today = toKey(new Date()), now = Date.now(), no
   const blank = emptyDoc()
   const f = doc.finance
   // Lo ganado y aún sin guardar también se conserva.
-  const { badges, photo, name } = profileOf({ ...doc, profile: healReset(doc.profile, today) }, resolveGoals(doc.goals, f, today), today)
+  const { badges, photo, name, region } = profileOf({ ...doc, profile: healReset(doc.profile, today) }, resolveGoals(doc.goals, f, today), today)
   const n = epochOf(doc.profile) + 1
   return {
     ...blank,
@@ -46,9 +49,10 @@ export function startOver(doc, { today = toKey(new Date()), now = Date.now(), no
     dipas: { ...doc.dipas, messages: [] },
     stats: { ...defaultStats(), closingDay: doc.stats.closingDay, closingDayAt: doc.stats.closingDayAt },
     look: doc.look,
+    sleep: resetSleep(doc.sleep),
     notes: notes ? blank.notes : doc.notes,
     profile: validateProfile({
-      ...defaultProfile(), badges, ...(photo ? { photo } : {}), ...(name ? { name } : {}),
+      ...defaultProfile(), badges, ...(photo ? { photo } : {}), ...(name ? { name } : {}), ...(region ? { region } : {}),
       reset: { n, day: today, at: now, notes: notes ? n : doc.profile.reset?.notes || 0, kept: Object.keys(badges) },
     }),
   }

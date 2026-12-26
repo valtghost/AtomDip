@@ -12,6 +12,7 @@ import { closingDayText, dayText, isClosingDay, LAST, monthName, pctOf, RANGES, 
 import { Field } from './finance/Modal.jsx'
 import Select from './Select.jsx'
 import YearView from './YearView.jsx'
+import { SleepWeek } from './sleep/lazy.jsx'
 import { isFail, PENALTY, PENALTY_CAP, REWARD } from '../lib/goals.js'
 import { linkBtn, plainBtn, primaryBtn } from './cloud/status.js'
 import { locale, tr, trn, langOf, trSaved } from '../lib/i18n.js'
@@ -421,7 +422,7 @@ function MoneyStats({ m, api, onAsk }) {
 // onAsk(texto): abre Dipas con ese mensaje escrito.
 // year: { actions, api (useYears), purged, years, signedIn, hasBackups, onOpenSettings } (YearView).
 // request: { year, n } pide abrir en Año (resumen de fin de año); onRequestShown(year) avisa de que ya se muestra.
-export default function StatsView({ stats: api, onAsk, onGoals, year, request, onRequestShown }) {
+export default function StatsView({ stats: api, sleep, resetDay, onAsk, onGoals, year, request, onRequestShown }) {
   const { metrics: m, money, stats } = api
   const [scope, setScope] = useState(request ? 'year' : 'habits')
   const [asked, setAsked] = useState(request || null)
@@ -433,18 +434,18 @@ export default function StatsView({ stats: api, onAsk, onGoals, year, request, o
     onRequestShown(request.year)
   }, [request, onRequestShown])
   const period = scope === 'finance' ? money.period : m.period
-  const tabs = [['habits', tr('Hábitos'), m.due], ['finance', tr('Finanzas'), money.due], ['year', tr('Año')]]
+  const tabs = [['habits', tr('Hábitos'), m.due], ['finance', tr('Finanzas'), money.due], ['sleep', tr('Sueño')], ['year', tr('Año')]]
   return (
     <section className="space-y-6">
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <p className="text-sm muted">{tr('Estadísticas')}</p>
-          <h1 className="page-title mt-1">{scope === 'year' ? tr('Resumen anual') : cap(monthName(period.month))}</h1>
-          {scope !== 'year' && <p className="mt-1 text-sm muted">{spanText(period)}</p>}
+          <h1 className="page-title mt-1">{scope === 'year' ? tr('Resumen anual') : scope === 'sleep' ? tr('Tu sueño') : cap(monthName(period.month))}</h1>
+          {scope !== 'year' && scope !== 'sleep' && <p className="mt-1 text-sm muted">{spanText(period)}</p>}
         </div>
         <PillGroup index={tabs.findIndex(([k]) => k === scope)} pillClassName="rounded-md pill-on" role="radiogroup" aria-label={tr('Estadísticas de')} className="flex rounded-lg border border-slate-200 p-0.5 text-sm dark:border-ink-700">
           {tabs.map(([k, l, due]) => (
-            <button key={k} type="button" role="radio" aria-checked={scope === k} onClick={() => setScope(k)} className={`relative rounded-md px-3 py-1.5 ${scope === k ? 'font-medium text-accent' : 'muted'}`}>
+            <button key={k} type="button" role="radio" aria-checked={scope === k} onClick={() => setScope(k)} className={`relative rounded-md px-2.5 py-1.5 sm:px-3 ${scope === k ? 'font-medium text-accent' : 'muted'}`}>
               {l}{due && <><span aria-hidden="true" className="ml-1.5 inline-block h-1.5 w-1.5 rounded-full bg-warn align-middle" /><span className="sr-only">{tr(', falta cerrar {month}', { month: monthName(due.month) })}</span></>}
             </button>
           ))}
@@ -452,6 +453,7 @@ export default function StatsView({ stats: api, onAsk, onGoals, year, request, o
       </header>
       {scope === 'habits' && <HabitStats m={m} stats={stats} api={api} onAsk={onAsk} onGoals={onGoals} />}
       {scope === 'finance' && <MoneyStats m={money} api={api} onAsk={onAsk} />}
+      {scope === 'sleep' && <SleepWeek api={sleep} day={resetDay} />}
       {scope === 'year' && <YearView key={asked?.n || 0} initialYear={asked?.year} {...year} stats={stats} onClose={api.close} onCloseFinance={api.closeFinance} />}
     </section>
   )

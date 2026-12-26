@@ -13,10 +13,12 @@ import { FOCUS_KEY } from '../../audio/focusSounds.js'
 import { buildDoc, isEmptyDoc, rebaseLook, rebaseMeta, SCHEMA, summarize } from './document.js'
 import { SUSPECT_KEY } from './suspect.js'
 import { isValidCurrency } from '../fx.js'
-import { DEBTS_KEY, FOOD_KEY, GOALS_KEY, INVESTMENTS_KEY, NOTES_KEY, PROFILE_KEY, YEARS_KEY } from '../section.js'
+import { DEBTS_KEY, FOOD_KEY, GOALS_KEY, INVESTMENTS_KEY, NOTES_KEY, PROFILE_KEY, SLEEP_KEY, YEARS_KEY } from '../section.js'
 import { validateInvestments } from '../investments.js'
 import { validateDebts } from '../debts.js'
 import { validateFood } from '../food.js'
+import { validateSleep } from '../../sleep/sleep.js'
+import { RUN_KEY } from '../../sleep/alarms.js'
 import { cleanName, validateProfile } from '../profile.js'
 import { signupHandle } from '../social/username.js'
 import { loadPrices, PRICES_KEY, savePrices } from '../prices.js'
@@ -48,7 +50,7 @@ export function createLocal(store = globalThis.localStorage, announce = () => gl
   return {
     // Lanza { kind: 'local' } si lo guardado no se puede leer: así nunca se sube algo a medias.
     read() {
-      try { return buildDoc({ habits: json(HABITS_KEY), finance: loadFinance(store), dipas: json(DIPAS_KEY), stats: json(STATS_KEY), look: readLook(store), goals: json(GOALS_KEY), notes: json(NOTES_KEY), years: json(YEARS_KEY), investments: json(INVESTMENTS_KEY), debts: json(DEBTS_KEY), profile: json(PROFILE_KEY), food: json(FOOD_KEY) }) } catch { throw fail('local') }
+      try { return buildDoc({ habits: json(HABITS_KEY), finance: loadFinance(store), dipas: json(DIPAS_KEY), stats: json(STATS_KEY), look: readLook(store), goals: json(GOALS_KEY), notes: json(NOTES_KEY), years: json(YEARS_KEY), investments: json(INVESTMENTS_KEY), debts: json(DEBTS_KEY), profile: json(PROFILE_KEY), food: json(FOOD_KEY), sleep: json(SLEEP_KEY) }) } catch { throw fail('local') }
     },
     // Todo o nada (se validan también las copias guardadas por versiones anteriores). Las claves de IA de este navegador se conservan, salvo wipeKeys.
     // only: solo esas secciones (el resto ni se toca).
@@ -58,7 +60,7 @@ export function createLocal(store = globalThis.localStorage, announce = () => gl
       const settings = { ...mine, provider: doc.dipas.provider, models: doc.dipas.models, ...(wipeKeys ? { keys: emptyKeys(), proxyOk: false, audioOk: false, imageOk: false, foodOk: false } : {}) }
       const all = [['habits', HABITS_KEY, doc.habits], ['finance', FINANCE_KEY, validateFinance(doc.finance)], ['dipas', DIPAS_KEY, { settings, messages: doc.dipas.messages }]]
       // Una copia antigua sin alguna de estas secciones no borra la de aquí.
-      for (const [s, key, validate] of [['stats', STATS_KEY, validateStats], ['look', LOOK_KEY, validateLook], ['goals', GOALS_KEY, validateGoals], ['notes', NOTES_KEY, validateNotes], ['years', YEARS_KEY, validateYears], ['investments', INVESTMENTS_KEY, validateInvestments], ['debts', DEBTS_KEY, validateDebts], ['profile', PROFILE_KEY, validateProfile], ['food', FOOD_KEY, validateFood]]) if (doc[s]) all.push([s, key, validate(doc[s])])
+      for (const [s, key, validate] of [['stats', STATS_KEY, validateStats], ['look', LOOK_KEY, validateLook], ['goals', GOALS_KEY, validateGoals], ['notes', NOTES_KEY, validateNotes], ['years', YEARS_KEY, validateYears], ['investments', INVESTMENTS_KEY, validateInvestments], ['debts', DEBTS_KEY, validateDebts], ['profile', PROFILE_KEY, validateProfile], ['food', FOOD_KEY, validateFood], ['sleep', SLEEP_KEY, validateSleep]]) if (doc[s]) all.push([s, key, validate(doc[s])])
       const next = all.filter(([s]) => !only || only.includes(s)).map(([, k, v]) => [k, v])
       const before = next.map(([k]) => [k, store.getItem(k)])
       try {
@@ -104,11 +106,11 @@ export function createLocal(store = globalThis.localStorage, announce = () => gl
     forgetLegacy: () => forgetLegacy(store),
     removeBackup: (id) => setBackups(backups().filter((b) => b.id !== id)),
 
-    // Lo que queda de una cuenta en este navegador, además de los datos: copias, ficha, precios consultados (dicen qué activos tenía), modo, detonantes y frases vistas, sonido de enfoque y datos
+    // Lo que queda de una cuenta en este navegador, además de los datos: copias, ficha, precios consultados (dicen qué activos tenía), modo, detonantes y frases vistas, sonido de enfoque, alarmas en curso y datos
     // dañados apartados.
     forget(owner) {
       setBackups(backups().filter((b) => b.owner !== owner))
-      for (const k of [META_KEY, SUSPECT_KEY, PRICES_KEY, DAILY_KEY, MARKS_KEY, FOCUS_KEY]) store.removeItem(k)
+      for (const k of [META_KEY, SUSPECT_KEY, PRICES_KEY, DAILY_KEY, MARKS_KEY, FOCUS_KEY, RUN_KEY]) store.removeItem(k)
       forgetLegacy(store)
       dropDamaged(store)
     },
@@ -121,6 +123,7 @@ export function createLocal(store = globalThis.localStorage, announce = () => gl
       dropDamaged(store)
       resetDaily(store)
       store.removeItem(MARKS_KEY)
+      store.removeItem(RUN_KEY)
       if (store.getItem(PRICES_KEY)) savePrices({ ...loadPrices(store), quotes: {}, rates: {} }, store)
       announce()
     },

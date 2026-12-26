@@ -11,7 +11,7 @@ import { trx } from './trx.js'
 // Lista de Hábitos con selección múltiple. Se entra con «Seleccionar» o manteniendo pulsada una fila (no la papelera, que tiene su propio
 // gesto); con la selección abierta, las filas son casillas y no hay lápiz ni papelera. `onSelecting` avisa para esconder lo que taparía
 // la barra. Eliminar usa la misma vía que uno solo: cuenta desde hoy y los días pasados se conservan.
-export default function HabitManager({ habits, goals, today, onEdit, onDelete, onDeleteMany, onSelecting }) {
+export default function HabitManager({ habits, alarms, goals, today, onEdit, onDelete, onDeleteMany, onSelecting }) {
   const [picked, setPicked] = useState(null) // null = sin selección abierta | Set de ids
   const [asking, setAsking] = useState(false)
   const [done, setDone] = useState('')
@@ -56,7 +56,7 @@ export default function HabitManager({ habits, goals, today, onEdit, onDelete, o
         </div>
       )}
       <div className={selecting ? 'pb-16' : ''}>
-        <HabitList habits={habits} mode="manage" onEdit={onEdit} onDelete={onDelete} empty={tr(NO_HABITS)} selection={{ ids: selected, toggle: (id) => setPicked((p) => toggleId(prune(p || new Set(), habits), id)), start: open }} />
+        <HabitList habits={habits} mode="manage" alarms={alarms} onEdit={onEdit} onDelete={onDelete} empty={tr(NO_HABITS)} selection={{ ids: selected, toggle: (id) => setPicked((p) => toggleId(prune(p || new Set(), habits), id)), start: open }} />
       </div>
       {selecting && (
         <div role="toolbar" aria-label={tr('Selección de hábitos')} className="fixed inset-x-0 bottom-0 z-[42] border-t border-slate-200 bg-white pb-[env(safe-area-inset-bottom)] dark:border-ink-700 dark:bg-ink-900">

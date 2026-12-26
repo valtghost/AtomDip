@@ -9,7 +9,8 @@ import { DEFAULT_COLOR } from '../lib/habits.js'
 import { timeOf } from '../lib/times.js'
 import TimeField, { halfTime } from './TimeField.jsx'
 import { ColorField, draftFreq, fieldInput, FreqField, readFreq } from './HabitFields.jsx'
-import Modal, { ModalFooter } from './finance/Modal.jsx'
+import { LIMIT } from '../sleep/alarms.js'
+import Modal, { ModalFooter, Switch } from './finance/Modal.jsx'
 import { tr, m } from '../lib/i18n.js'
 import { trx } from './trx.js'
 
@@ -31,11 +32,12 @@ let seq = 0
 const row = (item) => ({ key: `r${seq++}`, id: item?.id, name: item?.name || '', time: item?.time || '' })
 
 // Crear o editar una carpeta: nombre, color, días y subtareas. Las que quedan vacías se ignoran.
-export default function FolderModal({ folder, onSave, onClose }) {
+export default function FolderModal({ folder, alarm = false, onSave, onClose }) {
   const [name, setName] = useState(folder?.name || '')
   const [color, setColor] = useState(folder?.color || DEFAULT_COLOR)
   const [freq, setFreq] = useState(() => draftFreq(folder?.freq || { type: 'weekly' }))
   const [time, setTime] = useState(() => timeOf(folder))
+  const [ring, setRing] = useState(alarm)
   const [clocks, setClocks] = useState([]) // subtareas con el campo de hora abierto
   const [rows, setRows] = useState(() => (folder ? folder.items.map(row) : [row(), row(), row()]))
   const [error, setError] = useState('')
@@ -70,7 +72,7 @@ export default function FolderModal({ folder, onSave, onClose }) {
     const next = { ...(folder ? { id: folder.id } : { goal: '' }), name: name.trim(), color, freq: f.freq, time, items }
     const closed = closedError(folder, { ...folder, ...next }, toKey(new Date()))
     if (closed) return setError(closed)
-    onSave(next)
+    onSave(next, ring === alarm && (time || !alarm) ? undefined : ring)
     onClose()
   }
 
@@ -88,6 +90,15 @@ export default function FolderModal({ folder, onSave, onClose }) {
         <span className="text-sm">{trx('Hora <1>(opcional)</1>', { 1: (c) => <span className="muted">{c}</span> })}</span>
         <TimeField value={time} label={tr('Hora de la carpeta')} onChange={(v) => change(() => setTime(v))} />
       </div>
+      {time && (
+        <div className="space-y-1.5">
+          <div className="flex min-h-9 items-center justify-between gap-3">
+            <span className="text-sm">{tr('Alarma a esa hora')}</span>
+            <Switch checked={ring} onChange={setRing} label={tr('Alarma a esa hora')} />
+          </div>
+          {ring && <p className="text-xs muted">{tr(LIMIT)}</p>}
+        </div>
+      )}
 
       <div className="space-y-1.5">
         <span className="text-xs muted">{tr('Subtareas')}</span>

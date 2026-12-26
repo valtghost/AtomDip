@@ -8,6 +8,7 @@ import { AUTH_KEY, createLocal, META_KEY } from './local.js'
 import { createRemote } from './remote.js'
 import { isValidCurrency } from '../fx.js'
 import { mergeFood } from '../food.js'
+import { mergeSleep } from '../../sleep/sleep.js'
 import { importGoals } from '../goals.js'
 import { importInvestments } from '../investments.js'
 import { importDebts } from '../debts.js'
@@ -276,9 +277,9 @@ export function useCloud({ data, dipas, clearTimers }) {
       await lock(() => {
         const now = core.local.read()
         core.local.addBackup(b.owner, 'restore', now)
-        // Restaurar no reabre ni quita metas, ni quita inversiones, deudas, comidas ni lo ganado en el perfil: se unen con lo de ahora.
-        const { goals, investments, debts, profile, food } = b.doc
-        core.local.write({ ...b.doc, ...(goals ? { goals: importGoals(now.goals, goals) } : {}), ...(investments ? { investments: importInvestments(now.investments, investments) } : {}), ...(debts ? { debts: importDebts(now.debts, debts) } : {}), ...(profile ? { profile: importProfile(now.profile, profile) } : {}), ...(food ? { food: mergeFood(now.food, food) } : {}) })
+        // Restaurar no reabre ni quita metas, ni quita inversiones, deudas, comidas, noches ni lo ganado en el perfil: se unen con lo de ahora.
+        const { goals, investments, debts, profile, food, sleep } = b.doc
+        core.local.write({ ...b.doc, ...(goals ? { goals: importGoals(now.goals, goals) } : {}), ...(investments ? { investments: importInvestments(now.investments, investments) } : {}), ...(debts ? { debts: importDebts(now.debts, debts) } : {}), ...(profile ? { profile: importProfile(now.profile, profile) } : {}), ...(food ? { food: mergeFood(now.food, food) } : {}), ...(sleep ? { sleep: mergeSleep(now.sleep, sleep) } : {}) })
       })
       live.current.clearTimers()
       refreshBackups()

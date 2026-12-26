@@ -11,14 +11,16 @@ import { DEFAULT_COLOR } from '../lib/habits.js'
 import { noteOf, timeOf } from '../lib/times.js'
 import TimeField, { halfTime } from './TimeField.jsx'
 import TimerPicker from './TimerPicker.jsx'
+import { LIMIT } from '../sleep/alarms.js'
 import { askSound } from '../lib/useUiSound.js'
 import { tr } from '../lib/i18n.js'
 import { trx } from './trx.js'
 
-export default function HabitModal({ habit, check, onSave, onClose }) {
+export default function HabitModal({ habit, alarm = false, check, onSave, onClose }) {
   const [name, setName] = useState(habit?.name || '')
   const [goal, setGoal] = useState(() => noteOf(habit)) // una hora escrita en la nota se muestra en su campo
   const [time, setTime] = useState(() => timeOf(habit))
+  const [ring, setRing] = useState(alarm)
   const [color, setColor] = useState(habit?.color || DEFAULT_COLOR)
   const [freq, setFreq] = useState(() => draftFreq(habit?.freq))
   const [kind, setKind] = useState(() => habitKindOf(habit))
@@ -64,7 +66,7 @@ export default function HabitModal({ habit, check, onSave, onClose }) {
     }
     const closed = closedError(habit, next, toKey(new Date())) || check?.(next)
     if (closed) return setError(closed)
-    onSave(next)
+    onSave(next, ring === alarm && (time || !alarm) ? undefined : ring && !quit)
     askSound('confirm')
     onClose()
   }
@@ -103,6 +105,15 @@ export default function HabitModal({ habit, check, onSave, onClose }) {
           <span className="text-sm">{trx('Hora <1>(opcional)</1>', { 1: (c) => <span className="muted">{c}</span> })}</span>
           <TimeField value={time} onChange={(v) => { setTime(v); setError('') }} />
         </div>}
+        {!quit && time && (
+          <div className="space-y-1.5">
+            <div className="flex min-h-9 items-center justify-between gap-3">
+              <span className="text-sm">{tr('Alarma a esa hora')}</span>
+              <Switch checked={ring} onChange={setRing} label={tr('Alarma a esa hora')} />
+            </div>
+            {ring && <p className="text-xs muted">{tr(LIMIT)}</p>}
+          </div>
+        )}
 
         {!quit && <div className="flex min-h-9 items-center justify-between gap-3">
           <span className="text-sm">{tr('Tiempo')}</span>

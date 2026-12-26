@@ -10,11 +10,11 @@ import { tr } from './i18n.js'
 
 const CHANGED = ['habits', 'finance', 'stats', 'years']
 
-// Archivo anual: un respaldo completo (se puede importar como cualquiera) marcado con su año. Lleva notas, diario y alimentación en
+// Archivo anual: un respaldo completo (se puede importar como cualquiera) marcado con su año. Lleva notas, diario, alimentación y sueño en
 // claro; nunca claves de IA ni conversaciones.
 export function yearFile(doc, year, today, now = new Date()) {
-  const { habits, finance, stats, goals, notes, years, investments, debts, profile, food } = doc
-  const text = JSON.stringify(buildBackup(habits, { annual: { year, summary: yearView(doc, year, today) }, finance, stats, goals, notes, years, investments, debts, profile, food }, now), null, 2)
+  const { habits, finance, stats, goals, notes, years, investments, debts, profile, food, sleep } = doc
+  const text = JSON.stringify(buildBackup(habits, { annual: { year, summary: yearView(doc, year, today) }, finance, stats, goals, notes, years, investments, debts, profile, food, sleep }, now), null, 2)
   return { name: `atomdip-anual-${year}.json`, text }
 }
 

@@ -6,6 +6,7 @@ import DailyCard, { DailySwitch } from './DailyCard.jsx'
 import { FocusBar } from './FocusSound.jsx'
 import QuitList from './QuitList.jsx'
 import { FoodToday } from './food/FoodView.jsx'
+import SleepToday from './sleep/SleepToday.jsx'
 import { NewFolderButton } from './FolderModal.jsx'
 import { fmtLong, toKey } from '../lib/dates.js'
 import { NO_HABITS } from '../lib/habits.js'
@@ -49,7 +50,7 @@ function QuickNotes({ api, today, onOpenNotes }) {
   )
 }
 
-export default function TodayView({ habits, slips, quitRows, onSlip, isDone, onToggle, timers, onNewFolder, goalAlert, onOpenGoals, finance, onOpenFinance, notes, onOpenNotes, food, onOpenFood, signals }) {
+export default function TodayView({ habits, slips, quitRows, onSlip, isDone, onToggle, timers, onNewFolder, goalAlert, onOpenGoals, finance, onOpenFinance, notes, onOpenNotes, food, onOpenFood, sleep, resetDay, onOpenSleep, onNight, signals }) {
   const today = useToday()
   const key = toKey(today)
   const list = useMemo(() => scheduledOn(habits, [], today, key), [habits, today, key])
@@ -109,6 +110,7 @@ export default function TodayView({ habits, slips, quitRows, onSlip, isDone, onT
         <FocusBar className="card" />
         {(list.length > 0 || !quits.length) && <HabitList habits={list} date={today} isDone={isDone} onToggle={onToggle} timers={timers} empty={habits.length ? tr('Hoy no hay nada programado. Descansar también es parte de la constancia.') : tr(NO_HABITS)} />}
         <QuitList quits={quits} rows={quitRows} dayKey={key} today={key} date={today} onSlip={onSlip} />
+        <SleepToday api={sleep} today={key} day={resetDay} onOpen={onOpenSleep} onNight={onNight} />
         <FoodToday food={food} today={key} onOpen={onOpenFood} />
         <QuickNotes api={notes} today={key} onOpenNotes={onOpenNotes} />
       </div>

@@ -5,7 +5,7 @@ import { nextEnd, pauseRun, sanitizeRuns, settle, startRun, TIMERS_KEY } from '.
 
 // Despertador: los navegadores frenan los setTimeout de las pestañas ocultas (hasta 1 min); los de un
 // worker no. Se usan los dos: `cb` puede llegar repetido.
-function createWaker(cb) {
+export function createWaker(cb) {
   let worker = null
   let timer = 0
   try {

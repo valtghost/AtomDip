@@ -1,6 +1,6 @@
 // Service worker de AtomDip: cachea la app shell para uso offline.
 // Rutas relativas al scope, así funciona en cualquier subruta (GitHub Pages).
-const VERSION = 'atomdip-v4'
+const VERSION = 'atomdip-v5'
 const SHELL = ['./', './index.html', './manifest.webmanifest', './manifest.en.webmanifest', './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png']
 
 self.addEventListener('install', (event) => {
@@ -15,8 +15,8 @@ self.addEventListener('install', (event) => {
         // Los diccionarios de idioma (en-<hash>.json) los nombra el JS, no el HTML: así cambiar de idioma funciona sin conexión.
         const code = await Promise.all(assets.filter((a) => a.endsWith('.js')).map((a) => cache.match(a).then((r) => r.text())))
         await cache.addAll([...new Set(code.join('\n').match(/\b[a-z]{2}-[\w-]{8}\.json\b/g))].map((n) => `./assets/${n}`))
-        // Lo que se carga al usarlo (el creador de temas): lo nombra el JS como import("./Nombre-<hash>.js").
-        await cache.addAll([...new Set(code.join('\n').match(/\bThemeStudio-[\w-]{8}\.js\b/g))].map((n) => `./assets/${n}`))
+        // Lo que se carga al usarlo (el creador de temas y las pantallas de Sueño): lo nombra el JS como import("./Nombre-<hash>.js").
+        await cache.addAll([...new Set(code.join('\n').match(/\b(?:ThemeStudio|SleepView|SleepWeek|Bedside|RegionPicker)-[\w-]{8}\.js\b/g))].map((n) => `./assets/${n}`))
       } catch {}
     })
   )
@@ -27,6 +27,12 @@ self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== VERSION).map((k) => caches.delete(k)))).then(() => self.clients.claim())
   )
+})
+
+// Al tocar la notificación de una alarma: la app que ya está abierta, o una nueva.
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close()
+  event.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((all) => (all[0] ? all[0].focus() : self.clients.openWindow('./'))))
 })
 
 self.addEventListener('fetch', (event) => {

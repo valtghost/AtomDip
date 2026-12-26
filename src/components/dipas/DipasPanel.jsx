@@ -102,7 +102,7 @@ const useIsMobile = () => {
 // Panel de chat de Dipas. Móvil: hoja casi a pantalla completa desde abajo (con fondo, como los
 // modales). Desde sm: popover anclado abajo a la derecha, sin fondo, para seguir usando la app.
 // Queda por debajo de los modales (z-50): editar un hábito con el panel abierto funciona igual.
-export default function DipasPanel({ dipas, synced = false, draft = '', onClose }) {
+export default function DipasPanel({ dipas, synced = false, draft = '', light = '', onClose }) {
   const mobile = useIsMobile()
   const titleId = useId()
   const [view, setView] = useState(dipas.ready ? 'chat' : 'settings')
@@ -249,6 +249,12 @@ export default function DipasPanel({ dipas, synced = false, draft = '', onClose 
               {dipas.messages.length === 0 && (
                 <div className="space-y-3 pt-1">
                   <p className="leading-relaxed">{tr('El progreso es coherencia: un acto pequeño, repetido con calma. ¿Cuál es el de hoy?')}</p>
+                  {light && (
+                    <div className="rounded-lg border border-slate-200 px-3 py-2 text-xs dark:border-ink-700">
+                      <p>{light} <span className="muted">{tr('Esto lo calcula AtomDip aquí: tu sueño no se envía a la IA.')}</span></p>
+                      <button type="button" className="min-h-9 text-accent hover:underline" onClick={() => { setText(tr('Hoy quiero un día más ligero: ¿qué puedo dejar para otro día?')); inputRef.current?.focus() }}>{tr('Pedir ideas para un día más ligero')}</button>
+                    </div>
+                  )}
                   <Chips dipas={dipas} onPick={pickChip} />
                 </div>
               )}

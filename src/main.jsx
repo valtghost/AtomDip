@@ -1,6 +1,7 @@
 import { createRoot } from 'react-dom/client'
 import App from './App.jsx'
 import { initLang } from './lib/useLang.js'
+import { preloadSleep } from './components/sleep/lazy.jsx'
 import './index.css'
 
 initLang().then(() => createRoot(document.getElementById('root')).render(<App />))
@@ -10,8 +11,8 @@ initLang().then(() => createRoot(document.getElementById('root')).render(<App />
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('./sw.js').catch(() => {})
-    // El creador de temas no frena el arranque, pero se deja en la caché para usarlo sin conexión (también tras una versión nueva que no cambie sw.js).
-    navigator.serviceWorker.ready.then(() => setTimeout(() => import('./components/ThemeStudio.jsx').catch(() => {}), 5000))
+    // El creador de temas y las pantallas de Sueño no frenan el arranque, pero se dejan en la caché para usarlo sin conexión (también tras una versión nueva que no cambie sw.js).
+    navigator.serviceWorker.ready.then(() => setTimeout(() => { import('./components/ThemeStudio.jsx').catch(() => {}); preloadSleep() }, 5000))
   })
 }
 

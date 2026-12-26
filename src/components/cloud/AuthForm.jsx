@@ -3,6 +3,7 @@ import { checkCredentials } from '../../lib/cloud/auth.js'
 import { fieldCls, Segmented } from '../finance/Modal.jsx'
 import { CURRENCIES } from '../../lib/finance.js'
 import Select from '../Select.jsx'
+import { RegionPicker } from '../sleep/lazy.jsx'
 import { NAME_LABEL, NameInput } from '../NameField.jsx'
 import { MAX_USERNAME } from '../../lib/social/username.js'
 import PasswordField from './PasswordField.jsx'
@@ -16,7 +17,7 @@ const SUBMIT = { get signin() { return tr('Iniciar sesión') }, get signup() { r
 // Iniciar sesión, crear cuenta y recuperar contraseña. Las contraseñas solo viven en este formulario.
 // moneyIn: moneda de los montos que ya hay en este navegador ('' si no hay): la cuenta nueva usa esa misma.
 // start: 'signin' | 'signup', con qué se abre.
-export default function AuthForm({ cloud, moneyIn = '', name = '', onName, start = 'signin' }) {
+export default function AuthForm({ cloud, moneyIn = '', name = '', onName, region, onRegion, start = 'signin' }) {
   const [mode, setMode] = useState(start)
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -24,6 +25,7 @@ export default function AuthForm({ cloud, moneyIn = '', name = '', onName, start
   const [alias, setAlias] = useState(name)
   const [username, setUsername] = useState('')
   const [currency, setCurrency] = useState(moneyIn)
+  const [place, setPlace] = useState(region) // se guarda en el perfil, no en los datos de usuario de Supabase
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState(null) // { tone, text, resend }
 
@@ -46,6 +48,7 @@ export default function AuthForm({ cloud, moneyIn = '', name = '', onName, start
       }
       const r = mode === 'signup' ? await cloud.signUp(to, password, currency, alias, username) : await cloud.signIn(to, password)
       if (r.ok && mode === 'signup' && alias.trim()) onName?.(alias) // si aquí ya había otro, vale el recién escrito
+      if (r.ok && mode === 'signup' && place) onRegion?.(place)
       if (!r.ok) return { tone: 'error', text: r.error, resend: r.code === 'email_not_confirmed' }
       setPassword('')
       setRepeat('')
@@ -83,7 +86,8 @@ export default function AuthForm({ cloud, moneyIn = '', name = '', onName, start
             <Select label={tr('Moneda principal')} value={currency} disabled={!!moneyIn} onChange={setCurrency} options={[['', tr('Elige una…')], ...[...new Set([...CURRENCIES, moneyIn].filter(Boolean))].map((c) => [c, c])]} />
             <span className="block text-xs muted">{moneyIn ? tr('Tus montos de este navegador están en {moneyIn}: tu cuenta usará esa.', { moneyIn }) : tr('Tus totales de Finanzas se verán en ella. Después podrás registrar operaciones en otras.')}</span>
           </label>
-          <p className="text-xs muted">{trx('<1>Privacidad.</1> Tu nombre, hábitos, metas, finanzas, notas, diario, alimentación (tu peso y tus comidas) y conversaciones con Dipas se guardarán, sin cifrar, en la base de datos (Supabase) del autor de AtomDip. Otros usuarios no pueden verlos (solo lo indicado en tu @username), pero quien administra el proyecto sí. Tus claves de IA no se suben nunca. Puedes borrar tus datos de la nube cuando quieras.', { 1: (c) => <strong className="font-medium text-slate-700 dark:text-slate-300">{c}</strong> })}</p>
+          {onRegion && <><RegionPicker value={place} onChange={setPlace} /><p className="text-xs muted">{tr('Opcional: para tus alarmas y tu sueño. Es privado y se cambia en Ajustes.')}</p></>}
+          <p className="text-xs muted">{trx('<1>Privacidad.</1> Tu nombre, hábitos, metas, finanzas, notas, diario, alimentación (tu peso y tus comidas), sueño, alarmas, país y zona horaria, y conversaciones con Dipas se guardarán, sin cifrar, en la base de datos (Supabase) del autor de AtomDip. Otros usuarios no pueden verlos (solo lo indicado en tu @username), pero quien administra el proyecto sí. Tus claves de IA no se suben nunca. Puedes borrar tus datos de la nube cuando quieras.', { 1: (c) => <strong className="font-medium text-slate-700 dark:text-slate-300">{c}</strong> })}</p>
         </>
       )}
       {msg && (

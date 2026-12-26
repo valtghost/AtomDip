@@ -16,16 +16,17 @@ Fuente de verdad para Metas, Resumen anual, Monedas, Pagos recurrentes, Notas, D
 | `atomdip:investments:v1` | `investments` | `validateInvestments` | inversiones, sin sus retornos |
 | `atomdip:debts:v1` | `debts` | `validateDebts` | deudas, sin sus abonos (sección 13) |
 | `atomdip:food:v1` | `food` | `validateFood` | peso, objetivo e insumos por día con su meta (sección 18) |
-| `atomdip:profile:v1` | `profile` | `validateProfile` | foto, nombre y lo ya ganado: `badges`, `xp`, `goals`, `focus` (sección 12) |
+| `atomdip:sleep:v1` | `sleep` | `validateSleep` | objetivo, alarmas y noches (sección 26) |
+| `atomdip:profile:v1` | `profile` | `validateProfile` | foto, nombre y lo ya ganado: `badges`, `xp`, `goals`, `focus` (sección 12); `region` (sección 26) |
 
-- `SCHEMA` = 20. **Por `SCHEMA` no hay que volver a ejecutar `supabase/schema.sql`**: guarda un solo `jsonb` y no cambia (por una
-  insignia nueva, sí: sección 14). Una app antigua se detiene al ver la 20 y la tabla le impide sobrescribirla.
+- `SCHEMA` = 21. **Por `SCHEMA` no hay que volver a ejecutar `supabase/schema.sql`**: guarda un solo `jsonb` y no cambia (por una
+  insignia nueva, sí: sección 14). Una app antigua se detiene al ver la 21 y la tabla le impide sobrescribirla.
 - Todo campo nuevo es opcional y solo se escribe si tiene contenido. Lo publicado antes se lee igual, sin convertir montos,
   y no cuenta como cambio al sincronizar.
-- Unión: Metas, Notas y diario, Años, Inversiones, Deudas, Alimentación, Perfil y Estadísticas se unen solos. Hábitos, Finanzas y Dipas preguntan si cambiaron en
+- Unión: Metas, Notas y diario, Años, Inversiones, Deudas, Alimentación, Sueño, Perfil y Estadísticas se unen solos. Hábitos, Finanzas y Dipas preguntan si cambiaron en
   los dos lados.
 - Respaldo: todo menos claves de IA y conversaciones. Al importar, Hábitos y Finanzas se reemplazan (con aviso); Metas,
-  Notas, Diario, Años, Inversiones, Deudas, Alimentación y Perfil se unen. Nunca cambia la marca de corte (sección 17).
+  Notas, Diario, Años, Inversiones, Deudas, Alimentación, Sueño y Perfil se unen. Nunca cambia la marca de corte (sección 17).
 
 ## 2. Metas (`goals.js`, `goalLinks.js`, `useGoals.js`)
 
@@ -504,3 +505,32 @@ insignias anteriores, que ya no dan XP.
 - **Primer pintado**: `atomdip:paint` guarda los tonos calculados e `index.html` solo acepta ternas de números. Es una caché: se rehace al abrir y se borra con un tema base.
 - **Respaldo**: `themes`, solo los propios; `addThemes` los añade. No van en las copias automáticas ni en el perfil público.
 - **`SCHEMA` 20**, sin SQL.
+
+## 26. Sueño y Alarmas (`src/sleep/`, `components/sleep/`, `audio/tones.js`)
+
+**Documento** (`atomdip:sleep:v1`, sección `sleep`): `{ goal: { hours, at }?, bed: { start, at }?, alarms: [{ id, kind: 'wake'|'reminder'|'habit', label, time, days | date, tone, snooze, on, at }], nights: { 'AAAA-MM-DD': { sleepStart, wakeTime, durationHours, broken?, goal, zone, at } } }`.
+La alarma de un hábito (`habit.<id>`) no guarda hora ni días: los lee del hábito. `durationHours` sale siempre de los dos instantes. **Región**: `profile.region { country, zone, at }`; gana la más reciente.
+
+- **Zona**: decide cuándo suena una alarma y con qué reloj se muestran las noches. **Nunca decide «hoy»**, que es la fecha del dispositivo (`dates.js`): cambiarla no reabre días, no duplica el de hoy ni mueve rachas. Una hora que no existe por el cambio de hora se corre hacia delante; una que se repite vale la primera.
+- **Noches**: solo se escribe la de hoy, con despertar de hoy, no futuro, y de 30 min a 18 h. No puede solaparse con otra noche. El objetivo se guarda en cada una.
+- **Unión**: por alarma y por noche, lo último; lo borrado no vuelve (huellas). **Empezar de 0** borra noches, `bed` y alarmas de hábitos; quedan las propias, el objetivo y la región. El borrado de un año no toca el sueño.
+- **Privacidad**: ni ficha pública, ni Socios, ni IA (`sleep.test.js` lo vigila en `lib/dipas`, `lib/social` y `components/social`). Por eso no hay versión nueva del aviso de Dipas. Si algún día se envía algo, hace falta.
+- **`SCHEMA` 21**, sin SQL ni proxy.
+
+**Alarmas en curso** (`atomdip:alarm-run:v1`, solo este navegador; lo borran *Empezar de 0* y quitar los datos). `settle()` compara el reloj con la última vez que se miró: hasta 2 min tarde suena; hasta 12 h, *perdida*; más, nada. La clave `alarma|fecha|hora` impide repetir, también al cambiar de zona o si el reloj retrocede. Las pestañas se turnan con `navigator.locks`. `atomdip:alarm-pref:v1` guarda si suena aquí, las notificaciones y si ya se vio el aviso.
+**Quién suena** (`lib/alarm.js`): el reloj manda sobre el fin de un temporizador, cada dueño calla solo lo suyo, y los Sonidos de Enfoque bajan mientras tanto.
+**`LIMIT` debe seguir a la vista** en Alarmas y al activar la primera. No prometas que suena con la app cerrada o el teléfono bloqueado.
+
+**Reglas** (los cortes son de AtomDip, no clínicos; se explican en pantalla):
+
+- Rango: adultos 7–9 h, 13 a 17 años 8–10, menos de 13 9–12. El tramo (corto, adecuado, largo, interrumpido) usa el rango, no el objetivo.
+- Calificación, con 4 noches o más de 7: *Déficit*, promedio bajo la base o más de la mitad cortas; *Irregular*, despertar que varía más de 60 min en promedio o 3 cortas; *Óptima*, hasta 30 min, una corta y una interrumpida como mucho; *Estable*, lo demás.
+- Franja de bajón: inercia de 30 min (60 si fue corta o interrumpida); valle centrado entre las 14:30 y 8 h después de despertar; las horas que faltaron en 7 días lo adelantan hasta 1 h. Con un horario nocturno no se muestra valle.
+
+**Fuentes** (consultadas en diciembre de 2026):
+
+- Adultos, 7 h o más; por encima de 9 h, sin conclusión clara: consenso AASM/SRS 2015, https://pmc.ncbi.nlm.nih.gov/articles/PMC4434546/. Menores: AASM 2016, https://pubmed.ncbi.nlm.nih.gov/27250809/.
+- Memoria, atención, reacciones y decisiones: https://www.nhlbi.nih.gov/health/sleep/why-sleep-important, https://www.nhlbi.nih.gov/health/sleep-deprivation y https://www.nichd.nih.gov/health/topics/factsheets/sleep. Falta acumulada: Van Dongen 2003, https://pubmed.ncbi.nlm.nih.gov/12683469/.
+- El fin de semana no compensa del todo: Depner 2019, https://pubmed.ncbi.nlm.nih.gov/30827911/. Regularidad, y que recuperar algo puede ayudar: NSF 2023 (resumen), https://pubmed.ncbi.nlm.nih.gov/37684151/.
+- Inercia: https://www.cdc.gov/niosh/work-hour-training-for-nurses/longhours/mod7/03.html. Bajón de la tarde: Monk 2005 (resumen), https://pubmed.ncbi.nlm.nih.gov/15892914/.
+- Límites del navegador: https://developer.chrome.com/blog/timer-throttling-in-chrome-88, https://developer.chrome.com/docs/web-platform/page-lifecycle-api, https://developer.chrome.com/docs/web-platform/notification-triggers (abandonado) y https://developer.mozilla.org/en-US/docs/Web/API/Screen_Wake_Lock_API.

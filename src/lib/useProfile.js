@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { focusBadges, foodBadges, MIN_FOCUS } from './badges.js'
 import { earnedSince, epochOf, financeSince, foodSince, habitsSince, healReset, moneySince } from './epoch.js'
-import { addTimerDays, consolidate, importProfile, nameOf, setName, setPhoto, validateProfile } from './profile.js'
+import { addTimerDays, consolidate, importProfile, nameOf, setName, setPhoto, setRegion, validateProfile } from './profile.js'
 import { earnedOf, habitHistory, moneyHistory, pastOf, todayXp, totalXp } from './progress.js'
 import { PROFILE_KEY, useSection } from './section.js'
 
@@ -44,9 +44,11 @@ export function useProfile({ habits, completions, archive, slips, purged, stats:
     profile, view, level, clean: history.clean,
     photo: profile.photo?.data || '',
     name: nameOf(profile),
+    region: profile.region,
     // -> { ok, error? }
     savePhoto: useCallback((data) => update((p) => setPhoto(p, data)), [update]),
     saveName: useCallback((text) => update((p) => setName(p, text)), [update]),
+    saveRegion: useCallback((region) => update((p) => setRegion(p, region)), [update]),
     recordTimers: useCallback((ended) => { const days = ended.filter((e) => e.duration >= MIN_FOCUS).map((e) => e.day); if (days.length) update((p) => addTimerDays(p, days)) }, [update]),
     merge: useCallback((incoming) => update((p) => importProfile(p, validateProfile(incoming))), [update]),
     storageError: status.error, dismissStorageError: status.dismiss,

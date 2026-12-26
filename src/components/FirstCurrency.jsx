@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Field, fieldCls } from './finance/Modal.jsx'
 import Select from './Select.jsx'
+import { RegionPicker } from './sleep/lazy.jsx'
 import { NAME_LABEL, NameInput } from './NameField.jsx'
 import { linkBtn, primaryBtn } from './cloud/status.js'
 import { isValidCurrency } from '../lib/finance.js'
@@ -11,10 +12,11 @@ const OPTIONS = opts([['PEN', m('Sol peruano (PEN, S/)')], ['USD', m('Dólar (US
 // Primera configuración: la moneda principal. No es un modal para no tapar la app ni frenar la sincronización.
 // onName: profile.saveName (el nombre es opcional y solo se pide si aún no hay)
 // onSave: fin.setCurrency · onLater: oculta hasta la próxima vez que se abra la app (Finanzas la seguirá pidiendo).
-export default function FirstCurrency({ onSave, name, onName, onLater }) {
+export default function FirstCurrency({ onSave, name, onName, region, onRegion, onLater }) {
   const [choice, setChoice] = useState('PEN')
   const [other, setOther] = useState('')
   const [alias, setAlias] = useState('')
+  const [place, setPlace] = useState(region)
   const [error, setError] = useState('')
   const submit = (e) => {
     e.preventDefault()
@@ -22,6 +24,7 @@ export default function FirstCurrency({ onSave, name, onName, onLater }) {
     if (!isValidCurrency(code)) return setError(tr('Usa un código de moneda de 3 letras (ej. COP, CLP).'))
     const named = name || !alias.trim() ? { ok: true } : onName(alias)
     if (!named.ok) return setError(named.error)
+    if (place && place !== region) onRegion(place)
     const r = onSave(code)
     if (!r.ok) setError(r.error)
   }
@@ -39,6 +42,7 @@ export default function FirstCurrency({ onSave, name, onName, onLater }) {
           </Field>
         )}
         {!name && <div className="sm:col-span-2"><Field label={tr(NAME_LABEL)} hint={tr('Podrás cambiarlo en Ajustes.')}><NameInput value={alias} onChange={(v) => { setAlias(v); setError('') }} /></Field></div>}
+        {!region && <div className="sm:col-span-2"><RegionPicker value={place} onChange={setPlace} /></div>}
       </div>
       {error && <p className="text-sm text-danger" role="alert">{error}</p>}
       <div className="flex flex-wrap items-center gap-4">

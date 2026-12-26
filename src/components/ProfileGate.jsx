@@ -20,7 +20,7 @@ export default function ProfileGate({ access, cloud, profile, moneyIn }) {
             <p className="muted">{tr('Lo que registraste en este navegador no se borra: la primera vez que entres eliges si lo subes a tu cuenta. El resto de la app funciona igual sin cuenta.')}</p>
           </div>
           <div className="card px-4 py-4">
-            <AuthForm cloud={cloud} moneyIn={moneyIn} name={profile.name} onName={profile.saveName} start={cloud.known ? 'signin' : 'signup'} />
+            <AuthForm cloud={cloud} moneyIn={moneyIn} name={profile.name} onName={profile.saveName} region={profile.region} onRegion={profile.saveRegion} start={cloud.known ? 'signin' : 'signup'} />
           </div>
         </>
       )}

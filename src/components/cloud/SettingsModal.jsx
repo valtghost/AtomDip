@@ -10,6 +10,7 @@ import NameField from '../NameField.jsx'
 import { DailySwitch } from '../DailyCard.jsx'
 import FeelSettings from '../FeelSettings.jsx'
 import LanguageSettings from '../LanguageSettings.jsx'
+import RegionSettings from '../sleep/RegionSettings.jsx'
 import ThemeSettings from '../ThemeSettings.jsx'
 import AuthForm from './AuthForm.jsx'
 import PasswordField from './PasswordField.jsx'
@@ -64,7 +65,7 @@ function DeleteCloud({ cloud, onDone }) {
   const go = async () => { setBusy(true); const r = await cloud.deleteCloud(); if (r.ok) onDone(); else { setBusy(false); setError(r.error) } }
   return (
     <div className="space-y-3 rounded-xl border border-danger/30 p-3.5">
-      <p className="text-sm">{tr('Se borrarán de la nube todos tus datos: hábitos, metas, estadísticas, finanzas, notas, diario, conversaciones, perfil público con sus imágenes y lista de socios, y se cerrará la sesión. No se puede deshacer. Los datos de este navegador se quedan. Para eliminar también tu correo y tu cuenta, pídelo a quien administra AtomDip.')}</p>
+      <p className="text-sm">{tr('Se borrarán de la nube todos tus datos: hábitos, metas, estadísticas, finanzas, notas, diario, alimentación, sueño, alarmas, conversaciones, perfil público con sus imágenes y lista de socios, y se cerrará la sesión. No se puede deshacer. Los datos de este navegador se quedan. Para eliminar también tu correo y tu cuenta, pídelo a quien administra AtomDip.')}</p>
       {error && <p className="text-sm text-danger" role="alert">{error}</p>}
       <div className="flex justify-end gap-2">
         <button type="button" disabled={busy} className={plainBtn} onClick={() => onDone()}>{tr('Cancelar')}</button>
@@ -225,7 +226,7 @@ export default function SettingsModal({ cloud, profile, moneyIn, onExport, onClo
               : (
                 <>
                   <p className="text-sm muted">{tr('Opcional: solo el Perfil la necesita. Sin cuenta, todo sigue guardado solo en este navegador; con cuenta, también en la nube y en tus otros dispositivos.')}</p>
-                  <AuthForm cloud={cloud} moneyIn={moneyIn} name={profile.name} onName={profile.saveName} />
+                  <AuthForm cloud={cloud} moneyIn={moneyIn} name={profile.name} onName={profile.saveName} region={profile.region} onRegion={profile.saveRegion} />
                 </>
               )}
         </section>
@@ -234,6 +235,7 @@ export default function SettingsModal({ cloud, profile, moneyIn, onExport, onClo
           <NameField name={profile.name} onSave={profile.saveName} />
         </section>
         <LanguageSettings />
+        <RegionSettings region={profile.region} onSave={profile.saveRegion} />
         <ThemeSettings />
         <FeelSettings />
         <TimeFormat />

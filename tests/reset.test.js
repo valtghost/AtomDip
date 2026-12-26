@@ -77,7 +77,7 @@ test('borra calendario, finanzas, inversiones, deudas, metas y cierres; conserva
 })
 
 test('el diálogo no se queda atrás: toda sección del documento está decidida', () => {
-  assert.deepEqual(SECTIONS, ['habits', 'finance', 'dipas', 'stats', 'look', 'goals', 'notes', 'years', 'investments', 'debts', 'profile', 'food'])
+  assert.deepEqual(SECTIONS, ['habits', 'finance', 'dipas', 'stats', 'look', 'goals', 'notes', 'years', 'investments', 'debts', 'profile', 'food', 'sleep'])
   assert.deepEqual(Object.keys(startOver(RICH, { today: TODAY })).sort(), [...SECTIONS].sort())
   assert.ok(ERASED.length && KEPT.length)
   assert.ok(confirms(' empezar ') && !confirms('empeza') && !confirms(''))
