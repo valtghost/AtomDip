@@ -1,5 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
-import { ArrowUp, ChevronLeft, Globe, ImagePlus, Mic, Settings, Sparkles, Square, X } from 'lucide-react'
+import { ArrowUp, ChevronLeft, Globe, ImagePlus, Mic, Settings, Square, X } from 'lucide-react'
+import DipasOrb, { orbState } from './DipasOrb.jsx'
 import Message from './Message.jsx'
 import ProposalCard from './ProposalCard.jsx'
 import DipasSettings from './DipasSettings.jsx'
@@ -217,7 +218,7 @@ export default function DipasPanel({ dipas, synced = false, draft = '', onClose 
           {showSettings && dipas.ready ? (
             <button type="button" className="icon-btn" onClick={() => setView('chat')} aria-label={tr('Volver al chat')}><ChevronLeft size={18} /></button>
           ) : (
-            <span className="flex h-9 w-9 items-center justify-center text-dipas-text"><Sparkles size={18} /></span>
+            <span className="flex h-9 w-9 items-center justify-center "><DipasOrb state={orbState(dipas)} className="h-8 w-8" /></span>
           )}
           <h2 id={titleId} className="flex flex-1 items-baseline gap-2 font-semibold">
             {showSettings ? tr('Ajustes de Dipas') : 'Dipas'}

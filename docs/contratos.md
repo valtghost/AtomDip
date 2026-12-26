@@ -444,10 +444,23 @@ insignias anteriores, que ya no dan XP.
 - **Dipas**: la tarjeta escribe un borrador en el chat (`onAsk`); lo envía el usuario y `propose_goal` pide confirmar.
 - **Dibujo**: SVG de bloques planos. Lo único continuo es `pyrGlow`, fuera del SVG y sujeto a `useLive`.
 
-## 20. Reflexión diaria (`wisdom.js`, `wisdomBank.js`, `components/DailyCard.jsx`)
+## 20. Modos de conciencia y sabiduría diaria (`wisdom.js`, `signals.js`, `wisdomBank.js`, `components/DailyCard.jsx`)
 
 - **Integridad** (`kind`): `quote`, texto exacto de la edición de `ref`, con `url`, y lo único que lleva comillas; `idea`, paráfrasis y lo dice en `by`; `principle`, sin autor. En español, una cita es la Reina-Valera
   de 1909 o traducción propia declarada. Autores con derechos vigentes, nunca `quote`. Si no se puede comprobar en la obra, no entra como cita.
-- **Elección** (`wisdomFor`): solo depende de la fecha local y del banco; recorre todo sin repetir. Añadir entradas cambia el orden, no los datos.
-- **Interruptor**: `look.daily? { on, at }`, con su propia marca (gana la última) y activado si falta. Viaja con la apariencia y sobrevive a *Empezar de 0*.
-- **Leída y «ver otra»**: `atomdip:daily`, por navegador y solo hoy; no se sincroniza ni entra en respaldos.
+- **Etiquetas**: `TAGS` (modos, señales y franjas), `AVOID` (señales con las que sonaría a reproche: no sale) y `NEEDS` (solo con esa señal). Son decisión editorial. Toda entrada lleva al menos un modo.
+- **Modos** (`MODE_IDS`): `auto`, `calm`, `focus`, `discipline`, `clarity`.
+- **Señales** (`signalsOf`, pura): `over`, `onplan`, `base`, `baseDone`, `streak`, `restart`, `proteinLeft`, `proteinMet`. Respetan el corte de la sección 17. Sin meta de proteína (solo registro, menores) no hay
+  señal de alimentación, y nunca se usan las calorías.
+- **Elección** (`pickWisdom`): determinista. Modo 4 puntos, señal principal 3 (rota por fecha y franja), las demás 1, franja 1, mismo autor que la anterior −2. Fuera queda lo visto en el último medio banco (`recentOf`).
+- **Estable**: se fija en `pick` con la clave `día|franja|modo`; un cambio en las señales no la mueve. Solo cambia con esa clave o con «Ver otra».
+- **Motivo** (`WHY`): sin cifras, sin culpa, y siempre una etiqueta de la propia entrada.
+- **Solo local**: `atomdip:daily` `{ mode, read, pick, seen }`. No se sincroniza, ni entra en respaldos, perfil público o Dipas; por eso no subió `SCHEMA`. *Empezar de 0* conserva `mode` y borra el resto (`resetDaily`);
+  quitar los datos de una cuenta al salir lo borra todo.
+- **Interruptor**: `look.daily? { on, at }`, con su propia marca (gana la última) y activado si falta. Viaja con la apariencia y sobrevive a *Empezar de 0*. `DailySwitch` es el mismo en Hoy y en Ajustes.
+
+## 21. Esfera de Dipas (`components/dipas/DipasOrb.jsx`, `DipasLauncher.jsx`)
+
+- **Estados** (`orbState`): `thinking` si trabaja, `alert` si hay una propuesta pendiente, `rest` si no. Trabajar gana.
+- **Accesible**: el dibujo es `aria-hidden`; el botón lleva el estado en su nombre y un `role="status"` lo anuncia (con el panel abierto, lo hace el panel). El signo del centro cambia, así que no depende del color ni del movimiento.
+- **Movimiento**: tres capas HTML con `transform`/`opacity`, solo dentro de `[data-live]` (`stage.js`, sin gastar presupuesto). Se para fuera de vista, con la pestaña oculta, con un modal encima o con movimiento reducido.

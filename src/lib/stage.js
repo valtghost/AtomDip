@@ -10,7 +10,7 @@ const items = new Map() // elemento -> { seen, free, tell }
 let io = null
 let mo = null
 
-// list: [{ seen, covered, free }] en orden de página -> [¿se mueve?]. free: no gasta presupuesto (imágenes).
+// list: [{ seen, covered, free }] en orden de página -> [¿se mueve?]. free: no gasta presupuesto (imágenes y la esfera de Dipas, que es una).
 export function budget(list, hidden, max = MAX_LIVE) {
   let used = 0
   return list.map((x) => !hidden && x.seen && !x.covered && (x.free || used++ < max))
@@ -18,8 +18,10 @@ export function budget(list, hidden, max = MAX_LIVE) {
 
 function update() {
   const top = [...document.querySelectorAll('[data-overlay]')].at(-1)
+  // En el móvil el panel de Dipas va junto a su fondo, no dentro.
+  const inside = (el) => top.contains(el) || (top.matches('[data-dipas-overlay]') && !!top.nextElementSibling?.contains(el))
   const list = [...items].sort(([a], [b]) => (a.compareDocumentPosition(b) & 4 ? -1 : 1))
-  const on = budget(list.map(([el, x]) => ({ ...x, covered: !!top && !top.contains(el) })), document.hidden)
+  const on = budget(list.map(([el, x]) => ({ ...x, covered: !!top && !inside(el) })), document.hidden)
   list.forEach(([el, x], i) => {
     if (x.on === on[i]) return
     x.on = on[i]
@@ -50,8 +52,8 @@ export function watch(el, { free = false, tell } = {}) {
 }
 
 // Para lo que se anima con CSS: no vuelve a pintar el componente, solo cambia data-live.
-export function useLive(ref, on = true) {
-  useEffect(() => (on && ref.current ? watch(ref.current) : undefined), [ref, on])
+export function useLive(ref, on = true, { free = false } = {}) {
+  useEffect(() => (on && ref.current ? watch(ref.current, { free }) : undefined), [ref, on, free])
 }
 
 // Para los GIF: true mientras se ven. -> [ref, visible]

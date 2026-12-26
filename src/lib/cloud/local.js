@@ -7,6 +7,7 @@ import { DIPAS_KEY, emptyKeys, sanitizeDipas } from '../dipas/history.js'
 import { STATS_KEY } from '../useStats.js'
 import { validateStats } from '../stats.js'
 import { LOOK_KEY, readLook, validateLook } from '../look.js'
+import { DAILY_KEY, resetDaily } from '../wisdom.js'
 import { buildDoc, isEmptyDoc, rebaseLook, rebaseMeta, SCHEMA, summarize } from './document.js'
 import { SUSPECT_KEY } from './suspect.js'
 import { isValidCurrency } from '../fx.js'
@@ -101,11 +102,11 @@ export function createLocal(store = globalThis.localStorage, announce = () => gl
     forgetLegacy: () => forgetLegacy(store),
     removeBackup: (id) => setBackups(backups().filter((b) => b.id !== id)),
 
-    // Lo que queda de una cuenta en este navegador, además de los datos: copias, ficha, precios consultados (dicen qué activos tenía) y datos
+    // Lo que queda de una cuenta en este navegador, además de los datos: copias, ficha, precios consultados (dicen qué activos tenía), modo y frases vistas, y datos
     // dañados apartados.
     forget(owner) {
       setBackups(backups().filter((b) => b.owner !== owner))
-      for (const k of [META_KEY, SUSPECT_KEY, PRICES_KEY]) store.removeItem(k)
+      for (const k of [META_KEY, SUSPECT_KEY, PRICES_KEY, DAILY_KEY]) store.removeItem(k)
       forgetLegacy(store)
       dropDamaged(store)
     },
@@ -116,6 +117,7 @@ export function createLocal(store = globalThis.localStorage, announce = () => gl
       store.removeItem(SUSPECT_KEY)
       forgetLegacy(store)
       dropDamaged(store)
+      resetDaily(store)
       if (store.getItem(PRICES_KEY)) savePrices({ ...loadPrices(store), quotes: {}, rates: {} }, store)
     },
   }

@@ -1,4 +1,4 @@
-// Tarjeta diaria de «Hoy»: integridad del banco, elección por fecha, formato «— Autor» e interruptor en Ajustes.
+// Modos y sabiduría diaria de «Hoy»: integridad del banco, elección por contexto, señales, formato «— Autor» e interruptor. Y la esfera de Dipas.
 import test, { after, afterEach, before } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -9,7 +9,14 @@ import { buildDoc, changedSections, baseOf, checkedRow, parseRow } from '../src/
 import { shiftDay } from '../src/lib/periods.js'
 import { changeLook, dailyOn, defaultLook, mergeLook, sameLook, validateLook } from '../src/lib/look.js'
 import { startOver } from '../src/lib/reset.js'
-import { cardOf, DAILY_KEY, readDaily, saveDaily, strideOf, wisdomFor } from '../src/lib/wisdom.js'
+import { createLocal } from '../src/lib/cloud/local.js'
+import { defaultDebts } from '../src/lib/debts.js'
+import { defaultFinance, validateFinance } from '../src/lib/finance.js'
+import { defaultFood, validateFood } from '../src/lib/food.js'
+import { defaultGoals } from '../src/lib/goals.js'
+import { defaultInvestments } from '../src/lib/investments.js'
+import { SIGNALS, signalsOf } from '../src/lib/signals.js'
+import { cardOf, DAILY_KEY, entryOf, MODE_IDS, MODES, nextDaily, openDaily, pickWisdom, readDaily, recentOf, saveDaily, slotOf, WHY } from '../src/lib/wisdom.js'
 import { WISDOM, WISDOM_CATEGORIES, WISDOM_KINDS } from '../src/lib/wisdomBank.js'
 
 const TODAY = '2026-12-24'
@@ -19,8 +26,8 @@ before(async () => { vite = await createServer({ server: { middlewareMode: true,
 after(() => vite.close())
 afterEach(() => { delete globalThis.localStorage })
 
-test('banco: de 40 a 60 entradas, sin repetidas, con las cuatro categorías y los dos idiomas', () => {
-  assert.ok(WISDOM.length >= 40 && WISDOM.length <= 60, String(WISDOM.length))
+test('banco: amplio (de 90 a 140 entradas), sin repetidas, con las cuatro categorías y los dos idiomas', () => {
+  assert.ok(WISDOM.length >= 90 && WISDOM.length <= 140, String(WISDOM.length))
   assert.equal(new Set(WISDOM.map((w) => w.id)).size, WISDOM.length)
   assert.equal(new Set(WISDOM.map((w) => w.es.text)).size, WISDOM.length)
   for (const c of WISDOM_CATEGORIES) assert.ok(WISDOM.filter((w) => w.cat === c).length >= 8, c)
@@ -41,14 +48,14 @@ test('integridad: una cita lleva obra, traducción y enlace; una paráfrasis lo 
   for (const w of WISDOM) {
     if (w.kind === 'quote') {
       assert.match(w.url, /^https:\/\/(?:www\.gutenberg\.org|en\.wikisource\.org|api\.getbible\.net)\//, w.id)
-      assert.match(w.es.ref, /Reina-Valera, 1909|traducción propia de la versión inglesa de/, w.id)
-      assert.match(w.en.ref, /translated by|King James Version/, w.id)
+      assert.match(w.es.ref, /Reina-Valera, 1909|traducción propia de(?:l original inglés$| la versión inglesa de)/, w.id)
+      assert.match(w.en.ref, /translated by|King James Version|original English text$/, w.id)
       assert.doesNotMatch(w.es.by, /paráfrasis/)
       assert.doesNotMatch(`${w.es.by}`, /Camus|Frankl|Buda/, 'con derechos vigentes o de atribución dudosa: nunca como cita suya')
     } else if (w.kind === 'idea') {
       assert.match(w.es.by, /\(paráfrasis\)$/, w.id)
       assert.match(w.en.by, /\(paraphrase\)$/, w.id)
-    } else assert.match(w.es.by, /^(?:Principio de neurociencia|Psicología del hábito|Neurociencia \/ Hábitos)$/, w.id)
+    } else assert.match(w.es.by, /^(?:Principio de neurociencia|Psicología del hábito|Neurociencia \/ Hábitos|Nutrición deportiva)$/, w.id)
   }
   const five = WISDOM.find((w) => w.id === 'mind-five-seconds')
   assert.match(five.es.text, /No es magia ni neurociencia probada/)
@@ -63,25 +70,131 @@ test('formato: comillas solo en las citas, y la fuente siempre como «— Autor�
   assert.equal(cardOf(WISDOM.find((w) => w.id === 'aurelius-be'), 'es').source, '— Marco Aurelio')
 })
 
-test('elección: depende solo de la fecha, recorre todo el banco sin repetir y «ver otra» no adelanta la de mañana', () => {
-  const n = WISDOM.length
-  assert.equal(wisdomFor(TODAY), wisdomFor(TODAY))
-  const run = Array.from({ length: n }, (_, i) => wisdomFor(shiftDay(TODAY, i)).id)
-  assert.equal(new Set(run).size, n)
-  assert.equal(wisdomFor(shiftDay(TODAY, n)).id, run[0])
-  assert.ok(run.filter((id, i) => i && WISDOM.find((w) => w.id === id).cat === WISDOM.find((w) => w.id === run[i - 1]).cat).length < n / 4)
-  const others = Array.from({ length: 5 }, (_, i) => wisdomFor(TODAY, i + 1).id)
-  assert.equal(new Set([...others, run[0], run[1], wisdomFor(shiftDay(TODAY, -1)).id]).size, 8)
-  for (let k = 1; k < 80; k++) assert.equal(new Set(Array.from({ length: k }, (_, i) => (i * strideOf(k)) % k)).size, k)
-  assert.ok(wisdomFor('1969-12-31'))
+const LABELS = [...MODE_IDS.slice(1), ...SIGNALS, 'morning', 'afternoon', 'night']
+test('etiquetas: cada entrada tiene al menos un modo, solo valen las conocidas y hay variedad para cada una', () => {
+  for (const w of WISDOM) {
+    assert.ok(w.tags.some((t) => MODE_IDS.includes(t)), w.id)
+    assert.equal(new Set(w.tags).size, w.tags.length, w.id)
+    for (const t of [...w.tags, ...w.avoid, ...(w.needs || [])]) assert.ok(LABELS.includes(t), `${w.id}: ${t}`)
+    assert.ok(!w.avoid.some((t) => w.tags.includes(t)), w.id)
+  }
+  for (const t of LABELS) assert.ok(WISDOM.filter((w) => w.tags.includes(t)).length >= (MODE_IDS.includes(t) ? 25 : 6), t)
+  for (const t of LABELS) assert.ok(WHY[t], t)
 })
 
-test('leída y «ver otra» valen solo hoy, en este navegador', () => {
+test('modos: cuatro más el automático, que es el de inicio', () => {
+  assert.deepEqual(MODES.map(([id]) => id), MODE_IDS)
+  assert.equal(readDaily(memory()).mode, 'auto')
+})
+
+const at = (day, slot, signals = []) => ({ day, slot, signals: () => signals })
+test('elección: sin datos funciona, con los mismos da lo mismo y solo cambia con la fecha, la franja o el modo', () => {
+  const blank = readDaily(memory())
+  const a = openDaily(blank, at(TODAY, 'morning'))
+  assert.ok(entryOf(a.pick.id))
+  assert.deepEqual(openDaily(blank, at(TODAY, 'morning')), a)
+  // Ya fijada, ni las señales la mueven ni se vuelven a calcular.
+  assert.equal(openDaily(a, { day: TODAY, slot: 'morning', signals: () => assert.fail('no se recalcula') }), a)
+  for (const next of [openDaily(a, at(TODAY, 'night')), openDaily(a, at(shiftDay(TODAY, 1), 'morning')), openDaily({ ...a, mode: 'calm' }, at(TODAY, 'morning')), nextDaily(a, at(TODAY, 'morning'))]) assert.notEqual(next.pick.id, a.pick.id)
+  const hour = (h) => slotOf(new Date(2026, 11, 24, h))
+  assert.deepEqual([4, 5, 11, 12, 18, 19].map(hour), ['night', 'morning', 'morning', 'afternoon', 'afternoon', 'night'])
+})
+
+test('contexto: el modo y las señales deciden, y el motivo es una etiqueta de la propia entrada', () => {
+  const run = (mode, signals, n = 8) => { let s = { ...readDaily(memory()), mode }; return Array.from({ length: n }, (_, i) => { s = openDaily(s, at(shiftDay(TODAY, i), 'afternoon', signals)); return s.pick }) }
+  for (const mode of MODE_IDS.slice(1)) for (const p of run(mode, [])) assert.ok(entryOf(p.id).tags.includes(mode) && p.why === mode, `${mode} ${p.id}`)
+  for (const s of SIGNALS) for (const p of run('auto', [s], 5)) assert.ok(entryOf(p.id).tags.includes(s) && p.why === s, `${s} ${p.id}`)
+  for (const p of run('calm', ['streak', 'over', 'base'], 20)) if (p.why) assert.ok(entryOf(p.id).tags.includes(p.why))
+  assert.ok(new Set(run('auto', ['streak', 'onplan', 'base'], 12).map((p) => p.why)).size > 1, 'la señal principal rota')
+})
+
+test('sin reproches: lo que sonaría a culpa no sale con esa señal, y la nota de proteína solo con meta', () => {
+  const seenWith = (signals) => { let s = readDaily(memory()); const ids = new Set(); for (let i = 0; i < 260; i++) { s = nextDaily(s, at(shiftDay(TODAY, i), 'night', signals)); ids.add(s.pick.id) } return ids }
+  const over = seenWith(['over', 'restart'])
+  for (const id of ['proverbs-treasure', 'proverbs-diligent', 'proverbs-borrower', 'proverbs-ant', 'seneca-craves']) assert.ok(!over.has(id), id)
+  assert.ok(!seenWith([]).has('mind-protein') && seenWith(['proteinLeft']).has('mind-protein'))
+  assert.ok(!seenWith(['proteinMet']).has('seneca-craves'))
+  for (const t of Object.values(WHY)) assert.doesNotMatch(t, /\d|caloría|deb[eí]|fall|exced|gast|compr/i)
+})
+
+test('sin repetir: nada vuelve hasta pasar medio banco, ni al cambiar de modo o pedir otra', () => {
+  let s = readDaily(memory())
+  const ids = []
+  for (let i = 0; i < 200; i++) {
+    s = nextDaily({ ...s, mode: MODE_IDS[i % 5] }, at(shiftDay(TODAY, i >> 2), ['morning', 'afternoon', 'night'][i % 3], i % 2 ? ['streak'] : ['base', 'onplan']))
+    assert.ok(!ids.slice(-(recentOf() - 1)).includes(s.pick.id), `${i} ${s.pick.id}`)
+    ids.push(s.pick.id)
+  }
+  assert.equal(s.seen.length, recentOf())
+  const tiny = WISDOM.slice(0, 3)
+  assert.ok(pickWisdom({ day: TODAY, slot: 'night', seen: tiny.map((w) => w.id) }, tiny).id)
+})
+
+test('guardado: la frase, el modo y lo leído se conservan; lo antiguo se entiende y lo roto empieza limpio', () => {
   const store = memory()
-  saveDaily({ day: TODAY, skip: 2, read: true }, store)
-  assert.deepEqual(readDaily(TODAY, store), { day: TODAY, skip: 2, read: true })
-  assert.deepEqual(readDaily('2026-12-25', store), { day: '2026-12-25', skip: 0, read: false })
-  assert.deepEqual(readDaily(TODAY, memory({ [DAILY_KEY]: '{roto' })), { day: TODAY, skip: 0, read: false })
+  const s = { ...openDaily({ ...readDaily(store), mode: 'focus' }, at(TODAY, 'night', ['streak'])), read: TODAY }
+  saveDaily(s, store)
+  assert.deepEqual(readDaily(store), s)
+  assert.deepEqual(readDaily(memory({ [DAILY_KEY]: JSON.stringify({ day: TODAY, skip: 2, read: true }) })), { mode: 'auto', read: TODAY, pick: null, seen: [] })
+  for (const bad of ['{roto', 'null', '[]', JSON.stringify({ mode: 'x', read: 3, pick: { key: 'a', id: 'no' }, seen: ['no', 4] })]) assert.deepEqual(readDaily(memory({ [DAILY_KEY]: bad })), { mode: 'auto', read: '', pick: null, seen: [] })
+  // «Empezar de 0» deja el modo y borra el historial; cerrar sesión quitando los datos lo borra todo.
+  const full = { ...store, removeItem: (k) => gone.push(k) }
+  const gone = []
+  createLocal(full).startOver('')
+  assert.deepEqual(readDaily(store), { mode: 'focus', read: '', pick: null, seen: [] })
+  createLocal(full).forget('')
+  assert.ok(gone.includes(DAILY_KEY))
+})
+
+// ---------- Señales ----------
+
+const DAY = '2026-12-24'
+const move = (id, block, amount, date = '2026-12-10') => ({ id, amount, date, createdAt: 1, block })
+const base = (over = {}) => ({
+  metrics: { streak: 0, best: 0 }, period: { month: '2026-12', start: '2026-12-01', end: '2026-12-31' },
+  finance: validateFinance({ ...defaultFinance(), currency: 'PEN', currencySet: true, ...over.money }, DAY), investments: defaultInvestments(), debts: defaultDebts(), goals: defaultGoals(), food: over.food || defaultFood(), day: over.day || '', ...(over.metrics ? { metrics: over.metrics } : {}),
+})
+const income = [{ id: 'i1', amount: 100000, date: '2026-12-01', createdAt: 1, description: 'Sueldo' }]
+const fixedRule = (id, name, amount, x = {}) => ({ id, name, amount, day: 5, active: true, startDate: '2026-01-01', lastProcessed: DAY, createdAt: 1, ...x })
+const PAY = fixedRule('i1', 'Sueldo', 300000)
+test('señales: sin datos no hay ninguna; finanzas, pirámide y racha dan la suya', () => {
+  const on = (x, slot = 'night') => signalsOf(base(x), DAY, slot)
+  assert.deepEqual(on(), [])
+  assert.deepEqual(on({ money: { extras: income, expenses: [move('e1', 'wants', 40000)] } }), ['over'])
+  assert.deepEqual(on({ money: { extras: income, expenses: [move('e1', 'needs', 20000)] } }), ['onplan'])
+  const rule = { fixedIncomes: [PAY] }
+  const funded = (amount) => on({ money: { ...rule, ...(amount ? { pyramid: { opening: { amount, date: '2026-12-02' } } } : {}) } })
+  assert.ok(funded(0).includes('base') && funded(9e7).includes('baseDone'))
+  assert.deepEqual(on({ metrics: { streak: 7, best: 7 } }), ['streak'])
+  assert.deepEqual(on({ metrics: { streak: 0, best: 5 } }), ['restart'])
+  assert.deepEqual(on({ metrics: { streak: 3, best: 9 } }), [])
+})
+
+test('señales: «Empezar de 0» descarta lo anterior al corte', () => {
+  const day = '2026-12-22'
+  assert.deepEqual(signalsOf(base({ day, metrics: { streak: 30, best: 30 } }), DAY, 'night'), [])
+  assert.deepEqual(signalsOf(base({ day: DAY, metrics: { streak: 0, best: 30 } }), DAY, 'night'), [])
+  assert.deepEqual(signalsOf(base({ day, money: { extras: income, expenses: [move('e1', 'wants', 40000)] } }), DAY, 'night'), [])
+})
+
+test('señales de proteína: solo con meta; nunca en solo registro ni con menores, y nunca por calorías', () => {
+  const food = (b, protein, kcal = 300) => validateFood({ base: { goal: 'keep', weight: 70, activity: 'light', at: 1, ...b }, days: { [DAY]: { items: [{ id: 'a', name: 'Pollo', kcal, protein, carbs: 0, fat: 0, at: 1 }], at: 1 } } })
+  const of = (f, slot = 'afternoon') => signalsOf(base({ food: f }), DAY, slot)
+  assert.deepEqual(of(food({}, 10)), ['proteinLeft'])
+  assert.deepEqual(of(food({}, 10), 'morning'), [])
+  assert.deepEqual(of(food({}, 200)), ['proteinMet'])
+  assert.deepEqual(of(food({}, 200, 4900)), ['proteinMet'])
+  for (const b of [{ plain: true }, { age: 15 }]) for (const g of [10, 200]) assert.deepEqual(of(food(b, g)), [])
+})
+
+test('privacidad: modo, señales e historial no salen de este navegador', () => {
+  const doc = JSON.stringify(checkedRow(buildDoc({})))
+  assert.doesNotMatch(doc, /"mode":|"seen":|"pick":/)
+  for (const f of ['cloud/document.js', 'cloud/engine.js', 'social/card.js', 'dipas/useDipas.js', 'dipas/prompt.js', 'useStore.js']) {
+    let code = ''
+    try { code = readFileSync(new URL(`../src/lib/${f}`, import.meta.url), 'utf8') } catch { continue }
+    assert.doesNotMatch(code, /wisdom\.js|signals\.js|atomdip:daily/, f)
+  }
 })
 
 test('interruptor: activado de inicio, gana lo último, viaja con la cuenta y sobrevive a «Empezar de 0»', () => {
@@ -101,14 +214,38 @@ test('interruptor: activado de inicio, gana lo último, viaja con la cuenta y so
   assert.equal(dailyOn(startOver(doc, { today: TODAY }).look), false)
 })
 
-test('Hoy y Ajustes: la tarjeta se pinta con su fuente, y apagada no ocupa nada', async () => {
-  // El HTML del servidor usa la apariencia inicial (activada): lo apagado se comprueba en el componente.
+test('Hoy y Ajustes: la tarjeta se pinta con su fuente, y el mismo interruptor está en los dos sitios', async () => {
+  // El HTML del servidor usa la apariencia inicial (activada).
   const { default: DailyCard } = await vite.ssrLoadModule('/src/components/DailyCard.jsx')
-  const html = renderToStaticMarkup(createElement(DailyCard, { today: TODAY }))
-  const c = cardOf(wisdomFor(TODAY), 'es')
-  assert.ok(html.includes(`>${c.source}</figcaption>`) && html.includes(c.text.replaceAll('"', '&quot;')))
+  const html = renderToStaticMarkup(createElement(DailyCard, { today: TODAY, data: base() }))
+  const source = html.match(/<figcaption[^>]*>([^<]+)</)[1]
+  assert.match(source, /^— \S/)
+  assert.ok(WISDOM.some((w) => cardOf(w, 'es').source === source))
+  assert.equal(html.match(/type="radio"/g).length, MODE_IDS.length)
+  assert.match(html, /checked="" value="auto"|value="auto" checked=""/)
   assert.match(html, /Ver otra.*Marcar como leída/s)
-  assert.match(readFileSync(new URL('../src/components/DailyCard.jsx', import.meta.url), 'utf8'), /return on \? <Card key=\{today\} today=\{today\} \/> : null/)
   const { DailySettings } = await vite.ssrLoadModule('/src/components/cloud/SettingsModal.jsx')
-  assert.match(renderToStaticMarkup(createElement(DailySettings)), /role="switch" aria-checked="true" aria-label="Mostrar la reflexión diaria"/)
+  assert.match(renderToStaticMarkup(createElement(DailySettings)), /role="switch" aria-checked="true" aria-label="Modos de conciencia y sabiduría diaria"/)
+  const read = (f) => readFileSync(new URL(`../src/components/${f}`, import.meta.url), 'utf8')
+  assert.match(read('DailyCard.jsx'), /return on \? <Card .*\/> : null/)
+  // En Hoy va en la cabecera, fuera de la tarjeta: apagado, sigue ahí para volver a encenderlo.
+  assert.match(read('TodayView.jsx').split('</header>')[0], /<DailySwitch /)
+  assert.match(read('cloud/SettingsModal.jsx'), /<DailySwitch \/>/)
+})
+
+// ---------- Esfera de Dipas ----------
+
+test('esfera: reposo, pensando y por confirmar; el estado va en el nombre, se anuncia y cambia el dibujo', async () => {
+  const { orbState, default: DipasOrb } = await vite.ssrLoadModule('/src/components/dipas/DipasOrb.jsx')
+  const { default: DipasLauncher } = await vite.ssrLoadModule('/src/components/dipas/DipasLauncher.jsx')
+  assert.deepEqual([{}, { busy: true }, { hasPending: true }, { busy: true, hasPending: true }].map(orbState), ['rest', 'thinking', 'alert', 'thinking'])
+  const orb = (state) => renderToStaticMarkup(createElement(DipasOrb, { state })).replace(/data-state="\w+"/, '')
+  assert.equal(new Set(['rest', 'thinking', 'alert'].map(orb)).size, 3, 'no solo color')
+  const html = (state, hidden = false) => renderToStaticMarkup(createElement(DipasLauncher, { state, hidden }))
+  assert.match(html('rest'), /aria-label="Abrir Dipas, asistente".*role="status"[^>]*><\/span>/s)
+  assert.match(html('thinking'), /aria-label="Abrir Dipas, asistente\. Dipas está pensando…".*role="status"[^>]*>Dipas está pensando…</s)
+  assert.match(html('alert'), /asistente\. Dipas espera tu confirmación\.".*role="status"[^>]*>Dipas espera tu confirmación\.</s)
+  assert.match(html('alert', true), /tabindex="-1" aria-hidden="true".*role="status"[^>]*><\/span>/s)
+  const css = readFileSync(new URL('../src/index.css', import.meta.url), 'utf8')
+  assert.match(css.slice(css.indexOf('prefers-reduced-motion: reduce')), /\.orb\[data-live\] > \* \{ animation: none !important; \}/)
 })

@@ -1,10 +1,12 @@
-// Banco de la tarjeta diaria de «Hoy»: datos puros, sin lógica (la selección está en wisdom.js). Para ampliarlo, añade una entrada a su grupo.
+// Banco de la tarjeta diaria de «Hoy»: datos puros, sin lógica (la selección está en wisdom.js). Para ampliarlo, añade una entrada a su grupo
+// y sus etiquetas en TAGS.
 //
 // Lleva su propia versión en cada idioma: una cita no se traduce de vuelta como si fuera textual, así que no pasa por tr().
 //
 // INTEGRIDAD (tests/wisdom.test.js comprueba lo que se puede comprobar sin red)
 //   quote      cita textual. Se pinta entre comillas. Exige obra, pasaje y dónde se comprobó (url). El inglés es el texto exacto de una
-//              traducción de dominio público. El español es la Reina-Valera de 1909 o una traducción propia de esa versión inglesa, y lo dice.
+//              traducción de dominio público, o el original si se escribió en inglés. El español es la Reina-Valera de 1909 o una traducción
+//              propia de ese texto inglés, y lo dice.
 //   idea       la idea de un autor con palabras de la app: sin comillas y con «(paráfrasis)» junto al nombre. Es lo único que vale para
 //              autores con derechos vigentes (Camus, Frankl) o cuando no se pudo comprobar el texto.
 //   principle  explicación educativa de la app: sin comillas y sin autor; la fuente es una etiqueta general.
@@ -13,6 +15,7 @@
 /**
  * @typedef {'classic' | 'tradition' | 'modern' | 'mind'} WisdomCategory
  * @typedef {'quote' | 'idea' | 'principle'} WisdomKind
+ * @typedef {'calm' | 'focus' | 'discipline' | 'clarity' | 'over' | 'onplan' | 'base' | 'baseDone' | 'streak' | 'restart' | 'proteinLeft' | 'proteinMet' | 'morning' | 'afternoon' | 'night'} WisdomTag
  * @typedef {Object} WisdomText
  * @property {string} text  la enseñanza, sin comillas
  * @property {string} by    autor o fuente, sin guion
@@ -25,6 +28,9 @@
  * @property {string} [url] dónde se comprobó (obligatorio en quote)
  * @property {WisdomText} es
  * @property {WisdomText} en
+ * @property {WisdomTag[]} tags    con qué modos, señales y franjas encaja (TAGS)
+ * @property {WisdomTag[]} avoid   señales con las que no sale: podría sonar a reproche (AVOID)
+ * @property {WisdomTag[]} [needs] solo sale con alguna de estas señales (NEEDS)
  */
 
 export const WISDOM_CATEGORIES = ['classic', 'tradition', 'modern', 'mind']
@@ -33,13 +39,14 @@ export const WISDOM_KINDS = ['quote', 'idea', 'principle']
 const gutenberg = (n) => `https://www.gutenberg.org/ebooks/${n}`
 const letter = (n) => `https://en.wikisource.org/wiki/Moral_letters_to_Lucilius/Letter_${n}`
 const own = 'traducción propia de la versión inglesa de'
+const ownEn = 'traducción propia del original inglés'
 
 /** @type {(id: string, cat: WisdomCategory, url: string, by: [string, string], ref: [string, string], text: [string, string], act?: [string, string]) => WisdomEntry} */
 const quote = (id, cat, url, by, ref, text, act) => ({ id, cat, kind: 'quote', url, es: { text: text[0], by: by[0], ref: ref[0], ...(act ? { act: act[0] } : {}) }, en: { text: text[1], by: by[1], ref: ref[1], ...(act ? { act: act[1] } : {}) } })
 /** @type {(id: string, cat: WisdomCategory, by: string, ref: [string, string], text: [string, string], act?: [string, string]) => WisdomEntry} */
 const idea = (id, cat, by, ref, text, act) => ({ id, cat, kind: 'idea', es: { text: text[0], by: `${by} (paráfrasis)`, ref: ref[0], ...(act ? { act: act[0] } : {}) }, en: { text: text[1], by: `${by} (paraphrase)`, ref: ref[1], ...(act ? { act: act[1] } : {}) } })
-const LABELS = { brain: ['Principio de neurociencia', 'Neuroscience principle'], habit: ['Psicología del hábito', 'Habit psychology'], both: ['Neurociencia / Hábitos', 'Neuroscience / Habits'] }
-/** @type {(id: string, label: 'brain' | 'habit' | 'both', ref: [string, string], text: [string, string], act?: [string, string]) => WisdomEntry} */
+const LABELS = { food: ['Nutrición deportiva', 'Sports nutrition'], brain: ['Principio de neurociencia', 'Neuroscience principle'], habit: ['Psicología del hábito', 'Habit psychology'], both: ['Neurociencia / Hábitos', 'Neuroscience / Habits'] }
+/** @type {(id: string, label: 'brain' | 'habit' | 'both' | 'food', ref: [string, string], text: [string, string], act?: [string, string]) => WisdomEntry} */
 const principle = (id, label, ref, text, act) => ({ id, cat: 'mind', kind: 'principle', es: { text: text[0], by: LABELS[label][0], ref: ref[0], ...(act ? { act: act[0] } : {}) }, en: { text: text[1], by: LABELS[label][1], ref: ref[1], ...(act ? { act: act[1] } : {}) } })
 
 const aurelius = (id, at, text, act) => quote(id, 'classic', gutenberg(15877), ['Marco Aurelio', 'Marcus Aurelius'], [`Meditaciones, ${at}; ${own} George Long`, `Meditations, ${at}; translated by George Long`], text, act)
@@ -47,12 +54,18 @@ const epictetus = (id, at, text, act) => quote(id, 'classic', gutenberg(10661), 
 const seneca = (id, n, text, act) => quote(id, 'classic', letter(n), ['Séneca', 'Seneca'], [`Cartas a Lucilio, ${n}; ${own} R. M. Gummere`, `Moral Letters to Lucilius, ${n}; translated by R. M. Gummere`], text, act)
 const dhamma = (id, verse, text, act) => quote(id, 'tradition', gutenberg(2017), ['Dhammapada', 'Dhammapada'], [`Verso ${verse}; texto budista atribuido por la tradición a Buda; ${own} F. Max Müller`, `Verse ${verse}; Buddhist text traditionally attributed to the Buddha; translated by F. Max Müller`], text, act)
 const proverb = (id, at, text, act) => quote(id, 'tradition', `https://api.getbible.net/v2/valera/20/${at.split(':')[0]}.json`, ['Proverbios', 'Proverbs'], [`Proverbios ${at}; Reina-Valera, 1909`, `Proverbs ${at}; King James Version`], text, act)
+const ecclesiastes = (id, at, text, act) => quote(id, 'tradition', `https://api.getbible.net/v2/valera/21/${at.split(':')[0]}.json`, ['Eclesiastés', 'Ecclesiastes'], [`Eclesiastés ${at}; Reina-Valera, 1909`, `Ecclesiastes ${at}; King James Version`], text, act)
+const tao = (id, n, text, act) => quote(id, 'tradition', gutenberg(216), ['Tao Te Ching', 'Tao Te Ching'], [`Capítulo ${n}; atribuido por la tradición a Lao-Tse; ${own} James Legge`, `Chapter ${n}; traditionally attributed to Lao-Tzu; translated by James Legge`], text, act)
+const confucius = (id, at, text, act) => quote(id, 'tradition', gutenberg(3330), ['Confucio', 'Confucius'], [`Analectas, ${at}; ${own} James Legge`, `Analects, ${at}; translated by James Legge`], text, act)
+const aristotle = (id, at, text, act) => quote(id, 'classic', gutenberg(8438), ['Aristóteles', 'Aristotle'], [`Ética a Nicómaco, ${at}; ${own} D. P. Chase`, `Nicomachean Ethics, ${at}; translated by D. P. Chase`], text, act)
+const thoreau = (id, at, text, act) => quote(id, 'modern', gutenberg(205), ['Henry David Thoreau', 'Henry David Thoreau'], [`Walden, ${at[0]}; ${ownEn}`, `Walden, ${at[1]}; original English text`], text, act)
+const james = (id, text, act) => quote(id, 'modern', gutenberg(16287), ['William James', 'William James'], [`Charlas a los maestros sobre psicología, VIII, «Las leyes del hábito»; ${ownEn}`, 'Talks to Teachers on Psychology, VIII, “The Laws of Habit”; original English text'], text, act)
 const nietzsche = (id, n, at, by, text, act) => quote(id, 'modern', gutenberg(n), ['Friedrich Nietzsche', 'Friedrich Nietzsche'], [`${at[0]}; ${own} ${by}`, `${at[1]}; translated by ${by}`], text, act)
 const dostoevsky = (id, n, at, text, act) => quote(id, 'modern', gutenberg(n), ['Fiódor Dostoyevski', 'Fyodor Dostoevsky'], [`${at[0]}; ${own} Constance Garnett`, `${at[1]}; translated by Constance Garnett`], text, act)
 const tolstoy = (id, n, at, text, act) => quote(id, 'modern', gutenberg(n), ['León Tolstói', 'Leo Tolstoy'], [`${at[0]}; ${own} Louise y Aylmer Maude`, `${at[1]}; translated by Louise and Aylmer Maude`], text, act)
 
-/** @type {WisdomEntry[]} */
-export const WISDOM = [
+/** @type {Omit<WisdomEntry, 'tags' | 'avoid' | 'needs'>[]} */
+const ENTRIES = [
   // ---------- Filosofía clásica y estoicismo ----------
   quote('socrates-examined', 'classic', gutenberg(1656), ['Sócrates, según Platón', 'Socrates, as told by Plato'], [`Apología, 38a; ${own} Benjamin Jowett`, 'Apology, 38a; translated by Benjamin Jowett'],
     ['… la vida sin examen no merece ser vivida.', '… the unexamined life is not worth living …'],
@@ -89,6 +102,32 @@ export const WISDOM = [
   seneca('seneca-confidence', 104, ['Nuestra falta de confianza no es el resultado de la dificultad; la dificultad viene de nuestra falta de confianza.', 'Our lack of confidence is not the result of difficulty; the difficulty comes from our lack of confidence.']),
   seneca('seneca-start', 116, ['Toda emoción es débil al principio. Después se despierta y cobra fuerza al avanzar; es más fácil prevenirla que renunciar a ella.', 'Every emotion at the start is weak. Afterwards, it rouses itself and gains strength by progress; it is more easy to forestall it than to forgo it.'],
     ['Quita hoy de la vista una tentación, antes de que aparezcan las ganas.', 'Put one temptation out of sight today, before the craving shows up.']),
+  aurelius('aurelius-retreat', 'IV, 3', ['… en ningún lugar encuentra un hombre más quietud ni más libertad de preocupaciones que en su propia alma …', '… nowhere either with more quiet or more freedom from trouble does a man retire than into his own soul …'],
+    ['Cierra los ojos durante cinco respiraciones. Ya estás en un sitio tranquilo.', 'Close your eyes for five breaths. You are already somewhere quiet.']),
+  aurelius('aurelius-hindrance', 'V, 20', ['… la mente convierte y cambia en ayuda todo lo que estorba su actividad …', '… the mind converts and changes every hindrance to its activity into an aid …'],
+    ['¿Qué te enseña el obstáculo de esta semana sobre cómo organizarte?', 'What does this week’s obstacle teach you about how to organise yourself?']),
+  aurelius('aurelius-smallest', 'IX, 29', ['… conténtate si la cosa más pequeña sale bien …', '… be content if the smallest thing goes on well …'],
+    ['Nombra una cosa pequeña que hoy salió bien.', 'Name one small thing that went well today.']),
+  epictetus('epictetus-suddenly', ['Disertaciones, I, 15', 'Discourses, I, 15'], ['Nada grande … se produce de repente, pues ni siquiera la uva o el higo lo hacen.', 'Nothing great … is produced suddenly, since not even the grape or the fig is.'],
+    ['¿Qué estás madurando que aún no se nota?', 'What are you ripening that does not show yet?']),
+  epictetus('epictetus-flow', ['Manual, 8', 'Encheiridion, 8'], ['No busques que las cosas que suceden sucedan como tú deseas; desea que las cosas que suceden sean como son, y tendrás un fluir tranquilo de la vida.', 'Seek not that the things which happen should happen as you wish; but wish the things which happen to be as they are, and you will have a tranquil flow of life.']),
+  seneca('seneca-friend', 6, ['¿Qué progreso, preguntas, he hecho? He empezado a ser amigo de mí mismo.', 'What progress, you ask, have I made? I have begun to be a friend to myself.'],
+    ['Dite hoy lo que le dirías a un amigo en tu lugar.', 'Tell yourself today what you would tell a friend in your place.']),
+  seneca('seneca-linger', 2, ['El primer indicio … de una mente bien ordenada es la capacidad de un hombre de permanecer en un lugar y quedarse en su propia compañía.', 'The primary indication … of a well-ordered mind is a man’s ability to remain in one place and linger in his own company.'],
+    ['Diez minutos en un solo sitio, con una sola cosa.', 'Ten minutes in one place, with one thing.']),
+  seneca('seneca-keep', 16, ['… es más importante que mantengas los propósitos que ya has hecho que seguir adelante y hacer otros nobles.', '… it is more important for you to keep the resolutions you have already made than to go on and make noble ones.'],
+    ['Antes de sumar un hábito, elige cuál de los que tienes vas a cuidar hoy.', 'Before adding a habit, choose which of the ones you have you will look after today.']),
+  seneca('seneca-learn', 76, ['Mientras vivas, sigue aprendiendo a vivir.', 'As long as you live, keep learning how to live.']),
+  seneca('seneca-review', 83, ['Me observaré continuamente y, costumbre muy útil, repasaré cada día.', 'I shall keep watching myself continually, and—a most useful habit—shall review each day.'],
+    ['Repasa el día en tres frases, sin ponerte nota.', 'Go over the day in three sentences, without grading yourself.']),
+  seneca('seneca-account', 101, ['No aplacemos nada. Saldemos cada día las cuentas de la vida.', 'Let us postpone nothing. Let us balance life’s account every day.'],
+    ['¿Qué puedes dar por cerrado hoy?', 'What can you call finished today?']),
+  aristotle('aristotle-swallow', 'I, 7', ['… no es una golondrina ni un buen día lo que hace una primavera …', '… it is not one swallow or one fine day that makes a spring …'],
+    ['Tampoco un mal día la deshace. ¿Cuál es la repetición de hoy?', 'Nor does one bad day undo it. What is today’s repetition?']),
+  aristotle('aristotle-doing', 'II, 1', ['… lo que hemos de hacer una vez aprendido, aprendemos a hacerlo haciéndolo …', '… what we have to make when we have learned how, these we learn how to make by making …'],
+    ['Empieza sin saber hacerlo del todo: diez minutos de práctica cuentan.', 'Start without fully knowing how: ten minutes of practice count.']),
+  aristotle('aristotle-half', 'I, 7', ['… el punto de partida o principio es más de la mitad del conjunto …', '… the starting-point or principle is more than half the whole matter …'],
+    ['Deja hecho solo el comienzo.', 'Get just the beginning done.']),
 
   // ---------- Tradiciones de sabiduría y proverbios ----------
   dhamma('dhammapada-tamed', 35, ['… una mente domada trae felicidad.', '… a tamed mind brings happiness.'],
@@ -112,6 +151,38 @@ export const WISDOM = [
   proverb('proverbs-labour', '14:23', ['En toda labor hay fruto …', 'In all labour there is profit …']),
   proverb('proverbs-ant', '6:6', ['Ve á la hormiga, oh perezoso, mira sus caminos, y sé sabio …', 'Go to the ant, thou sluggard; consider her ways, and be wise …'],
     ['Haz lo mínimo de tu hábito más difícil. Lo mínimo también cuenta.', 'Do the minimum version of your hardest habit. The minimum counts too.']),
+  proverb('proverbs-path', '4:26', ['Examina la senda de tus pies, y todos tus caminos sean ordenados.', 'Ponder the path of thy feet, and let all thy ways be established.'],
+    ['Antes de seguir: ¿hacia dónde va lo que estás haciendo ahora?', 'Before you go on: where is what you are doing now heading?']),
+  proverb('proverbs-rises', '24:16', ['… siete veces cae el justo, y se torna á levantar …', '… a just man falleth seven times, and riseth up again …'],
+    ['Hoy basta con una repetición pequeña.', 'One small repetition is enough today.']),
+  proverb('proverbs-heart', '17:22', ['El corazón alegre produce buena disposición …', 'A merry heart doeth good like a medicine …'],
+    ['Haz hueco hoy a algo que te guste sin que sirva para nada.', 'Make room today for something you enjoy that serves no purpose.']),
+  proverb('proverbs-flocks', '27:23', ['Considera atentamente el aspecto de tus ovejas; pon tu corazón á tus rebaños …', 'Be thou diligent to know the state of thy flocks, and look well to thy herds.'],
+    ['Cinco minutos para mirar tus cuentas, solo para saber cómo están.', 'Five minutes to look at your accounts, just to know how they are.']),
+  proverb('proverbs-field', '24:27', ['Apresta tu obra de afuera, y disponla en tu heredad; y después edificarás tu casa.', 'Prepare thy work without, and make it fit for thyself in the field; and afterwards build thine house.'],
+    ['¿Qué va primero, para que lo demás se apoye en ello?', 'What comes first, so that the rest can rest on it?']),
+  ecclesiastes('ecclesiastes-season', '3:1', ['Para todas las cosas hay sazón, y todo lo que se quiere debajo del cielo, tiene su tiempo …', 'To every thing there is a season, and a time to every purpose under the heaven …']),
+  ecclesiastes('ecclesiastes-handful', '4:6', ['Mas vale el un puño lleno con descanso, que ambos puños llenos con trabajo y aflicción de espíritu.', 'Better is an handful with quietness, than both the hands full with travail and vexation of spirit.'],
+    ['¿Qué puedes soltar esta semana para hacer bien lo demás?', 'What can you let go of this week to do the rest well?']),
+  ecclesiastes('ecclesiastes-bread', '9:7', ['Anda, y come tu pan con gozo …', 'Go thy way, eat thy bread with joy …'],
+    ['Que tu próxima comida sea sentado y sin pantalla.', 'Have your next meal sitting down, without a screen.']),
+  ecclesiastes('ecclesiastes-might', '9:10', ['Todo lo que te viniere á la mano para hacer, hazlo según tus fuerzas …', 'Whatsoever thy hand findeth to do, do it with thy might …'],
+    ['Según tus fuerzas de hoy, no las de tu mejor día.', 'With today’s strength, not that of your best day.']),
+  tao('tao-step', 64, ['… el viaje de mil li comenzó con un solo paso.', '… the journey of a thousand li commenced with a single step.'],
+    ['¿Cuál es el paso que cabe en los próximos cinco minutos?', 'Which step fits in the next five minutes?']),
+  tao('tao-still', 15, ['¿Quién puede aclarar el agua turbia? Dejadla quieta, y poco a poco se aclarará.', 'Who can (make) the muddy water (clear)? Let it be still, and it will gradually become clear.'],
+    ['Deja reposar una decisión que no sea urgente.', 'Let one decision that is not urgent settle.']),
+  tao('tao-easy', 63, ['… se anticipa a las cosas difíciles mientras son fáciles, y hace las que llegarían a ser grandes mientras son pequeñas.', '… anticipates things that are difficult while they are easy, and does things that would become great while they are small.'],
+    ['¿Qué está aún a tiempo de ser fácil?', 'What can still be easy if you do it now?']),
+  tao('tao-self', 33, ['El que conoce a otros hombres es perspicaz; el que se conoce a sí mismo es inteligente.', 'He who knows other men is discerning; he who knows himself is intelligent.'],
+    ['¿A qué hora del día rindes mejor? Pon ahí lo importante.', 'At what time of day do you work best? Put what matters there.']),
+  confucius('confucius-basket', 'IX, 18', ['Aunque solo se eche un cesto cada vez, avanzar con él es mi propio avance.', 'Though but one basketful is thrown at a time, the advancing with it is my own going forward.'],
+    ['Echa hoy tu cesto, del tamaño que sea.', 'Throw in your basketful today, whatever its size.']),
+  confucius('confucius-thought', 'II, 15', ['Aprender sin pensar es trabajo perdido; pensar sin aprender es peligroso.', 'Learning without thought is labour lost; thought without learning is perilous.'],
+    ['Resume en una línea lo último que leíste.', 'Sum up in one line the last thing you read.']),
+  dhamma('dhammapada-rock', 81, ['Como una roca sólida no es sacudida por el viento, los sabios no vacilan entre la censura y el elogio.', 'As a solid rock is not shaken by the wind, wise people falter not amidst blame and praise.']),
+  dhamma('dhammapada-gifts', 204, ['La salud es el mayor de los regalos; el contento, la mejor riqueza …', 'Health is the greatest of gifts, contentedness the best riches …'],
+    ['Agradece algo que ya tienes y sueles pasar por alto.', 'Be thankful for something you already have and usually overlook.']),
 
   // ---------- Literatura y pensamiento moderno ----------
   nietzsche('nietzsche-wherefore', 52263, ['El ocaso de los ídolos, «Máximas», 12', 'The Twilight of the Idols, “Maxims and Missiles”, 12'], 'A. M. Ludovici', ['Si un hombre conoce el porqué de su existencia, el modo de llevarla puede cuidarse solo.', 'If a man knows the wherefore of his existence, then the manner of it can take care of itself.'],
@@ -139,6 +210,20 @@ export const WISDOM = [
   idea('frankl-attitude', 'modern', 'Viktor Frankl', ['El hombre en busca de sentido, primera parte', 'Man’s Search for Meaning, part one'], ['Aunque te lo quiten casi todo, queda una libertad: elegir con qué actitud te enfrentas a lo que te toca.', 'Even when almost everything is taken from you, one freedom remains: choosing the attitude you bring to what you face.']),
   idea('frankl-question', 'modern', 'Viktor Frankl', ['El hombre en busca de sentido, primera parte', 'Man’s Search for Meaning, part one'], ['Más que preguntar qué esperas de la vida, prueba a preguntarte qué espera la vida de ti hoy, y responde con actos.', 'Rather than asking what you expect from life, try asking what life expects from you today, and answer with actions.'],
     ['¿Quién o qué te necesita hoy?', 'Who or what needs you today?']),
+  thoreau('thoreau-detail', ['«Dónde viví y para qué»', '“Where I Lived, and What I Lived For”'], ['Nuestra vida se desmenuza en detalles.', 'Our life is frittered away by detail.'],
+    ['Tacha de hoy una cosa que no importaría si no se hiciera.', 'Cross off one thing today that would not matter if left undone.']),
+  thoreau('thoreau-elevate', ['«Dónde viví y para qué»', '“Where I Lived, and What I Lived For”'], ['No conozco un hecho más alentador que la indudable capacidad del hombre de elevar su vida mediante un esfuerzo consciente.', 'I know of no more encouraging fact than the unquestionable ability of man to elevate his life by a conscious endeavor.']),
+  thoreau('thoreau-cost', ['«Economía»', '“Economy”'], ['… el costo de una cosa es la cantidad de lo que llamaré vida que hay que dar a cambio de ella, de inmediato o a la larga.', '… the cost of a thing is the amount of what I will call life which is required to be exchanged for it, immediately or in the long run.'],
+    ['Elige un gasto que sí valió la vida que costó.', 'Pick one expense that was worth the life it cost.']),
+  thoreau('thoreau-dawn', ['«Conclusión»', '“Conclusion”'], ['Solo amanece el día para el que estamos despiertos.', 'Only that day dawns to which we are awake.'],
+    ['Mira por la ventana un minuto antes de mirar el celular.', 'Look out of the window for a minute before you look at your phone.']),
+  quote('emerson-enthusiasm', 'modern', gutenberg(16643), ['Ralph Waldo Emerson', 'Ralph Waldo Emerson'], [`Ensayos, «Círculos»; ${ownEn}`, 'Essays, “Circles”; original English text'],
+    ['Nunca se logró nada grande sin entusiasmo.', 'Nothing great was ever achieved without enthusiasm.'],
+    ['¿Qué parte de lo de hoy te apetece? Empieza por ahí.', 'Which part of today do you look forward to? Start there.']),
+  james('james-effort', ['Mantén viva en ti la facultad del esfuerzo con un poco de ejercicio gratuito cada día.', 'Keep the faculty of effort alive in you by a little gratuitous exercise every day.'],
+    ['Haz algo pequeño solo porque cuesta un poco.', 'Do something small just because it takes a little effort.']),
+  james('james-automatic', ['Cuantos más detalles de nuestra vida diaria podamos entregar a la custodia sin esfuerzo del automatismo, más quedarán libres nuestras facultades superiores para su propio trabajo.', 'The more of the details of our daily life we can hand over to the effortless custody of automatism, the more our higher powers of mind will be set free for their own proper work.'],
+    ['¿Qué decisión diaria puedes dejar resuelta de una vez?', 'Which daily decision can you settle once and for all?']),
 
   // ---------- Psicología cognitiva, hábitos y neuroplasticidad ----------
   principle('mind-comfort', 'both', ['Preferencia por el menor esfuerzo: Kool y otros, 2010', 'Preference for less effort: Kool et al., 2010'],
@@ -171,4 +256,149 @@ export const WISDOM = [
   principle('mind-attention', 'both', ['Costo de alternar tareas: Monsell, 2003', 'Task-switching cost: Monsell, 2003'],
     ['Alternar entre tareas tiene un costo: cada cambio suele hacernos algo más lentos y más propensos al error.', 'Switching between tasks has a cost: each change tends to make us a little slower and more prone to error.'],
     ['Silencia las notificaciones durante la próxima media hora.', 'Mute notifications for the next half hour.']),
+  principle('mind-monitor', 'habit', ['Metaanálisis de 138 estudios: Harkin y otros, 2016', 'Meta-analysis of 138 studies: Harkin et al., 2016'],
+    ['Mirar de vez en cuando cómo vas ayuda a llegar, y algo más si lo dejas anotado. No hace falta juzgarlo: basta con verlo.', 'Checking now and then how you are doing helps you get there, a little more if you write it down. No need to judge it: seeing it is enough.'],
+    ['Anota un dato de hoy, sin comentarlo.', 'Write down one fact about today, without commenting on it.']),
+  principle('mind-fresh-start', 'habit', ['Efecto de nuevo comienzo: Dai, Milkman y Riis, 2014', 'Fresh start effect: Dai, Milkman & Riis, 2014'],
+    ['Los comienzos de semana, de mes o de año suelen dar un impulso para retomar lo que importa. Puedes usar cualquiera como punto de partida.', 'The start of a week, a month or a year tends to give us a push to take up what matters again. You can use any of them as a starting point.'],
+    ['Elige tu próximo comienzo. Hoy también vale.', 'Pick your next beginning. Today counts too.']),
+  principle('mind-kindness', 'habit', ['Autocompasión tras un error: Breines y Chen, 2012', 'Self-compassion after a mistake: Breines & Chen, 2012'],
+    ['Tratarte con amabilidad después de un tropiezo no es rendirse: en varios experimentos, quienes lo hicieron tuvieron más ganas de mejorar.', 'Being kind to yourself after a slip is not giving up: in several experiments, people who did so were more motivated to improve.'],
+    ['Escribe una frase amable sobre lo que no salió.', 'Write one kind sentence about what did not work out.']),
+  principle('mind-breath', 'brain', ['Respiración lenta: revisión de Zaccaro y otros, 2018', 'Slow breathing: review by Zaccaro et al., 2018'],
+    ['Respirar despacio, a menos de diez respiraciones por minuto, se asocia con más variabilidad del ritmo cardíaco y con sentirse más tranquilo.', 'Breathing slowly, at fewer than ten breaths a minute, is associated with greater heart rate variability and with feeling calmer.'],
+    ['Seis respiraciones lentas, sin forzar.', 'Six slow breaths, without forcing them.']),
+  principle('mind-bedtime-list', 'habit', ['Escribir antes de dormir: Scullin y otros, 2018 (57 adultos jóvenes)', 'Writing before sleep: Scullin et al., 2018 (57 young adults)'],
+    ['Escribir en cinco minutos lo que queda pendiente puede ayudar a dormirse antes: en un estudio pequeño funcionó mejor que anotar lo ya hecho.', 'Spending five minutes writing down what is still pending may help you fall asleep sooner: in one small study it worked better than listing what was done.'],
+    ['Anota lo de mañana y déjalo en el papel.', 'Write down tomorrow’s things and leave them on paper.']),
+  principle('mind-commit-saving', 'habit', ['«Ahorra más mañana»: Thaler y Benartzi, 2004', '“Save More Tomorrow”: Thaler & Benartzi, 2004'],
+    ['Decidir de antemano cuánto apartar evita decidirlo cada vez. En un plan de empresa, quienes comprometieron parte de sus aumentos futuros acabaron ahorrando bastante más.', 'Deciding in advance how much to set aside saves you deciding every time. In one company plan, people who committed part of their future raises ended up saving quite a bit more.'],
+    ['Piensa qué día del mes te vendría mejor apartar algo.', 'Think about which day of the month would suit you best to set something aside.']),
+  principle('mind-protein', 'food', ['Postura de la ISSN sobre proteína y ejercicio: Jäger y otros, 2017', 'ISSN position stand on protein and exercise: Jäger et al., 2017'],
+    ['Para quien hace ejercicio, suele recomendarse repartir la proteína a lo largo del día, en varias comidas, más que concentrarla en una.', 'For people who exercise, spreading protein across the day, over several meals, is usually recommended rather than having it all in one.'],
+    ['¿En qué comida te resulta más fácil incluirla?', 'At which meal is it easiest for you to include it?']),
 ]
+
+// ---------- Etiquetas ----------
+// Para qué momento encaja cada entrada: modos (calm, focus, discipline, clarity), señales (signals.js) y franjas. Son una decisión editorial de la app,
+// no algo que diga la fuente. Ninguna invita a gastar ni a comer menos.
+
+/** @type {Record<string, WisdomTag[]>} */
+const TAGS = Object.fromEntries(Object.entries({
+  'socrates-examined': 'clarity night',
+  'aurelius-dye': 'clarity calm morning',
+  'aurelius-within': 'calm clarity night',
+  'aurelius-be': 'discipline streak',
+  'aurelius-right': 'clarity discipline',
+  'aurelius-morning': 'discipline focus morning',
+  'aurelius-whole-life': 'calm over base restart afternoon',
+  'epictetus-opinions': 'clarity calm over',
+  'epictetus-power': 'clarity calm over base',
+  'epictetus-habit': 'discipline streak morning',
+  'epictetus-wait': 'calm discipline afternoon',
+  'epictetus-circumstances': 'discipline',
+  'seneca-time': 'focus clarity morning',
+  'seneca-postponing': 'focus discipline',
+  'seneca-craves': 'clarity baseDone onplan',
+  'seneca-imagination': 'calm clarity over night',
+  'seneca-harbour': 'clarity focus onplan baseDone morning',
+  'seneca-confidence': 'discipline',
+  'seneca-start': 'discipline calm',
+  'aurelius-retreat': 'calm night',
+  'aurelius-hindrance': 'discipline clarity over restart afternoon',
+  'aurelius-smallest': 'calm streak onplan night',
+  'epictetus-suddenly': 'discipline base streak proteinLeft',
+  'epictetus-flow': 'calm restart night',
+  'seneca-friend': 'calm restart proteinMet night',
+  'seneca-linger': 'focus calm',
+  'seneca-keep': 'discipline focus streak onplan',
+  'seneca-learn': 'clarity restart',
+  'seneca-review': 'clarity discipline night',
+  'seneca-account': 'clarity focus onplan night',
+  'aristotle-swallow': 'discipline streak restart',
+  'aristotle-doing': 'discipline focus base',
+  'aristotle-half': 'focus restart base morning',
+  'dhammapada-tamed': 'calm focus',
+  'dhammapada-conquer': 'discipline streak',
+  'dhammapada-drops': 'discipline base streak proteinLeft',
+  'dhammapada-hatred': 'calm',
+  'dhammapada-vigour': 'focus discipline morning',
+  'dhammapada-fashion': 'discipline streak',
+  'proverbs-gathers': 'discipline base onplan',
+  'proverbs-spirit': 'calm discipline',
+  'proverbs-diligent': 'clarity onplan',
+  'proverbs-treasure': 'clarity baseDone',
+  'proverbs-borrower': 'clarity',
+  'proverbs-walls': 'discipline',
+  'proverbs-labour': 'discipline focus afternoon',
+  'proverbs-ant': 'discipline focus',
+  'proverbs-path': 'clarity focus over onplan',
+  'proverbs-rises': 'discipline calm restart over',
+  'proverbs-heart': 'calm proteinMet baseDone',
+  'proverbs-flocks': 'clarity over onplan baseDone',
+  'proverbs-field': 'clarity focus base morning',
+  'ecclesiastes-season': 'calm clarity restart over',
+  'ecclesiastes-handful': 'calm focus baseDone onplan',
+  'ecclesiastes-bread': 'calm proteinLeft proteinMet afternoon',
+  'ecclesiastes-might': 'focus discipline proteinLeft afternoon',
+  'tao-step': 'focus discipline base restart morning',
+  'tao-still': 'calm clarity over',
+  'tao-easy': 'focus discipline base onplan',
+  'tao-self': 'clarity',
+  'confucius-basket': 'discipline streak base',
+  'confucius-thought': 'focus clarity',
+  'dhammapada-rock': 'calm baseDone streak',
+  'dhammapada-gifts': 'calm baseDone proteinMet onplan',
+  'nietzsche-wherefore': 'clarity discipline streak',
+  'nietzsche-walking': 'clarity focus afternoon',
+  'nietzsche-oneself': 'calm restart proteinMet',
+  'nietzsche-obedience': 'discipline streak',
+  'dostoevsky-lie': 'clarity',
+  'dostoevsky-new-step': 'discipline restart',
+  'dostoevsky-active-love': 'discipline clarity',
+  'dostoevsky-used-to': 'clarity',
+  'tolstoy-patience': 'calm base streak',
+  'tolstoy-now': 'focus calm proteinMet afternoon',
+  'camus-autopilot': 'clarity',
+  'camus-effort': 'calm discipline restart night',
+  'frankl-attitude': 'clarity calm over',
+  'frankl-question': 'clarity morning',
+  'thoreau-detail': 'focus clarity afternoon',
+  'thoreau-elevate': 'discipline clarity restart baseDone',
+  'thoreau-cost': 'clarity over baseDone',
+  'thoreau-dawn': 'clarity focus morning',
+  'emerson-enthusiasm': 'focus discipline morning',
+  'james-effort': 'discipline streak',
+  'james-automatic': 'focus discipline onplan streak',
+  'mind-comfort': 'calm restart proteinLeft',
+  'mind-dopamine': 'clarity',
+  'mind-phone': 'clarity focus',
+  'mind-five-seconds': 'focus discipline',
+  'mind-plasticity': 'discipline streak',
+  'mind-structure': 'discipline focus base over',
+  'mind-if-then': 'discipline focus proteinLeft',
+  'mind-days': 'calm restart streak',
+  'mind-friction': 'clarity discipline over',
+  'mind-attention': 'focus',
+  'mind-monitor': 'clarity discipline over streak onplan',
+  'mind-fresh-start': 'clarity discipline restart',
+  'mind-kindness': 'calm restart over',
+  'mind-breath': 'calm night',
+  'mind-bedtime-list': 'calm clarity night',
+  'mind-commit-saving': 'discipline base onplan',
+  'mind-protein': 'focus discipline proteinLeft proteinMet',
+}).map(([id, tags]) => [id, tags.split(' ')]))
+
+// Señales con las que una entrada sonaría a reproche: entonces no sale.
+/** @type {Record<string, WisdomTag[]>} */
+const AVOID = {
+  'seneca-craves': ['over', 'proteinLeft', 'proteinMet'], 'proverbs-treasure': ['over', 'base'], 'proverbs-diligent': ['over', 'base'], 'proverbs-borrower': ['over', 'base'], 'proverbs-walls': ['over', 'restart'],
+  'proverbs-ant': ['restart'], 'dostoevsky-lie': ['over', 'restart'], 'seneca-postponing': ['restart'], 'epictetus-circumstances': ['over', 'restart'], 'seneca-confidence': ['restart'],
+  'mind-dopamine': ['proteinLeft', 'proteinMet'], 'seneca-start': ['proteinLeft', 'proteinMet'],
+}
+// Solo con meta de proteína: así no aparece en modo solo registro ni con menores.
+/** @type {Record<string, WisdomTag[]>} */
+const NEEDS = { 'mind-protein': ['proteinLeft', 'proteinMet'] }
+
+/** @type {WisdomEntry[]} */
+export const WISDOM = ENTRIES.map((w) => ({ ...w, tags: TAGS[w.id] || [], avoid: AVOID[w.id] || [], ...(NEEDS[w.id] ? { needs: NEEDS[w.id] } : {}) }))

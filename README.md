@@ -2,7 +2,7 @@
 
 Guía personal de hábitos con calendario. Muestra exactamente qué te toca hacer **hoy** y en qué días tienes programadas tus demás actividades (no todo se repite a diario).
 
-- **Hoy**: hábitos programados para el día, marcar/desmarcar con un clic, barra de progreso y una reflexión diaria con su fuente, que se puede apagar.
+- **Hoy**: hábitos programados para el día, marcar/desmarcar con un clic, barra de progreso y un modo de conciencia con una frase del día y su fuente, que se puede apagar.
 - **Calendario**: vista mensual y semanal, con indicadores por día; al tocar un día ves y marcas sus hábitos, y ves sus ingresos y gastos. Filtro *Todo / Hábitos / Finanzas* (ver abajo).
 - **Hábitos**: crear, editar y eliminar (nombre, meta opcional, color y frecuencia diaria, por días de la semana o **un solo día** con su fecha, para citas y tareas puntuales: aparecen solo ese día en *Hoy* y *Calendario*). Para eliminar, en toda la app, mantén pulsada la papelera 1,5 s.
 - **Hora opcional** en hábitos, eventos, carpetas y subtareas: ordena el día y dibuja la línea de tiempo de hoy (ver *Hora y orden del día*).
@@ -233,13 +233,19 @@ Hay dos nombres distintos: el **nombre para Dipas** (privado, lo cambias cuando 
 
 **Eliminar varios hábitos**: en *Hábitos*, pulsa *Seleccionar* o mantén pulsada una fila. *Cancelar* o Escape salen sin cambiar nada. Se conservan los días pasados, igual que al eliminar uno.
 
-## Reflexión diaria
+## Modos de conciencia y sabiduría diaria
 
-Una tarjeta pequeña al inicio de *Hoy*: una frase, idea o principio, su fuente debajo («— Epicteto») y, a veces, una pregunta o acción breve. Es la misma para todos ese día, según la fecha local, y no se repite hasta recorrer el banco entero. *Ver otra* la cambia solo por hoy, *Fuente* dice la obra y el pasaje, y *Marcar como leída* la deja en una línea. Se apaga en *Ajustes › Reflexión diaria en Hoy*; con sesión, vale en todos tus dispositivos.
+Una tarjeta al inicio de *Hoy* con un selector de modo y una frase, idea o principio, su fuente debajo («— Epicteto»), a veces una pregunta o acción breve y, si viene al caso, el motivo («Porque llevas una buena racha.»). *Ver otra* la cambia, *Fuente* dice la obra y el pasaje, y *Marcar como leída* la deja en una línea hasta mañana.
 
-**De dónde salen** (`src/lib/wisdomBank.js`): 42 citas comprobadas en su edición (dominio público), 5 ideas parafraseadas y 10 principios de psicología y hábitos. Solo las citas llevan comillas. En español son la Reina-Valera de 1909 o traducción propia de la versión inglesa que se indica. Camus y Frankl van siempre como paráfrasis. Los 5 segundos se presentan como un truco popular, no como neurociencia.
+**Encender y apagar**: con el interruptor junto a «Hoy», que sigue ahí al apagarla, o en *Ajustes*. Es el mismo, viene activado y, con sesión, vale en todos tus dispositivos.
 
-**Añadir una**: una entrada más en `WISDOM` con su texto en los dos idiomas, fuente y referencia; las citas, además, con el enlace donde se comprobó. `tests/wisdom.test.js` revisa el formato, no la exactitud: eso hay que leerlo en la obra.
+**Modos de conciencia**: *Automático* (de inicio: decide el contexto), *Calma* (bajar el ritmo), *Enfoque* (una cosa a la vez), *Disciplina* (sostener lo que te propusiste) y *Claridad* (ver y decidir). El modo se queda hasta que lo cambies, en este navegador.
+
+**Cómo se elige**: según el modo, tu reparto del mes, la Base de la pirámide, tu racha, tu proteína de hoy y la franja del día (mañana desde las 5, tarde desde las 12, noche desde las 19). Cambia solo con la fecha, la franja o el modo, y ninguna vuelve hasta que pasa medio banco. Sin datos también funciona. Todo se calcula aquí: ni el modo ni las señales se envían, se respaldan o salen en tu perfil. Con *Solo registrar* o menos de 18 años no hay señal de proteína, y nunca se miran las calorías.
+
+**De dónde salen** (`src/lib/wisdomBank.js`): 102 entradas. 80 citas comprobadas en su edición (dominio público), 5 ideas parafraseadas y 17 principios de psicología, hábitos y nutrición. Solo las citas llevan comillas. En español son la Reina-Valera de 1909 o traducción propia del texto inglés que se indica. Camus y Frankl van siempre como paráfrasis. Los 5 segundos se presentan como un truco popular, no como neurociencia.
+
+**Añadir una**: una entrada más en `ENTRIES` con su texto en los dos idiomas, fuente y referencia, y sus etiquetas en `TAGS`; las citas, además, con el enlace donde se comprobó. `tests/wisdom.test.js` revisa el formato, no la exactitud: eso hay que leerlo en la obra.
 
 ## Dejar y moderar
 
@@ -275,7 +281,7 @@ Botón de barras en la cabecera; un punto ámbar avisa de que hay un mes por cer
 
 ## Dipas (asistente)
 
-Botón flotante **Dipas** (abajo a la derecha). En el móvil abre una hoja casi a pantalla completa; desde tablet/PC, un panel anclado abajo a la derecha que deja seguir usando la app. Se cierra con Escape o con la X.
+Esfera flotante de **Dipas** (abajo a la derecha). Su centro dice el estado: un punto en reposo, tres puntos mientras piensa y «!» si espera tu confirmación; con movimiento reducido se queda quieta. En el móvil abre una hoja casi a pantalla completa; desde tablet/PC, un panel anclado abajo a la derecha que deja seguir usando la app. Se cierra con Escape o con la X.
 
 **Qué hace** (tono de mentor: culto, sereno y firme con amabilidad, en 1-3 frases salvo que pidas profundizar, sin frases vacías ni emojis. Conversa y aconseja sobre cualquier tema; en finanzas da orientación general, sin recomendar productos de inversión concretos; el estilo está en `PERSONALITY` y las reglas en `RULES`, ambos en `src/lib/dipas/prompt.js`):
 
@@ -598,7 +604,7 @@ Todo se guarda en `localStorage` del navegador y del dispositivo que uses. Si ad
 *Más opciones › Ajustes › Empezar de 0*. Dos advertencias, la opción de descargar antes un respaldo y escribir `EMPEZAR` (`START` en inglés).
 
 - **Borra**: hábitos, carpetas, eventos y lo marcado en el calendario; movimientos, ingresos y gastos fijos, suscripciones y etiquetas; inversiones, deudas y metas; el saldo declarado del fondo de emergencia; alimentación (peso, objetivo y comidas); cierres, rachas y resúmenes anuales; conversaciones con Dipas, temporizadores en curso y las copias automáticas. El nivel vuelve a 1.
-- **Conserva**: foto o GIF, banner, @username, nombre, insignias ya desbloqueadas (sin volver a dar XP; también *Buen combustible*), socios, tema, idioma, moneda, porcentajes, meses del fondo de emergencia, reflexión diaria, día de cierre y claves de IA. Notas y diario también, salvo que marques su casilla.
+- **Conserva**: foto o GIF, banner, @username, nombre, insignias ya desbloqueadas (sin volver a dar XP; también *Buen combustible*), socios, tema, idioma, moneda, porcentajes, meses del fondo de emergencia, modo de conciencia y sabiduría diaria, día de cierre y claves de IA. Notas y diario también, salvo que marques su casilla.
 - **Otros dispositivos**: se ponen a cero al conectarse. Lo que tuvieran sin subir no se une: queda como copia en *Ajustes › Copias de seguridad* de ese dispositivo.
 - **Con sesión** hace falta conexión y estar sincronizado. **Sin sesión**, se aplica a este navegador.
 - **Importar después un respaldo anterior** devuelve los datos, pero no el nivel ni la XP; la app lo avisa antes.
@@ -712,7 +718,7 @@ AtomDip/
 │   │   ├── SlidingPill.jsx        # Pastilla deslizante de pestañas y controles segmentados
 │   │   ├── HoldToDeleteButton.jsx # Botón "mantener para eliminar"
 │   │   ├── ExpandingSearch.jsx    # Búsqueda expandible (Historial de Finanzas)
-│   │   ├── TodayView.jsx          # Vista "Hoy" (DailyCard: reflexión diaria)
+│   │   ├── TodayView.jsx          # Vista "Hoy" (DailyCard: modos y sabiduría diaria)
 │   │   ├── ProfileView.jsx        # Vista "Perfil" (ProfileParts: lo que solo pinta, común con el modo prueba; ProfileFrame, StreakEmblem y BadgeMedal: escudos, fuego de las rachas y medallas en SVG; Showcase: insignias y racha junto al nombre)
 │   │   ├── Select.jsx, FilePicker.jsx, NameField.jsx  # Selector propio (no uses <select>), elegir archivo y nombre del usuario
 │   │   ├── HabitManager.jsx       # Hábitos: selección múltiple
@@ -761,7 +767,7 @@ AtomDip/
 │       ├── debts.js               # Deudas: cuotas, intereses, saldo, comparación con el retorno y unión (useDebts.js: acciones)
 │       ├── food.js                # Alimentación: meta estimada, límites, puntuación, solo hoy y unión (useFood.js: acciones; dipas/feeding.js, dipas/media/meal.js y dipas/local/food.js: chat, foto y modo Local)
 │       ├── pyramid.js             # Pirámide de resiliencia: qué llena cada piso, objetivos y alto interés
-│       ├── wisdom.js, wisdomBank.js  # Reflexión diaria: elección por fecha; banco de frases con su fuente
+│       ├── wisdom.js, wisdomBank.js  # Sabiduría diaria: elección por contexto (señales en signals.js); banco de frases con su fuente
 │       ├── investments.js         # Inversiones: retornos, valor, cierre y unión (useInvestments.js: acciones junto con Finanzas)
 │       ├── prices.js              # Precios, tipos de cambio automáticos, su caché y su estado (usePrices.js: solo con Inversiones abierta)
 │       ├── assets.js, buying.js   # Activo a partir del nombre; precio en la fecha de compra y unidades (useBuying.js: formulario)

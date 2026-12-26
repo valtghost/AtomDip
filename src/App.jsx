@@ -43,6 +43,7 @@ import FoodView from './components/food/FoodView.jsx'
 import { Segmented } from './components/finance/Modal.jsx'
 import CrossfadePanels from './components/CrossfadePanels.jsx'
 import DipasLauncher from './components/dipas/DipasLauncher.jsx'
+import { orbState } from './components/dipas/DipasOrb.jsx'
 import DipasPanel from './components/dipas/DipasPanel.jsx'
 import { useDipas } from './lib/dipas/useDipas.js'
 import { isFolder } from './lib/folders.js'
@@ -300,7 +301,8 @@ export default function App() {
         <CrossfadePanels active={tab} order={PANELS} render={(id) => (
           <>
             {id === 'today' && <TodayView habits={habits} slips={slips} quitRows={stats.metrics.quits} onSlip={slip} isDone={isDone} onToggle={toggle} timers={timers} onNewFolder={newFolder}
-              goalAlert={goalAlerts(stats.current())[0]} onOpenGoals={openGoals} finance={fin.finance} onOpenFinance={() => setTab('finance')} notes={notes} onOpenNotes={openNotes} food={food.food} onOpenFood={openFood} />}
+              goalAlert={goalAlerts(stats.current())[0]} onOpenGoals={openGoals} finance={fin.finance} onOpenFinance={() => setTab('finance')} notes={notes} onOpenNotes={openNotes} food={food.food} onOpenFood={openFood}
+              signals={{ metrics: stats.metrics, period: stats.money.period, finance: fin.finance, investments: invest.investments, debts: debts.debts, goals: stats.goals, food: food.food, day: profile.view.reset?.day || '' }} />}
             {id === 'calendar' && <CalendarView purgedTo={purged?.to} yearArchive={yearArchive} habits={habits} archive={archive} slips={slips} quitRows={stats.metrics.quits} onSlip={slip} isDone={isDone} onToggle={toggle} timers={timers} finance={fin.finance} debts={debts.debts} onOpenFinance={openInFinance} />}
             {id === 'finance' && <FinanceView fin={fin} invest={invest} debts={debts} goalsApi={goals} goals={stats.goals} profile={profile.view} onAsk={askDipas} yearArchive={yearArchive} focus={financeFocus} onFocused={clearFinanceFocus} />}
             {id === 'stats' && <StatsView stats={stats} onAsk={askDipas} onGoals={openGoals} request={yearRequest} onRequestShown={yearShown}
@@ -333,8 +335,8 @@ export default function App() {
         ))}
       </nav>
 
-      {/* Dipas: botón flotante (abajo a la derecha) y panel de chat */}
-      <DipasLauncher ref={launcherRef} onOpen={() => setDipasOpen(true)} hidden={dipasOpen || selecting} attention={!dipasOpen && (dipas.busy || dipas.hasPending)} />
+      {/* Dipas: esfera flotante (abajo a la derecha) y panel de chat */}
+      <DipasLauncher ref={launcherRef} onOpen={() => setDipasOpen(true)} hidden={dipasOpen || selecting} state={orbState(dipas)} />
       {dipasOpen && <DipasPanel dipas={dipas} synced={!!cloud.user} draft={draft} onClose={closeDipas} />}
 
       <TimerAlerts timers={timers} isDone={isDone} onToggle={toggle} />

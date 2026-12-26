@@ -4,11 +4,10 @@ import { forgetLegacy, legacyFinance } from '../../lib/financeStorage.js'
 import { downloadJson } from '../../lib/useStore.js'
 import { summaryText } from '../../lib/cloud/document.js'
 import { setTimeFormat, useTimeFormat } from '../../lib/useTime.js'
-import { setLook, useLook } from '../../lib/useLook.js'
-import { dailyOn } from '../../lib/look.js'
-import Modal, { Segmented, Switch } from '../finance/Modal.jsx'
+import Modal, { Segmented } from '../finance/Modal.jsx'
 import HoldToDeleteButton from '../HoldToDeleteButton.jsx'
 import NameField from '../NameField.jsx'
+import { DailySwitch } from '../DailyCard.jsx'
 import LanguageSettings from '../LanguageSettings.jsx'
 import ThemeSettings from '../ThemeSettings.jsx'
 import AuthForm from './AuthForm.jsx'
@@ -202,14 +201,13 @@ function TimeFormat() {
 }
 
 export function DailySettings() {
-  const on = dailyOn(useLook())
   return (
     <section className="space-y-2 border-t border-slate-200 pt-4 dark:border-ink-700">
       <div className="flex min-h-9 items-center justify-between gap-3">
-        <h3 className="text-sm font-medium">{tr('Reflexión diaria en Hoy')}</h3>
-        <Switch checked={on} onChange={(v) => setLook({ daily: v })} label={tr('Mostrar la reflexión diaria')} />
+        <h3 className="text-sm font-medium">{tr('Modos de conciencia y sabiduría diaria')}</h3>
+        <DailySwitch />
       </div>
-      <p className="text-xs muted">{tr('Una frase o un principio breve al empezar el día, con su fuente. Con sesión, esta elección vale en todos tus dispositivos.')}</p>
+      <p className="text-xs muted">{tr('Un modo para el día y una frase o principio breve, con su fuente, según tus hábitos, finanzas y alimentación. Se elige en este navegador y no se envía. También se apaga y se enciende desde Hoy; con sesión, eso vale en todos tus dispositivos.')}</p>
     </section>
   )
 }

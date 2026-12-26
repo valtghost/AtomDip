@@ -413,8 +413,8 @@
   .btn-primary:focus-visible, .btn-danger:focus-visible, .dipas-fab:focus-visible { @apply ring-2 ring-slate-800 ring-offset-2 ring-offset-white dark:ring-frost dark:ring-offset-ink-950; }
   /* fondo de la pestaña o segmento activo (SlidingPill); el texto activo va en text-accent */
   .pill-on { @apply bg-accent/10 ring-1 ring-inset; --tw-ring-color: rgb(var(--accent) / calc(.4 * var(--edge))); }
-  /* botón flotante de Dipas: mismo degradado en claro y oscuro, con texto negro */
-  .dipas-fab { color: #000; background: linear-gradient(100deg, rgb(var(--dipas-from)), rgb(var(--dipas-to)) var(--dipas-end)); box-shadow: var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000), 0 4px 14px rgb(0 0 0 / .3); }
+  /* botón flotante de Dipas: el dibujo es la esfera (.orb) */
+  .dipas-fab { box-shadow: var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000), 0 4px 14px rgb(0 0 0 / .3); }
   .dipas-fab:hover { box-shadow: var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000), 0 4px 14px rgb(0 0 0 / .3), var(--glow-strong); }
   .icon-btn { @apply inline-flex h-9 w-9 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-ink-700 dark:hover:text-frost; }
   /* casilla propia: la misma en toda la app. La marca entra con opacidad y escala. */
@@ -606,6 +606,30 @@
 @keyframes pyrGlow { 0%, 100% { opacity: .35; } 50% { opacity: .8; } }
 .pyr[data-live] .pyr-glow { animation: pyrGlow 6s ease-in-out infinite; }
 
+/* Esfera de Dipas (DipasOrb.jsx). Mismo degradado en claro y oscuro; el centro es siempre oscuro con el signo en blanco. Tres capas se mueven, cada
+   una en su propia caja HTML y no dentro del SVG; quieta se lee igual, porque el signo cambia con el estado. */
+.orb { position: relative; display: block; flex-shrink: 0; color: rgb(var(--dipas-text)); }
+.orb > * { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 9999px; pointer-events: none; }
+.orb svg { display: block; width: 100%; height: 100%; fill: none; stroke-linecap: round; }
+.orb-halo { opacity: .5; background: radial-gradient(closest-side, rgb(var(--dipas-to) / .1) 60%, rgb(var(--dipas-to) / .75) 86%, rgb(var(--dipas-to) / 0)); transform: scale(1.12); }
+.orb > .orb-core { inset: 8%; width: 84%; height: 84%; background: radial-gradient(circle at 32% 24%, rgb(255 255 255 / .8), rgb(255 255 255 / 0) 36%), radial-gradient(circle at 72% 84%, rgb(0 0 0 / .4), rgb(0 0 0 / 0) 60%), linear-gradient(120deg, rgb(var(--dipas-from)), rgb(var(--dipas-to))); }
+.orb-ring svg { stroke: currentColor; stroke-width: 1.8; }
+.orb-orbit svg { stroke: rgb(255 255 255 / .85); stroke-width: 1.4; }
+.orb[data-state="alert"] .orb-ring circle { stroke-dasharray: none; stroke-width: 2.6; }
+:root[data-neon="off"] .orb[data-state="rest"] .orb-halo { display: none; }
+@keyframes orbBreath { 0%, 100% { transform: scale(1.04); opacity: .35; } 50% { transform: scale(1.16); opacity: .7; } }
+@keyframes orbSpin { to { transform: rotate(360deg); } }
+@keyframes orbCall { 0% { transform: scale(1); opacity: .9; } 70%, 100% { transform: scale(1.4); opacity: 0; } }
+.orb[data-live] .orb-halo { animation: orbBreath 5s ease-in-out infinite; }
+.orb[data-live] .orb-ring { animation: orbSpin 16s linear infinite; }
+.orb[data-live] .orb-orbit { animation: orbSpin 24s linear infinite reverse; }
+.orb[data-state="thinking"][data-live] .orb-halo { animation-duration: 1.6s; }
+.orb[data-state="thinking"][data-live] .orb-ring { animation-duration: 1.8s; }
+.orb[data-state="thinking"][data-live] .orb-orbit { animation-duration: 2.6s; }
+.orb[data-state="alert"][data-live] .orb-halo { animation: orbCall 2s ease-out infinite; }
+.orb[data-state="alert"][data-live] .orb-ring { animation: none; }
+.orb[data-state="alert"][data-live] .orb-orbit { animation: none; }
+
 /* Banner del perfil. Sin imagen: degradado del tema (rejilla de luces suaves; sin neón, solo el tono). */
 .profile-banner { position: relative; aspect-ratio: 3 / 1; width: 100%; max-height: 16rem; min-height: 7.5rem; overflow: hidden; border-radius: .95rem .95rem 0 0;
   background: radial-gradient(60% 120% at 15% 0%, rgb(var(--accent) / .38), transparent 70%), radial-gradient(55% 110% at 90% 100%, rgb(var(--dipas-to) / .34), transparent 70%), rgb(var(--slate-200)); }
@@ -777,5 +801,6 @@
   .hold-pill > .hold-layers, .xsearch-frame { transition: opacity .01ms; }
   .fade-up, .finance-focus > :first-child::after, .tier[data-live] .fx, .rank[data-live] .rank-wings { animation: none !important; }
   .pyr[data-live] .pyr-glow { animation: none; }
+  .orb[data-live] > * { animation: none !important; }
   .transition-transform, .pyr-lift { transition: none; }
 }

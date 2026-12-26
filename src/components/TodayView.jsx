@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { ChevronDown, Plus } from 'lucide-react'
 import Fill from './Fill.jsx'
 import HabitList from './HabitList.jsx'
-import DailyCard from './DailyCard.jsx'
+import DailyCard, { DailySwitch } from './DailyCard.jsx'
 import QuitList from './QuitList.jsx'
 import { FoodToday } from './food/FoodView.jsx'
 import { NewFolderButton } from './FolderModal.jsx'
@@ -47,7 +47,7 @@ function QuickNotes({ api, today, onOpenNotes }) {
   )
 }
 
-export default function TodayView({ habits, slips, quitRows, onSlip, isDone, onToggle, timers, onNewFolder, goalAlert, onOpenGoals, finance, onOpenFinance, notes, onOpenNotes, food, onOpenFood }) {
+export default function TodayView({ habits, slips, quitRows, onSlip, isDone, onToggle, timers, onNewFolder, goalAlert, onOpenGoals, finance, onOpenFinance, notes, onOpenNotes, food, onOpenFood, signals }) {
   const today = useToday()
   const key = toKey(today)
   const list = useMemo(() => scheduledOn(habits, [], today, key), [habits, today, key])
@@ -62,12 +62,17 @@ export default function TodayView({ habits, slips, quitRows, onSlip, isDone, onT
       <div className="space-y-4 lg:col-span-2">
         <header className="flex items-end justify-between gap-3">
           <div className="min-w-0">
-            <p className="text-sm muted">{tr('Hoy')}</p>
+            <div className="flex items-center gap-2 text-sm muted">
+              <p>{tr('Hoy')}</p>
+              {/* el ::before agranda la zona que se pulsa sin ocupar sitio */}
+              <DailySwitch className="ml-1 before:absolute before:-inset-2.5 before:content-['']" />
+              <span aria-hidden="true" className="text-xs">{tr('Modo y sabiduría')}</span>
+            </div>
             <h1 className="page-title mt-1">{fmtLong(today)}</h1>
           </div>
           <NewFolderButton onClick={onNewFolder} compact />
         </header>
-        <DailyCard today={key} />
+        <DailyCard today={key} data={signals} />
         {goalAlert && (
           <div role="status" className="rounded-lg border border-warn/30 px-3 py-2 text-xs">
             <p className="break-words">{goalAlert.text}</p>
