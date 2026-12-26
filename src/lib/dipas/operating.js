@@ -4,12 +4,12 @@
 //
 // Tarjetas: 'invest'  { type: create | edit | remove, id?, name, assetType, symbol?, date, expense, amount, currency, rate, base, prev? }
 //           'sub'     { type: create | edit | pause | resume, id?, name, sub, day, block, tag, amount, currency, rate, base, prev? }
-//           'goalset' { type: complete | reopen | abandon | remove, id, name }
+//           'goalset' { type: complete | reopen | abandon | remove, id, name } | { type: edit, id, name, amount?, currency?, targetDate?, prev } (solo lo que cambia)
 // amount va en `currency`; base, en la moneda principal (0: falta el tipo de cambio `rate`, y no se supone ninguno).
 import { fromKey, isValidKey } from '../dates.js'
 import { BLOCK_IDS, blockOf, formatMoney } from '../finance.js'
 import { convert, foreignIn, isRate, needsBaseCurrency, rateText, suggestRate } from '../fx.js'
-import { canRemove, canReopen, settleGoal } from '../goals.js'
+import { canRemove, canReopen, editGoal, MAX_TITLE, settleGoal } from '../goals.js'
 import { ASSET_TYPES, investmentError } from '../investments.js'
 import { isDay } from '../recurrence.js'
 import { cycleLabel, subError } from '../subs.js'
@@ -159,22 +159,42 @@ export function validateSubscription(input, ctx) {
   return ok({ type: 'edit', ...next, prev: { name: r.name, amount: own.amount, currency: own.currency, day: r.day, sub: r.sub || null } })
 }
 
+// El monto y la fecha ya pasaron por goalGuard: los dijo el usuario.
+function validateGoalEdit(input, { item: g, sure }, { goals, finance, today }) {
+  const title = input.new_title == null ? g.name : cleanText(input.new_title, MAX_TITLE)
+  const amount = input.amount == null ? undefined : toCents(input.amount)
+  if (amount === null || amount === 0) return fail('Falta un monto válido: pregúntaselo.')
+  const next = {
+    ...(title && title !== g.name ? { title } : {}), ...(amount && amount !== g.saving?.amount ? { amount } : {}),
+    ...(input.deadline && input.deadline !== g.targetDate ? { targetDate: input.deadline } : {}),
+  }
+  try {
+    editGoal(goals, g.id, next, { finance, today }) // primero las reglas: si ya no se puede corregir, que lo diga
+  } catch (e) { return fail(e.message) }
+  if (!Object.keys(next).length) return fail('No hay nada que cambiar: di qué cambia (new_title, amount o deadline).')
+  return ok({
+    type: 'edit', id: g.id, name: next.title || g.name, ...(next.amount ? { amount: next.amount, currency: finance.currency } : {}), ...(next.targetDate ? { targetDate: next.targetDate } : {}),
+    prev: { name: g.name, targetDate: g.targetDate, ...(g.saving ? { amount: g.saving.amount } : {}) }, ...(sure ? {} : { warning: NOT_SURE() }),
+  })
+}
+
 const GOAL_DO = { complete: 'done', abandon: 'dropped' }
 export function validateGoalChange(input, ctx) {
   const { goals, today } = ctx
   const { action } = input || {}
-  if (!['complete', 'abandon', 'reopen', 'delete'].includes(action)) return fail('action debe ser complete, abandon, reopen o delete. El título, el monto y la fecha límite de una meta no se cambian.')
+  if (!['complete', 'edit', 'abandon', 'reopen', 'delete'].includes(action)) return fail('action debe ser complete, edit, abandon, reopen o delete.')
   const all = goals.items.map((g) => ({ ...g, name: g.title }))
   const list = all.filter((g) => (action === 'reopen' ? canReopen(g, today) : action === 'delete' ? canRemove(g, today) : g.state === 'open'))
   if (!list.length) return fail(action === 'reopen' ? tr('Solo se deshace el mismo día en que se marcó.') : action === 'delete' ? tr('Una meta solo se elimina el día en que se creó. Desde el siguiente puedes abandonarla, pero su fecha límite cuenta igual.') : 'No hay metas abiertas.')
   const p = pickTarget(input.target, list, recentOf(ctx), { what: 'meta', picked: ctx.picked })
   if (p.error) return fail(p.error)
+  if (action === 'edit') return validateGoalEdit(input, p, ctx)
   try { if (GOAL_DO[action]) settleGoal(goals, p.item.id, GOAL_DO[action], today) } catch (e) { return fail(e.message) }
   return ok({ type: action === 'delete' ? 'remove' : action, id: p.item.id, name: p.item.name, ...(p.sure ? {} : { warning: NOT_SURE() }) })
 }
 
 // Metas y lo que se puede hacer hoy con cada una (modo Local). -> [{ id, name, can: ['complete', …] }]
-export const goalTargets = (goals, today) => (goals?.items || []).map((g) => ({ id: g.id, name: g.title, can: [...(g.state === 'open' ? ['abandon', 'complete'] : []), ...(canReopen(g, today) ? ['reopen'] : []), ...(canRemove(g, today) ? ['delete'] : [])] }))
+export const goalTargets = (goals, today) => (goals?.items || []).map((g) => ({ id: g.id, name: g.title, can: [...(g.state === 'open' ? ['abandon', 'complete', 'edit'] : []), ...(canReopen(g, today) ? ['reopen'] : []), ...(canRemove(g, today) ? ['delete'] : [])] }))
 
 export const buildOperation = (kind, item, key) => ({ kind, items: [{ key, include: true, ...item }] })
 
@@ -202,6 +222,12 @@ export function operationRows(kind, i, base) {
       [tr('Se cobra'), pair(p && when(p), when(i))], ...(i.block ? [[tr('Bloque'), [blockOf(i.block).label, i.tag].filter(Boolean).join(' · ')]] : []),
     ]
   }
+  if (i.type === 'edit') {
+    return [
+      ...(p.name !== i.name ? [[tr('Título'), `${p.name} → ${i.name}`]] : []), ...(i.amount ? [[tr('Monto'), pair(p.amount && cost(p.amount, i.currency), cost(i.amount, i.currency))]] : []),
+      ...(i.targetDate ? [[tr('Fecha límite'), pair(fmtOnceLong(p.targetDate), fmtOnceLong(i.targetDate))]] : []),
+    ]
+  }
   return []
 }
 
@@ -215,6 +241,10 @@ const rated = (i, finance) => { if (i.amount && !inBase(i, finance) && !isRate(i
 export function applyOperation({ kind, items }, stores, { ref }) {
   const i = items[0]
   const { finance } = stores
+  if (kind === 'goalset' && i.type === 'edit') {
+    if (i.amount && !inBase(i, finance)) return { ok: false, error: tr('Tu moneda principal cambió desde la propuesta: pídemela de nuevo.') }
+    return stores.goals.edit(i.id, { ...(i.name !== i.prev.name ? { title: i.name } : {}), ...(i.amount ? { amount: i.amount } : {}), ...(i.targetDate ? { targetDate: i.targetDate } : {}) }, finance)
+  }
   if (kind === 'goalset') return stores.goals[{ complete: 'complete', reopen: 'reopen', abandon: 'abandon', remove: 'remove' }[i.type]](i.id)
   if (kind === 'invest') {
     if (i.type === 'remove') return stores.investments.investments.items.some((x) => x.id === i.id) ? stores.investments.remove(i.id) : { ok: false, error: tr('Esa inversión ya no existe.') }
@@ -247,6 +277,7 @@ export function operationText(kind, i) {
     if (i.type === 'resume') return tr('Reanudada: «{name}», {when}.', { name, when: when(i) })
     return i.type === 'create' ? tr('Suscripción registrada: «{name}», {amount} {when}.', { name, amount, when: when(i) }) : tr('Actualizada: «{name}», {amount} {when}.', { name, amount, when: when(i) })
   }
+  if (i.type === 'edit') return tr('Meta corregida: «{name}».', { name })
   return { complete: tr('Meta cumplida: «{name}».', { name }), reopen: tr('Meta reabierta: «{name}».', { name }), abandon: tr('Meta abandonada: «{name}».', { name }), remove: tr('Meta eliminada: «{name}».', { name }) }[i.type]
 }
 
@@ -290,7 +321,7 @@ export const OPERATE_TOOLS = [
   },
   {
     name: 'propose_goal_change',
-    description: `Marca una meta como cumplida (complete), la reabre el mismo día (reopen), la abandona (abandon) o la elimina el día en que se creó (delete). ${DECIDES} Una meta de ahorro se cumple sola. Su título, monto y fecha límite no se cambian nunca. Si hay varias, pregunta cuál.`,
-    input_schema: { type: 'object', properties: { action: { type: 'string', enum: ['complete', 'abandon', 'reopen', 'delete'] }, target }, required: ['action'] },
+    description: `Marca una meta como cumplida (complete), la reabre el mismo día (reopen), la abandona (abandon), o la corrige (edit) o elimina (delete), estas dos solo el día en que se creó. ${DECIDES} Una meta de ahorro se cumple sola. edit: solo lo que cambia (new_title, amount si es de ahorro, deadline); pasado el día en que se creó, la app lo rechaza. Si hay varias, pregunta cuál.`,
+    input_schema: { type: 'object', properties: { action: { type: 'string', enum: ['complete', 'edit', 'abandon', 'reopen', 'delete'] }, target, new_title: { type: 'string', maxLength: MAX_TITLE, description: 'edit: título nuevo.' }, amount: { type: 'number', exclusiveMinimum: 0, description: 'edit: monto nuevo que dijo el usuario, en su moneda principal.' }, deadline: { type: 'string', description: 'edit: fecha límite nueva YYYY-MM-DD que dijo el usuario, desde mañana.' } }, required: ['action'] },
   },
 ]

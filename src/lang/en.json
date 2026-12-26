@@ -174,7 +174,7 @@
  "Solo con esta etiqueta (opcional)": "Only with this tag (optional)",
  "Lo que vincules a esta meta suma igual, con cualquier etiqueta.": "Anything you link to this goal counts too, whatever its tag.",
  "Fecha límite": "Deadline",
- "Al crearla ya no se puede cambiar ni posponer. A tiempo: +{reward} puntos. Si vence sin cumplirse: −{penalty} en la nota de ese mes. Solo hoy se puede eliminar.": "Once created, it can't be changed or postponed. On time: +{reward} points. If it expires unmet: −{penalty} on that month's score. It can only be deleted today.",
+ "Solo hoy se puede corregir (con Dipas) o eliminar; después ya no se puede cambiar ni posponer. A tiempo: +{reward} puntos. Si vence sin cumplirse: −{penalty} en la nota de ese mes.": "It can only be corrected (with Dipas) or deleted today; after that it can't be changed or postponed. On time: +{reward} points. If it expires unmet: −{penalty} on that month's score.",
  "Cumplida el {on} · +{reward}": "Achieved on {on} · +{reward}",
  "Cumplida tarde el {on} · no suma": "Achieved late, on {on} · doesn't add points",
  "Abandonada el {on} · su fecha límite, {targetDate}, resta igual": "Abandoned on {on} · its deadline, {targetDate}, still takes points off",
@@ -3292,5 +3292,10 @@
  "No se puede deshacer: algo que hiciste después depende de esto. Quítalo a mano.": "Can't undo: something you did later depends on this. Remove it by hand.",
  "Reloj de sueño": "Sleep clock",
  "Mueve la luna y el sol": "Move the moon and the sun",
- "Los puntos marcan ciclos de unos 90 min: son orientativos y varían de una persona a otra.": "The dots mark cycles of about 90 min: they're only a rough guide and vary from person to person."
+ "Los puntos marcan ciclos de unos 90 min: son orientativos y varían de una persona a otra.": "The dots mark cycles of about 90 min: they're only a rough guide and vary from person to person.",
+ "Una meta solo se corrige el día en que se creó. Después no cambian su título, su monto ni su fecha límite: así no se rebaja para cumplirla ni se pospone para no fallar.": "A goal can only be corrected on the day it was created. After that its title, amount and deadline stay as they are, so it can't be lowered to meet it or postponed to avoid failing.",
+ "Esta meta ya tiene ahorros vinculados: su fecha límite no se puede corregir.": "This goal already has linked savings: its deadline can't be corrected.",
+ "Meta corregida: «{name}».": "Goal corrected: \"{name}\".",
+ "Corregir meta": "Correct goal",
+ "Solo una meta de ahorro tiene monto.": "Only a savings goal has an amount."
 }

@@ -88,7 +88,7 @@ function GoalFields({ d, change, error, onlySaving = false, habits, currency, to
       <Field label={tr('Fecha límite')}>
         <DatePicker value={d.targetDate} min={toKey(addDays(fromKey(today), 1))} quick={GOAL_DATES} onChange={(targetDate) => change({ targetDate })} />
       </Field>
-      <p className="text-xs muted">{tr('Al crearla ya no se puede cambiar ni posponer. A tiempo: +{reward} puntos. Si vence sin cumplirse: −{penalty} en la nota de ese mes. Solo hoy se puede eliminar.', { reward: REWARD, penalty: PENALTY })}</p>
+      <p className="text-xs muted">{tr('Solo hoy se puede corregir (con Dipas) o eliminar; después ya no se puede cambiar ni posponer. A tiempo: +{reward} puntos. Si vence sin cumplirse: −{penalty} en la nota de ese mes.', { reward: REWARD, penalty: PENALTY })}</p>
       {error && <p className="text-sm text-danger" role="alert">{error}</p>}
     </>
   )

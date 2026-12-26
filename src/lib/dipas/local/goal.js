@@ -12,14 +12,14 @@ import { capFirst, collapse, fold, removeSpans } from './text.js'
 
 export const GOAL_LINES = {
   cancel: 'De acuerdo, no creo la meta.',
-  edit: 'Una meta no se cambia ni se pospone. Puedo darla por cumplida o abandonarla: «cumplí la meta …», «abandona la meta …».',
+  edit: 'Una meta solo se corrige el día en que se creó; después no se rebaja ni se pospone. Puedo darla por cumplida o abandonarla: «cumplí la meta …», «abandona la meta …».',
   type: '¿La meta es ahorrar un monto o lograr algo con tus hábitos? Responde «ahorro» u «objetivo».',
   title: '¿Qué quieres lograr? Dímelo en una frase, p. ej. «terminar el curso de inglés».',
   amount: '¿Cuánto quieres ahorrar?',
-  date: '¿Para qué día es la fecha límite? Después no se puede cambiar. (p. ej. «30 de junio»)',
+  date: '¿Para qué día es la fecha límite? Desde mañana no se podrá cambiar. (p. ej. «30 de junio»)',
   future: 'La fecha límite debe ser desde mañana. ¿Para qué día?',
   noHabits: 'Una meta así se sostiene con tus hábitos y aún no tienes ninguno. Crea uno primero, p. ej. «crea el hábito estudiar inglés todos los días».',
-  card: 'Revisa la tarjeta y confirma para crear la meta. Después no se puede cambiar.',
+  card: 'Revisa la tarjeta y confirma para crear la meta. Desde mañana no se podrá cambiar.',
 }
 const MAKE = /\b(?:crea(?:me|r)?|nueva|pon(?:me|er|gamos)?|agrega(?:me|r)?|anade(?:me)?|anadir|quiero|hazme|hacer|fija(?:me|r)?|registra(?:r)?|anota(?:me|r)?|proponme|definir|establece(?:r)?)\s+(?:tener\s+|crear\s+|hacer\s+|poner(?:me)?\s+)?(?:(?:una|la|mi|otra)\s+)?(?:nueva\s+)?meta\b/
 const SAVE = /^\s*(?:(?:quiero|necesito|quisiera|me\s+gustaria|voy\s+a|me\s+propongo|mi\s+meta\s+es|ayudame\s+a)\s+)(?:poder\s+)?(?:ahorrar|juntar)\b/

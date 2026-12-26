@@ -13,7 +13,7 @@ import { CONTEXT_ENTRIES } from './history.js'
 export const PHOTO_ID = 'foto' // toolUseId de la tarjeta que sale de leer una foto
 
 const RUNS = new Set(['events', 'habits', 'rename', 'move', 'folders', 'timer', 'expense', 'income', 'finance', 'debt', 'goal', 'food', 'foodbase', 'invest', 'sub', 'goalset'])
-const SAFE = { invest: ['create', 'edit'], sub: ['create', 'edit', 'pause', 'resume'], goalset: ['complete', 'reopen'] }
+const SAFE = { invest: ['create', 'edit'], sub: ['create', 'edit', 'pause', 'resume'], goalset: ['complete', 'reopen', 'edit'] }
 
 // ¿Escribió el usuario todo esto? opts: los del envío. entries: mensajes anteriores (de ellos, los que verá el modelo).
 const alien = (m) => !!(m.web || m.attach || m.pasted || m.toolUseId === PHOTO_ID)

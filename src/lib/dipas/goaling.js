@@ -1,6 +1,6 @@
 // Dipas y Metas (lógica pura): propose_goal prepara una tarjeta; al confirmar se crea con la misma acción que Hábitos › Metas (useGoals.create),
-// con sus mismas reglas (goalError). Nada se guarda sin la tarjeta. Cumplir, abandonar o eliminar una meta lo hace el usuario: Dipas no
-// tiene cómo, y la fecha límite no se puede cambiar por ninguna vía (goals.js).
+// con sus mismas reglas (goalError). Nada se guarda sin la tarjeta. Cumplirla, corregirla el día en que se creó, abandonarla o
+// eliminarla: operating.js. Pasado ese día, nada la cambia (goals.js).
 import { fromKey, isValidKey } from '../dates.js'
 import { daysBetween } from '../badges.js'
 import { formatMoney } from '../finance.js'
@@ -48,16 +48,16 @@ function looseDate(text, date, today) {
 
 // Ni montos ni fechas que el usuario no haya dicho en sus últimos mensajes. '' = adelante.
 export function goalGuard(name, input, { turnText = '', userText = '', today, finance }) {
-  if (name !== 'propose_goal') return ''
+  if (name !== 'propose_goal' && !(name === 'propose_goal_change' && input?.action === 'edit')) return ''
   const lines = [...new Set(`${userText}\n${turnText}`.split('\n').slice(-7))]
-  if (input?.type === 'saving') {
+  if (name === 'propose_goal' ? input?.type === 'saving' : input.amount != null) {
     const code = foreignIn(/\d/.test(turnText) ? turnText : lines.slice(-3).join('\n'), finance.currency)
     if (code) return `Las metas de ahorro van en ${finance.currency} y ese monto está en ${code}: no lo conviertas, pregunta cuánto quiere ahorrar en ${finance.currency}.`
     const cents = Math.round(Number(input.amount) * 100)
     if (input.amount == null || !lines.some((l) => amountsIn(l, today).some((a) => a.cents === cents))) return 'El usuario no dijo ese monto: pregúntale cuánto quiere ahorrar, no lo supongas.'
   }
   const date = input?.deadline
-  if (isValidKey(date) && !lines.some((l) => datesIn(l, today).some((d) => d.date === date) || looseDate(l, date, today))) return 'El usuario no dijo esa fecha límite: pregúntale para qué día, no la supongas (después no se puede cambiar).'
+  if (isValidKey(date) && !lines.some((l) => datesIn(l, today).some((d) => d.date === date) || looseDate(l, date, today))) return 'El usuario no dijo esa fecha límite: pregúntale para qué día, no la supongas (desde mañana no se puede cambiar).'
   return ''
 }
 
@@ -92,7 +92,7 @@ export const buildGoalProposal = (item, key) => ({ kind: 'goal', items: [{ key, 
 // Lo que muestra la tarjeta con los datos de ahora. -> { days, rule, error }
 export function goalCard(item, { goals, habits, today, finance }) {
   const error = item.type === 'saving' && item.currency !== finance.currency ? tr('Tu moneda principal cambió desde la propuesta: pídemela de nuevo.') : goalError(draftOf(item), goals, { habits, today })
-  return { days: Math.max(0, daysBetween(today, item.targetDate)), error, rule: tr('Al crearla ya no se puede cambiar ni posponer. A tiempo: +{reward} puntos. Si vence sin cumplirse: −{penalty} en la nota de ese mes. Solo hoy se puede eliminar.', { reward: REWARD, penalty: PENALTY }) }
+  return { days: Math.max(0, daysBetween(today, item.targetDate)), error, rule: tr('Solo hoy se puede corregir (con Dipas) o eliminar; después ya no se puede cambiar ni posponer. A tiempo: +{reward} puntos. Si vence sin cumplirse: −{penalty} en la nota de ese mes.', { reward: REWARD, penalty: PENALTY }) }
 }
 
 // Al confirmar se vuelve a comprobar todo. -> el borrador para useGoals.create. Lanza Error legible.

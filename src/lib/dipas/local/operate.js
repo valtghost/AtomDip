@@ -7,6 +7,7 @@ import { matchFixedExpenses } from '../spending.js'
 import { digitize } from './spend.js'
 import { findDate } from './dates.js'
 import { chooseOptions, reply, tool } from './edit.js'
+import { GOAL_LINES } from './goal.js'
 import { fold, MONTHS } from './text.js'
 
 const REVIEW = 'Revisa la tarjeta y confirma.'
@@ -21,6 +22,8 @@ const GOAL = [
   ['complete', /\b(?:cumpli|logre|complete|completa(?:r)?|cumplir|marca(?:r)?)\b.*\bmetas?\b|\bmeta\b.*\b(?:cumplida|completada|lograda)\b/],
   ['reopen', /\breabr(?:e|ir|eme)\b.*\bmeta\b/], ['abandon', /\b(?:abandona(?:r)?|abandono|renuncio\s+a)\b.*\bmeta\b/], ['delete', /\b(?:elimina(?:r)?|borra(?:r)?|quita(?:r)?)\s+(?:la|mi|esa|esta)?\s*meta\b/],
 ]
+const GOAL_EDIT = /\b(?:cambia(?:r|le)?|corrige|corregir|edita(?:r)?|ajusta(?:r|me)?|actualiza(?:r)?|modifica(?:r)?|sube(?:le)?|baja(?:le)?|pospon(?:er|me)?|aplaza(?:r)?|mueve|mover|renombra(?:r)?)\s+(?:\S+\s+){0,5}?metas?\b/
+const GOAL_NAME = /\b(?:que\s+se\s+llame|(?:renombra\S*|nombre|t[ií]tulo)\b.*?\s(?:a|por))\s+(.+)$/i
 const KIND = [
   ['crypto', /\b(?:bitcoin|btc|ethereum|eter|eth|solana|cripto\w*|usdt)\b/], ['gold', /\b(?:oro|plata|platino|metales?)\b/],
   ['equity', /\b(?:accion(?:es)?|etf|voo|spy|qqq|bolsa|fondo\s+indexado)\b/],
@@ -31,6 +34,7 @@ export const OPERATE_LINES = {
   newSub: '¿Cuánto es y qué día se cobra? Dímelo completo, p. ej. «registra la suscripción a Netflix de 45 el día 10».',
   editInvestment: '¿Qué cambio? P. ej. «cambia la inversión Oro a 500» o «… que se llame Oro 2».',
   editSub: '¿Qué cambio? P. ej. «cambia la suscripción Netflix a 50» o «… al día 12».',
+  editGoal: '¿Qué cambio? P. ej. «cambia la meta Viaje a 800», «… que se llame Viaje a Cusco» o «… para el 30 de junio».',
   month: '¿En qué mes se cobra cada año? P. ej. «… de 120 al año, el 5 de marzo».',
   none: { invest: 'No tienes inversiones registradas.', sub: 'No tienes suscripciones ni pagos fijos registrados.', goal: 'No tienes metas a las que aplicarle eso hoy.' },
 }
@@ -67,12 +71,33 @@ export function fillOperate(p, body, c) {
 }
 export const operatePrompt = (p) => `¿Cuál? ${p.options.map((o, i) => `${i + 1}. ${o.name}`).join(' · ')}`
 
+// Corregir una meta: título, monto (de ahorro) o fecha límite. El nombre de la meta se aparta antes: puede llevar cifras o una fecha.
+function editGoalText(text, env) {
+  const goals = (env.goals || []).filter((g) => g.can.includes('edit'))
+  if (!goals.length) return reply(OPERATE_LINES.none.goal)
+  if (!goals.some((g) => g.can.includes('delete'))) return reply(GOAL_LINES.edit) // ninguna es de hoy
+  const known = goals.filter((g) => fold(text).includes(fold(g.name))).sort((a, b) => b.name.length - a.name.length)[0]
+  const at = known ? fold(text).indexOf(fold(known.name)) : -1
+  const rest = known ? `${text.slice(0, at)} ${text.slice(at + known.name.length)}` : text
+  const title = GOAL_NAME.exec(rest)
+  const flat = digitize(title ? '' : rest)
+  const d = findDate(flat, fromKey(env.today))
+  if (d?.error) return reply(`${d.error} ¿Para qué día es la fecha límite?`)
+  const amount = amountsIn(flat, env.today).at(-1)
+  const label = title ? cap(name(title[1])) : ''
+  if (!label && !amount && !d?.date) return reply(OPERATE_LINES.editGoal)
+  const input = { action: 'edit', ...(label ? { new_title: label } : {}), ...(amount ? { amount: amount.cents / 100 } : {}), ...(d?.date ? { deadline: d.date } : {}) }
+  return choose({ name: 'propose_goal_change', input }, known ? goals.filter((g) => fold(g.name).includes(fold(known.name))) : goals, known ? known.name : title ? text.slice(0, title.index) : text, OPERATE_LINES.none.goal)
+}
+
 // -> null si no iba de esto
 export function handleOperate(text, env) {
   const f = fold(text)
   if (/[?¿]/.test(text) || /^\s*no\b/.test(f)) return null
   const today = env.today
   for (const [action, re] of GOAL) if (re.test(f) && !/\b(?:nueva\s+meta|una\s+meta)\b/.test(f)) return choose({ name: 'propose_goal_change', input: { action } }, (env.goals || []).filter((g) => g.can.includes(action)), text, OPERATE_LINES.none.goal)
+
+  if (GOAL_EDIT.test(f)) return editGoalText(text, env)
 
   if (/\binversion\b/.test(f)) {
     const created = new RegExp(`${NEW}inversion\\b`).exec(f)

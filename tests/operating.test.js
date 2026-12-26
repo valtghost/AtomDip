@@ -4,11 +4,11 @@ import assert from 'node:assert/strict'
 import { amountOf, decide, newMeter, trustedTurn } from '../src/lib/dipas/policy.js'
 import { createTurns } from '../src/lib/dipas/turns.js'
 import { DEFAULT_LIMIT, defaultSettings, sanitizeDipas, sanitizeSettings, UNDO_KEY } from '../src/lib/dipas/history.js'
-import { TOOL_DEFS } from '../src/lib/dipas/tools.js'
+import { createToolRunner, TOOL_DEFS } from '../src/lib/dipas/tools.js'
 import { defaultFinance, validateFinance } from '../src/lib/finance.js'
 import { FINANCE_KEY } from '../src/lib/financeStorage.js'
 import { convert } from '../src/lib/fx.js'
-import { createGoal, settleGoal, validateGoals } from '../src/lib/goals.js'
+import { createGoal, editGoal, settleGoal, validateGoals } from '../src/lib/goals.js'
 import { validateInvestments } from '../src/lib/investments.js'
 import { editRule } from '../src/lib/recurrence.js'
 import { GOALS_KEY, INVESTMENTS_KEY, readSection, updateSection } from '../src/lib/section.js'
@@ -122,7 +122,7 @@ function app({ finance = {}, goals, investments, habits = [], settings = {}, mes
     },
     setFixedExpenseActive: (id, active) => fin.edit((s) => ({ ...s, fixedExpenses: s.fixedExpenses.map((x) => (x.id === id ? editRule(x, { active }, today) : x)) })),
     investments: { get investments() { return readSection(INVESTMENTS_KEY, validateInvestments).value }, ...inv },
-    goals: { get goals() { return readSection(GOALS_KEY, validateGoals).value }, complete: (id) => goal((s) => settleGoal(s, id, 'done', today)), abandon: (id) => goal((s) => settleGoal(s, id, 'dropped', today)) },
+    goals: { get goals() { return readSection(GOALS_KEY, validateGoals).value }, complete: (id) => goal((s) => settleGoal(s, id, 'done', today)), abandon: (id) => goal((s) => settleGoal(s, id, 'dropped', today)), edit: (id, next, finance) => goal((s) => editGoal(s, id, next, { finance, today })) },
     stats: { current: () => ({}), metrics: { period: { month: today.slice(0, 7) }, due: null } },
   }
   const messagesRef = { get current() { return state.messages } }
@@ -219,6 +219,68 @@ test('metas: cumplir es directo; abandonar confirma', async () => {
   const g = a.store.goals.goals.items[0]
   assert.equal(g.state, 'open')
   assert.ok(g.at > stamp, 'marca nueva: al sincronizar no vuelve lo deshecho')
+})
+
+const year = Number(today.slice(0, 4)) + 1
+const saver = (title, amount = 30000, day = today) => (s) => createGoal(s, { title, type: 'saving', amount, targetDate: `${year}-12-01` }, { today: day })
+const goalsOf = (...list) => list.reduce((s, fn) => fn(s), validateGoals(null))
+test('corregir una meta el día en que se creó: monto, título y fecha límite, con la misma política y Deshacer', async () => {
+  const a = app({ goals: goalsOf(saver('Viaje')) })
+  const before = a.store.goals.goals.items[0]
+  const same = () => { const [g] = a.store.goals.goals.items; assert.deepEqual({ ...g, at: 0 }, { ...before, at: 0 }) }
+  let card = await a.say('cambia la meta Viaje a 400')
+  assert.deepEqual([card.kind, card.direct, a.store.goals.goals.items[0].saving.amount, a.store.goals.goals.items[0].id], ['goalset', true, 40000, before.id])
+  assert.ok(a.turns.undo(card.id).ok)
+  same()
+  card = await a.say('cambia la meta Viaje que se llame Viaje a Cusco')
+  assert.deepEqual([card.direct, a.store.goals.goals.items[0].title], [true, 'Viaje a Cusco'])
+  assert.ok(a.turns.undo(card.id).ok)
+  card = await a.say(`cambia la fecha de la meta Viaje al 30 de junio de ${year}`)
+  assert.deepEqual([card.direct, a.store.goals.goals.items.map((g) => g.targetDate)], [true, [`${year}-06-30`]])
+  assert.ok(a.turns.undo(card.id).ok)
+  same()
+  for (const [text, opts, why] of [['cambia la meta Viaje a 500', {}, 'amount'], ['cambia la meta Viaje a 400', { pasted: true }, 'source']]) {
+    card = await a.say(text, opts)
+    assert.deepEqual([card.status, card.why], ['pending', why])
+    same()
+    await a.cancel(card.id)
+  }
+})
+
+test('corregir una meta: nunca al pasado, con varias pregunta y desde el día siguiente queda fija', async () => {
+  const a = app({ goals: goalsOf(saver('Viaje norte'), saver('Viaje sur')) })
+  const start = JSON.stringify(a.store.goals.goals)
+  assert.equal(await a.say('cambia la meta Viaje a 400'), undefined)
+  assert.match(a.state.messages.at(-1).text, /¿Cuál\?/)
+  assert.equal(JSON.stringify(a.store.goals.goals), start)
+  const card = await a.say('2')
+  assert.deepEqual([card.direct, a.store.goals.goals.items.find((g) => g.id === card.items[0].id).saving.amount], [true, 40000])
+
+  const fin = validateFinance({ ...defaultFinance(), currency: 'PEN', currencySet: true })
+  const one = goalsOf(saver('Viaje'))
+  const { id } = one.items[0]
+  const env = { finance: fin, today }
+  for (const targetDate of ['2020-01-01', today]) assert.throws(() => editGoal(one, id, { targetDate }, env), /desde mañana/)
+  for (const next of [{ title: 'Otro' }, { amount: 100 }, { amount: 90000 }, { targetDate: `${year}-12-31` }]) assert.throws(() => editGoal(one, id, next, { ...env, today: `${year}-01-02` }), /solo se corrige el día/)
+  assert.throws(() => editGoal(one, id, { targetDate: `${year}-12-31` }, { ...env, finance: { ...fin, expenses: [{ goalId: id, block: 'savings', amount: 1, date: today }] } }), /ahorros vinculados/)
+  assert.throws(() => editGoal(one, id, { amount: 90000 }, { ...env, finance: { ...fin, expenses: [{ goalId: id, block: 'savings', amount: 30000, date: today }] } }), /cerrada/)
+
+  // Una meta de ayer: Local lo explica y no toca nada.
+  const ayer = toKey(new Date(Date.now() - 864e5))
+  const b = app({ goals: goalsOf(saver('Viaje', 30000, ayer)) })
+  assert.equal(await b.say('cambia la meta Viaje a 100'), undefined)
+  assert.match(b.state.messages.at(-1).text, /solo se corrige el día en que se creó/)
+  assert.equal(b.store.goals.goals.items[0].saving.amount, 30000)
+})
+
+test('corregir una meta: ni monto ni fecha que el usuario no dijo', () => {
+  const [g] = goalsOf(saver('Viaje')).items
+  const fin = validateFinance({ ...defaultFinance(), currency: 'PEN', currencySet: true })
+  const change = (text, input) => createToolRunner({ getToday: () => today, getHabits: () => [], getFinance: () => fin, getGoals: () => ({ items: [g] }), getTurnText: () => text, getUserText: () => text })('propose_goal_change', { action: 'edit', target: g.id, ...input })
+  assert.equal(change('cambia la meta Viaje a 400', { amount: 400 }).type, 'proposal')
+  assert.match(change('cambia la meta Viaje', { amount: 400 }).content.error, /no dijo ese monto/)
+  assert.match(change('cambia la meta Viaje', { deadline: `${year}-06-30` }).content.error, /no dijo esa fecha/)
+  assert.match(change('cambia la meta Viaje a 400 dólares', { amount: 400 }).content.error, /no lo conviertas/)
 })
 
 test('agendar es directo; deshacer se niega si cambió después, y nunca toca otro día', async () => {

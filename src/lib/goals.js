@@ -3,7 +3,9 @@
 //
 // FECHA INMUTABLE. La fecha límite y la de creación van DENTRO del id («meta.2027-03-31.2026-12-24.abc…») y al leer se
 // sacan siempre de ahí: ninguna vía (interfaz, Dipas, respaldo, nube, unión) puede cambiarlas para la misma meta. Con
-// otra fecha es otra meta. Tampoco hay acción que cambie el título, los vínculos ni el monto.
+// otra fecha es otra meta. Desde el día siguiente a crearla, ninguna acción cambia el título, los vínculos ni el monto.
+// EL MISMO DÍA en que se creó, editGoal corrige el título, el monto o la fecha: equivale a eliminarla y crearla de nuevo, que ese día ya se
+// podía. Con otra fecha sale otra meta, con su propio id. Ese día aún no ha dado puntos ni insignias.
 //
 // CÓMO SE CUMPLE
 //   'habits': la marca el usuario, solo con fecha de hoy. Lo que hicieron sus hábitos se muestra al lado (goalLinks.js).
@@ -145,6 +147,22 @@ export const canRemove = (g, today) => g.createdAt === today
 export function removeGoal(goals, id, today) {
   if (!canRemove(find(goals, id), today)) throw new Error(tr('Una meta solo se elimina el día en que se creó. Desde el siguiente puedes abandonarla, pero su fecha límite cuenta igual.'))
   return { items: goals.items.filter((g) => g.id !== id) }
+}
+
+// Corregirla el día en que se creó. next: { title?, amount?, targetDate? }. Con otra fecha límite cambia de id, así que no puede tener nada vinculado.
+export function editGoal(goals, id, next, { finance, today, now = Date.now() }) {
+  const g = find(resolveGoals(goals, finance, today), id)
+  if (!canRemove(g, today)) throw new Error(tr('Una meta solo se corrige el día en que se creó. Después no cambian su título, su monto ni su fecha límite: así no se rebaja para cumplirla ni se pospone para no fallar.'))
+  if (g.state !== 'open') throw new Error(tr('Esa meta ya está cerrada.'))
+  if (next.amount !== undefined && g.type !== 'saving') throw new Error(tr('Solo una meta de ahorro tiene monto.'))
+  const draft = { title: next.title ?? g.title, targetDate: next.targetDate ?? g.targetDate, type: g.type, ...(g.type === 'saving' ? { amount: next.amount ?? g.saving.amount } : {}) }
+  const others = { items: goals.items.filter((x) => x.id !== id) }
+  const error = goalError(g.type === 'saving' ? draft : { ...draft, habitIds: ['h'] }, others, { habits: [{ id: 'h', freq: { type: 'daily' } }], today }) // sus hábitos no cambian
+  if (error) throw new Error(error)
+  const moved = draft.targetDate !== g.targetDate
+  if (moved && (finance.pyramid?.goalId === id || finance.expenses.some((e) => e.goalId === id))) throw new Error(tr('Esta meta ya tiene ahorros vinculados: su fecha límite no se puede corregir.'))
+  const fixed = { ...g, title: draft.title, ...(g.type === 'saving' ? { saving: { ...g.saving, amount: draft.amount } } : {}), at: Math.max(now, g.at + 1) }
+  return validateGoals({ items: [...others.items, moved ? { ...fixed, id: `meta.${draft.targetDate}.${today}.${uid().replace(/[^\w-]/g, '').slice(0, 64)}` } : fixed] })
 }
 
 // ---------- Metas de ahorro ----------

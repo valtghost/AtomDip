@@ -34,7 +34,9 @@ Fuente de verdad para Metas, Resumen anual, Monedas, Pagos recurrentes, Notas, D
 `{ targetDate, createdAt, state: open|done|dropped, on, at }`. De 1 a 5 hábitos. Máximo 30 abiertas.
 
 - **Fecha límite inmutable**: va escrita en el `id` y se lee siempre de ahí. Ni la pantalla, ni un respaldo, ni la nube, ni
-  una unión la cambian. No existe función para editar una meta. (Quien altere el `id` a mano crea otra; la original sigue.)
+  una unión la cambian. (Quien altere el `id` a mano crea otra; la original sigue.)
+- **Corregir, solo el día en que se creó** (`editGoal`, hoy solo desde Dipas): título, monto y fecha límite. Equivale a eliminarla y crearla otra vez, que ese día ya se podía, y aún no ha dado puntos.
+  Otra fecha límite da otro `id`: no se permite con ahorros vinculados ni si es la del fondo de emergencia. **Desde el día siguiente, nada**: rebajar el monto o el título regalaría los +100, y posponer evitaría el −10. Los hábitos vinculados no se corrigen.
 - **Se cumple**: la de hábitos la marca el usuario, solo con fecha de hoy. La de ahorro se cumple **sola** el día en que lo
   registrado en Ahorro / Inversión desde que se creó (de su etiqueta, si tiene) llega al monto; nadie la marca a mano.
   `resolveGoals` lo calcula y no se guarda: si se corrige un movimiento, se corrige la meta.
@@ -50,7 +52,7 @@ Fuente de verdad para Metas, Resumen anual, Monedas, Pagos recurrentes, Notas, D
   Finanzas; si no, la nota en curso) + 5 por meta cumplida a tiempo en los últimos 12 meses, hasta +20. Sin notas, `null`.
 - **Aviso**: `goalAlerts` da las metas activas con un hábito vinculado que falló en los últimos 7 días (lo pendiente de hoy
   no es un fallo), con el texto de lo que cuesta.
-- **Dipas** recibe `metas_activas` (5 como mucho, sin montos), puntos y constancia. No marca hábitos; cumplir, reabrir, abandonar o eliminar una meta va por `propose_goal_change` (sección 31).
+- **Dipas** recibe `metas_activas` (5 como mucho, sin montos), puntos y constancia. No marca hábitos; cumplir, corregir, reabrir, abandonar o eliminar una meta va por `propose_goal_change` (sección 31).
 - **Dipas crea** (`dipas/goaling.js`, `propose_goal`, tarjeta `goal`): `goalGuard` rechaza montos y fechas que el usuario no dijo; `goalError` se aplica al proponer y otra vez al confirmar, y
   crea `useGoals.create`, la misma acción que la pantalla. Local usa la misma herramienta (`local/goal.js`). El proxy no cambia: no filtra nombres de herramientas.
 

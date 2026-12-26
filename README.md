@@ -220,7 +220,7 @@ La regla está en `src/lib/timeline.js` y en `applyToggle`, `applySave` y `apply
 
 ## Metas
 
-En *Hábitos › Metas*: algo concreto con fecha límite (desde mañana), sostenido por 1 a 5 hábitos que ya tienes o por un monto que ahorrar; hasta 30 abiertas. **No se editan ni se posponen**. Solo el día en que la creaste se puede eliminar. La fecha se elige en un calendario propio, con accesos a *30 días*, *3 meses* y *Fin de año*; con teclado: flechas, Re Pág y Av Pág (mes; con Mayús, año), Intro y Escape. Es el mismo en todos los formularios.
+En *Hábitos › Metas*: algo concreto con fecha límite (desde mañana), sostenido por 1 a 5 hábitos que ya tienes o por un monto que ahorrar; hasta 30 abiertas. **No se rebajan ni se posponen**: solo el día en que la creaste se puede eliminar o, con Dipas, corregir su título, monto o fecha límite. La fecha se elige en un calendario propio, con accesos a *30 días*, *3 meses* y *Fin de año*; con teclado: flechas, Re Pág y Av Pág (mes; con Mayús, año), Intro y Escape. Es el mismo en todos los formularios.
 
 - **De hábitos**: la marcas tú. **De ahorro**: se cumple sola cuando lo registrado en *Ahorro / Inversión* desde que la creaste llega al monto. Un gasto vinculado a una meta suma solo a esa; uno sin vincular, a todas las que coincidan. Lo marcado como *Inversión* no suma, salvo a la meta que pide justo su etiqueta.
 - **A tiempo** (día límite incluido): +100 puntos. No sube la nota del mes, pero sí tu puntaje de constancia.
@@ -368,7 +368,7 @@ Esfera flotante de **Dipas** (abajo a la derecha). Su centro dice el estado: un 
 - **Eliminar un gasto fijo**: «me salí del gym, elimina ese gasto fijo» (ver *Eliminar un gasto fijo desde el chat*).
 - **Ingresos fijos**: «cambia mi sueldo a los días 2 de cada mes», «el lunes me pagan mi sueldo, me van a empezar a pagar los 20» (ver *Ingresos fijos desde el chat*).
 - **Deudas**: «¿cuánto debo?», «aboné 100 a la laptop», «pagué la cuota del préstamo». Si hay varias y no dices cuál, o falta el monto, pregunta; el abono se confirma en una tarjeta. Con IA: `get_debts` y `propose_debt_payment`.
-- **Metas**: crea metas de ahorro o de hábitos (`propose_goal`), y las marca cumplidas, las reabre el mismo día, las abandona o las elimina (`propose_goal_change`). El título, el monto y la fecha límite no se cambian.
+- **Metas**: crea metas de ahorro o de hábitos (`propose_goal`), y las marca cumplidas, las reabre el mismo día, las abandona o las elimina (`propose_goal_change`). Ajusta el título, el monto o la fecha límite («cambia la meta Viaje a 800», «… para el 30 de junio») **solo el día en que se creó**: después quedan fijos, para que nadie la rebaje ni la posponga.
 - **Inversiones** (`propose_investment`): crear, corregir y eliminar.
 - **Suscripciones** (`propose_subscription`): registrar, corregir, pausar y reanudar; quitarlas usa la tarjeta de gastos fijos.
 - **Préstamos**: «me han prestado 135 y los tengo que devolver el 22 de enero» (ver *Préstamos desde el chat*).
@@ -377,7 +377,7 @@ Esfera flotante de **Dipas** (abajo a la derecha). Su centro dice el estado: un 
 
 **Cuándo actúa y cuándo pregunta** (`src/lib/dipas/policy.js`: lo decide la app, nunca el modelo):
 
-- **Directo**, con *Deshacer* en el chat: agendar, crear hábitos, carpetas y metas, renombrar, mover, poner un temporizador, registrar gastos, ingresos, retornos, abonos y préstamos, cambiar un ingreso fijo, crear o corregir una inversión, registrar, corregir, pausar o reanudar una suscripción, cumplir o reabrir una meta, y anotar comida o peso con tus cifras.
+- **Directo**, con *Deshacer* en el chat: agendar, crear hábitos, carpetas y metas, renombrar, mover, poner un temporizador, registrar gastos, ingresos, retornos, abonos y préstamos, cambiar un ingreso fijo, crear o corregir una inversión, registrar, corregir, pausar o reanudar una suscripción, cumplir, reabrir o corregir una meta, y anotar comida o peso con tus cifras.
 - **Con Confirmar / Cancelar, siempre**: eliminar, quitar, abandonar o cerrar algo; los cierres de mes; lo que suma **S/ 500 o más en un mismo mensaje** (en tu moneda; si está en otra, se convierte y, sin tipo de cambio, se confirma); cualquier duda (un dato supuesto o sugerido, un bloque sin elegir, algo ya registrado), y todo lo que venga con una foto, un audio, una búsqueda web o texto pegado, en ese mensaje o en los que aún recuerda la conversación.
 - **Se ajusta** en *Dipas › Ajustes › Cuándo pide confirmar*: otro monto o *Confirmar todo*.
 - **Deshacer** devuelve lo que cambió a como estaba, el mismo día y en este navegador. Si algo de eso cambió después, no toca nada y lo explica.

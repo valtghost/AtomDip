@@ -136,7 +136,7 @@ const KINDS = new Set(['events', 'habits', 'rename', 'move', 'delete', 'delete_f
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 const MAX_CENTS = 100_000_000_000
 
-const OPERATIONS = { invest: ['create', 'edit', 'remove'], sub: ['create', 'edit', 'pause', 'resume'], goalset: ['complete', 'reopen', 'abandon', 'remove'] }
+const OPERATIONS = { invest: ['create', 'edit', 'remove'], sub: ['create', 'edit', 'pause', 'resume'], goalset: ['complete', 'reopen', 'abandon', 'remove', 'edit'] }
 const ASSETS = new Set(['crypto', 'gold', 'equity', 'custom'])
 
 function sanitizeFreq(f) {
@@ -167,7 +167,12 @@ function sanitizeItem(kind, i) {
     const create = i.type === 'create'
     if (!OPERATIONS[kind].includes(i.type) || !name || (!create && !isLink(i.id))) return null
     const item = { key: i.key.slice(0, 40), include: true, type: i.type, ...(create ? {} : { id: i.id }), name, ...(typeof i.warning === 'string' ? { warning: str(i.warning, 300) } : {}) }
-    if (kind === 'goalset') return item
+    if (kind === 'goalset') {
+      if (i.type !== 'edit') return item
+      const p = i.prev
+      if (!str(p?.name, 120) || !isValidKey(p.targetDate) || (i.amount !== undefined && !isCents(i.amount)) || (i.targetDate !== undefined && !isValidKey(i.targetDate))) return null
+      return { ...item, ...(i.amount ? { amount: i.amount, currency: currencyOf(i.currency) } : {}), ...(i.targetDate ? { targetDate: i.targetDate } : {}), prev: { name: str(p.name, 120), targetDate: p.targetDate, ...(isCents(p.amount) ? { amount: p.amount } : {}) } }
+    }
     const cents = (n) => (isCents(n) ? n : 0)
     const sum = { amount: cents(i.amount), currency: currencyOf(i.currency), rate: isRate(i.rate) ? i.rate : 0, base: cents(i.base) }
     if (create && !sum.amount) return null
@@ -351,7 +356,7 @@ const at = (i) => `${i.time ? ` ${i.time}` : ''}${i.timer ? `, ${fmtDuration(i.t
 
 export function summarizeProposal(p) {
   const what = OPERATIONS[p.kind]
-    ? p.items.map((i) => `${OP_TEXT[i.type]} «${i.name}»${i.amount ? `, ${amountText(i)}` : ''}${p.kind === 'sub' ? `, día ${i.day}` : ''}`).join('; ')
+    ? p.items.map((i) => `${OP_TEXT[i.type]} «${i.name}»${i.amount ? `, ${amountText(i)}` : ''}${p.kind === 'sub' ? `, día ${i.day}` : ''}${i.targetDate ? `, para el ${i.targetDate}` : ''}`).join('; ')
     : p.kind === 'events'
     ? p.items.map((i) => `${i.title} (${i.date}${at(i)})`).join('; ')
     : p.kind === 'rename'
