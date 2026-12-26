@@ -24,6 +24,7 @@ import { signupHandle } from '../social/username.js'
 import { loadPrices, PRICES_KEY, savePrices } from '../prices.js'
 import { validateGoals } from '../goals.js'
 import { validateNotes } from '../notes.js'
+import { PAD_KEY, resetPad } from '../notepad.js'
 import { validateYears } from '../years.js'
 
 export const META_KEY = 'atomdip:sync:v1'
@@ -106,11 +107,11 @@ export function createLocal(store = globalThis.localStorage, announce = () => gl
     forgetLegacy: () => forgetLegacy(store),
     removeBackup: (id) => setBackups(backups().filter((b) => b.id !== id)),
 
-    // Lo que queda de una cuenta en este navegador, además de los datos: copias, ficha, precios consultados (dicen qué activos tenía), modo, detonantes y frases vistas, sonido de enfoque, alarmas en curso y datos
+    // Lo que queda de una cuenta en este navegador, además de los datos: copias, ficha, precios consultados (dicen qué activos tenía), modo, detonantes y frases vistas, borradores de notas, sonido de enfoque, alarmas en curso y datos
     // dañados apartados.
     forget(owner) {
       setBackups(backups().filter((b) => b.owner !== owner))
-      for (const k of [META_KEY, SUSPECT_KEY, PRICES_KEY, DAILY_KEY, MARKS_KEY, FOCUS_KEY, RUN_KEY]) store.removeItem(k)
+      for (const k of [META_KEY, SUSPECT_KEY, PRICES_KEY, DAILY_KEY, MARKS_KEY, FOCUS_KEY, RUN_KEY, PAD_KEY]) store.removeItem(k)
       forgetLegacy(store)
       dropDamaged(store)
     },
@@ -124,6 +125,7 @@ export function createLocal(store = globalThis.localStorage, announce = () => gl
       resetDaily(store)
       store.removeItem(MARKS_KEY)
       store.removeItem(RUN_KEY)
+      resetPad(store, soft(PROFILE_KEY)?.reset) // borradores: solo si también se borraron las notas
       if (store.getItem(PRICES_KEY)) savePrices({ ...loadPrices(store), quotes: {}, rates: {} }, store)
       announce()
     },

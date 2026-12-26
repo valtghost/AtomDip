@@ -459,7 +459,6 @@
                                            constante que se lee como progreso y llegada suave al final */
   --hold-release: .22s;                 /* vaciado al soltar antes de tiempo (con --ease, nunca lineal) */
   --hold-done-pause: 350ms;             /* cuánto se ve «Eliminado» antes de quitar la fila */
-  --hold-exit-dur: .2s;                 /* salida de la fila eliminada */
 
   /* imán (magnetic): días del calendario y botones principales */
   --magnet-radius: 150;                 /* distancia (px, sin unidad) a la que empieza a atraer */
@@ -735,9 +734,23 @@
 }
 .hold-btn-label .hold-tip { right: auto; left: 0; transform-origin: bottom left; }
 .hold-btn[data-tip="on"] .hold-tip { opacity: 1; transform: none; }
-/* Salida de la fila eliminada (se añade al <li> justo antes de borrar). */
-@keyframes holdLeave { to { opacity: 0; transform: translateX(-8px) scale(.98); } }
-.hold-leaving { animation: holdLeave var(--hold-exit-dur) var(--ease) forwards; pointer-events: none; }
+
+/* --- desintegración de lo eliminado (lib/shatter.js) ---------------------- */
+/* Una capa suelta en <body>, sobre los modales y bajo las alarmas; cada fragmento solo se mueve, gira y se desvanece. La quita el código al acabar. */
+.shards { position: fixed; inset: 0; z-index: 57; overflow: hidden; contain: strict; pointer-events: none; }
+@keyframes shard { to { opacity: 0; transform: translate3d(var(--x), var(--y), 0) rotate(var(--turn)) scale(.2); } }
+.shard { position: absolute; border-radius: 2px; animation: shard .46s var(--ease) both; }
+
+/* --- arrastrar a una hora (lib/drag.js, notes/DayPlan.jsx) ---------------- */
+.grip { touch-action: none; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+.drag-ghost { position: fixed; left: 0; top: 0; z-index: 59; max-width: 14rem; padding: .375rem .625rem; border-radius: .625rem; font-size: .75rem; pointer-events: none; background: rgb(var(--accent)); color: rgb(var(--on-accent)); box-shadow: 0 6px 18px rgb(0 0 0 / .3); }
+.drag-ghost > span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.drag-ghost > b { display: block; font-variant-numeric: tabular-nums; }
+.drag-ghost > b:empty { display: none; }
+/* media hora señalada: la de arriba es en punto y la de abajo, y media */
+.slot[data-over]::before { content: ''; position: absolute; inset: 0 0 50%; border-radius: .5rem; background: rgb(var(--accent) / .18); box-shadow: inset 0 0 0 2px rgb(var(--accent)); pointer-events: none; }
+.slot[data-over="30"]::before { inset: 50% 0 0; }
+[data-cell][data-over] { box-shadow: inset 0 0 0 2px rgb(var(--accent)); }
 
 /* --- imán: [data-magnet] (lib/motion.js → useMagnet) -------------------- */
 /* Se usa la propiedad `translate` (no `transform`) para no pisar otros transforms. En
@@ -854,14 +867,13 @@ html[data-cursor], html[data-cursor] :is(a, area, button, label, summary, input,
     /* hold-to-delete: el tiempo de 1,5 s se mantiene (es la confirmación), pero el relleno
        no se desliza: aparece por opacidad, y el vaciado y la salida son inmediatos */
     --hold-release: .01ms;
-    --hold-exit-dur: .01ms;
     --magnet-pull: 0px;
     --magnet-pull-inner: 0px;
   }
   .hold-fill { transform: none; opacity: 0; transition: opacity var(--hold-release) var(--ease); }
   .hold-btn[data-hold="holding"] .hold-fill,
   .hold-btn[data-hold="done"] .hold-fill { transform: none; opacity: 1; transition: opacity var(--hold-dur) var(--hold-ease); }
-  .hold-leaving { animation: none; opacity: 0; }
+  .shards { display: none; }
   .hold-pill > .hold-layers, .xsearch-frame { transition: opacity .01ms; }
   .fade-up, .finance-focus > :first-child::after, .tier[data-live] .fx, .rank[data-live] .rank-wings { animation: none !important; }
   .pyr[data-live] .pyr-glow { animation: none; }

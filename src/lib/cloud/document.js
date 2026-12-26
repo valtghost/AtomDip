@@ -56,7 +56,8 @@ import { tr, trn } from '../i18n.js'
 //     borrado (saved) y tarjeta diaria activada o no, en la apariencia (daily)
 // 20: temas propios y paletas adicionales en la apariencia (themes, themeId)
 // 21: sueño y alarmas (sleep), y país y zona horaria en el perfil (region)
-export const SCHEMA = 21
+// 22: día del Calendario al que pertenece una nota (day)
+export const SCHEMA = 22
 export const MAX_BYTES = 3_000_000
 export const SECTIONS = ['habits', 'finance', 'dipas', 'stats', 'look', 'goals', 'notes', 'years', 'investments', 'debts', 'profile', 'food', 'sleep']
 export const SECTION_LABEL = { get habits() { return tr('Hábitos') }, get finance() { return tr('Finanzas') }, dipas: 'Dipas', get stats() { return tr('Estadísticas') }, get look() { return tr('Apariencia') }, get goals() { return tr('Metas') }, get notes() { return tr('Notas y diario') }, get years() { return tr('Resúmenes anuales') }, get investments() { return tr('Inversiones') }, get debts() { return tr('Deudas') }, get profile() { return tr('Perfil') }, get food() { return tr('Alimentación') }, get sleep() { return tr('Sueño y alarmas') } }

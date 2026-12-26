@@ -5,6 +5,7 @@ import Modal from './finance/Modal.jsx'
 import { dangerBtn, linkBtn, plainBtn } from './cloud/status.js'
 import { NO_HABITS } from '../lib/habits.js'
 import { allSelected, deletionSummary, prune, toggleAll, toggleId } from '../lib/selection.js'
+import { shatter } from '../lib/shatter.js'
 import { tr, trn } from '../lib/i18n.js'
 import { trx } from './trx.js'
 
@@ -16,6 +17,7 @@ export default function HabitManager({ habits, alarms, goals, today, onEdit, onD
   const [asking, setAsking] = useState(false)
   const [done, setDone] = useState('')
   const opener = useRef(null)
+  const box = useRef(null)
   const selecting = picked !== null
   const selected = selecting ? prune(picked, habits) : null
   const count = selected?.size || 0
@@ -43,7 +45,7 @@ export default function HabitManager({ habits, alarms, goals, today, onEdit, onD
   const what = asking ? deletionSummary(selected, habits, goals, today) : null
   const confirm = () => {
     const ids = what.list.map((h) => h.id)
-    onDeleteMany(ids)
+    shatter([...box.current.querySelectorAll('input:checked')].map((x) => x.closest('li')), () => onDeleteMany(ids))
     setDone(ids.length === 1 ? tr('Se eliminó 1 elemento.') : tr('Se eliminaron {length} elementos.', { length: ids.length }))
     close()
   }
@@ -55,7 +57,7 @@ export default function HabitManager({ habits, alarms, goals, today, onEdit, onD
           {!selecting && <button ref={opener} type="button" onClick={() => open()} className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-sm text-accent hover:bg-accent/10"><ListChecks size={16} aria-hidden="true" />{tr('Seleccionar')}</button>}
         </div>
       )}
-      <div className={selecting ? 'pb-16' : ''}>
+      <div ref={box} className={selecting ? 'pb-16' : ''}>
         <HabitList habits={habits} mode="manage" alarms={alarms} onEdit={onEdit} onDelete={onDelete} empty={tr(NO_HABITS)} selection={{ ids: selected, toggle: (id) => setPicked((p) => toggleId(prune(p || new Set(), habits), id)), start: open }} />
       </div>
       {selecting && (

@@ -4,7 +4,7 @@ Guía personal de hábitos con calendario. Muestra exactamente qué te toca hace
 
 - **Hoy**: hábitos programados para el día, marcar/desmarcar con un clic, barra de progreso y un modo de conciencia, un detonante opcional y una frase del día con su fuente, que se pueden apagar. En escritorio van en una columna al lado; en móvil, plegados arriba, para que los hábitos se vean al abrir.
 - **Metas y Notas a un toque**: accesos fijos en la cabecera (en móvil, justo debajo) y un botón flotante de *Notas* junto a Dipas. Siguen también dentro de *Hábitos*.
-- **Calendario**: vista mensual y semanal, con indicadores por día; al tocar un día ves y marcas sus hábitos, y ves sus ingresos y gastos. Filtro *Todo / Hábitos / Finanzas* (ver abajo).
+- **Calendario**: vista mensual y semanal, con indicadores por día; al tocar un día ves y marcas sus hábitos, y ves sus ingresos y gastos. Cada día tiene además sus notas y un horario por horas donde soltar una nota para programarla. Filtro *Todo / Hábitos / Finanzas* (ver abajo).
 - **Hábitos**: crear, editar y eliminar (nombre, meta opcional, color y frecuencia diaria, por días de la semana o **un solo día** con su fecha, para citas y tareas puntuales: aparecen solo ese día en *Hoy* y *Calendario*). Para eliminar, en toda la app, mantén pulsada la papelera 1,5 s.
 - **Hora opcional** en hábitos, eventos, carpetas y subtareas: ordena el día y dibuja la línea de tiempo de hoy (ver *Hora y orden del día*).
 - **Carpetas**: con días y subtareas marcables, p. ej. *Brazo* los lunes con sus ejercicios, o los ingredientes de una receta para un solo día (ver *Carpetas*).
@@ -213,6 +213,8 @@ Los hábitos, carpetas y subtareas **solo se marcan y desmarcan hoy**, según la
 
 La única excepción es **borrar un año**, que quita su detalle y solo se hace a mano (ver *Resumen anual*).
 
+- **Programar una nota** sigue la misma regla: solo hoy o fechas futuras.
+
 La regla está en `src/lib/timeline.js` y en `applyToggle`, `applySave` y `applyDelete` de `src/lib/useStore.js`.
 
 ## Metas
@@ -230,7 +232,11 @@ En *Hábitos › Metas*: algo concreto con fecha límite (desde mañana), sosten
 
 En *Hábitos › Notas*, y en *Hoy* dentro del cajón plegado *Notas rápidas y diario de hoy* (nota nueva y diario). Las notas se editan siempre, admiten hasta 5 etiquetas y se buscan por texto o filtran por etiqueta. El diario son dos líneas opcionales al cerrar el día («¿Qué hice bien hoy?», «¿Qué ajusto mañana?»); solo se escribe hoy y los días pasados se leen. **No están cifradas**: se guardan en este navegador y, con sesión, en tu cuenta, donde quien administra el proyecto podría leerlas. No escribas contraseñas ni datos de tarjetas.
 
-**Las notas nunca se envían a la IA. El diario sí**: si usas Dipas con un proveedor de IA, cada mensaje lleva tus últimas entradas (hasta 5, de los últimos 7 días). No en modo Local, ni en búsquedas web, ni con voz o fotos.
+**Bloc flotante**: el botón de Notas abre un bloc que sigue ahí al cambiar de pestaña y al recargar, hasta que lo cierres. Lo que escribes queda como borrador en este navegador (no se sincroniza ni entra en respaldos) hasta pulsar *Guardar*.
+
+**Programar una nota**: arrástrala por su asa, con ratón o dedo, hasta una hora del *Calendario*, o usa *Programar a las…*. La nota se queda como está y se crea una tarea de un solo día con su primera línea; el aviso permite deshacerlo. Solo hoy o fechas futuras.
+
+**Las notas nunca se envían a la IA** (el nombre de lo que programas sí es una tarea que Dipas puede consultar). **El diario sí**: si usas Dipas con un proveedor de IA, cada mensaje lleva tus últimas entradas (hasta 5, de los últimos 7 días). No en modo Local, ni en búsquedas web, ni con voz o fotos.
 
 ## Alimentación
 
@@ -639,12 +645,13 @@ Las tres últimas no acaban nunca, así que tienen presupuesto (`src/lib/stage.j
 
 | Animación | Qué hace | Variables |
 | --- | --- | --- |
-| **Mantener para eliminar** | Todas las papeleras (hábitos, ingresos y gastos fijos, movimientos y el botón *Eliminar* de los modales) se confirman manteniéndolas pulsadas: un relleno magenta tenue avanza de izquierda a derecha; si sueltas antes, se vacía hacia atrás; al completarse se pone roja, dice «Eliminado» y la fila sale. En las listas, la papelera conserva su tamaño y una píldora superpuesta se despliega hacia la izquierda (no mueve nada). Ratón, táctil (sin menú de long-press; arrastrar el dedo fuera cancela) y teclado (mantener Espacio/Enter). Un toque corto muestra «Mantén pulsado para eliminar». Con lector de pantalla (clic sin pulsación) se pide confirmación. Sustituye a los avisos `confirm`. | `--hold-dur` (1,5 s), `--hold-ease` (llenado), `--hold-release` (vaciado), `--hold-done-pause` (cuánto se ve «Eliminado»), `--hold-exit-dur` (salida de la fila) |
+| **Mantener para eliminar** | Todas las papeleras (hábitos, ingresos y gastos fijos, movimientos y el botón *Eliminar* de los modales) se confirman manteniéndolas pulsadas: un relleno magenta tenue avanza de izquierda a derecha; si sueltas antes, se vacía hacia atrás; al completarse se pone roja, dice «Eliminado» y la fila se desintegra. En las listas, la papelera conserva su tamaño y una píldora superpuesta se despliega hacia la izquierda (no mueve nada). Ratón, táctil (sin menú de long-press; arrastrar el dedo fuera cancela) y teclado (mantener Espacio/Enter). Un toque corto muestra «Mantén pulsado para eliminar». Con lector de pantalla (clic sin pulsación) se pide confirmación. Sustituye a los avisos `confirm`. | `--hold-dur` (1,5 s), `--hold-ease` (llenado), `--hold-release` (vaciado), `--hold-done-pause` (cuánto se ve «Eliminado») |
+| **Desintegración** | Al eliminar una fila de una lista (nota, hábito, movimiento…), se rompe en fragmentos pequeños. El dato se borra antes de animar. Hasta 24 fragmentos por fila y 6 filas; se retiran a los 0,64 s (`src/lib/shatter.js`). | `shard` |
 | **Imán** | Las celdas del calendario (mes y semana), *Nuevo hábito*, *Gasto*, *Ingreso extra* y el control *Resumen/Historial* se acercan un poco al cursor cuando está a menos de 150 px, y su texto/icono algo más. Al alejarse vuelven con suavidad. Solo con ratón; un único listener global con `requestAnimationFrame`, sin re-render. Se marca con `data-magnet` (`data-magnet="group"` + `data-magnet-inner` en controles segmentados). | `--magnet-radius` (px), `--magnet-pull`, `--magnet-pull-inner`, `--magnet-strength` (factor por zona; el calendario usa `.6`), `--magnet-dur`, `--magnet-return` |
 | **Pastilla deslizante** | En todas las pestañas y controles segmentados (barra de escritorio, *Mes/Semana*, *Resumen/Historial*, *Diario/Días específicos*) el fondo activo es una pastilla compartida que se desliza: el borde delantero va primero y el trasero le alcanza después, así se estira y vuelve a su tamaño. Se recoloca sola al redimensionar (ResizeObserver). La barra inferior del móvil no tiene pastilla (marca la pestaña con color), así que no cambia. | `SLIDE` en `SlidingPill.jsx` |
 | **Búsqueda expandible** | En *Finanzas › Historial*, junto a *Movimientos*: una lupa que al pulsarla (o con `Ctrl K` / `⌘K` en Mac, solo con el historial abierto) se desenrolla hacia la izquierda hasta un campo ancho con «Buscar movimientos» y el atajo a la derecha. Escape lo vacía y lo pliega; al perder el foco vacío, se pliega. | `--search-dur` |
 
-Con `prefers-reduced-motion: reduce` el fuego y los escudos se ven completos y quietos, las transiciones son casi instantáneas, la lupa y el imán se desactivan, la pastilla cambia sin estirarse y el shared element se omite. Mantener para eliminar sigue pidiendo 1,5 s (es la confirmación), pero el relleno aparece por opacidad en lugar de deslizarse. Los paneles de pestaña que salen llevan `inert` y `aria-hidden`.
+Con `prefers-reduced-motion: reduce` el fuego y los escudos se ven completos y quietos, las transiciones son casi instantáneas, la lupa y el imán se desactivan, la pastilla cambia sin estirarse y el shared element y la desintegración se omiten. Mantener para eliminar sigue pidiendo 1,5 s (es la confirmación), pero el relleno aparece por opacidad en lugar de deslizarse. Los paneles de pestaña que salen llevan `inert` y `aria-hidden`.
 
 ## Diseño responsivo
 
@@ -712,7 +719,7 @@ Para desarrollo, copia `.env.example` como `.env.local` (git lo ignora) y comple
 
 **Plan gratuito**: un proyecto con poca actividad durante unos 7 días se pausa; se reactiva desde el panel ([detalles](https://supabase.com/docs/guides/platform/free-project-pausing)). Mientras tanto la app sigue con los datos del navegador y los cambios quedan pendientes.
 
-**Al cambiar el formato de los datos**, sube `SCHEMA` en `src/lib/cloud/document.js`: así una app antigua deja de sincronizar en vez de borrar campos que no conoce. Ahora es la 21 (sueño, alarmas y región; la 20, temas propios y paletas adicionales; la 19, pirámide y reflexión diaria; la 18, alimentación; la 17, la marca de *Empezar de 0* y las insignias del segundo catálogo; la 16, ahorro o inversión en los gastos, con su meta o inversión; la 15, precio al comprar en las inversiones; la 14, deudas; la 13 trajo el nombre y más insignias; la 12 trajo el perfil; la 11, las inversiones; la 10, metas, notas y diario, resúmenes y archivado anual, otras monedas y suscripciones; la 9 trajo los mensajes de Dipas dictados o con foto; la 8 trajo el modo claro y familias de temas; la 7 trajo la apariencia; la 6 trajo la hora en hábitos, carpetas y subtareas; la 5 trajo los hábitos a dejar o moderar y los cierres de Finanzas; la 4 trajo las versiones pasadas de los hábitos; la 3 trajo estadísticas y la 2, bloques y etiquetas); los documentos anteriores se convierten al leerlos y **no hace falta volver a ejecutar el SQL** por ello. Un dispositivo con la app antigua abierta avisará de que hay que recargarla.
+**Al cambiar el formato de los datos**, sube `SCHEMA` en `src/lib/cloud/document.js`: así una app antigua deja de sincronizar en vez de borrar campos que no conoce. Ahora es la 22 (notas de un día; la 21, sueño, alarmas y región; la 20, temas propios y paletas adicionales; la 19, pirámide y reflexión diaria; la 18, alimentación; la 17, la marca de *Empezar de 0* y las insignias del segundo catálogo; la 16, ahorro o inversión en los gastos, con su meta o inversión; la 15, precio al comprar en las inversiones; la 14, deudas; la 13 trajo el nombre y más insignias; la 12 trajo el perfil; la 11, las inversiones; la 10, metas, notas y diario, resúmenes y archivado anual, otras monedas y suscripciones; la 9 trajo los mensajes de Dipas dictados o con foto; la 8 trajo el modo claro y familias de temas; la 7 trajo la apariencia; la 6 trajo la hora en hábitos, carpetas y subtareas; la 5 trajo los hábitos a dejar o moderar y los cierres de Finanzas; la 4 trajo las versiones pasadas de los hábitos; la 3 trajo estadísticas y la 2, bloques y etiquetas); los documentos anteriores se convierten al leerlos y **no hace falta volver a ejecutar el SQL** por ello. Un dispositivo con la app antigua abierta avisará de que hay que recargarla.
 
 ## Correr en local
 
@@ -807,6 +814,7 @@ AtomDip/
 │   │   ├── QuitList.jsx           # Hábitos a dejar o moderar de un día
 │   │   ├── FinanceView.jsx        # Vista "Finanzas" (resumen, periodo, historial)
 │   │   ├── GoalsView.jsx          # Hábitos › Metas
+│   │   ├── notes/                 # Bloc flotante (NotePad), notas y horario del día (DayPlan), asa, formulario y aviso de programar
 │   │   ├── NotesView.jsx          # Hábitos › Notas y diario (Journal.jsx: diario de hoy y formulario de una nota, también en Hoy)
 │   │   ├── YearView.jsx           # Estadísticas › Año: resumen, descarga, reabrir, borrar y recuperar
 │   │   ├── finance/               # Modales y bloques de Finanzas (50/30/20, pirámide de resiliencia, gastos, ingresos fijos, pagos recurrentes, inversiones, deudas, monedas, etiquetas, historial)
@@ -863,6 +871,9 @@ AtomDip/
 │       ├── i18n.js                # Idioma: traducción, plurales, fechas y números (useLang.js: preferencia y carga del diccionario)
 │       ├── look.js                # Apariencia (modo, familia y tema): lista, validación, unión y pintado (useLook.js: preferencia)
 │       ├── palette.js, ownThemes.js  # Paletas adicionales, contraste y tonos calculados; temas del usuario
+│       ├── notepad.js             # Bloc flotante: abierto o no y borradores de este navegador
+│       ├── drag.js, schedule.js, usePlan.js  # Arrastrar una nota a una hora; crear la tarea; deshacer
+│       ├── shatter.js             # Desintegración al eliminar
 │       ├── cursor.js, useUiSound.js, pref.js  # Cursor propio; conexión de los sonidos de interfaz; preferencias de este navegador
 │       ├── timeline.js            # Integridad temporal: cómo era cada hábito en un día pasado y textos de día cerrado
 │       ├── stats.js               # Estadísticas: periodos, porcentaje, racha, cierres, validación y unión (useStats.js: estado y guardado)

@@ -47,7 +47,7 @@ function validateNote(n) {
   const title = text(n.title, MAX_NOTE_TITLE).trim()
   const body = text(n.body, MAX_NOTE * HARD)
   const tags = cleanTags(n.tags)
-  return title || body.trim() ? { id: n.id, title, body, ...(tags.length ? { tags } : {}), ...(n.pinned === true ? { pinned: true } : {}), createdAt: time(n.createdAt), at: time(n.at) } : null
+  return title || body.trim() ? { id: n.id, title, body, ...(tags.length ? { tags } : {}), ...(isValidKey(n.day) ? { day: n.day } : {}), ...(n.pinned === true ? { pinned: true } : {}), createdAt: time(n.createdAt), at: time(n.at) } : null
 }
 // Etiquetas simples: sin «#», sin repetir («Casa» y «casa» son la misma), hasta 5.
 export function cleanTags(list) {
@@ -60,7 +60,7 @@ export function cleanTags(list) {
 }
 const line = (s) => (typeof s === 'string' ? s.replace(/\s+/g, ' ').trim() : '')
 
-// { notes: [{ id, title, body, tags?, pinned?, createdAt, at }], journal: { 'YYYY-MM-DD': { good, adjust, at } } }
+// { notes: [{ id, title, body, tags?, day?: 'YYYY-MM-DD', pinned?, createdAt, at }], journal: { 'YYYY-MM-DD': { good, adjust, at } } }
 export function validateNotes(raw) {
   if (raw === undefined || raw === null) return defaultNotes()
   const obj = (x) => x == null || (typeof x === 'object' && !Array.isArray(x))
@@ -77,6 +77,8 @@ export function validateNotes(raw) {
 
 // Fijadas primero y luego las editadas más recientemente.
 export const sortedNotes = (state) => [...state.notes].sort((a, b) => !!b.pinned - !!a.pinned || b.at - a.at)
+// Las de un día del Calendario, la más antigua primero.
+export const notesOn = (state, day) => state.notes.filter((n) => n.day === day).sort((a, b) => a.createdAt - b.createdAt || (a.id < b.id ? -1 : 1))
 // Etiquetas en uso, de la más a la menos usada: [{ name, count }]
 export function noteTags(state) {
   const by = new Map()
@@ -109,17 +111,18 @@ export const usage = (state) => ({ notes: bytesOf(state.notes) / NOTES_BYTES, jo
 
 // ---------- Cambios (lanzan Error legible) ----------
 
-// { id?, title, body, tags: [texto], pinned } · sin id, crea.
-export function saveNote(state, { id, title, body, tags, pinned }, now = Date.now()) {
+// { id?, title, body, tags: [texto], pinned, day } · sin id, crea. day: el día del Calendario al que pertenece; se elige al crearla (hoy o futuro) y no cambia.
+export function saveNote(state, { id, title, body, tags, pinned, day }, now = Date.now()) {
   const prev = id ? state.notes.find((n) => n.id === id) : null
   if (id && !prev) throw new Error(tr('Esa nota ya no existe.'))
   const clean = { title: String(title ?? prev?.title ?? '').replace(/\s+/g, ' ').trim(), body: String(body ?? prev?.body ?? '') }
+  if (!prev && day && (!isValidKey(day) || day < toKey(new Date(now)))) throw new Error(tr('Ese día ya cerró. Elige hoy o una fecha futura.'))
   if (!clean.title && !clean.body.trim()) throw new Error(tr('La nota está vacía.'))
   if (clean.title.length > MAX_NOTE_TITLE) throw new Error(tr('El título no puede pasar de {maxNoteTitle} caracteres.', { maxNoteTitle: MAX_NOTE_TITLE }))
   if (clean.body.length > Math.max(MAX_NOTE, prev?.body.length || 0)) throw new Error(tr('Una nota no puede pasar de {maxNote} caracteres.', { maxNote: MAX_NOTE.toLocaleString(locale()) }))
   if (tags && new Set(tags.map((t) => tagKey(t)).filter(Boolean)).size > MAX_NOTE_TAGS) throw new Error(tr('Una nota admite hasta {maxNoteTags} etiquetas.', { maxNoteTags: MAX_NOTE_TAGS }))
   if (!prev && state.notes.length >= MAX_NOTES) throw new Error(tr('Llegaste a {maxNotes} notas. Elimina alguna para crear otra.', { maxNotes: MAX_NOTES }))
-  const next = validateNote({ id: prev?.id || uid().replace(/[^\w-]/g, ''), ...clean, tags: tags ?? prev?.tags, pinned: pinned ?? prev?.pinned, createdAt: prev?.createdAt ?? now, at: Math.max(now, (prev?.at || 0) + 1) })
+  const next = validateNote({ id: prev?.id || uid().replace(/[^\w-]/g, ''), ...clean, tags: tags ?? prev?.tags, day: prev ? prev.day : day, pinned: pinned ?? prev?.pinned, createdAt: prev?.createdAt ?? now, at: Math.max(now, (prev?.at || 0) + 1) })
   const notes = prev ? state.notes.map((n) => (n.id === id ? next : n)) : [...state.notes, next]
   if (bytesOf(notes) > Math.max(NOTES_BYTES, bytesOf(state.notes))) throw new Error(tr('No queda espacio para más notas. Acorta o elimina alguna.'))
   return { ...state, notes }

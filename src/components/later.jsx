@@ -27,6 +27,8 @@ const PARTS = {
   settings: () => import('./cloud/SettingsModal.jsx'),
   goals: () => import('./GoalsView.jsx'),
   notes: () => import('./NotesView.jsx'),
+  notePad: () => import('./notes/NotePad.jsx'),
+  schedule: () => import('./notes/ScheduleModal.jsx'),
   food: () => import('./food/FoodView.jsx'),
   sleep: () => import('./sleep/SleepView.jsx'),
   bedside: () => import('./sleep/Bedside.jsx'),
@@ -114,6 +116,8 @@ export const ProfileView = later('profile')
 export const ProfileGate = later('gate')
 export const GoalsView = later('goals')
 export const NotesView = later('notes')
+export const NotePad = later('notePad', null, () => null) // si quedó abierto, al recargar aparece cuando llega
+export const ScheduleModal = later('schedule', () => tr('Programar a las…'))
 export const FoodView = later('food')
 export const SleepView = later('sleep')
 export const SleepWeek = later('sleepWeek')

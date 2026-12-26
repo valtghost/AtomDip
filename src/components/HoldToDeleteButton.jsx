@@ -2,14 +2,16 @@ import { useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { Trash2 } from 'lucide-react'
 import { cssMs } from '../lib/motion.js'
+import { shatter } from '../lib/shatter.js'
 import { askSound } from '../lib/useUiSound.js'
 import { tr } from '../lib/i18n.js'
 
 // ---------- hold-to-delete ----------
 // Botón de borrar que se confirma manteniéndolo pulsado --hold-dur (1,5 s): un relleno rojo claro
 // avanza de izquierda a derecha; si se suelta antes, se vacía hacia atrás con suavidad; al llegar
-// al final el botón se vuelve rojo, muestra «Eliminado» y, tras --hold-done-pause, la fila sale
-// (--hold-exit-dur) y se ejecuta `onConfirm`. Sustituye a los window.confirm de borrado.
+// al final el botón se vuelve rojo, muestra «Eliminado» y, tras --hold-done-pause, se ejecuta `onConfirm`
+// y la fila se desintegra (lib/shatter.js). Sustituye a los window.confirm de borrado.
+// Una vez dicho «Eliminado» se elimina siempre: si en esa pausa se cambia de pestaña o se cierra el modal, se ejecuta al desmontarse.
 //
 // - Ratón, táctil y lápiz (pointer events). Se cancela al soltar, al salir del botón (también
 //   arrastrando el dedo fuera) o con pointercancel (p. ej. si el navegador empieza un scroll).
@@ -21,7 +23,7 @@ import { tr } from '../lib/i18n.js'
 //
 // variant="icon" (papelera de las listas): el botón conserva su tamaño; la píldora con el relleno
 //   y el texto se superpone (absoluta) y su fondo entra desde la derecha (transform), sin mover
-//   nada del layout. Al terminar, la fila se desvanece (`exitTarget`, por defecto el <li>).
+//   nada del layout. Al terminar, la fila se desintegra (`exitTarget`, por defecto el <li>).
 // variant="label" (botón «Eliminar» de los modales): el relleno va dentro del botón y «Eliminado»
 //   se superpone centrado, así el ancho no cambia.
 export default function HoldToDeleteButton({
@@ -39,13 +41,16 @@ export default function HoldToDeleteButton({
   const [phase, setPhase] = useState('idle') // idle | holding | done
   const [tip, setTip] = useState(false)
   const [armed, setArmed] = useState(false) // la píldora y la pista se crean al pulsar: en una lista larga eran miles de elementos que nadie ve
-  const t = useRef({ hold: 0, tip: 0, after: [], start: 0, by: null, end: 0 })
+  const t = useRef({ hold: 0, tip: 0, after: 0, run: null, start: 0, by: null, end: 0 })
 
   const clearHold = () => { clearTimeout(t.current.hold); t.current.hold = 0 }
   useEffect(() => () => {
     clearHold()
     clearTimeout(t.current.tip)
-    t.current.after.forEach(clearTimeout)
+    clearTimeout(t.current.after)
+    const run = t.current.run
+    t.current.run = null
+    run?.()
   }, [])
 
   // Al empezar a mantener pulsado: ancho real del botón, para que la píldora deje el icono exactamente sobre el original.
@@ -61,22 +66,18 @@ export default function HoldToDeleteButton({
   const finish = () => {
     const el = ref.current
     const pause = cssMs(el, '--hold-done-pause', 350)
-    const exit = cssMs(el, '--hold-exit-dur', 250)
     const row = exitTarget ? el?.closest(exitTarget) : null
     setPhase('done')
     askSound('confirm', { within: 5000 })
     t.current.by = null
-    t.current.after.push(setTimeout(() => {
-      row?.classList.add('hold-leaving')
-      t.current.after.push(setTimeout(() => {
-        onConfirm()
-        // si la fila o el botón siguen ahí (la acción no los quitó), vuelven a su estado normal
-        setTimeout(() => {
-          if (row?.isConnected) row.classList.remove('hold-leaving')
-          if (ref.current?.isConnected) setPhase('idle')
-        }, 50)
-      }, row ? exit : 0))
-    }, pause))
+    t.current.run = onConfirm
+    t.current.after = setTimeout(() => {
+      t.current.run = null
+      if (row) shatter([row], onConfirm)
+      else onConfirm()
+      // si la fila o el botón siguen ahí (la acción no los quitó), vuelven a su estado normal
+      setTimeout(() => { if (ref.current?.isConnected) setPhase('idle') }, 50)
+    }, pause)
   }
 
   const start = (by) => {

@@ -38,6 +38,7 @@ export function moveDay(k, key, { shift = false, min, max } = {}) {
 // Accesos rápidos. Solo se ofrecen los que caben en los límites del campo.
 const QUICK = {
   today: [m('Hoy'), (t) => t],
+  tomorrow: [m('Mañana'), (t) => toKey(addDays(fromKey(t), 1))],
   yesterday: [m('Ayer'), (t) => toKey(addDays(fromKey(t), -1))],
   days30: [m('30 días'), (t) => toKey(addDays(fromKey(t), 30))],
   months3: [m('3 meses'), (t) => addMonths(t, 3)],

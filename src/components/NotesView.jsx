@@ -4,7 +4,7 @@ import HoldToDeleteButton from './HoldToDeleteButton.jsx'
 import { Segmented, fieldCls } from './finance/Modal.jsx'
 import { primaryBtn } from './cloud/status.js'
 import { DIARY_AI, NOTES_AI, noteTags, searchNotes, usage } from '../lib/notes.js'
-import { toKey } from '../lib/dates.js'
+import { fmtShort, fromKey, toKey } from '../lib/dates.js'
 import { useDebounced } from '../lib/useDebounced.js'
 import { useToday } from '../lib/useToday.js'
 import { tr } from '../lib/i18n.js'
@@ -51,6 +51,7 @@ function Notes({ api }) {
                   <HoldToDeleteButton className="icon-btn shrink-0 hover:!text-danger" onConfirm={() => remove(n.id)} label={tr('Eliminar {name}', { name })} confirmText={tr('¿Eliminar la nota "{name}"?', { name })} />
                 </div>
                 {n.body && <p className="line-clamp-6 whitespace-pre-wrap break-words text-sm muted">{n.body}</p>}
+                {n.day && <p className="mt-2 text-xs text-accent">{tr('Nota del {day}', { day: fmtShort(fromKey(n.day)) })}</p>}
                 {n.tags?.length > 0 && <p className="mt-2 break-words text-xs text-accent">{n.tags.map((t) => `#${t}`).join(' ')}</p>}
               </li>
             )

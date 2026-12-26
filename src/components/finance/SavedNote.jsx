@@ -18,7 +18,7 @@ export default function SavedNote({ item, currency, onDone }) {
     return () => { clearTimeout(out); clearTimeout(end) }
   }, [item]) // eslint-disable-line react-hooks/exhaustive-deps
   return (
-    <div role="status" className="pointer-events-none fixed inset-x-0 bottom-[calc(8.75rem+env(safe-area-inset-bottom))] z-40 !m-0 flex justify-center px-4 sm:bottom-20">
+    <div role="status" className="pointer-events-none fixed inset-x-0 bottom-[calc(8.75rem+env(safe-area-inset-bottom))] z-[46] !m-0 flex justify-center px-4 sm:bottom-20">
       {item && (
         <div className={`max-w-sm transition-opacity duration-200 ${leaving ? 'opacity-0' : ''}`}>
           <p className="fade-up flex items-center gap-2.5 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm shadow-xl dark:border-ink-600 dark:bg-ink-900">

@@ -11,7 +11,7 @@ Fuente de verdad para Metas, Resumen anual, Monedas, Pagos recurrentes, Notas, D
 | `atomdip:finance:v2` | `finance` | `validateFinance` | `fx` en movimientos y reglas, `sub` en gastos fijos, `currencySet`, `rates`, `purged`, `investmentId` en ingresos extra, `debtId` en gastos, y en los de `savings`, `subtype`, `fund`, `goalId` e `investmentId` (sección 15); `pyramid` (sección 19) |
 | `atomdip:stats:v1` | `stats` | `validateStats` | `goals` y `advice` dentro de cada cierre |
 | `atomdip:goals:v1` | `goals` | `validateGoals` | metas |
-| `atomdip:notes:v1` | `notes` | `validateNotes` | notas (con `tags`) y diario |
+| `atomdip:notes:v1` | `notes` | `validateNotes` | notas (con `tags` y `day`) y diario |
 | `atomdip:years:v1` | `years` | `validateYears` | `summaries` (años borrados), `open` (años reabiertos), `seen` (avisos vistos) |
 | `atomdip:investments:v1` | `investments` | `validateInvestments` | inversiones, sin sus retornos |
 | `atomdip:debts:v1` | `debts` | `validateDebts` | deudas, sin sus abonos (sección 13) |
@@ -19,8 +19,8 @@ Fuente de verdad para Metas, Resumen anual, Monedas, Pagos recurrentes, Notas, D
 | `atomdip:sleep:v1` | `sleep` | `validateSleep` | objetivo, alarmas y noches (sección 26) |
 | `atomdip:profile:v1` | `profile` | `validateProfile` | foto, nombre y lo ya ganado: `badges`, `xp`, `goals`, `focus` (sección 12); `region` (sección 26) |
 
-- `SCHEMA` = 21. **Por `SCHEMA` no hay que volver a ejecutar `supabase/schema.sql`**: guarda un solo `jsonb` y no cambia (por una
-  insignia nueva, sí: sección 14). Una app antigua se detiene al ver la 21 y la tabla le impide sobrescribirla.
+- `SCHEMA` = 22. **Por `SCHEMA` no hay que volver a ejecutar `supabase/schema.sql`**: guarda un solo `jsonb` y no cambia (por una
+  insignia nueva, sí: sección 14). Una app antigua se detiene al ver la 22 y la tabla le impide sobrescribirla.
 - Todo campo nuevo es opcional y solo se escribe si tiene contenido. Lo publicado antes se lee igual, sin convertir montos,
   y no cuenta como cambio al sincronizar.
 - Unión: Metas, Notas y diario, Años, Inversiones, Deudas, Alimentación, Sueño, Perfil y Estadísticas se unen solos. Hábitos, Finanzas y Dipas preguntan si cambiaron en
@@ -88,6 +88,7 @@ automático y mismas reglas. La anual cuenta 1/12 al mes y se cobra entera en su
 - **Sin cifrar.** No llamarlo «bóveda segura»; mostrar `PRIVACY` donde se escriben.
 - **Notas**: hasta 5 etiquetas de 24 caracteres; `noteTags`, `searchNotes(state, { query, tag })` (sin tildes ni mayúsculas).
   **Nunca** llegan a Dipas ni a un proveedor de IA.
+- **Nota de un día** (`day`, `SCHEMA` 22): opcional, solo se fija al crearla y solo con hoy o una fecha futura; después no cambia. La nota se edita siempre, también pasado su día. `notesOn(state, day)` las lista en el Calendario.
 - **Diario**: `{ good, adjust, at }`, dos líneas de hasta 280 caracteres (`QUESTIONS`), opcionales. Solo se escribe el de hoy.
 - **Diario y Dipas**: `App` pasa `recentDiary` (7 días, 5 entradas, 200 caracteres por línea, claves tapadas) a `useDipas`. Va
   en el prompt como datos, no instrucciones, y solo en turnos de IA: no en Local, ni en búsquedas web, ni con voz o fotos.
@@ -406,6 +407,7 @@ insignias anteriores, que ya no dan XP.
 - **Marca perdida**: `sync.meta.epoch` recuerda la última vista; si lo local tiene una menor, no se sube.
 - **Importar o restaurar** (`importProfile`): vuelven los datos, no la XP, y la época de aquí no cambia. **Invitado**: su reinicio no afecta a la cuenta en la que entra.
 - **Reloj adelantado**: `healReset` baja `day` a hoy. **App antigua**: se detiene por `SCHEMA`.
+- **Borradores del bloc** (`resetPad`): se borran solo si se borraron las notas. Lo programado es un hábito de un solo día y se borra con los demás.
 - **Con sesión** exige estar sincronizado; el nivel y la racha públicos se actualizan después, como siempre (sección 14).
 - Las listas del diálogo son `ERASED` y `KEPT`: **toda sección nueva del documento** debe decidir ahí y en `startOver` si se borra.
 
@@ -573,5 +575,18 @@ La alarma de un hábito (`habit.<id>`) no guarda hora ni días: los lee del háb
 ## 29. Accesos rápidos (`components/QuickLinks.jsx`)
 
 - `QuickLinks` sale en la cabecera desde `lg` y debajo de ella en pantallas menores, en todas las pestañas. Lleva a los apartados *Metas* y *Notas* de Hábitos, que siguen ahí.
-- `NotesButton` flota a la izquierda de la esfera de Dipas, a su misma altura (z-30: bajo modales, avisos y barra inferior). Se oculta con Dipas abierto, al seleccionar hábitos y dentro de Notas. Solo avisa con `onOpen`: qué se abre lo decide `App.jsx`.
+- `NotesButton` flota a la izquierda de la esfera de Dipas, a su misma altura (z-30: bajo modales, avisos y barra inferior). Se oculta con Dipas o el bloc abiertos, al seleccionar hábitos y dentro de Notas. Un punto avisa de borradores sin guardar. `App.jsx` abre el bloc flotante (sección 30).
 - **Hoy**: `<aside>` es la columna lateral en `lg` y, en móvil, va entre la cabecera y los hábitos. La segunda fila de la cuadrícula es `1fr` para que una columna alta no baje la lista.
+
+## 30. Bloc de notas, arrastre a una hora y desintegración (`notepad.js`, `drag.js`, `schedule.js`, `usePlan.js`, `shatter.js`, `components/notes/`)
+
+- **Bloc** (`NotePad`): vive en `App.jsx`, fuera de los paneles de pestaña. Solo lo cierra su botón; Escape no. `atomdip:notepad:v1` `{ open, min, view, drafts }` guarda si está abierto, plegado y en qué nota: sobrevive a recargar.
+- **Borradores**: se escriben con cada tecla y son **solo de este navegador** hasta *Guardar*: ni nube, ni respaldos, ni Dipas. Si el navegador no puede guardarlos, se avisa y siguen en memoria. `forget` los borra.
+- **Conflictos** (`clash`, `toSave`): si la nota cambió o se borró en otro sitio, guardar crea una nota aparte. Borrar una nota aquí se lleva su borrador (`dropDraft`).
+- **Capas**: bloc 44, Dipas 45, avisos 46, modales 50, fragmentos 57, lo arrastrado 59. Por debajo de 1024 px se pliega con Dipas abierto. Con teclado en pantalla se ajusta a `visualViewport`.
+- **Arrastre** (`startDrag`): eventos de puntero, solo desde el asa (`touch-action: none`), para no quitar el scroll. Empieza a los 6 px, un `requestAnimationFrame` como mucho, la página avanza cerca de los bordes y el imán se detiene. Anulan: Escape, `pointercancel`, perder la ventana y soltar fuera. Desde otra pestaña lleva al Calendario.
+- **Dónde cae**: mitad de arriba de una hora, en punto; la de abajo, y media. Sobre un día de la rejilla, abre *Programar a las…* con esa fecha; detenerse en él lo muestra. Sin arrastrar: el botón *Programar a las…* o tocar el asa.
+- **Programar copia, no mueve**: la nota no cambia. Crea un hábito `once` con hora, y su nombre es la primera línea (60 caracteres) o el texto seleccionado. **Es lo único de una nota que sale de ella**: Dipas consulta los hábitos, y el formulario lo dice. Días pasados, no (`closedError`).
+- **Repetir**: mismo texto, día y hora no duplica. Lo demás crea otro bloque, y *Deshacer* (10 s) los quita del último al primero.
+- **Desintegración** (`shatter(rows, remove)`): primero borra (`flushSync`) y después anima, en una capa aparte y solo las filas que de verdad se fueron. Topes: 24 fragmentos por fila, 6 filas, 2 capas, 640 ms. Nada con movimiento reducido, pestaña oculta o fila fuera de la vista.
+- **Salir durante «Eliminado»**: `HoldToDeleteButton` completa el borrado al desmontarse, una sola vez.

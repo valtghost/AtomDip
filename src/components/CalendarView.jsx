@@ -1,16 +1,19 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { ChevronLeft, ChevronRight, ListFilter } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { ChevronLeft, ChevronRight, ListFilter, NotebookPen } from 'lucide-react'
 import HabitList from './HabitList.jsx'
 import DayTimeline from './DayTimeline.jsx'
+import { DayNotes, DayPlan } from './notes/DayPlan.jsx'
 import Menu, { MenuChoice } from './Menu.jsx'
 import QuitList from './QuitList.jsx'
 import { FinanceDayList, FinanceLines, FinanceMarks } from './CalendarFinance.jsx'
-import { addDays, dayLetter, fmtLong, fmtMonth, fmtShort, isSameDay, monthGrid, toKey, weekDays } from '../lib/dates.js'
+import { addDays, dayLetter, fmtLong, fmtMonth, fmtShort, fromKey, isSameDay, monthGrid, toKey, weekDays } from '../lib/dates.js'
 import { colorOf, colorText, NO_HABITS } from '../lib/habits.js'
 import { isFolder } from '../lib/folders.js'
 import { scheduledOn } from '../lib/timeline.js'
 import { quitsOn } from '../lib/quit.js'
 import { CALENDAR_FILTERS, compactOrder, financeByDay, normalizeFilter, showsFinance, showsHabits } from '../lib/calendarFinance.js'
+import { notesOn } from '../lib/notes.js'
+import { useDragDay } from '../lib/drag.js'
 import { timeOf } from '../lib/times.js'
 import { useToday } from '../lib/useToday.js'
 import { useFmtTime } from '../lib/useTime.js'
@@ -26,8 +29,9 @@ const SEG_CLS = 'flex rounded-lg border border-slate-200 p-0.5 text-sm dark:bord
 const segBtn = (on) => `relative rounded-md px-2 py-1 sm:px-3 ${on ? 'font-medium text-accent' : 'muted'}`
 
 // `finance` es el estado de Finanzas (solo lectura); `onOpenFinance(item)` lleva a la pestaña Finanzas.
+// `notes`: useNotes · `plan`: programar una nota (usePlan) · `onOpenNote(clave)`: la abre en el bloc flotante.
 // `archive`: cómo eran los hábitos antes (los días pasados se ven como fueron). Solo se marca hoy.
-export default function CalendarView({ purgedTo = '', yearArchive, habits, archive, slips, quitRows, onSlip, isDone, onToggle, timers, finance, debts, onOpenFinance }) {
+export default function CalendarView({ purgedTo = '', yearArchive, habits, archive, slips, quitRows, onSlip, isDone, onToggle, timers, finance, debts, onOpenFinance, notes, plan, onOpenNote }) {
   const [mode, setMode] = useState('month')
   const [cursor, setCursor] = useState(() => new Date())
   const [selected, setSelected] = useState(() => new Date())
@@ -42,6 +46,8 @@ export default function CalendarView({ purgedTo = '', yearArchive, habits, archi
     lastToday.current = todayKey
     if (before !== todayKey) setSelected((d) => (toKey(d) === before ? today : d))
   }, [today, todayKey])
+  useDragDay(useCallback((k) => setSelected(fromKey(k)), [])) // arrastrando una nota, detenerse en un día lo abre
+  const noted = useMemo(() => new Set(notes.notes.notes.map((n) => n.day)), [notes.notes])
   const withHabits = showsHabits(filter)
   const withFinance = showsFinance(filter)
 
@@ -139,14 +145,16 @@ export default function CalendarView({ purgedTo = '', yearArchive, habits, archi
               <button
                 key={d.toISOString()}
                 data-magnet
+                data-cell={toKey(d)}
                 data-today={isToday || undefined}
                 aria-current={isToday ? 'date' : undefined}
                 onClick={() => setSelected(d)}
-                className={`flex flex-col items-center gap-1.5 rounded-xl border px-1 pb-2 pt-1.5 text-sm ${mode === 'week' ? 'min-h-[7.5rem] sm:min-h-[9rem] lg:min-h-[12rem]' : 'min-h-[3.75rem] sm:min-h-[5.5rem] lg:min-h-[7.5rem]'} ${
+                className={`relative flex flex-col items-center gap-1.5 rounded-xl border px-1 pb-2 pt-1.5 text-sm ${mode === 'week' ? 'min-h-[7.5rem] sm:min-h-[9rem] lg:min-h-[12rem]' : 'min-h-[3.75rem] sm:min-h-[5.5rem] lg:min-h-[7.5rem]'} ${
                   isSel ? 'border-accent/70 bg-accent/5' : 'border-transparent hover:bg-slate-100 dark:hover:bg-ink-800'
                 } ${outside ? 'opacity-35' : ''}`}
               >
                 <span className={`flex h-6 w-6 items-center justify-center rounded-full text-xs tabular-nums ${isToday ? 'bg-accent font-semibold text-on-accent' : ''}`}>{d.getDate()}</span>
+                {noted.has(toKey(d)) && <><NotebookPen size={10} aria-hidden="true" className="absolute right-1 top-1 text-accent" /><span className="sr-only">{tr('Con notas')}</span></>}
 
                 {mode === 'month' ? (
                   <>
@@ -192,6 +200,8 @@ export default function CalendarView({ purgedTo = '', yearArchive, habits, archi
             <QuitList quits={selQuits} rows={quitRows} dayKey={selKey} today={todayKey} date={selected} onSlip={onSlip} />
           </>
         )}
+        <DayNotes key={selKey} list={notesOn(notes.notes, selKey)} day={selKey} past={selKey < todayKey} plan={plan} onOpen={onOpenNote} onDelete={notes.deleteNote} />
+        <DayPlan habits={selList} date={selected} day={selKey} past={selKey < todayKey} isDone={isDone} hidden={!withHabits} />
         {withFinance && (
           <>
             <h3 className={`text-xs font-medium muted ${withHabits ? 'pt-3' : ''}`}>{tr('Finanzas')}</h3>

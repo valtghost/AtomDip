@@ -36,9 +36,12 @@ import { profileAccess } from './lib/cloud/auth.js'
 import ProfileFrame from './components/ProfileFrame.jsx'
 import NewFolderButton from './components/NewFolderButton.jsx'
 import QuickLinks, { NotesButton } from './components/QuickLinks.jsx'
+import PlanToast from './components/notes/PlanToast.jsx'
+import { openPad, usePadOpen } from './lib/notepad.js'
+import { usePlan } from './lib/usePlan.js'
 import { TimerAlerts } from './components/HabitTimer.jsx'
 import { FocusModal } from './components/FocusSound.jsx'
-import { Bedside, CalendarView, DipasPanel, FinanceView, FolderModal, FoodView, GoalsView, HabitManager, HabitModal, NotesView, ProfileGate, ProfileView, SettingsModal, SleepView, StatsView, useReady, whenReady } from './components/later.jsx'
+import { Bedside, CalendarView, DipasPanel, FinanceView, FolderModal, FoodView, GoalsView, HabitManager, HabitModal, NotePad, NotesView, ScheduleModal, ProfileGate, ProfileView, SettingsModal, SleepView, StatsView, useReady, whenReady } from './components/later.jsx'
 import AlarmRing from './components/sleep/AlarmRing.jsx'
 import NightModal from './components/sleep/NightModal.jsx'
 import { lightText } from './components/sleep/SleepToday.jsx'
@@ -174,6 +177,10 @@ export default function App() {
   const [selecting, setSelecting] = useState(false) // selección múltiple de Hábitos abierta
   const openGoals = () => { setSection('goals'); setTab('habits') }
   const openNotes = () => { setSection('notes'); setTab('habits') }
+  const padOpen = usePadOpen()
+  const showPad = (view) => whenReady('notePad', () => openPad(view)) // bloc flotante: sigue abierto al cambiar de pestaña
+  const planner = usePlan({ habits, saveHabits, saveError, deleteHabits })
+  const plan = { ...planner, ask: (req) => whenReady('schedule', () => planner.ask(req)), toCalendar: () => setTab('calendar') }
   const openFood = () => { setSection('food'); setTab('habits') }
   const [sleepTab, setSleepTab] = useState('sleep') // Mi sueño | Alarmas
   const openSleep = () => { setSection('sleep'); setSleepTab('sleep'); setTab('habits') }
@@ -361,7 +368,7 @@ export default function App() {
             {id === 'today' && <TodayView habits={habits} slips={slips} quitRows={stats.metrics.quits} onSlip={slip} isDone={isDone} onToggle={toggle} timers={timers} onNewFolder={newFolder}
               goalAlert={goalAlerts(stats.current())[0]} onOpenGoals={openGoals} finance={fin.finance} onOpenFinance={() => setTab('finance')} notes={notes} onOpenNotes={openNotes} food={food.food} onOpenFood={openFood} sleep={sleepApi} resetDay={resetDay} onOpenSleep={openSleep} onNight={(wake) => (wake ? wokeUp() : setNight({ wake }))}
               signals={{ metrics: stats.metrics, period: stats.money.period, finance: fin.finance, investments: invest.investments, debts: debts.debts, goals: stats.goals, food: food.food, day: resetDay }} />}
-            {id === 'calendar' && <CalendarView purgedTo={purged?.to} yearArchive={yearArchive} habits={habits} archive={archive} slips={slips} quitRows={stats.metrics.quits} onSlip={slip} isDone={isDone} onToggle={toggle} timers={timers} finance={fin.finance} debts={debts.debts} onOpenFinance={openInFinance} />}
+            {id === 'calendar' && <CalendarView purgedTo={purged?.to} yearArchive={yearArchive} habits={habits} archive={archive} slips={slips} quitRows={stats.metrics.quits} onSlip={slip} isDone={isDone} onToggle={toggle} timers={timers} finance={fin.finance} debts={debts.debts} onOpenFinance={openInFinance} notes={notes} plan={plan} onOpenNote={showPad} />}
             {id === 'finance' && <FinanceView fin={fin} invest={invest} debts={debts} goalsApi={goals} goals={stats.goals} profile={profile.view} onAsk={askDipas} yearArchive={yearArchive} focus={financeFocus} onFocused={clearFinanceFocus} />}
             {id === 'stats' && <StatsView stats={stats} sleep={sleepApi} resetDay={resetDay} onAsk={askDipas} onGoals={openGoals} request={yearRequest} onRequestShown={yearShown}
               year={{ actions: cloud.year, api: yearApi, purged: { habits: purged, finance: fin.finance.purged }, years, signedIn: !!cloud.user, hasBackups: cloud.backups.length > 0, onOpenSettings: openSettings }} />}
@@ -396,8 +403,12 @@ export default function App() {
 
       {/* Dipas: esfera flotante (abajo a la derecha) y panel de chat */}
       <DipasLauncher ref={launcherRef} onOpen={() => askDipas('')} hidden={dipasOpen || selecting} state={orb} />
-      <NotesButton onOpen={openNotes} hidden={dipasOpen || selecting || quick.current === 'notes'} />
+      <NotesButton onOpen={() => showPad()} hidden={dipasOpen || selecting || padOpen} />
+      {padOpen && !selecting && <NotePad api={notes} plan={plan} onAll={openNotes} folded={dipasOpen && window.innerWidth < 1024} />}
       {dipasOpen && <DipasPanel dipas={dipas} synced={!!cloud.user} draft={draft} light={lightText(sleep, toKey(new Date()), resetDay)} onClose={closeDipas} />}
+
+      <PlanToast toast={planner.toast} onUndo={planner.undo} onClose={planner.dismiss} />
+      {planner.asking && <ScheduleModal req={planner.asking} onSchedule={planner.schedule} onClose={planner.closeAsk} />}
 
       <TimerAlerts timers={timers} isDone={isDone} onToggle={toggle} />
 
