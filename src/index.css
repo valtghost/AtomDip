@@ -780,6 +780,15 @@
 .xsearch-toggle { position: absolute; top: 0; right: 0; bottom: 0; width: 2.25rem; }
 .xsearch[data-open="true"] .xsearch-toggle { visibility: hidden; }
 
+/* --- Sonidos de Enfoque: tres barras mientras suena (FocusSound.jsx) --- */
+.eq { display: inline-flex; flex-shrink: 0; align-items: flex-end; gap: 2px; width: 14px; height: 14px; color: rgb(var(--accent)); }
+.eq-bar { flex: 1; height: 100%; border-radius: 1px; background: currentColor; transform: scaleY(.5); transform-origin: bottom; }
+.eq-bar:nth-child(2) { transform: scaleY(.85); }
+@keyframes eqSway { 0%, 100% { transform: scaleY(.35); } 50% { transform: scaleY(.95); } }
+.eq[data-live] .eq-bar { animation: eqSway 2.4s ease-in-out infinite; }
+.eq[data-live] .eq-bar:nth-child(2) { animation-duration: 3.1s; }
+.eq[data-live] .eq-bar:nth-child(3) { animation-duration: 1.9s; }
+
 /* --- movimiento reducido: casi instantáneo, sin lupa, sin imán ni estiramiento --- */
 @media (prefers-reduced-motion: reduce) {
   :root {
@@ -802,5 +811,6 @@
   .fade-up, .finance-focus > :first-child::after, .tier[data-live] .fx, .rank[data-live] .rank-wings { animation: none !important; }
   .pyr[data-live] .pyr-glow { animation: none; }
   .orb[data-live] > * { animation: none !important; }
+  .eq[data-live] .eq-bar { animation: none !important; }
   .transition-transform, .pyr-lift { transition: none; }
 }

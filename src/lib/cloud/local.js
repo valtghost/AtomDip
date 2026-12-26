@@ -8,6 +8,7 @@ import { STATS_KEY } from '../useStats.js'
 import { validateStats } from '../stats.js'
 import { LOOK_KEY, readLook, validateLook } from '../look.js'
 import { DAILY_KEY, resetDaily } from '../wisdom.js'
+import { FOCUS_KEY } from '../../audio/focusSounds.js'
 import { buildDoc, isEmptyDoc, rebaseLook, rebaseMeta, SCHEMA, summarize } from './document.js'
 import { SUSPECT_KEY } from './suspect.js'
 import { isValidCurrency } from '../fx.js'
@@ -102,11 +103,11 @@ export function createLocal(store = globalThis.localStorage, announce = () => gl
     forgetLegacy: () => forgetLegacy(store),
     removeBackup: (id) => setBackups(backups().filter((b) => b.id !== id)),
 
-    // Lo que queda de una cuenta en este navegador, además de los datos: copias, ficha, precios consultados (dicen qué activos tenía), modo y frases vistas, y datos
+    // Lo que queda de una cuenta en este navegador, además de los datos: copias, ficha, precios consultados (dicen qué activos tenía), modo y frases vistas, sonido de enfoque y datos
     // dañados apartados.
     forget(owner) {
       setBackups(backups().filter((b) => b.owner !== owner))
-      for (const k of [META_KEY, SUSPECT_KEY, PRICES_KEY, DAILY_KEY]) store.removeItem(k)
+      for (const k of [META_KEY, SUSPECT_KEY, PRICES_KEY, DAILY_KEY, FOCUS_KEY]) store.removeItem(k)
       forgetLegacy(store)
       dropDamaged(store)
     },

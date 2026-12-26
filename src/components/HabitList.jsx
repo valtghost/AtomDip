@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Check, ChevronDown, Clock, Folder, Lock, Pencil } from 'lucide-react'
 import HoldToDeleteButton from './HoldToDeleteButton.jsx'
-import HabitTimer from './HabitTimer.jsx'
+import HabitTimer, { TimerSound } from './HabitTimer.jsx'
 import { colorOf, freqLabel } from '../lib/habits.js'
 import { dayState, isToday, toKey } from '../lib/dates.js'
 import { isFolder } from '../lib/folders.js'
@@ -107,6 +107,7 @@ function DayRow({ h, date, done, day, timers }) {
       </button>
       {timed && <HabitTimer habit={h} date={date} timers={timers} />}
     </div>
+    {timed && <TimerSound habit={h} date={date} timers={timers} />}
     {day.hintFor(h.id)}
     </div>
   )

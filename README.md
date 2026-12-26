@@ -47,6 +47,18 @@ En *Nuevo hábito* / *Editar hábito*, el interruptor **Tiempo** (apagado por de
 - **Al terminar** suena una alarma (sintetizada con Web Audio, sin archivos) de unos 12 s y sale un aviso en cualquier sección, con *Detener* y *Marcar como hecho* (este último solo si sigue siendo el día en que empezó: pasada la medianoche ya no se puede marcar). Terminar **no** marca el hábito por sí solo. Con varias pestañas abiertas suena en una.
 - **Límites**: no hay notificaciones. Con la app cerrada no suena: al volver a abrirla ese mismo día verás que terminó y a qué hora, en silencio (igual si el equipo estuvo suspendido). En el móvil, con la pantalla bloqueada o la app en segundo plano, el sistema puede pausarla y no sonar. Si recargas, el navegador exige tocar la página una vez para permitir el sonido; si no pudo sonar, el aviso lo dice.
 
+## Sonidos de Enfoque
+
+Ruido **marrón**, **rosa** y **blanco**, **lluvia suave** y dos **binaurales** (40 y 6 Hz de diferencia entre los oídos; requieren audífonos). Se calculan en el dispositivo con Web Audio: no hay archivos de sonido y funcionan sin conexión.
+
+- **Dónde**: una línea en *Hoy* y otra bajo cada hábito con la cuenta en marcha o en pausa. El nombre abre el panel: pistas, volumen, silencio rápido y *Pausar al terminar el bloque*. Sigue sonando al cambiar de sección.
+- **Nunca suena solo**: hay que pulsar reproducir, también después de recargar. Elegir una pista no la inicia; si ya sonaba, cambia con un fundido de 300 ms.
+- **Pausar al terminar el bloque** (activado): calla cuando llega a cero la última cuenta en marcha. Pausar, reiniciar o cancelar una cuenta no lo toca, y sin temporizador suena hasta que lo pares. Durante la alarma, si sigue sonando, baja a la cuarta parte.
+- **Nivel**: empieza a la mitad. Al máximo, los ruidos miden -21 LUFS y los binaurales -24, con picos de -7 dBFS como mucho: suenan parecido y no recortan.
+- **Segundo plano**: en el ordenador sigue con la pestaña oculta. En el móvil depende del sistema: en iPhone, el modo silencio lo calla y suele pararse al bloquear la pantalla o cambiar de app. Al volver intenta seguir; si el navegador pide un toque, la línea lo dice.
+- **Qué esperar**: sirve para tapar ruido. En los binaurales, los estudios dan un efecto moderado y muy variable, y a 40 Hz se contradicen. No hay frecuencias «sanadoras», y `tests/focus-sound.test.js` impide que entren.
+- **Privado**: la pista y el volumen se guardan solo en este navegador (`atomdip:focus-sound`). No van en la cuenta, los respaldos, el perfil público, Socios ni Dipas.
+
 ## Finanzas
 
 Pestaña *Finanzas*, junto a *Hoy* y *Calendario*.
@@ -564,8 +576,9 @@ Solo se animan `opacity`, `transform` y `translate`, que el navegador compone si
 | **Foco en la lista** | Al pasar el cursor o enfocar con teclado un hábito de la lista, los demás se atenúan. Solo con 2+ hábitos y en dispositivos con hover. | `--focus-opacity` |
 | **Fuego de racha** | Cada tipo de racha se mueve a su manera, algo más rápido en cada tramo. Desde Élite, un halo tenue y quieto (sin neón, no). | `--beat` |
 | **Alas del escudo** | Respiran en la cabecera del perfil, desde Pluma. | `wingBeat` |
+| **Barras de sonido** | Tres barras mientras suena un sonido de enfoque. Son un adorno: no miden el audio. | `eqSway` |
 
-Las dos últimas no acaban nunca, así que tienen presupuesto (`src/lib/stage.js`): solo se mueve lo que está a la vista, sin una ventana encima y con la pestaña visible; seis elementos a la vez y tres capas cada uno como mucho. Cada capa es un `<svg>` entero que solo cambia `transform` y `opacity`; no hay `will-change` porque el navegador crea y suelta la capa con la animación.
+Las tres últimas no acaban nunca, así que tienen presupuesto (`src/lib/stage.js`): solo se mueve lo que está a la vista, sin una ventana encima y con la pestaña visible; seis elementos a la vez y tres capas cada uno como mucho. Cada capa es un `<svg>` entero que solo cambia `transform` y `opacity`; no hay `will-change` porque el navegador crea y suelta la capa con la animación.
 
 | Animación | Qué hace | Variables |
 | --- | --- | --- |
@@ -711,6 +724,7 @@ AtomDip/
 │   ├── App.jsx                    # Layout, pestañas, tema, exportar/importar
 │   ├── main.jsx                   # Punto de entrada; registra el service worker en producción
 │   ├── index.css                  # Paleta (:root claro, .dark oscuro, [data-theme]), estilos base y animaciones
+│   ├── audio/                     # context.js: el único AudioContext; focusSoundEngine.js y focusSounds.js: Sonidos de Enfoque
 │   ├── lang/                      # Diccionarios: en.json (la clave es el texto en español)
 │   ├── components/
 │   │   ├── LanguageSettings.jsx, trx.js  # Ajustes › Idioma; textos traducidos con elementos dentro
@@ -788,6 +802,7 @@ AtomDip/
 │       ├── folders.js             # Carpetas: subtareas, marcado por fecha
 │       ├── times.js               # Hora opcional: validación, orden del día, formato y línea de tiempo (useTime.js: preferencia y reloj por minuto)
 │       ├── timers.js              # Temporizadores: cálculo por hora de fin (useTimers.js: estado y pestañas; alarm.js: sonido)
+│       ├── useFocusSound.js       # Sonidos de Enfoque: un motor para toda la app, preferencia y temporizadores
 │       ├── useFinance.js          # Estado y persistencia de Finanzas
 │       ├── finance.js             # Cálculos puros: dinero, periodos, presupuesto, filtros, validación
 │       ├── budgetSplit.js         # Porcentajes del método (50/30/20 por defecto): validación, reparto en centavos, edición

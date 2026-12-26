@@ -1,17 +1,30 @@
 import { useEffect, useState } from 'react'
 import { BellRing, Check, Clock, Pause, Play, RotateCcw, X } from 'lucide-react'
+import { FocusBar } from './FocusSound.jsx'
 import { fromKey, toKey } from '../lib/dates.js'
 import { useToday } from '../lib/useToday.js'
 import { useFmtTime } from '../lib/useTime.js'
 import { fmtClock, fmtDuration, leftMs } from '../lib/timers.js'
 import { tr } from '../lib/i18n.js'
 
+// La cuenta de este hábito que toca enseñar en esa fecha, o null.
+function runOn(habit, date, timers) {
+  const day = toKey(date)
+  const saved = timers.runs[habit.id]
+  return saved?.duration === habit.timer && (saved.day === day || (saved.status === 'done' && toKey(new Date(saved.endedAt)) === day)) ? saved : null
+}
+
+// Bajo la fila, mientras la cuenta corre o está en pausa: los sonidos de enfoque a mano.
+export function TimerSound({ habit, date, timers }) {
+  const run = runOn(habit, date, timers)
+  return run && run.status !== 'done' ? <FocusBar compact className="-mt-2 pb-1 pl-2" /> : null
+}
+
 // Contador junto al hábito (iniciar / pausar / reiniciar). Solo se puede iniciar en el día de hoy; en
 // otras fechas del Calendario se ve la duración. Lo que falta sale siempre de la hora de fin.
 export default function HabitTimer({ habit, date, timers }) {
   const day = toKey(date)
-  const saved = timers.runs[habit.id]
-  const run = saved?.duration === habit.timer && (saved.day === day || (saved.status === 'done' && toKey(new Date(saved.endedAt)) === day)) ? saved : null
+  const run = runOn(habit, date, timers)
   const running = run?.status === 'running'
   const [, tick] = useState(0)
   useEffect(() => {

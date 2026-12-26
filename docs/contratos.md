@@ -464,3 +464,13 @@ insignias anteriores, que ya no dan XP.
 - **Estados** (`orbState`): `thinking` si trabaja, `alert` si hay una propuesta pendiente, `rest` si no. Trabajar gana.
 - **Accesible**: el dibujo es `aria-hidden`; el botón lleva el estado en su nombre y un `role="status"` lo anuncia (con el panel abierto, lo hace el panel). El signo del centro cambia, así que no depende del color ni del movimiento.
 - **Movimiento**: tres capas HTML con `transform`/`opacity`, solo dentro de `[data-live]` (`stage.js`, sin gastar presupuesto). Se para fuera de vista, con la pestaña oculta, con un modal encima o con movimiento reducido.
+
+## 22. Audio compartido y Sonidos de Enfoque (`src/audio/`, `useFocusSound.js`, `components/FocusSound.jsx`)
+
+- **Un solo `AudioContext`** (`audio/context.js`): `openAudio('quien')` dentro de un gesto, `leaveAudio('quien')` al terminar. Sin usuarios se suspende; `closeAudio()` lo cierra solo si nadie lo usa. Todo sonido nuevo pasa por aquí. Usuarios de hoy: `alarm`, `ring`, `focus`. (Dipas decodifica notas de voz con uno propio y breve.)
+- **Motor** (`focusSoundEngine.js`): `play(id)` solo desde un gesto, `pause`, `setVolume(0-100)`, `mute`, `duck`, `dispose`. Estados: `idle`, `playing`, `interrupted`, `unsupported`. Es JavaScript: con el Node mínimo (20.19), `node --test` no lee TypeScript.
+- **Ruido**: bucles de 12 s calculados al empezar, cosidos con `seamless` y con RMS fijo. Rosa: filtro refinado de Paul Kellet (firstpr.com.au/dsp/pink-noise). `LEVEL` sale de medir cada pista (BS.1770); si cambia una receta, hay que volver a medirla.
+- **Volumen**: cada cambio pasa por `fader`, que parte del valor de ese momento. Nunca se escribe `gain.value` mientras suena.
+- **Temporizador**: `blockEnded(antes, después)` compara las cuentas guardadas; no toca `timers.js` ni qué pestaña hace sonar la alarma.
+- **Solo local**: `atomdip:focus-sound` `{ track, volume, endPause }`. No sube `SCHEMA`, ni entra en respaldos, perfil público o Dipas. *Empezar de 0* lo conserva; quitar los datos de una cuenta al salir lo borra.
+- **Textos**: ni frecuencias Solfeggio ni promesas de salud. Los binaurales llevan siempre su nota.

@@ -3,6 +3,7 @@ import { ChevronDown, Plus } from 'lucide-react'
 import Fill from './Fill.jsx'
 import HabitList from './HabitList.jsx'
 import DailyCard, { DailySwitch } from './DailyCard.jsx'
+import { FocusBar } from './FocusSound.jsx'
 import QuitList from './QuitList.jsx'
 import { FoodToday } from './food/FoodView.jsx'
 import { NewFolderButton } from './FolderModal.jsx'
@@ -101,6 +102,7 @@ export default function TodayView({ habits, slips, quitRows, onSlip, isDone, onT
       )}
 
       <div className="space-y-6 lg:col-start-1 lg:row-start-2">
+        <FocusBar className="card" />
         {(list.length > 0 || !quits.length) && <HabitList habits={list} date={today} isDone={isDone} onToggle={onToggle} timers={timers} empty={habits.length ? tr('Hoy no hay nada programado. Descansar también es parte de la constancia.') : tr(NO_HABITS)} />}
         <QuitList quits={quits} rows={quitRows} dayKey={key} today={key} date={today} onSlip={onSlip} />
         <FoodToday food={food} today={key} onOpen={onOpenFood} />

@@ -35,6 +35,7 @@ import ProfileFrame from './components/ProfileFrame.jsx'
 import HabitModal from './components/HabitModal.jsx'
 import FolderModal, { NewFolderButton } from './components/FolderModal.jsx'
 import { TimerAlerts } from './components/HabitTimer.jsx'
+import { FocusModal } from './components/FocusSound.jsx'
 import StatsView from './components/StatsView.jsx'
 import FinanceView from './components/FinanceView.jsx'
 import GoalsView from './components/GoalsView.jsx'
@@ -51,6 +52,7 @@ import { paintLook } from './lib/look.js'
 import { useLook } from './lib/useLook.js'
 import { useLang } from './lib/useLang.js'
 import { useTimers } from './lib/useTimers.js'
+import { useFocusTimers } from './lib/useFocusSound.js'
 import { useCloud } from './lib/cloud/useCloud.js'
 import { useSocial } from './lib/social/useSocial.js'
 import SettingsModal from './components/cloud/SettingsModal.jsx'
@@ -98,6 +100,7 @@ export default function App() {
   lockedYear.current = (date) => yearArchive.hidden('finance', date)
   const profile = useProfile({ habits, completions, archive, slips, purged, stats, finance: fin.finance, investments: invest.investments, food: food.food })
   const timers = useTimers(habits, profile.recordTimers)
+  useFocusTimers(timers.runs)
   // Editar la duración, apagar «Tiempo» o eliminar descarta la cuenta que hubiera en curso.
   const saveHabits = (list) => {
     const changed = list.filter((h) => h.id && h.timer !== undefined && h.timer !== (habits.find((x) => x.id === h.id)?.timer || 0))
@@ -340,6 +343,8 @@ export default function App() {
       {dipasOpen && <DipasPanel dipas={dipas} synced={!!cloud.user} draft={draft} onClose={closeDipas} />}
 
       <TimerAlerts timers={timers} isDone={isDone} onToggle={toggle} />
+
+      <FocusModal />
 
       {modal?.folder && <FolderModal folder={modal.habit} onSave={saveHabit} onClose={closeModal} />}
       {modal && !modal.folder && <HabitModal habit={modal.habit} check={saveError} onSave={saveHabit} onClose={closeModal} />}

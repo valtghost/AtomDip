@@ -65,9 +65,9 @@ test('animaciones sin fin: solo dentro de [data-live], con fotogramas que existe
       if (/infinite/.test(v)) assert.match(sel, /\[data-live\]/, sel)
     }
   }
-  // Lo que se anima en un emblema: fx-out, fx-core y fx-spark; en un escudo, solo las alas; en la pirámide, solo su halo; en la esfera de Dipas, halo y dos órbitas. Nada dentro de un SVG.
-  const live = new Set(rules.filter(([s]) => /\[data-live\]/.test(s) && !/\.fx,|> \*$/.test(s)).map(([s]) => s.split(' ').at(-1)))
-  assert.deepEqual([...live].sort(), ['.fx-core', '.fx-out', '.fx-spark', '.orb-halo', '.orb-orbit', '.orb-ring', '.pyr-glow', '.rank-wings'])
+  // Lo que se anima en un emblema: fx-out, fx-core y fx-spark; en un escudo, solo las alas; en la pirámide, solo su halo; en la esfera de Dipas, halo y dos órbitas; en Sonidos de Enfoque, tres barras. Nada dentro de un SVG.
+  const live = new Set(rules.filter(([s]) => /\[data-live\]/.test(s) && !/\.fx,|> \*$|:nth-child/.test(s)).map(([s]) => s.split(' ').at(-1)))
+  assert.deepEqual([...live].sort(), ['.eq-bar', '.fx-core', '.fx-out', '.fx-spark', '.orb-halo', '.orb-orbit', '.orb-ring', '.pyr-glow', '.rank-wings'])
   for (const [, t] of files) assert.doesNotMatch(t, /<(?:animate|animateTransform|animateMotion)\b/)
   assert.doesNotMatch(css, /filter:\s*drop-shadow/)
 })
