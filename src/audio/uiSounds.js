@@ -2,7 +2,7 @@
 //
 // Un gesto, un sonido: el toque pide el suyo y espera a que acaben los manejadores del clic. Si ese mismo clic guarda algo o
 // completa el día, suena solo lo más importante (RANK). Cambiar de pestaña o de apartado no suena: ni un sonido propio ni el del toque.
-import { audioReady, leaveAudio, openAudio, wakeAudio } from './context.js'
+import { audioContext, audioReady, leaveAudio, openAudio, wakeAudio } from './context.js'
 
 export const UI_SOUND_KEY = 'atomdip:ui-sound' // { on, volume: 0-100 }
 export function cleanUiSound(x) {
@@ -14,6 +14,9 @@ export const COOLDOWN = 70 // ms entre dos sonidos
 export const SUBMIT_WAIT = 180 // ms: lo que se espera al guardar un formulario, por si se confirma
 const LATE = { tick: 90, tap: 200, check: 200, confirm: 1000, alert: 1000 } // más tarde que esto, mejor callar
 const IDLE = 20000 // ms sin sonar para soltar el audio
+
+// Después de pintar la respuesta al clic en curso.
+const afterPaint = (fn) => (globalThis.requestAnimationFrame ? requestAnimationFrame(() => setTimeout(fn, 0)) : setTimeout(fn, 0))
 
 const peak = (volume) => 0.5 * (volume / 100) ** 2 // al 40 % por defecto, unos -26 dBFS de pico como mucho
 
@@ -98,11 +101,10 @@ export function createUiSounds({ prefs, now = () => performance.now(), hidden = 
   const keep = () => { clearTimeout(rest); rest = setTimeout(() => leaveAudio('ui'), IDLE) }
   const quiet = () => { const { on, volume } = prefs(); return !on || !volume || hidden() }
 
-  async function flush() {
+  async function flush(t = now()) {
     const kind = want
     want = null
     if (!kind || quiet()) return
-    const t = now()
     if (t - last < COOLDOWN && RANK[kind] <= lastRank) return
     last = t
     lastRank = RANK[kind]
@@ -119,23 +121,32 @@ export function createUiSounds({ prefs, now = () => performance.now(), hidden = 
     if (quiet() || now() - gesture > within || (want && RANK[want] >= RANK[kind])) return false
     want = kind
     clearTimeout(timer)
-    timer = setTimeout(flush, wait)
+    timer = setTimeout(() => flush(), wait)
     return true
   }
 
   return {
     ask,
     touch() { gesture = now() },
-    // Al bajar el ratón, antes del clic: reanudar el audio tarda, y así el sonido llega a tiempo.
+    // Al bajar el ratón, antes del clic: reanudar el audio tarda, y así el sonido llega a tiempo. Crearlo, no: ver press.
     warm() {
-      if (quiet()) return
+      if (quiet() || !audioContext()) return
       openAudio('ui')
       keep()
     },
     // Un clic del usuario. El audio se abre aquí, dentro del gesto.
-    press(kind, wait = 0) {
+    // late (ratón): crear el audio por primera vez detiene la página de 60 ms a más de 1 s, según el equipo. Se deja para después de pintar lo que
+    // abre el clic; si aun así llega tarde (LATE), ese primer clic no suena. En táctil no: iOS solo lo desbloquea dentro del gesto.
+    press(kind, wait = 0, late = false) {
       gesture = now()
       if (!kind || quiet()) return false
+      if (late && !audioContext()) {
+        const t = gesture + wait
+        if (!want || RANK[kind] > RANK[want]) want = kind
+        clearTimeout(timer)
+        timer = setTimeout(() => afterPaint(() => flush(t)), wait)
+        return true
+      }
       openAudio('ui')
       keep()
       return ask(kind, { wait })

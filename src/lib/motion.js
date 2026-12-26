@@ -128,6 +128,9 @@ export function useMagnification(ref) {
 // data-magnet="group": se mueve el grupo entero (p. ej. un control segmentado con su pastilla) y,
 // más, los elementos [data-magnet-inner]. Sin efecto en táctil ni con prefers-reduced-motion.
 // Las medidas se cachean y se invalidan con scroll, resize o cambios del DOM.
+// El destino cambia como mucho cada MAGNET_STEP ms: entre uno y otro la transición CSS sigue sola en el compositor. Cambiarlo en cada fotograma
+// reiniciaba decenas de transiciones a la vez y era lo más caro de mover el ratón por el Calendario.
+const MAGNET_STEP = 32
 let magnetPausedUntil = 0
 let magnetReleaseAll = null
 
@@ -156,6 +159,7 @@ export function useMagnet() {
     const on = new Set() // elementos desplazados ahora mismo
     let dirty = true
     let measuredAt = 0
+    let moved = -Infinity // último cambio de destino
     let frame = 0
     let scrolling = 0 // temporizador: hay un desplazamiento en curso
     let px = -1e5
@@ -205,6 +209,8 @@ export function useMagnet() {
       frame = 0
       const now = performance.now()
       if (now < magnetPausedUntil) return releaseAll(true)
+      if (now - moved < MAGNET_STEP) { frame = requestAnimationFrame(tick); return }
+      moved = now
       if (dirty || now - measuredAt > 1000) measure()
       for (const it of items) {
         const { el } = it

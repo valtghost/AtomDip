@@ -153,8 +153,11 @@ export default function CalendarView({ purgedTo = '', yearArchive, habits, archi
                   isSel ? 'border-accent/70 bg-accent/5' : 'border-transparent hover:bg-slate-100 dark:hover:bg-ink-800'
                 } ${outside ? 'opacity-35' : ''}`}
               >
+                {noted.has(toKey(d)) && <NotebookPen size={10} aria-hidden="true" className="absolute right-1 top-1 text-accent" />}
+                {/* Un solo hijo con todo: el imán mueve los hijos directos, y cada uno es una transición más por celda y fotograma. */}
+                <span className="flex w-full flex-col items-center gap-1.5">
                 <span className={`flex h-6 w-6 items-center justify-center rounded-full text-xs tabular-nums ${isToday ? 'bg-accent font-semibold text-on-accent' : ''}`}>{d.getDate()}</span>
-                {noted.has(toKey(d)) && <><NotebookPen size={10} aria-hidden="true" className="absolute right-1 top-1 text-accent" /><span className="sr-only">{tr('Con notas')}</span></>}
+                {noted.has(toKey(d)) && <span className="sr-only">{tr('Con notas')}</span>}
 
                 {mode === 'month' ? (
                   <>
@@ -182,6 +185,7 @@ export default function CalendarView({ purgedTo = '', yearArchive, habits, archi
                 )}
                 {fins.length > 0 && <span className="sr-only">{tr('Finanzas: {x}', { x: fins.map((x) => x.name).join(', ') })}</span>}
                 {archived && <span className="sr-only">{tr('Archivado')}</span>}
+                </span>
               </button>
             )
           })}

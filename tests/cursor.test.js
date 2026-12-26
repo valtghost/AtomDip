@@ -68,7 +68,7 @@ test('el nativo se oculta solo cuando el propio ya está pintado en su sitio', (
 
 test('vuelve al salir de la ventana, al arrastrar, con el dedo, al ocultar la pestaña, con un error y al desmontar', () => {
   const ways = [
-    (s) => s.doc.on.get('pointerout')({ relatedTarget: null }), (s) => s.win.on.get('blur')({}), (s) => s.doc.on.get('dragstart')({}), (s) => s.doc.on.get('visibilitychange')({}),
+    (s) => s.doc.on.get('pointerout')({ relatedTarget: null }), (s) => s.win.on.get('blur')({ target: s.win }), (s) => s.doc.on.get('dragstart')({}), (s) => s.doc.on.get('visibilitychange')({}),
     (s) => s.move(1, 1, el(), 'touch'), (s) => s.move(1, 1, el(), 'pen'), (s) => s.stop(),
     (s) => { s.lead.style = null; s.move(5, 5); s.frame() },
   ]
@@ -139,6 +139,14 @@ test('el anillo con retardo alcanza el punto y se para; el magnético mide el bo
   assert.equal(cta.measured, 1)
   assert.ok(m.root.attrs.has('data-cta'))
   assert.deepEqual([m.lead.style.transform, m.trail.style.transform], ['translate3d(117.0px, 105.0px, 0)', 'translate3d(130.2px, 111.0px, 0)'])
+})
+
+test('el foco que pasa de un campo a otro no lo apaga: quitarlo recalcula el estilo de toda la página', () => {
+  const s = stage('ring')
+  s.move(10, 20)
+  s.frame()
+  s.win.on.get('blur')({ target: el() })
+  assert.ok(s.hidden())
 })
 
 test('index.css: mismas excepciones que el código, sin filtros y sin capturar clics', () => {

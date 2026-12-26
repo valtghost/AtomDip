@@ -67,6 +67,31 @@ test('nada antes de un gesto: ni AudioContext ni sonido por lo que cambia solo',
   p.stop()
 })
 
+test('primer clic con ratón: el audio se crea después de pintar la respuesta, y con el dedo, dentro del gesto', async () => {
+  let paint = null
+  globalThis.requestAnimationFrame = (fn) => { paint = fn }
+  try {
+    for (const [ms, sounds] of [[90, 1], [900, 0]]) { // lo que tarda en crearse: si ya es tarde, ese clic calla
+      const p = player()
+      p.warm()
+      p.press('tap', 0, true)
+      await wait()
+      assert.equal(made.length, 0)
+      clock += ms
+      paint()
+      await wait()
+      assert.deepEqual([made.length, played().length], [1, sounds])
+      p.stop()
+      closeAudio()
+      made = []
+    }
+    const p = player()
+    p.press('tap')
+    assert.equal(made.length, 1)
+    p.stop()
+  } finally { delete globalThis.requestAnimationFrame }
+})
+
 test('pausa entre dos: los toques rápidos no se amontonan, y lo importante sí pasa', async () => {
   assert.ok(COOLDOWN >= 60 && COOLDOWN <= 80)
   const p = player()

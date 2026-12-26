@@ -10,7 +10,7 @@ export const askSound = player.ask
 // Un solo escuchador para toda la app: ningún botón tiene que saber que suena.
 export function useUiSounds() {
   useEffect(() => {
-    const click = (e) => { if (e.isTrusted) player.press(soundOf(e.target), e.target.closest?.('button')?.type === 'submit' ? SUBMIT_WAIT : 0) }
+    const click = (e) => { if (e.isTrusted) player.press(soundOf(e.target), e.target.closest?.('button')?.type === 'submit' ? SUBMIT_WAIT : 0, e.pointerType === 'mouse') }
     const touch = (e) => {
       if (!e.isTrusted) return
       player.touch()

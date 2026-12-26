@@ -564,7 +564,13 @@ La alarma de un hábito (`habit.<id>`) no guarda hora ni días: los lee del háb
 - **Fechas**: `fmtDate(fecha, opciones)`, nunca `toLocaleDateString`: crear el formato cada vez cuesta mucho en listas largas.
 - **Estilos**: en lo que cambia con el puntero o la pestaña, ninguna propiedad heredada en un contenedor grande (`pointer-events`, variables sin `@property`…) ni `:has()` por fila.
   Medir (`offsetWidth`, `getBoundingClientRect`) al montar cada fila obliga a recolocar la página: se mide al pulsar.
-- En listas, solo las primeras filas llevan `fade-up` (`ENTER`).
+- **Coste por elemento**: abrir un modal o cambiar de pestaña recalcula el estilo de cientos o miles de elementos, así que nada de reglas para todos (`*`, `::selection`…) que se
+  puedan poner una vez. Las variables de Tailwind van solo donde se usan (`optimizeUniversalDefaults`, experimental: al compilar sale un aviso). `body::selection` basta en Chromium.
+- **`data-cursor`** (cursor propio) en `<html>` recalcula la página entera: solo cambia al salir de la ventana, nunca con el foco de un campo (`blur` en captura llega de todos).
+- En listas, solo las primeras filas llevan `fade-up` (`ENTER`). Las filas no llevan `content-visibility: auto`: se probó y duplicaba el coste de desplazar Hábitos y Finanzas.
+- **Imán**: el destino cambia cada 32 ms (`MAGNET_STEP`) y la transición sigue en el compositor. Un `[data-magnet]` lleva **un** hijo con todo: cada hijo directo es otra transición.
+- **Audio**: crear el `AudioContext` detiene la página (de 60 ms a más de 1 s). Con ratón se crea después de pintar el primer clic, que puede quedarse sin sonido; con el dedo, en el gesto.
+- **Bloc abierto al recargar**: `main.jsx` pide su parte ya, sin esperar a montar. El service worker se instala de dos en dos archivos para no dejar en cola lo que pide la página.
 - **Pestañas**: la nueva se dibuja a trozos (`useDeferredValue` en `App`) y el panel que sale no se vuelve a dibujar (`hold` en `CrossfadePanels`).
 
 ## 28. Fechas y paneles de un campo (`datepick.js`, `usePopover.js`, `components/DatePicker.jsx`)

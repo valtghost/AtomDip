@@ -397,7 +397,10 @@
 @layer base {
   html { -webkit-tap-highlight-color: transparent; color-scheme: light; }
   html.dark { color-scheme: dark; scrollbar-color: rgb(var(--ink-600)) transparent; }
-  ::selection { background: rgb(var(--accent) / .28); }
+  /* Un ::selection para todo hace que Chromium calcule un estilo más por elemento en cada cambio (más de la mitad del coste). Allí se hereda, así que
+     basta <body>; Firefox y Safari no lo heredan y sí necesitan la regla general. */
+  body::selection { background: rgb(var(--accent) / .28); }
+  @supports (-moz-appearance: none) or (font: -apple-system-body) { ::selection { background: rgb(var(--accent) / .28); } }
   body { @apply bg-slate-50 text-slate-800 antialiased dark:bg-ink-950 dark:text-frost; font-family: Inter, ui-sans-serif, system-ui, sans-serif; }
   button:focus-visible, input:focus-visible { @apply outline-none ring-2 ring-accent/60; }
 }

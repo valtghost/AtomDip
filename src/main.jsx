@@ -1,8 +1,12 @@
 import { createRoot } from 'react-dom/client'
 import App from './App.jsx'
 import { initLang } from './lib/useLang.js'
-import { preloadParts } from './components/later.jsx'
+import { load, preloadParts } from './components/later.jsx'
+import { padStore } from './lib/notepad.js'
 import './index.css'
+
+// El bloc de notas quedó abierto: se pide ya, a la vez que arranca la app. Pedirlo al montar lo dejaba detrás de todo lo demás (hasta 2 s en un equipo ocupado).
+if (padStore.get().open) load('notePad').catch(() => {})
 
 initLang().then(() => createRoot(document.getElementById('root')).render(<App />))
 

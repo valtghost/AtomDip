@@ -89,6 +89,7 @@ Ruido **marrón**, **rosa** y **blanco**, **lluvia suave** y dos **binaurales** 
 
 - **Un gesto, un sonido**: si el toque guarda algo, suena solo eso. Cambiar de pestaña o de apartado no suena. Entre dos hay al menos 70 ms.
 - **Nunca suenan solos**: solo tras un toque o una tecla, no al abrir la app ni por lo que llega de otro dispositivo.
+- **El primer clic con ratón** tras abrir la app puede no sonar: preparar el audio detiene un momento la página, y se hace después de mostrar lo que abriste.
 - **Silencio**: callan con la pestaña oculta, con el interruptor apagado o con el volumen a cero. La web no puede saber si el equipo está en silencio: en iPhone el interruptor de silencio suele callarlos; en los demás siguen el volumen multimedia.
 - No paran los Sonidos de Enfoque ni la alarma: comparten el mismo audio.
 

@@ -50,6 +50,12 @@ test('pastilla: sale de la caja anterior, se estira en el camino y acaba en la n
   }
 })
 
+test('estilo por elemento: nada para todos que se pueda poner una vez (cada recálculo lo multiplica por miles)', () => {
+  assert.equal(tailwind.experimental.optimizeUniversalDefaults, true)
+  assert.match(css, /body::selection/)
+  assert.equal(css.match(/::selection/g).length, 2) // la general, solo dentro de @supports (Firefox y Safari)
+})
+
 test('barras: con scaleX, nunca cambiando el ancho', () => {
   assert.match(files.find(([f]) => f === 'components/Fill.jsx')[1], /scaleX\(/)
 })

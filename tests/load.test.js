@@ -57,7 +57,7 @@ test('service worker: la lista de la versión es exactamente lo que se publicó'
 
 // ---------- Comportamiento de public/sw.js con cachés simuladas ----------
 const key = (x) => new URL(x.url || x, 'https://x.test/').href
-function worker(info, { stores = new Map(), files = {}, offline = () => false } = {}) {
+function worker(info, { stores = new Map(), files = {}, offline = () => false, onFetch } = {}) {
   const on = {}
   const put = (map) => ({
     put: async (k, r) => void map.set(key(k), r), match: async (k, o) => { assert.ok(o?.ignoreVary); return map.get(key(k))?.clone() },
@@ -71,6 +71,7 @@ function worker(info, { stores = new Map(), files = {}, offline = () => false } 
   const fetch = async (req) => {
     const url = key(req)
     asked.push(url)
+    await onFetch?.(url)
     if (offline()) throw new TypeError('sin red')
     const body = Object.entries(files).find(([f]) => key(f) === url)?.[1]
     return body == null ? new Response('no', { status: 404 }) : new Response(body)
@@ -96,6 +97,15 @@ test('service worker: guarda la versión entera; con algo que falta o un index.h
     await assert.rejects(bad.run('install'))
     assert.equal(bad.stores.size, 0)
   }
+})
+
+test('service worker: al instalarse pide las partes de dos en dos, para no dejar en cola lo que la página necesita', async () => {
+  const v = { id: 'v9', entry: 'assets/i.js', assets: ['i.js', ...Array.from({ length: 9 }, (_, i) => `p${i}.js`)] }
+  let [now, most] = [0, 0]
+  const w = worker(v, { files: filesOf(v), onFetch: async (url) => { if (!url.includes('/assets/')) return; most = Math.max(most, ++now); await new Promise((r) => setTimeout(r, 1)); now-- } })
+  await w.run('install')
+  assert.equal(most, 2)
+  assert.equal(w.stores.get('atomdip-v9').size, 7 + 10)
 })
 
 test('service worker: al actualizar, la pestaña antigua sigue teniendo sus partes; se borran las versiones viejas y solo las de AtomDip', async () => {

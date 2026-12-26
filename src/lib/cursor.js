@@ -92,10 +92,12 @@ export function mountCursor({ root, lead, trail }, style, win = window) {
     root.toggleAttribute('data-down', e.type === 'pointerdown' && e.pointerType === 'mouse')
   }
   const out = (e) => { if (!e.relatedTarget) leave() }
+  // Solo la ventana: capturando, aquí llega también el blur de cada campo o botón, y quitar data-cursor recalcula el estilo de toda la página.
+  const blur = (e) => { if (e.target === win) leave() }
 
   // Ante cualquier error vuelve el cursor del sistema y este deja de escuchar.
   const safe = (fn) => (e) => { try { fn(e) } catch { stop() } }
-  const on = [[doc, 'pointermove', safe(move)], [doc, 'pointerover', safe(move)], [doc, 'pointerdown', safe(press)], [doc, 'pointerup', safe(press)], [doc, 'pointerout', out], [doc, 'pointercancel', leave], [doc, 'dragstart', leave], [doc, 'visibilitychange', leave], [win, 'blur', leave]]
+  const on = [[doc, 'pointermove', safe(move)], [doc, 'pointerover', safe(move)], [doc, 'pointerdown', safe(press)], [doc, 'pointerup', safe(press)], [doc, 'pointerout', out], [doc, 'pointercancel', leave], [doc, 'dragstart', leave], [doc, 'visibilitychange', leave], [win, 'blur', blur]]
   function stop() {
     for (const [target, type, fn] of on) target.removeEventListener(type, fn, true)
     leave()

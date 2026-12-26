@@ -20,12 +20,17 @@ async function install() {
       if (url === './' || url === './index.html') { if (!(await res.clone().text()).includes(BUILD.entry)) throw new Error('version') }
       await cache.put(url, res)
     }))
-    await Promise.all(BUILD.assets.map(async (name) => {
-      const url = `./assets/${name}`
-      const res = (await caches.match(url, { ignoreVary: true })) || (await fetch(url)) // lo que no cambió desde la versión anterior no se vuelve a descargar
-      if (!res.ok) throw new Error(url)
-      await cache.put(url, res)
-    }))
+    // De dos en dos: pidiéndolo todo a la vez, lo que la página necesitaba en ese momento (el bloc abierto, la tarjeta del día) esperaba segundos en la cola.
+    const left = [...BUILD.assets]
+    const next = async () => {
+      for (let name = left.shift(); name; name = left.shift()) {
+        const url = `./assets/${name}`
+        const res = (await caches.match(url, { ignoreVary: true })) || (await fetch(url)) // lo que no cambió desde la versión anterior no se vuelve a descargar
+        if (!res.ok) throw new Error(url)
+        await cache.put(url, res)
+      }
+    }
+    await Promise.all([next(), next()])
   } catch (e) {
     await caches.delete(CACHE)
     throw e
