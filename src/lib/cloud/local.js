@@ -3,7 +3,7 @@
 import { HABITS_KEY } from '../useStore.js'
 import { FINANCE_KEY, forgetLegacy, LEGACY_KEY, loadFinance, saveFinance } from '../financeStorage.js'
 import { validateFinance } from '../finance.js'
-import { DIPAS_KEY, emptyKeys, sanitizeDipas } from '../dipas/history.js'
+import { DEFAULT_LIMIT, DIPAS_KEY, emptyKeys, sanitizeDipas, UNDO_KEY } from '../dipas/history.js'
 import { STATS_KEY } from '../useStats.js'
 import { validateStats } from '../stats.js'
 import { LOOK_KEY, readLook, validateLook } from '../look.js'
@@ -58,7 +58,7 @@ export function createLocal(store = globalThis.localStorage, announce = () => gl
     write(doc, { wipeKeys = false, only = null } = {}) {
       let mine
       try { mine = sanitizeDipas(json(DIPAS_KEY) || {}).settings } catch { mine = sanitizeDipas({}).settings }
-      const settings = { ...mine, provider: doc.dipas.provider, models: doc.dipas.models, ...(wipeKeys ? { keys: emptyKeys(), proxyOk: false, audioOk: false, imageOk: false, foodOk: false } : {}) }
+      const settings = { ...mine, provider: doc.dipas.provider, models: doc.dipas.models, ...(wipeKeys ? { keys: emptyKeys(), proxyOk: false, audioOk: false, imageOk: false, foodOk: false, limit: DEFAULT_LIMIT } : {}) }
       const all = [['habits', HABITS_KEY, doc.habits], ['finance', FINANCE_KEY, validateFinance(doc.finance)], ['dipas', DIPAS_KEY, { settings, messages: doc.dipas.messages }]]
       // Una copia antigua sin alguna de estas secciones no borra la de aquí.
       for (const [s, key, validate] of [['stats', STATS_KEY, validateStats], ['look', LOOK_KEY, validateLook], ['goals', GOALS_KEY, validateGoals], ['notes', NOTES_KEY, validateNotes], ['years', YEARS_KEY, validateYears], ['investments', INVESTMENTS_KEY, validateInvestments], ['debts', DEBTS_KEY, validateDebts], ['profile', PROFILE_KEY, validateProfile], ['food', FOOD_KEY, validateFood], ['sleep', SLEEP_KEY, validateSleep]]) if (doc[s]) all.push([s, key, validate(doc[s])])
@@ -111,7 +111,7 @@ export function createLocal(store = globalThis.localStorage, announce = () => gl
     // dañados apartados.
     forget(owner) {
       setBackups(backups().filter((b) => b.owner !== owner))
-      for (const k of [META_KEY, SUSPECT_KEY, PRICES_KEY, DAILY_KEY, MARKS_KEY, FOCUS_KEY, RUN_KEY, PAD_KEY]) store.removeItem(k)
+      for (const k of [META_KEY, SUSPECT_KEY, PRICES_KEY, DAILY_KEY, MARKS_KEY, FOCUS_KEY, RUN_KEY, PAD_KEY, UNDO_KEY]) store.removeItem(k)
       forgetLegacy(store)
       dropDamaged(store)
     },
@@ -125,6 +125,7 @@ export function createLocal(store = globalThis.localStorage, announce = () => gl
       resetDaily(store)
       store.removeItem(MARKS_KEY)
       store.removeItem(RUN_KEY)
+      store.removeItem(UNDO_KEY)
       resetPad(store, soft(PROFILE_KEY)?.reset) // borradores: solo si también se borraron las notas
       if (store.getItem(PRICES_KEY)) savePrices({ ...loadPrices(store), quotes: {}, rates: {} }, store)
       announce()

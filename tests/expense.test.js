@@ -202,7 +202,7 @@ test('las tarjetas sobreviven a recargar y se validan', () => {
 })
 
 test('ya no hay rechazos: textos y prompt', () => {
-  assert.match(LINES.caps, /registro gastos.*elimino gastos fijos/)
+  assert.match(LINES.caps, /registro gastos.*quito suscripciones/)
   for (const re of [/propose_expense/, /propose_delete_fixed_expense/, /No existe la respuesta "no puedo eliminar gastos fijos/]) assert.match(RULES, re)
   assert.doesNotMatch(RULES, /no registres gastos/)
 })

@@ -133,7 +133,7 @@ export function expensePreview(finance, todayKey, { amount, date, description, b
     period_label: periodLabel(period), current_period: todayKey >= period.start && todayKey <= period.end,
     available_before: before.available, available_after: after.available, budget_method: splitText(after.split),
     block: b && { label: b.label, pct: b.pct, free_before: before.blocks[at].free, free_after: b.free },
-    warnings,
+    warnings, twice: !!fixed || isDuplicateExpense(finance, { amount, date, description }),
   }
 }
 

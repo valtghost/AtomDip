@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { defaultDipas, DIPAS_KEY, keyHint, MAX_MESSAGES, sanitizeDipas, validateApiKey } from './history.js'
+import { defaultDipas, DIPAS_KEY, isLimit, keyHint, MAX_MESSAGES, sanitizeDipas, UNDO_KEY, validateApiKey } from './history.js'
 import { resolveEngine } from './engine.js'
 import { AI_PROVIDERS, isProvider, mediaSupport, PROVIDERS, validateModel, webSupport } from './providers/config.js'
 import { markSuspect } from '../cloud/suspect.js'
@@ -29,7 +29,7 @@ let createTurns = null
 export const loadTurns = () => import('./turns.js').then((m) => { createTurns = m.createTurns })
 
 // Estado del chat, ajustes (proveedor, claves, modelos) y bucle de herramientas de Dipas.
-// store: { habits, archive, completions, isDone, saveHabits, deleteHabit, finance, saveExtra, saveExpense, deleteFixedExpense, saveFixedIncome, startTimer, stats: useStats(),
+// store: { habits, archive, completions, isDone, saveHabits, deleteHabit, finance, saveExtra, saveExpense, deleteFixedExpense, saveFixedIncome, saveFixedExpense, setFixedExpenseActive, startTimer, timerRuns, release: (ids quitados al deshacer, temporizador), stats: useStats(),
 // investments: useInvestments(), debts: useDebts(), goals: useGoals(), food: useFood(), archivedYear: (sección, fecha) -> año archivado o 0, diary: recentDiary(notas, hoy), name: cómo quiere que lo llamen } (datos y acciones actuales de la
 // app; las de Finanzas son las mismas que usan sus modales). Nunca recibe las notas, solo ese extracto del diario.
 export function useDipas(store) {
@@ -102,7 +102,8 @@ export function useDipas(store) {
   // El panel solo se monta con turns.js ya cargado; si aun así faltara, no se envía ni se aplica nada.
   const ask = useCallback((name) => (...args) => turns()?.[name](...args) ?? { ok: false }, []) // eslint-disable-line react-hooks/exhaustive-deps
   const actions = useMemo(() => ({
-    ...Object.fromEntries(['send', 'sendAudio', 'sendImage', 'retryLocal', 'resolveProposal'].map((name) => [name, ask(name)])),
+    ...Object.fromEntries(['send', 'sendAudio', 'sendImage', 'retryLocal', 'resolveProposal', 'undo'].map((name) => [name, ask(name)])),
+    undoable: (id) => turns()?.undoable(id) ?? false,
     preview: (item, kind) => turns()?.preview(item, kind) ?? null,
     // Desde Alimentación, sin haber abierto el chat.
     estimateFood: async (...args) => {
@@ -112,6 +113,12 @@ export function useDipas(store) {
   }), [ask]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const hasPending = messages.some((m) => m.role === 'proposal' && m.status === 'pending')
+  // Un error de esta sesión que el usuario aún no ha visto: la esfera también avisa. Se da por visto al cerrar el chat o al seguir la conversación.
+  const born = useRef(Date.now())
+  const [seen, setSeen] = useState('')
+  const last = messages.at(-1)
+  const failed = last?.role === 'notice' && last.tone === 'error' && last.ts >= born.current && last.id !== seen
+  const seeError = useCallback(() => setSeen(messagesRef.current.at(-1)?.id || ''), [])
   const engine = resolveEngine(settings)
 
   const stop = useCallback(() => controllerRef.current?.abort(), [])
@@ -127,6 +134,7 @@ export function useDipas(store) {
     dialogRef.current = { state: null }
     if (liveRef.current?.frame != null) caf(liveRef.current.frame)
     liveRef.current = null
+    try { localStorage.removeItem(UNDO_KEY) } catch {}
     setMessages([])
   }, [])
 
@@ -151,6 +159,8 @@ export function useDipas(store) {
   const acceptProxy = useCallback(() => setSettings((s) => ({ ...s, proxyOk: true })), [])
   // Aceptó el aviso previo a enviar voz ('audio'), fotos de horarios ('image') o de comida ('food').
   const acceptMedia = useCallback((kind) => setSettings((s) => ({ ...s, [`${kind}Ok`]: true })), [])
+  // Monto alto, en centavos: desde ahí se pide confirmar. 0: confirmar todo.
+  const setLimit = useCallback((limit) => { if (isLimit(limit)) setSettings((s) => ({ ...s, limit })) }, [])
   const setModel = useCallback((provider, model) => {
     const v = validateModel(provider, model)
     if (!v.ok) return v
@@ -175,6 +185,10 @@ export function useDipas(store) {
     messages,
     busy,
     hasPending,
+    failed,
+    seeError,
+    limit: settings.limit,
+    setLimit,
     ...actions,
     acceptMedia,
     stop,

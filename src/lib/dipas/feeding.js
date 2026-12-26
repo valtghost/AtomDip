@@ -138,7 +138,7 @@ export const FOOD_TOOLS = [
   },
   {
     name: 'propose_food',
-    description: 'Propone registrar en Alimentación lo que el usuario comió o bebió HOY. NO guarda nada: lo confirma en una tarjeta con cifras editables. La cantidad la dice él: si no la dijo, pregunta antes. Con ella, estima tú las calorías y los macronutrientes con valores habituales, sin quedarte corto a propósito; si él dio las cifras, usa las suyas. Una entrada por alimento o plato.',
+    description: 'Propone registrar en Alimentación lo que el usuario comió o bebió HOY. NO guarda nada por sí misma: la app lo hace al momento o pide confirmar en una tarjeta con cifras editables. La cantidad la dice él: si no la dijo, pregunta antes. Con ella, estima tú las calorías y los macronutrientes con valores habituales, sin quedarte corto a propósito; si él dio las cifras, usa las suyas. Una entrada por alimento o plato.',
     input_schema: {
       type: 'object',
       properties: {
@@ -163,7 +163,7 @@ export const FOOD_TOOLS = [
   },
   {
     name: 'propose_food_profile',
-    description: 'Propone actualizar el peso o el objetivo de Alimentación ("peso 72 kg", "pásame a mantenimiento"). NO guarda nada: lo confirma en una tarjeta que enseña cómo cambia su meta de hoy; los días pasados no cambian. Solo con el peso, en kilos, y el objetivo que dijo. Actividad, talla, edad y sexo los cambia él en Hábitos › Alimentación.',
+    description: 'Propone actualizar el peso o el objetivo de Alimentación ("peso 72 kg", "pásame a mantenimiento"). NO guarda nada por sí misma: la app lo hace al momento o pide confirmar en una tarjeta que enseña cómo cambia su meta de hoy; los días pasados no cambian. Solo con el peso, en kilos, y el objetivo que dijo. Actividad, talla, edad y sexo los cambia él en Hábitos › Alimentación.',
     input_schema: {
       type: 'object',
       properties: {

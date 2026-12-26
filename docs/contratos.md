@@ -19,8 +19,8 @@ Fuente de verdad para Metas, Resumen anual, Monedas, Pagos recurrentes, Notas, D
 | `atomdip:sleep:v1` | `sleep` | `validateSleep` | objetivo, alarmas y noches (sección 26) |
 | `atomdip:profile:v1` | `profile` | `validateProfile` | foto, nombre y lo ya ganado: `badges`, `xp`, `goals`, `focus` (sección 12); `region` (sección 26) |
 
-- `SCHEMA` = 22. **Por `SCHEMA` no hay que volver a ejecutar `supabase/schema.sql`**: guarda un solo `jsonb` y no cambia (por una
-  insignia nueva, sí: sección 14). Una app antigua se detiene al ver la 22 y la tabla le impide sobrescribirla.
+- `SCHEMA` = 23. **Por `SCHEMA` no hay que volver a ejecutar `supabase/schema.sql`**: guarda un solo `jsonb` y no cambia (por una
+  insignia nueva, sí: sección 14). Una app antigua se detiene al ver la 23 y la tabla le impide sobrescribirla.
 - Todo campo nuevo es opcional y solo se escribe si tiene contenido. Lo publicado antes se lee igual, sin convertir montos,
   y no cuenta como cambio al sincronizar.
 - Unión: Metas, Notas y diario, Años, Inversiones, Deudas, Alimentación, Sueño, Perfil y Estadísticas se unen solos. Hábitos, Finanzas y Dipas preguntan si cambiaron en
@@ -50,7 +50,7 @@ Fuente de verdad para Metas, Resumen anual, Monedas, Pagos recurrentes, Notas, D
   Finanzas; si no, la nota en curso) + 5 por meta cumplida a tiempo en los últimos 12 meses, hasta +20. Sin notas, `null`.
 - **Aviso**: `goalAlerts` da las metas activas con un hábito vinculado que falló en los últimos 7 días (lo pendiente de hoy
   no es un fallo), con el texto de lo que cuesta.
-- **Dipas** recibe `metas_activas` (5 como mucho, sin montos), puntos y constancia. No puede marcar ni cambiar metas.
+- **Dipas** recibe `metas_activas` (5 como mucho, sin montos), puntos y constancia. No marca hábitos; cumplir, reabrir, abandonar o eliminar una meta va por `propose_goal_change` (sección 31).
 - **Dipas crea** (`dipas/goaling.js`, `propose_goal`, tarjeta `goal`): `goalGuard` rechaza montos y fechas que el usuario no dijo; `goalError` se aplica al proponer y otra vez al confirmar, y
   crea `useGoals.create`, la misma acción que la pantalla. Local usa la misma herramienta (`local/goal.js`). El proxy no cambia: no filtra nombres de herramientas.
 
@@ -209,7 +209,7 @@ baseCurrency, displayCurrency, manual?, status: active|closed, closedAt, finalSe
 ### Dipas
 
 `get_investments` (lee; 20 activas y 5 terminadas; precios ya guardados), `propose_investment_return` (tarjeta `income` con `investmentId`)
-y `propose_close_investment` (tarjeta `investment`). Nada se guarda sin confirmar y al confirmar se revalida. El código impide
+y `propose_close_investment` (tarjeta `investment`). Crear, corregir y eliminar: `propose_investment` (sección 31). Todo se revalida al guardar. El código impide
 montos que el usuario no dijo, elegir entre varias y registrar el retorno como ingreso suelto. `NOTICE` 3: se vuelve a pedir la
 aceptación del Gemini compartido, porque ahora puede leer inversiones. `NOTICE` 4: otra vez, porque ahora puede recibir el nombre. `NOTICE` 5: deudas. `NOTICE` 6: alimentación.
 
@@ -337,7 +337,7 @@ hay dos cifras que puedan contradecirse y sincronizar dos veces no duplica nada.
 - **Unión** (`mergeDebts`): datos y «dada por pagada» se eligen por separado; lo borrado no reaparece.
 - **Dipas**: `get_debts` (20 activas, 5 pagadas) y `propose_debt_payment` (tarjeta `debt`). `debtGuard` rechaza montos que el usuario no dijo,
   elegir entre varias y registrar el abono como gasto suelto; al confirmar se revalida. `propose_loan` acepta `add_debt` en vez de
-  `add_reminder`. Otras altas, cambios y borrados, solo en Finanzas.
+  `add_reminder`. Otras altas, cambios y borrados, solo en Finanzas. Qué se confirma: sección 31.
 
 ## 14. Perfil público, socios e imágenes (`lib/social/`, `components/social/`, `supabase/schema.sql`)
 
@@ -427,7 +427,7 @@ insignias anteriores, que ya no dan XP.
 - **Unión** (`mergeFood`): insumo a insumo, con las marcas de la última sincronización (`foodStamps`) para saber qué se borró. No depende del orden.
 - **Insignia** `nourish`: `goodDays` cuenta días terminados con `GOOD` (80) o más, no seguidos.
 - **Borrar un año** la conserva; **Empezar de 0** la borra. Va en el JSON anual y en los respaldos.
-- **Dipas** solo propone (`food`, `foodbase`). `foodGuard` comprueba contra lo que escribió el usuario que comió eso, la cantidad, el peso y el objetivo. Se valida al proponer, al leer la conversación
+- **Dipas** usa `food` y `foodbase`; lo estimado por el modelo se confirma siempre (sección 31). `foodGuard` comprueba contra lo que escribió el usuario que comió eso, la cantidad, el peso y el objetivo. Se valida al proponer, al leer la conversación
   y al confirmar (`foodOps`); una tarjeta de otro día no se confirma.
 - **Foto** (`estimateMeal`): una imagen sin EXIF, la nota y una sola herramienta que no escribe (`leer_comida`). `readMeal` descarta lo que no es comida y deja vacío lo no creíble. Consentimiento propio
   (`settings.foodOk`), por navegador. El proxy ya admite esa forma: no hay que desplegarlo.
@@ -448,7 +448,7 @@ insignias anteriores, que ya no dan XP.
 - **Corte** (sección 17): `pyramid({ day })` usa `movesSince`, y `moneySince` quita un `opening` anterior. *Empezar de 0* conserva `months` y borra el saldo y la meta.
 - **Insignia** `bedrock`: Base completa o los tres pisos en `BALANCED` (50 %), a cierre de un día terminado, con aportes anotados el mismo día en `BEDROCK_DAYS` (3) días distintos. Se mide con 3 meses como
   mínimo, así que bajar los meses no la da. El saldo declarado cuenta para la Base, pero solo no basta: hacen falta esos días con aportes.
-- **Dipas**: la tarjeta escribe un borrador en el chat (`onAsk`); lo envía el usuario y `propose_goal` pide confirmar.
+- **Dipas**: la tarjeta escribe un borrador en el chat (`onAsk`) y lo envía el usuario.
 - **Tira de arriba** (`PyramidPeek`): va tras Disponible. `FinanceView` calcula la pirámide una vez, con el corte, y guarda el piso abierto (`floor`); la tira y el dibujo comparten los dos.
 - **Dibujo**: SVG de bloques planos. Lo único continuo es `pyrGlow`, fuera del SVG y sujeto a `useLive`.
 
@@ -476,7 +476,7 @@ insignias anteriores, que ya no dan XP.
 
 ## 21. Esfera de Dipas (`components/dipas/DipasOrb.jsx`, `DipasLauncher.jsx`)
 
-- **Estados** (`orbState`): `thinking` si trabaja, `alert` si hay una propuesta pendiente, `rest` si no. Trabajar gana.
+- **Estados** (`orbState`): `thinking` si trabaja, `alert` si hay una propuesta pendiente o un error sin ver (`failed`; se da por visto al abrir y cerrar el panel), `rest` si no. Trabajar gana.
 - **Accesible**: el dibujo es `aria-hidden`; el botón lleva el estado en su nombre y un `role="status"` lo anuncia (con el panel abierto, lo hace el panel). El signo del centro cambia, así que no depende del color ni del movimiento.
 - **Movimiento**: tres capas HTML con `transform`/`opacity`, solo dentro de `[data-live]` (`stage.js`, sin gastar presupuesto). Se para fuera de vista, con la pestaña oculta, con un modal encima o con movimiento reducido.
 
@@ -494,7 +494,7 @@ insignias anteriores, que ya no dan XP.
 
 - **Un escuchador** delegado en `document`: `soundOf(elemento)` decide `tap` o `check`. Ningún botón necesita código. `data-sound="off"` lo calla.
 - **Cambiar de pestaña o de apartado no suena**, ni siquiera el toque: las barras y los `Segmented` que cambian de apartado llevan `off`. No hay sonido de navegación (`tests/ui-sound.test.js`).
-- **Lo que decide la app** usa `askSound('confirm' | 'alert')`. No suena si el usuario no hizo nada en `within` ms (1000): por eso arrancar o sincronizar es silencioso.
+- **Lo que decide la app** usa `askSound('confirm' | 'alert')`, y el reloj de sueño, `tick`, el de menor rango. No suena si el usuario no hizo nada en `within` ms (1000): por eso arrancar o sincronizar es silencioso.
 - **Un gesto, un sonido**: el toque se reproduce al acabar los manejadores del clic (`SUBMIT_WAIT` si es un envío) y `RANK` decide cuál queda. `COOLDOWN` = 70 ms, salvo para algo más importante.
 - **Audio**: usuario `ui` del contexto compartido; se suelta tras 20 s sin sonar y al ocultarse la pestaña. Si reanudarlo tarda más de `LATE`, no suena.
 - **Solo local**: `atomdip:ui-sound` `{ on, volume }`; activado si falta o está dañado.
@@ -527,6 +527,8 @@ La alarma de un hábito (`habit.<id>`) no guarda hora ni días: los lee del háb
 - **Zona**: decide cuándo suena una alarma y con qué reloj se muestran las noches. **Nunca decide «hoy»**, que es la fecha del dispositivo (`dates.js`): cambiarla no reabre días, no duplica el de hoy ni mueve rachas. Una hora que no existe por el cambio de hora se corre hacia delante; una que se repite vale la primera.
 - **Noches**: solo se escribe la de hoy, con despertar de hoy, no futuro, y de 30 min a 18 h. No puede solaparse con otra noche. El objetivo se guarda en cada una.
 - **Unión**: por alarma y por noche, lo último; lo borrado no vuelve (huellas). **Empezar de 0** borra noches, `bed` y alarmas de hábitos; quedan las propias, el objetivo y la región. El borrado de un año no toca el sueño.
+- **Reloj circular** (`sleep/dial.js`, puro; `SleepDial.jsx` + `dial.css`, diferidos): 24 h con la medianoche arriba. Solo elige `from` y `to`; guarda `NightModal` por la vía de siempre (`readNight`, `saveNight`), así que las reglas de zona, futuro y solape no cambian. Un extremo salta a cuartos de hora y no pasa de `NIGHT_LIMITS`; el arco entero conserva la duración. La duración del centro es la real (`hoursOf`), también con cambio de hora.
+- **Fluidez del reloj**: una medida por arrastre, un paso por fotograma y React solo al cambiar de cuarto. El vidrio son capas translúcidas, **sin `backdrop-filter`**. Las alarmas tienen una sola hora: siguen con su campo.
 - **Privacidad**: ni ficha pública, ni Socios, ni IA (`sleep.test.js` lo vigila en `lib/dipas`, `lib/social` y `components/social`). Por eso no hay versión nueva del aviso de Dipas. Si algún día se envía algo, hace falta.
 - **`SCHEMA` 21**, sin SQL ni proxy.
 
@@ -590,3 +592,13 @@ La alarma de un hábito (`habit.<id>`) no guarda hora ni días: los lee del háb
 - **Repetir**: mismo texto, día y hora no duplica. Lo demás crea otro bloque, y *Deshacer* (10 s) los quita del último al primero.
 - **Desintegración** (`shatter(rows, remove)`): primero borra (`flushSync`) y después anima, en una capa aparte y solo las filas que de verdad se fueron. Topes: 24 fragmentos por fila, 6 filas, 2 capas, 640 ms. Nada con movimiento reducido, pestaña oculta o fila fuera de la vista.
 - **Salir durante «Eliminado»**: `HoldToDeleteButton` completa el borrado al desmontarse, una sola vez.
+
+## 31. Dipas opera (`dipas/policy.js`, `dipas/operating.js`, `lib/undo.js`)
+
+- **Decide la app**: `decide(propuestas, { trusted, limit, meter, doubtful })` en `turns.js`. El modelo no tiene ningún campo que lo cambie. Un tipo desconocido se confirma: `policy.js` lista lo permitido, no lo prohibido. **Al añadir una tarjeta nueva, decide ahí si puede ser directa.**
+- **Motivos** (`WHY`, en este orden): `source` (algo no escrito por el usuario), `all` (confirmar todo), `danger` (borra, quita, abandona o cierra), `rate` (sin tipo de cambio), `doubt` (dudoso, supuesto o repetido), `amount` (llega al límite). Se guardan en la tarjeta y se explican en ella.
+- **Origen** (`trustedTurn`): foto, voz, web o texto pegado, en el mensaje o en los últimos 20 que recibe el modelo. Por defecto, no es de fiar. Un dato de la app con texto hostil (el nombre de un hábito) no basta para saltarse nada: borrar y los montos altos se confirman igual, y los montos tienen que salir de lo que escribió el usuario.
+- **Monto**: céntimos en la moneda base, sumados en todo el mensaje (`newMeter`), también entre vueltas del bucle. `settings.limit` (50000 por defecto; 0 = todo).
+- **Una sola vez**: `applyCard` es el único sitio que guarda, para lo directo y lo confirmado. La misma llamada (`toolUseId`) no se repite; lo mismo con otra llamada se confirma. Al recargar, una tarjeta directa ya está resuelta. Una inversión creada lleva el id de su tarjeta.
+- **Deshacer** (`undo.js`): compara las seis secciones antes y después, y guarda solo lo que cambió en `atomdip:dipas-undo` (este navegador; ni nube ni respaldos; lo borran *Empezar de 0*, quitar los datos y borrar la conversación). Vale el mismo día: ayer es de solo lectura. Se niega si el elemento cambió o si algo posterior depende de él. Lo restaurado lleva una marca de tiempo nueva para que sincronizar no traiga lo deshecho. Un cambio de dinero o de hábitos ya sincronizado sube como cualquier otro.
+- **`SCHEMA` 23** (tipos de tarjeta, `direct`, `why`, `undone` y `limit`), sin SQL ni proxy.

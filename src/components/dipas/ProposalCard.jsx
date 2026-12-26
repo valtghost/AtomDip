@@ -1,7 +1,8 @@
-import { useEffect, useId, useRef, useState } from 'react'
-import { CalendarClock, CalendarPlus, ChartNoAxesColumn, Check, Clock, FolderPlus, ListPlus, Pencil, PencilLine, Receipt, Target, Trash2, Utensils, Wallet, X } from 'lucide-react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { CalendarClock, CalendarPlus, ChartNoAxesColumn, Repeat, TrendingUp, Undo2, Check, Clock, FolderPlus, ListPlus, Pencil, PencilLine, Receipt, Target, Trash2, Utensils, Wallet, X } from 'lucide-react'
 import { colorOf, fmtOnceLong, freqLabel } from '../../lib/habits.js'
 import { blockOf, centsToInput, formatMoney, parseAmount } from '../../lib/finance.js'
+import { convert, parseRate, rateText } from '../../lib/fx.js'
 import { toKey } from '../../lib/dates.js'
 import { fmtDuration } from '../../lib/timers.js'
 import { splitText } from '../../lib/budgetSplit.js'
@@ -24,7 +25,7 @@ const MAX_NAME = 60
 // Campo con el nombre editable de cada tipo de tarjeta (las de mover y borrar no cambian nombres).
 const NAME_FIELD = { events: 'title', habits: 'name', rename: 'newName', folders: 'name' }
 
-// Tarjeta de confirmación de una propuesta de Dipas. Nada se guarda ni se borra hasta pulsar
+// Tarjeta de una propuesta de Dipas. Si está pendiente, nada se guarda ni se borra hasta pulsar
 // Confirmar. En lotes (2+ elementos) cada fila tiene una casilla para quitarla antes de confirmar.
 //  - events / habits: agendar o crear hábitos.
 //  - rename: nombre actual → nuevo nombre. move: fecha o días actuales → nuevos.
@@ -38,12 +39,14 @@ const NAME_FIELD = { events: 'title', habits: 'name', rename: 'newName', folders
 //  - food: insumos de hoy, con cifras editables y cómo queda el día. foodbase: peso u objetivo, y la meta que resulta.
 //  - goal: meta nueva, con tipo, monto o hábitos y fecha límite.
 //  - debt: abono a una deuda, con cuotas, saldo y próxima fecha antes y después.
+//  - invest / sub / goalset: crear, cambiar, pausar o eliminar una inversión, una suscripción o una meta (operating.js).
 //  - finance: ingreso fijo nuevo o cambiado, y préstamo con su recordatorio (elementos independientes).
 // Lo que se edita en la tarjeta (casillas, nombres, monto) se guarda en el mensaje con onEdit, así una
 // corrección escrita en el chat («pásalo para mañana») parte de lo que se ve.
 // preview(item, kind): efecto previsto en Finanzas (calculado en código con los datos actuales).
+// Las que Dipas hizo sin confirmar (msg.direct) llegan resueltas y ofrecen «Deshacer» ese mismo día. msg.why: por qué esta sí espera (policy.js).
 // finance: para sugerir las etiquetas ya usadas en un gasto.
-export default function ProposalCard({ msg, onResolve, onEdit, preview, finance }) {
+export default function ProposalCard({ msg, onResolve, onEdit, preview, finance, limit = 0, onUndo, undoable, busy = false }) {
   const items = msg.items
   const setItems = (fn) => onEdit(msg.id, fn(items))
   const [error, setError] = useState('')
@@ -53,7 +56,8 @@ export default function ProposalCard({ msg, onResolve, onEdit, preview, finance 
   const cancelRef = useRef(null)
   const pending = msg.status === 'pending'
   const kind = msg.kind
-  const destructive = kind === 'delete' || kind === 'delete_fixed'
+  const destructive = kind === 'delete' || kind === 'delete_fixed' || items.some((i) => i.type === 'remove' || i.type === 'abandon')
+  const canUndo = useMemo(() => msg.direct && msg.status === 'confirmed' && !!undoable?.(msg.id), [msg.direct, msg.status, msg.id, undoable])
   const batch = items.length > 1
   const chosen = items.filter((i) => i.include).length
 
@@ -64,6 +68,7 @@ export default function ProposalCard({ msg, onResolve, onEdit, preview, finance 
 
   const toggle = (key) => { setError(''); setItems((list) => list.map((i) => (i.key === key ? { ...i, include: !i.include } : i))) }
   const patch = (key, fn) => { setError(''); setItems((list) => list.map((i) => (i.key === key ? { ...i, ...fn(i) } : i))) }
+  const undo = () => { const r = onUndo(msg.id); setError(r.ok ? '' : r.error || '') }
   const resolve = (confirm) => {
     const r = onResolve(msg.id, confirm, items)
     if (r && !r.ok && r.error) setError(r.error)
@@ -78,7 +83,8 @@ export default function ProposalCard({ msg, onResolve, onEdit, preview, finance 
   }
 
   const shown = items
-  const Icon = kind === 'events' ? CalendarPlus : kind === 'habits' ? ListPlus : kind === 'rename' ? PencilLine : kind === 'move' ? CalendarClock : destructive ? Trash2 : kind === 'expense' ? Receipt : kind === 'folders' ? FolderPlus : kind === 'timer' ? Clock : kind === 'stats' ? ChartNoAxesColumn : kind === 'goal' ? Target : kind === 'food' || kind === 'foodbase' ? Utensils : Wallet
+  const money = (c) => formatMoney(c, finance?.currency)
+  const Icon = kind === 'invest' && !destructive ? TrendingUp : kind === 'sub' ? Repeat : kind === 'goalset' && !destructive ? Target : kind === 'events' ? CalendarPlus : kind === 'habits' ? ListPlus : kind === 'rename' ? PencilLine : kind === 'move' ? CalendarClock : destructive ? Trash2 : kind === 'expense' ? Receipt : kind === 'folders' ? FolderPlus : kind === 'timer' ? Clock : kind === 'stats' ? ChartNoAxesColumn : kind === 'goal' ? Target : kind === 'food' || kind === 'foodbase' ? Utensils : Wallet
   const title = {
     events: batch ? tr('Agendar {length} actividades', { length: items.length }) : tr('Agendar'),
     habits: tr('Agregar a Hábitos{x}', { x: batch ? ` (${items.length})` : '' }),
@@ -94,6 +100,9 @@ export default function ProposalCard({ msg, onResolve, onEdit, preview, finance 
     goal: tr('Crear meta'),
     food: batch ? tr('Registrar {length} insumos', { length: items.length }) : tr('Registrar insumo'),
     foodbase: tr('Actualizar Alimentación'),
+    invest: { create: tr('Nueva inversión'), edit: tr('Editar inversión'), remove: tr('Eliminar inversión') }[items[0]?.type],
+    sub: { create: tr('Nueva suscripción'), edit: tr('Editar pago recurrente'), pause: tr('Pausar pago recurrente'), resume: tr('Reanudar pago recurrente') }[items[0]?.type],
+    goalset: { complete: tr('Meta cumplida'), reopen: tr('Reabrir meta'), abandon: tr('Abandonar meta'), remove: tr('Eliminar meta') }[items[0]?.type],
     delete_fixed: batch ? tr('Eliminar {length} gastos fijos', { length: items.length }) : tr('Eliminar gasto fijo'),
     finance: financeTitle(items),
     stats: items[0]?.type === 'day' ? tr('Cambiar día de cierre') : (items[0]?.recalc ? items[0]?.scope ? tr('Recalcular {x} · Finanzas', { x: items[0]?.month ? monthName(items[0].month) : '' }) : tr('Recalcular {x}', { x: items[0]?.month ? monthName(items[0].month) : '' }) : items[0]?.scope ? tr('Cerrar {x} · Finanzas', { x: items[0]?.month ? monthName(items[0].month) : '' }) : tr('Cerrar {x}', { x: items[0]?.month ? monthName(items[0].month) : '' })),
@@ -122,6 +131,8 @@ export default function ProposalCard({ msg, onResolve, onEdit, preview, finance 
         <FoodBaseBody item={items[0]} preview={pending && preview ? preview(items, 'foodbase') : null} />
       ) : kind === 'goal' ? (
         <GoalBody item={items[0]} preview={pending && preview ? preview(items[0], 'goal') : null} />
+      ) : ['invest', 'sub', 'goalset'].includes(kind) ? (
+        <OperationBody kind={kind} item={items[0]} preview={preview ? preview(items[0], kind) : null} pending={pending} onChange={(v) => patch(items[0].key, () => v)} />
       ) : kind === 'debt' ? (
         <DebtBody item={items[0]} preview={pending && preview ? preview(items[0], 'debt') : null} />
       ) : kind === 'stats' ? (
@@ -201,6 +212,7 @@ export default function ProposalCard({ msg, onResolve, onEdit, preview, finance 
         </ul>
       )}
 
+      {pending && whyText(msg.why, money(limit)) && <p className="mt-2 text-xs muted">{whyText(msg.why, money(limit))}</p>}
       {destructive && pending && <p id={noteId} className="mt-2 text-xs muted">{tr('Esta acción no se puede deshacer.')}</p>}
       {error && <p className="mt-2 text-xs text-danger" role="alert">{error}</p>}
 
@@ -215,9 +227,15 @@ export default function ProposalCard({ msg, onResolve, onEdit, preview, finance 
           </button>
         </div>
       ) : (
-        <p className={`mt-2 flex items-center gap-1.5 text-xs ${msg.status === 'confirmed' ? 'text-ok' : 'muted'}`}>
-          {msg.status === 'confirmed' ? <Check size={14} /> : <X size={14} />}{msg.resultText || (msg.status === 'confirmed' ? tr('Confirmado.') : tr('Cancelado.'))}
-        </p>
+        <div className="mt-2 flex items-center justify-between gap-2">
+          <p className={`flex min-w-0 items-center gap-1.5 text-xs ${msg.status === 'confirmed' ? 'text-ok' : 'muted'}`}>
+            {msg.status === 'confirmed' ? <Check size={14} className="shrink-0" /> : msg.status === 'undone' ? <Undo2 size={14} className="shrink-0" /> : <X size={14} className="shrink-0" />}<span className="min-w-0 break-words">{msg.resultText || (msg.status === 'confirmed' ? tr('Confirmado.') : tr('Cancelado.'))}</span>
+          </p>
+          {canUndo && (
+            <button type="button" onClick={undo} disabled={busy} className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium hover:bg-slate-100 disabled:opacity-40 dark:hover:bg-ink-700">
+              <Undo2 size={14} aria-hidden="true" />{tr('Deshacer')}</button>
+          )}
+        </div>
       )}
     </div>
   )
@@ -426,6 +444,36 @@ function IncomeBody({ item, pending, editing, setEditing, preview, onChange }) {
 }
 
 const amber = 'text-warn'
+
+// Por qué esta tarjeta espera. Las que borran ya lo dicen solas.
+const whyText = (why, limit) => ({
+  amount: tr('Llega a tu monto alto ({limit}): por eso te pido confirmar.', { limit }),
+  source: tr('Hay una foto, voz, web o texto pegado de por medio: por eso te pido confirmar.'),
+  rate: tr('Falta el tipo de cambio: escríbelo para confirmar.'),
+}[why] || '')
+
+function OperationBody({ kind, item: i, preview: p, pending, onChange }) {
+  const [rate, setRate] = useState(i.rate ? rateText(i.rate) : '')
+  const needsRate = pending && p && i.amount > 0 && i.currency !== p.base && !['remove', 'pause', 'resume'].includes(i.type)
+  const change = (text) => { setRate(text); const r = parseRate(text) || 0; onChange({ rate: r, base: (r && convert(i.amount, r)) || 0 }) }
+  return (
+    <div className="space-y-2 px-1">
+      <p className="break-words text-base font-semibold">{i.name}</p>
+      {p?.rows.length > 0 && (
+        <dl className="space-y-0.5 rounded-lg bg-slate-100 px-2.5 py-2 text-xs tabular-nums dark:bg-ink-800">
+          {p.rows.map(([l, v]) => <div key={l} className="flex justify-between gap-3"><dt className="shrink-0 muted">{l}</dt><dd className="min-w-0 break-words text-right">{v}</dd></div>)}
+        </dl>
+      )}
+      {needsRate && <label className="block text-xs muted">{tr('Tipo de cambio (1 {currency} en {base})', { currency: i.currency, base: p.base })}<input className="mt-1 w-full rounded-lg border border-slate-300 bg-transparent px-2.5 py-1.5 text-sm tabular-nums dark:border-ink-600" inputMode="decimal" placeholder="3.75" value={rate} onChange={(e) => change(e.target.value)} /></label>}
+      {pending && kind === 'sub' && ['create', 'edit'].includes(i.type) && <BlockPicker value={i.block} onChange={(block) => onChange({ block, warning: undefined })} />}
+      {pending && kind === 'invest' && i.type === 'create' && (
+        <label className="flex cursor-pointer items-start gap-2 text-xs"><input type="checkbox" className="check" checked={!!i.expense} onChange={() => onChange({ expense: !i.expense })} />{tr('Anotar también la compra como gasto')}</label>
+      )}
+      {pending && kind === 'invest' && i.type === 'remove' && <p className="text-xs muted">{tr('Sus ingresos y el gasto de la compra se quedan en Finanzas.')}</p>}
+      {pending && i.warning && <p className={`text-xs ${amber}`}>{i.warning}</p>}
+    </div>
+  )
+}
 
 function GoalBody({ item: i, preview: p }) {
   const rows = [

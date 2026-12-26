@@ -108,6 +108,7 @@ export default function DipasPanel({ dipas, synced = false, draft = '', light = 
   const [view, setView] = useState(dipas.ready ? 'chat' : 'settings')
   const [text, setText] = useState(draft)
   const [error, setError] = useState('')
+  const pasted = useRef(false) // el borrador lleva texto pegado: Dipas pedirá confirmar lo que haga con él
   const [web, setWeb] = useState(false) // búsqueda web solo para el próximo mensaje
   const listRef = useRef(null)
   const stickRef = useRef(true) // seguir el final de la conversación salvo que el usuario haya subido
@@ -165,18 +166,18 @@ export default function DipasPanel({ dipas, synced = false, draft = '', light = 
   const sendText = (value) => {
     if (dipas.busy) return false // con una tarjeta pendiente, send() solo acepta correcciones de esa tarjeta
     stickRef.current = true
-    const r = dipas.send(value, { web })
+    const r = dipas.send(value, { web, pasted: pasted.current && value === text })
     if (r.ok) { setWeb(false); setError(r.truncated ? tr('Tu mensaje era muy largo y se recortó.') : ''); return true }
     if (r.error) setError(r.error)
     return false
   }
   const submit = async () => {
-    if (!attach.item) { if (sendText(text)) setText(''); return }
+    if (!attach.item) { if (sendText(text)) { setText(''); pasted.current = false } return }
     if (dipas.busy || !['clip', 'image'].includes(attach.item.type)) return
     stickRef.current = true
     const { type } = attach.item
-    if (!await attach.send(text, { web })) return
-    if (type === 'image') setText('')
+    if (!await attach.send(text, { web, pasted: pasted.current })) return
+    if (type === 'image') { setText(''); pasted.current = false }
     else setWeb(false)
   }
   // Plantilla editable: el cursor se coloca tras pintar el nuevo valor (ver efecto de abajo).
@@ -259,7 +260,7 @@ export default function DipasPanel({ dipas, synced = false, draft = '', light = 
                 </div>
               )}
               {dipas.messages.map((m) => (m.role === 'proposal'
-                ? <ProposalCard key={m.id} msg={m} onResolve={dipas.resolveProposal} onEdit={dipas.editProposal} preview={dipas.preview} finance={dipas.finance} />
+                ? <ProposalCard key={m.id} msg={m} onResolve={dipas.resolveProposal} onEdit={dipas.editProposal} preview={dipas.preview} finance={dipas.finance} limit={dipas.limit} onUndo={dipas.undo} undoable={dipas.undoable} busy={dipas.busy} />
                 : <Message key={m.id} msg={m} onRetryLocal={dipas.busy || dipas.hasPending ? null : dipas.retryLocal} />))}
               {dipas.needsNotice && <ProxyNotice dipas={dipas} synced={synced} />}
               {dipas.busy && !dipas.streaming && (
@@ -282,7 +283,9 @@ export default function DipasPanel({ dipas, synced = false, draft = '', light = 
                     ref={inputRef}
                     rows={1}
                     value={text}
-                    onChange={(e) => { setText(e.target.value); if (error) setError('') }}
+                    onChange={(e) => { setText(e.target.value); if (!e.target.value) pasted.current = false; if (error) setError('') }}
+                    onPaste={() => { pasted.current = true }}
+                    onDrop={() => { pasted.current = true }}
                     onKeyDown={onKeyDown}
                     placeholder={photo ? tr('Nota opcional: «ponle Horario ISIL»') : web ? tr('Qué busco en la web…') : tr('Escribe a Dipas…')}
                     aria-label={photo ? tr('Nota para la foto') : tr('Mensaje para Dipas')}

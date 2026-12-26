@@ -2,12 +2,13 @@
 //
 // - Lectura (se ejecutan al momento): get_schedule, get_finance_snapshot, check_purchase, find_items,
 //   get_month_stats, get_improvement_plan, get_investments, get_debts (debting.js), get_food_today (feeding.js).
-// - Escritura (SOLO PROPONEN): propose_events, propose_habits, rename_habit, propose_move,
+// - Escritura (SOLO PROPONEN; si se hace al momento o espera Confirmar lo decide policy.js): propose_investment, propose_subscription y
+//   propose_goal_change (operating.js), propose_events, propose_habits, rename_habit, propose_move,
 //   propose_delete, propose_folders, propose_timer, propose_extra_income, propose_expense,
 //   propose_delete_fixed_expense, propose_fixed_income, propose_loan, propose_month_closing,
 //   propose_closing_day, propose_investment_return y propose_close_investment (investing.js), propose_debt_payment (debting.js), propose_goal (goaling.js),
-//   propose_food y propose_food_profile (feeding.js). Devuelven una "propuesta" que la UI muestra en una tarjeta con
-//   Confirmar / Cancelar; nada se escribe ni se borra hasta que el usuario confirma.
+//   propose_food y propose_food_profile (feeding.js). Devuelven una "propuesta" que turns.js aplica
+//   (lo pequeño, claro y reversible) o muestra en una tarjeta con Confirmar / Cancelar. Ninguna herramienta escribe por sí misma.
 //   propose_delete solo puede borrar hábitos y eventos de un día (ids reales del store);
 //   rename_habit y propose_move solo cambian el nombre o la fecha/días (id, historial y color siguen);
 //   propose_extra_income solo AÑADE un ingreso extra; propose_fixed_income crea un ingreso fijo o cambia
@@ -15,6 +16,7 @@
 //   propose_expense AÑADE un gasto puntual y propose_delete_fixed_expense elimina gastos fijos, sin tocar
 //   lo ya registrado. No hay ninguna para marcar hábitos, y ninguna cambia un día que ya pasó
 //   (lib/timeline.js): editar, mover o eliminar vale desde hoy. Nada puede borrar ingresos fijos ni movimientos, ni cambiar porcentajes.
+import { buildOperation, OPERATE_TOOLS, validateGoalChange, validateInvestment, validateSubscription } from './operating.js'
 import { addDays, DAY_NAMES, fromKey, toKey, weekdayIndex } from '../dates.js'
 import { COLOR_LABELS, DEFAULT_COLOR, fmtOnceLong, freqLabel, isScheduled, uid } from '../habits.js'
 import { scheduledOn } from '../timeline.js'
@@ -69,7 +71,7 @@ export const TOOL_DEFS = [
   {
     name: 'propose_events',
     description:
-      'Propone agendar tareas o actividades de UN SOLO DÍA (citas, entregas, cumpleaños...). NO guarda nada: el usuario verá una tarjeta y decidirá si confirma. ' +
+      'Propone agendar tareas o actividades de UN SOLO DÍA (citas, entregas, cumpleaños...). NO guarda nada por sí misma: la app lo hace al momento o pide confirmar en una tarjeta. ' +
       'Resuelve tú las fechas relativas usando la fecha de hoy del prompt. Si el usuario dijo un día de la semana junto a la fecha ("el lunes 21 de enero"), pon ese día en stated_weekday: el sistema comprobará que coincide. ' +
       `UNA entrada por tarea: "actualizar mi CV y hacer videos" son dos eventos, no uno. NUNCA lo uses para una orden de mover algo ("pásalo para mañana"): eso es propose_move. Máximo ${MAX_ITEMS} eventos.`,
     input_schema: {
@@ -100,7 +102,7 @@ export const TOOL_DEFS = [
   {
     name: 'propose_habits',
     description:
-      'Propone crear hábitos RECURRENTES por días de la semana (p. ej. a partir de un horario de estudio: un hábito por tema con los días que le tocan). NO guarda nada: el usuario confirma en una tarjeta. ' +
+      'Propone crear hábitos RECURRENTES por días de la semana (p. ej. a partir de un horario de estudio: un hábito por tema con los días que le tocan). NO guarda nada por sí misma: la app lo hace al momento o pide confirmar en una tarjeta. ' +
       'Si ya existe un hábito con el mismo nombre, el sistema lo detecta y propone actualizar sus días u omitirlo. "Tengo tenis los lunes a las 3pm" = name "Tenis", days [0], time "15:00". Con horas distintas según el día, una entrada por hora con sus días. Un rango ("8 a 10"): time es el inicio y el final va en goal ("hasta las 10:00"). ' +
       `Máximo ${MAX_ITEMS} hábitos.`,
     input_schema: {
@@ -134,7 +136,7 @@ export const TOOL_DEFS = [
   {
     name: 'propose_folders',
     description:
-      'Propone crear CARPETAS: un nombre, sus días y dentro subtareas que se marcan (rutina de gym: una carpeta por día con el grupo muscular y sus ejercicios; ingredientes para cocinar algo; un horario de clases: una carpeta por día con los cursos y su hora). NO guarda nada: el usuario confirma en una tarjeta donde puede desmarcar. ' +
+      'Propone crear CARPETAS: un nombre, sus días y dentro subtareas que se marcan (rutina de gym: una carpeta por día con el grupo muscular y sus ejercicios; ingredientes para cocinar algo; un horario de clases: una carpeta por día con los cursos y su hora). NO guarda nada por sí misma: la app lo hace al momento o pide confirmar en una tarjeta donde puede desmarcar. ' +
       'Si ya existe una con el mismo nombre y los mismos días, solo se añaden las subtareas que falten o su hora. ' +
       `Máximo ${MAX_FOLDERS} carpetas de ${MAX_SUBTASKS} subtareas.`,
     input_schema: {
@@ -169,7 +171,7 @@ export const TOOL_DEFS = [
   {
     name: 'propose_timer',
     description:
-      'Propone poner un TEMPORIZADOR a una actividad. NO guarda nada: el usuario confirma en una tarjeta y, si es para hoy, la cuenta atrás empieza al confirmar. Solo si el usuario dio la duración: si no, pregúntale. ' +
+      'Propone poner un TEMPORIZADOR a una actividad. NO guarda nada por sí misma: la app lo hace al momento o pide confirmar en una tarjeta y, si es para hoy, la cuenta atrás empieza al confirmar. Solo si el usuario dio la duración: si no, pregúntale. ' +
       'Usa "id" (de find_items) si ya existe el hábito o evento; si no, "name": se usa el que ya tenga ese nombre ese día o se crea un evento.',
     input_schema: {
       type: 'object',
@@ -232,7 +234,7 @@ export const TOOL_DEFS = [
   {
     name: 'rename_habit',
     description:
-      'Propone cambiar el NOMBRE de un hábito o evento existente, por su id (de find_items; busca también con el nombre cortado o parcial que dijo el usuario). NO guarda nada: el usuario confirma en una tarjeta "nombre actual → nuevo nombre". ' +
+      'Propone cambiar el NOMBRE de un hábito o evento existente, por su id (de find_items; busca también con el nombre cortado o parcial que dijo el usuario). NO guarda nada por sí misma: la app lo hace al momento o pide confirmar en una tarjeta "nombre actual → nuevo nombre". ' +
       'Conserva historial, días, color y meta. No crees un hábito nuevo para renombrar.',
     input_schema: {
       type: 'object',
@@ -246,7 +248,7 @@ export const TOOL_DEFS = [
   {
     name: 'propose_move',
     description:
-      'Propone MOVER o reprogramar hábitos o eventos existentes, por su id (de find_items): "pásalo para mañana", "muévelo al viernes", "mejor el sábado". NO guarda nada: el usuario confirma en una tarjeta. ' +
+      'Propone MOVER o reprogramar hábitos o eventos existentes, por su id (de find_items): "pásalo para mañana", "muévelo al viernes", "mejor el sábado". NO guarda nada por sí misma: la app lo hace al momento o pide confirmar en una tarjeta. ' +
       'Evento de un solo día: indica "date". Hábito recurrente: indica "days" (o "daily") con TODOS los días que le tocarán; si el usuario dio una fecha suelta ("para mañana"), pregunta antes si cambia sus días o se agenda solo esa vez. ' +
       `Máximo ${MAX_DELETE} elementos.`,
     input_schema: {
@@ -297,7 +299,7 @@ export const TOOL_DEFS = [
   {
     name: 'propose_extra_income',
     description:
-      'Propone registrar un INGRESO ADICIONAL (extra) en Finanzas: una venta, un cachuelo, una propina, una comisión… NO guarda nada: el usuario confirma en una tarjeta que muestra el efecto en su disponible. ' +
+      'Propone registrar un INGRESO ADICIONAL (extra) en Finanzas: una venta, un cachuelo, una propina, una comisión… NO guarda nada por sí misma: la app lo hace al momento o pide confirmar en una tarjeta que muestra el efecto en su disponible. ' +
       'Solo si el usuario dio el monto: si no lo dijo, pregúntale de cuánto fue antes de llamar a esta herramienta. No lo uses para gastos (propose_expense), para el sueldo u otros ingresos fijos (esos se registran solos) ni para dinero prestado (propose_loan). ' +
       'Monto en unidades normales de la moneda (150, no centavos).',
     input_schema: {
@@ -313,7 +315,7 @@ export const TOOL_DEFS = [
   {
     name: 'propose_expense',
     description:
-      'Propone registrar un GASTO PUNTUAL ya hecho ("gasté 20 en cerveza", "tuve un accidente y gasté 300"). NO guarda nada: el usuario confirma en una tarjeta donde puede cambiar monto, concepto, bloque y etiqueta. Una llamada por gasto. ' +
+      'Propone registrar un GASTO PUNTUAL ya hecho ("gasté 20 en cerveza", "tuve un accidente y gasté 300"). NO guarda nada por sí misma: la app lo hace al momento o pide confirmar en una tarjeta donde puede cambiar monto, concepto, bloque y etiqueta. Una llamada por gasto. ' +
       'Monto: el que dijo, en unidades normales (300, no centavos). Si no lo dijo pero acaba de confirmar un ingreso extra en este chat, omite amount y usa use_recent_income: el sistema calcula el monto y lo marca como sugerido; si no, pregunta cuánto gastó. Nunca lo inventes ni uses el disponible total. ' +
       'Bloque: ocio, alcohol, antojos y extras van en Gustos; salud, emergencias, vivienda, transporte y comida básica en Necesidades; ahorro e inversión en Ahorro / Inversión. Si es ambiguo, omite block: el usuario lo elige en la tarjeta. No sirve para gastos fijos ni para dinero que el usuario prestó.',
     input_schema: {
@@ -343,7 +345,7 @@ export const TOOL_DEFS = [
   {
     name: 'propose_fixed_income',
     description:
-      'Propone CREAR un ingreso fijo (sueldo, abono, alquiler cobrado… un monto que llega el mismo día cada mes) o CAMBIAR el día o el monto de uno existente. NO guarda nada: el usuario confirma en una tarjeta que muestra día actual → nuevo, el próximo abono y sus efectos. ' +
+      'Propone CREAR un ingreso fijo (sueldo, abono, alquiler cobrado… un monto que llega el mismo día cada mes) o CAMBIAR el día o el monto de uno existente. NO guarda nada por sí misma: la app lo hace al momento o pide confirmar en una tarjeta que muestra día actual → nuevo, el próximo abono y sus efectos. ' +
       'Para cambiar: "id" de fixed_incomes en get_finance_snapshot (míralo SIEMPRE antes; si hay varios posibles, pregunta cuál). Para crear: name, amount y day (pregunta lo que falte). ' +
       'payment_date: si además dijo la fecha de un pago suelto ("el lunes me pagan y desde ahora será los 20"), pásala: si no coincide con el día nuevo, la tarjeta añade un recordatorio de cobro (no suma dinero). No sirve para borrar ni pausar.',
     input_schema: {
@@ -363,7 +365,7 @@ export const TOOL_DEFS = [
   {
     name: 'propose_loan',
     description:
-      'Dinero que LE PRESTARON al usuario y debe devolver. Primero PREGUNTA qué quiere (agregar el dinero a Finanzas, agendar la devolución o registrarla en Deudas; puede combinar el dinero con una de las otras dos) y llama a esta herramienta solo cuando haya elegido, con exactamente eso. NO guarda nada: el usuario confirma en una tarjeta. ' +
+      'Dinero que LE PRESTARON al usuario y debe devolver. Primero PREGUNTA qué quiere (agregar el dinero a Finanzas, agendar la devolución o registrarla en Deudas; puede combinar el dinero con una de las otras dos) y llama a esta herramienta solo cuando haya elegido, con exactamente eso. NO guarda nada por sí misma: la app lo hace al momento o pide confirmar en una tarjeta. ' +
       'No la uses si el dinero lo prestó él.',
     input_schema: {
       type: 'object',
@@ -424,7 +426,7 @@ export const TOOL_DEFS = [
   },
   {
     name: 'propose_investment_return',
-    description: 'Propone registrar dinero que YA devolvió una inversión activa ("mi inversión Oro me generó 20"): dividendos, intereses, venta parcial, ganancias de un proyecto. NO guarda nada: el usuario confirma en una tarjeta. Se registra como ingreso extra vinculado a esa inversión, así que no uses además propose_extra_income. Solo con el monto que dijo; si hay varias y no está claro cuál, pregunta.',
+    description: 'Propone registrar dinero que YA devolvió una inversión activa ("mi inversión Oro me generó 20"): dividendos, intereses, venta parcial, ganancias de un proyecto. NO guarda nada por sí misma: la app lo hace al momento o pide confirmar en una tarjeta. Se registra como ingreso extra vinculado a esa inversión, así que no uses además propose_extra_income. Solo con el monto que dijo; si hay varias y no está claro cuál, pregunta.',
     input_schema: {
       type: 'object',
       properties: {
@@ -456,7 +458,7 @@ export const TOOL_DEFS = [
   },
   {
     name: 'propose_debt_payment',
-    description: 'Propone registrar un abono que el usuario YA pagó a una deuda activa ("aboné 100 a la laptop", "pagué la cuota del préstamo"). NO guarda nada: el usuario confirma en una tarjeta que muestra cuotas, saldo y próxima fecha. Se registra como gasto, así que no uses además propose_expense. Con el monto que dijo (amount), o con pay si dijo que pagó la cuota o todo. Si no lo dijo, o hay varias deudas y no está claro cuál, pregunta.',
+    description: 'Propone registrar un abono que el usuario YA pagó a una deuda activa ("aboné 100 a la laptop", "pagué la cuota del préstamo"). NO guarda nada por sí misma: la app lo hace al momento o pide confirmar en una tarjeta que muestra cuotas, saldo y próxima fecha. Se registra como gasto, así que no uses además propose_expense. Con el monto que dijo (amount), o con pay si dijo que pagó la cuota o todo. Si no lo dijo, o hay varias deudas y no está claro cuál, pregunta.',
     input_schema: {
       type: 'object',
       properties: {
@@ -470,7 +472,7 @@ export const TOOL_DEFS = [
   },
   {
     name: 'propose_goal',
-    description: 'Propone crear una meta con fecha límite: ahorrar un monto (type "saving") o lograr algo sostenido por hábitos que YA existen (type "habits"). NO guarda nada: el usuario confirma en una tarjeta con título, tipo, monto o hábitos y fecha límite. La fecha límite no se puede cambiar después, y vencer sin cumplirla resta puntos. Usa solo el monto y la fecha que dijo el usuario; si falta algo, pregunta antes. Los ids de hábitos salen de find_items.',
+    description: 'Propone crear una meta con fecha límite: ahorrar un monto (type "saving") o lograr algo sostenido por hábitos que YA existen (type "habits"). NO guarda nada por sí misma: la app lo hace al momento o pide confirmar en una tarjeta con título, tipo, monto o hábitos y fecha límite. La fecha límite no se puede cambiar después, y vencer sin cumplirla resta puntos. Usa solo el monto y la fecha que dijo el usuario; si falta algo, pregunta antes. Los ids de hábitos salen de find_items.',
     input_schema: {
       type: 'object',
       properties: {
@@ -484,6 +486,7 @@ export const TOOL_DEFS = [
       required: ['type', 'title', 'deadline'],
     },
   },
+  ...OPERATE_TOOLS,
   ...FOOD_TOOLS,
 ]
 
@@ -540,7 +543,7 @@ export function financeSnapshot(finance, todayKey) {
     upcoming_fixed_incomes_next_62_days: upcomingIncomes.slice(0, 20),
     pending_fixed_expenses_this_period: pendingFixedExpenses.slice(0, 30),
     fixed_incomes: finance.fixedIncomes.slice(0, 30).map((r) => ({ id: r.id, name: r.name, day: r.day, amount: units(r.amount), amount_text: money(r.amount), active: r.active, next_date: nextOccurrence(incomeRule(r), todayKey)?.date || null })),
-    fixed_expenses: finance.fixedExpenses.slice(0, 40).map((r) => ({ id: r.id, name: r.name, day: r.day, amount: units(r.amount), amount_text: money(r.amount), block: blockOf(r.block).label, tag: r.tag, active: r.active })),
+    fixed_expenses: finance.fixedExpenses.slice(0, 40).map((r) => ({ id: r.id, name: r.name, day: r.day, amount: units(r.amount), amount_text: money(r.amount), block: blockOf(r.block).label, tag: r.tag, active: r.active, ...(r.sub ? { subscription: r.sub.cycle === 'yearly' ? `anual, mes ${r.sub.month}` : 'mensual' } : {}) })),
     tags: finance.tags.slice(-40).map((t) => ({ name: t.name, block: t.block })),
     has_fixed_incomes: finance.fixedIncomes.some((r) => r.active),
     notes: 'free = asignado − gastado − gastos fijos por cargar. Cada periodo es independiente (lo que sobra no pasa al siguiente). Montos en unidades de la moneda.',
@@ -1443,6 +1446,14 @@ export function createToolRunner(ctx) {
         case 'propose_goal': {
           const v = validateGoalInput(input, { goals: ctx.getGoals?.() || { items: [] }, habits: ctx.getHabits(), today, finance: ctx.getFinance() })
           return v.ok ? { type: 'proposal', proposal: buildGoalProposal(v.value, itemKey()) } : err(v.error)
+        }
+        case 'propose_investment':
+        case 'propose_subscription':
+        case 'propose_goal_change': {
+          const [kind, validate] = { propose_investment: ['invest', validateInvestment], propose_subscription: ['sub', validateSubscription], propose_goal_change: ['goalset', validateGoalChange] }[name]
+          const v = validate(input, { today, finance: ctx.getFinance(), investments: investments(), goals: ctx.getGoals?.() || { items: [] }, turnText: ctx.getTurnText?.(), userText: ctx.getUserText?.(), picked: ctx.getPicked?.() })
+          const bad = v.ok && ['create', 'edit'].includes(v.value.type) && instructionTitleError([v.value.name], { userText: ctx.getUserText?.() })
+          return v.ok && !bad ? { type: 'proposal', proposal: buildOperation(kind, v.value, itemKey()) } : err(bad || v.error)
         }
         case 'get_food_today':
           return { type: 'result', content: foodToday(food(), today) }

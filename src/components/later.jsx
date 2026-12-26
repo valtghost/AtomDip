@@ -31,6 +31,7 @@ const PARTS = {
   schedule: () => import('./notes/ScheduleModal.jsx'),
   food: () => import('./food/FoodView.jsx'),
   sleep: () => import('./sleep/SleepView.jsx'),
+  dial: () => import('./sleep/SleepDial.jsx'),
   bedside: () => import('./sleep/Bedside.jsx'),
   region: () => import('./sleep/RegionPicker.jsx'),
   themeStudio: () => import('./ThemeStudio.jsx'),
@@ -121,6 +122,8 @@ export const ScheduleModal = later('schedule', () => tr('Programar a las…'))
 export const FoodView = later('food')
 export const SleepView = later('sleep')
 export const SleepWeek = later('sleepWeek')
+// Anotar la noche no depende de él: las horas escritas van siempre debajo.
+export const SleepDial = later('dial', null, () => <div aria-hidden="true" className="mx-auto aspect-square w-full max-w-80" />)
 export const RegionPicker = later('region')
 export const HabitModal = later('habitModal', () => tr('Nuevo hábito'))
 export const FolderModal = later('folderModal', () => tr('Nueva carpeta'))

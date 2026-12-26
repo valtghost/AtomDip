@@ -153,7 +153,9 @@ export function formatDebts(r, meta = {}) {
 }
 
 export function formatProposalResult(c) {
-  if (c?.estado === 'cancelado') return c.tipo === 'delete' || c.tipo === 'delete_fixed' ? 'De acuerdo, no borré nada.' : ['rename', 'move', 'stats', 'investment', 'foodbase'].includes(c.tipo) ? 'De acuerdo, no cambié nada.' : 'De acuerdo, no guardé nada.'
+  if (c?.estado === 'repetido') return 'Eso ya estaba hecho: no lo repetí.'
+  if (c?.hecho) return c.hecho
+  if (c?.estado === 'cancelado') return c.tipo === 'delete' || c.tipo === 'delete_fixed' ? 'De acuerdo, no borré nada.' : ['rename', 'move', 'stats', 'investment', 'foodbase', 'invest', 'sub', 'goalset'].includes(c.tipo) ? 'De acuerdo, no cambié nada.' : 'De acuerdo, no guardé nada.'
   if (c?.deleted) {
     const parts = []
     if (c.deleted.length) parts.push(c.deleted.length === 1 ? `Listo: eliminé «${c.deleted[0].name}» desde hoy; lo que ya pasó se conserva.` : `Listo: eliminé ${c.deleted.length} elementos desde hoy; lo que ya pasó se conserva.`)

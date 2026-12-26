@@ -58,6 +58,7 @@ En *Nuevo hábito* / *Editar hábito*, el interruptor **Tiempo** (apagado por de
 - **Alarmas**: despertar o recordatorio, con etiqueta, días (o una sola vez), tono y posponer (5, 10 o 15 min, tres veces como mucho). Si nadie la apaga, calla a los 5 min. Con varias pestañas suena en una; la misma alarma no suena dos veces el mismo día.
 - **En un hábito con hora**, *Alarma a esa hora* (o la campana de su fila) la enlaza: sigue la hora, los días y el nombre del hábito, y se va con él. También en carpetas.
 - **Lo que ayuda**: *Modo mesita* mantiene la pantalla encendida con el reloj (si el navegador lo permite); al volver a la app se avisa de la *alarma perdida*; hay notificación si das permiso (solo sale si el navegador sigue ejecutando la app); y *Pasar al calendario* crea un `.ics` con aviso para el calendario del teléfono. Si el navegador no deja sonar sin un toque, la pantalla lo dice.
+- **Anotar la noche**: un reloj de 24 horas. Arrastra la luna (dormir), el sol (despertar) o el arco entero, a saltos de 15 min con un clic suave y una vibración ligera si el teléfono la permite. Con teclado, las flechas mueven 15 min. Debajo siguen los campos para escribir la hora exacta. La luna del centro se llena según tu objetivo, y los puntos marcan ciclos de unos 90 min: son orientativos.
 - **País y zona horaria**: al empezar, al crear la cuenta, en *Ajustes* o con *Cambiar región* en Alarmas. Es opcional, no se pide la ubicación y sin elegir vale la del dispositivo. **Solo mueve la hora de las alarmas y del sueño**: «hoy» sigue la fecha del dispositivo, así que cambiarla no reabre días ni toca rachas.
 - **Registrar**: a mano, o con *Me voy a dormir* y *Ya desperté* (o al apagar el despertador). Solo se anota el despertar de hoy, de 30 min a 18 h; los días pasados no se editan. Las horas se cuentan entre instantes reales, también si cruzan la medianoche o un cambio de hora.
 - **Porcentaje**: horas ÷ objetivo, hasta 100 %. El objetivo es 8 h por defecto y va de 4 a 12; por debajo de la base (7 h en adultos) avisa. Con edad declarada en Alimentación: 13 a 17 años, de 8 a 10 h; menos de 13, de 9 a 12 h.
@@ -170,7 +171,7 @@ Subsección de *Finanzas* (*Resumen · Inversiones · Historial*), sin pestaña 
 - **Compra de otro día**: usa el precio y el tipo de cambio de esa fecha. Si no los hay, te pide lo que pagaste por unidad o la cantidad; nunca usa los de hoy. Las inversiones ya registradas sin activo o cantidad no se tocan: la tarjeta ofrece *Completar*.
 - **Precios y tipos de cambio**: apagados hasta que aceptas el aviso (en la vista o en el propio formulario), y con interruptor. Solo se consultan con *Inversiones* abierta o al añadir una desde un gasto: cripto en Coinbase, metales en gold-api.com y tipos de cambio (y metales de días pasados) en [Frankfurter](https://frankfurter.dev). Reciben el activo, las monedas, la fecha de compra y tu IP, nunca montos ni cantidades. Cada precio dice si está en línea, es el último conocido (con su hora) o lo escribiste tú. Si guardaste un tipo en *Tipos de cambio*, manda el tuyo, y la tarjeta avisa si se aleja más de 1 % del de referencia.
 - **Acciones y ETF**: ningún servicio fiable las da sin clave. Con una clave gratuita de [Twelve Data](https://twelvedata.com/pricing) (uso personal, EE. UU., 8 consultas por minuto y 800 al día) se calculan igual; se guarda solo en ese navegador, nunca en la nube ni en los respaldos. Sin ella, precio a mano. *Mercadería o proyecto propio* nunca se consulta.
-- **Dipas** puede proponer un retorno o el cierre de una inversión, siempre con tarjeta de confirmación.
+- **Con Dipas**: «crea una inversión de 300 en Bitcoin», «cambia…» o «elimina…», y registrar un retorno o el cierre. Eliminar y cerrar piden siempre confirmación.
 
 ### Deudas
 
@@ -225,7 +226,7 @@ En *Hábitos › Metas*: algo concreto con fecha límite (desde mañana), sosten
 - **A tiempo** (día límite incluido): +100 puntos. No sube la nota del mes, pero sí tu puntaje de constancia.
 - **Vencida**: −10 puntos en la nota del mes de su fecha límite, y solo en ese, aunque la cumplas después (30 como máximo por mes). Las de hábitos restan de Hábitos y las de ahorro, de Finanzas. Abandonarla no lo evita.
 - **Constancia** (0 a 100): promedio de tus últimos 6 meses cerrados, más 5 por cada meta cumplida a tiempo en el último año (hasta 20).
-- **Con Dipas**: «quiero ahorrar 500 para el 30 de junio» o «crea una meta: terminar el curso para el 31 de marzo». Pregunta el monto, la fecha o los hábitos que falten, sin inventarlos, y muestra una tarjeta que confirmas.
+- **Con Dipas**: «quiero ahorrar 500 para el 30 de junio» o «crea una meta: terminar el curso para el 31 de marzo». Pregunta el monto, la fecha o los hábitos que falten, sin inventarlos.
 - Si un hábito vinculado falla, la meta lo avisa con lo que está en juego (también en *Hoy*, una a la vez), y Dipas también lo sabe.
 
 ## Notas y diario
@@ -346,7 +347,7 @@ Botón de barras en la cabecera; un punto ámbar avisa de que hay un mes por cer
 
 ## Dipas (asistente)
 
-Esfera flotante de **Dipas** (abajo a la derecha). Su centro dice el estado: un punto en reposo, tres puntos mientras piensa y «!» si espera tu confirmación; con movimiento reducido se queda quieta. En el móvil abre una hoja casi a pantalla completa; desde tablet/PC, un panel anclado abajo a la derecha que deja seguir usando la app. Se cierra con Escape o con la X.
+Esfera flotante de **Dipas** (abajo a la derecha). Su centro dice el estado: un punto en reposo, tres puntos mientras piensa y «!» si espera tu confirmación o hubo un error que no has visto; con movimiento reducido se queda quieta. En el móvil abre una hoja casi a pantalla completa; desde tablet/PC, un panel anclado abajo a la derecha que deja seguir usando la app. Se cierra con Escape o con la X.
 
 **Qué hace** (tono de mentor: culto, sereno y firme con amabilidad, en 1-3 frases salvo que pidas profundizar, sin frases vacías ni emojis. Conversa y aconseja sobre cualquier tema; en finanzas da orientación general, sin recomendar productos de inversión concretos; el estilo está en `PERSONALITY` y las reglas en `RULES`, ambos en `src/lib/dipas/prompt.js`):
 
@@ -367,12 +368,21 @@ Esfera flotante de **Dipas** (abajo a la derecha). Su centro dice el estado: un 
 - **Eliminar un gasto fijo**: «me salí del gym, elimina ese gasto fijo» (ver *Eliminar un gasto fijo desde el chat*).
 - **Ingresos fijos**: «cambia mi sueldo a los días 2 de cada mes», «el lunes me pagan mi sueldo, me van a empezar a pagar los 20» (ver *Ingresos fijos desde el chat*).
 - **Deudas**: «¿cuánto debo?», «aboné 100 a la laptop», «pagué la cuota del préstamo». Si hay varias y no dices cuál, o falta el monto, pregunta; el abono se confirma en una tarjeta. Con IA: `get_debts` y `propose_debt_payment`.
-- **Metas**: crea metas de ahorro o de hábitos con una tarjeta de confirmación (`propose_goal`). Cumplirlas, abandonarlas o eliminarlas lo haces tú.
+- **Metas**: crea metas de ahorro o de hábitos (`propose_goal`), y las marca cumplidas, las reabre el mismo día, las abandona o las elimina (`propose_goal_change`). El título, el monto y la fecha límite no se cambian.
+- **Inversiones** (`propose_investment`): crear, corregir y eliminar.
+- **Suscripciones** (`propose_subscription`): registrar, corregir, pausar y reanudar; quitarlas usa la tarjeta de gastos fijos.
 - **Préstamos**: «me han prestado 135 y los tengo que devolver el 22 de enero» (ver *Préstamos desde el chat*).
 - **Carpetas y rutinas**: «crea una carpeta Brazo los lunes con curl, press y fondos», «dame una rutina de gym» (ver *Carpetas, rutinas y temporizadores desde el chat*).
 - **Temporizadores**: «voy a meditar 15 minutos», «voy a leer un libro hoy», «establece un temporizador de una hora, voy a leer».
 
-**Nunca cambia nada por su cuenta**: agendar, crear hábitos, renombrar, mover, eliminar y registrar un ingreso o un gasto se muestran en una tarjeta con **Confirmar / Cancelar** (en lotes puedes desmarcar elementos; el lápiz edita el nombre). Con una tarjeta pendiente también puedes escribir una corrección («pásalo para mañana», «que se llame 'Trotar'»): cambia la tarjeta, que sigue sin guardarse; cualquier otro mensaje espera a que confirmes o canceles. Solo al confirmar se guarda o se borra, y antes se vuelve a validar. En Finanzas añade gastos e ingresos extra, elimina gastos fijos y crea ingresos fijos o les cambia el día o el monto. No crea, cambia ni pausa gastos fijos, no borra ni pausa ingresos fijos, y no edita ni borra movimientos, etiquetas o porcentajes (eso se hace en Finanzas). Esto es igual con cualquier motor.
+**Cuándo actúa y cuándo pregunta** (`src/lib/dipas/policy.js`: lo decide la app, nunca el modelo):
+
+- **Directo**, con *Deshacer* en el chat: agendar, crear hábitos, carpetas y metas, renombrar, mover, poner un temporizador, registrar gastos, ingresos, retornos, abonos y préstamos, cambiar un ingreso fijo, crear o corregir una inversión, registrar, corregir, pausar o reanudar una suscripción, cumplir o reabrir una meta, y anotar comida o peso con tus cifras.
+- **Con Confirmar / Cancelar, siempre**: eliminar, quitar, abandonar o cerrar algo; los cierres de mes; lo que suma **S/ 500 o más en un mismo mensaje** (en tu moneda; si está en otra, se convierte y, sin tipo de cambio, se confirma); cualquier duda (un dato supuesto o sugerido, un bloque sin elegir, algo ya registrado), y todo lo que venga con una foto, un audio, una búsqueda web o texto pegado, en ese mensaje o en los que aún recuerda la conversación.
+- **Se ajusta** en *Dipas › Ajustes › Cuándo pide confirmar*: otro monto o *Confirmar todo*.
+- **Deshacer** devuelve lo que cambió a como estaba, el mismo día y en este navegador. Si algo de eso cambió después, no toca nada y lo explica.
+
+En las tarjetas de lotes puedes desmarcar elementos, y el lápiz edita el nombre. Con una tarjeta pendiente también puedes escribir una corrección («pásalo para mañana», «que se llame 'Trotar'»): cambia la tarjeta, que sigue sin guardarse; cualquier otro mensaje espera a que confirmes o canceles. Lo que pide confirmar solo se guarda o se borra al confirmar, y antes se vuelve a validar. En Finanzas añade gastos e ingresos extra, elimina gastos fijos y crea ingresos fijos o les cambia el día o el monto. Suscripciones sí las registra, corrige y pausa; un gasto fijo normal lo puede corregir o pausar, pero no crear. No borra ni pausa ingresos fijos, y no edita ni borra movimientos, etiquetas o porcentajes (eso se hace en Finanzas). Esto es igual con cualquier motor.
 
 **Pantalla inicial**: una frase y cinco sugerencias; *Más ideas* muestra las demás. Lo que sale de tu navegador se resume bajo el campo de texto, con *Más info*. Sugerencias: *¿Qué tengo hoy?*, *Cómo voy este mes* y *Rutina de gym en carpetas* se envían al pulsarlas; *Agenda algo para mañana*, *¿Me alcanza para una compra?*, *Convertir mi horario en hábitos*, *Poner un temporizador*, *Registrar un ingreso extra*, *Registrar un gasto*, *Eliminar un gasto fijo*, *Cambiar el día de mi sueldo* y *Eliminar un hábito* dejan una plantilla editable en el campo.
 
@@ -513,7 +523,7 @@ No pasa por el proxy de Gemini (hace falta tu propia clave), sin proxys de terce
 
 Solo con **Gemini** (clave propia o compartido). Con otro motor, los botones lo explican en una línea; Dipas no cambia de motor por su cuenta. La primera vez de cada tipo sale un aviso de privacidad.
 
-- **Voz**: pulsa el micrófono, habla (hasta 45 s), escúchate si quieres y envía, repite o cancela. Gemini solo **transcribe**; el texto aparece en el chat como *Dictado* y sigue el camino de cualquier mensaje: mismas reglas y misma tarjeta para confirmar. Son dos peticiones o más: transcribir y responder. El permiso del micrófono se pide al pulsar, y se suelta al terminar, cancelar o cerrar el panel.
+- **Voz**: pulsa el micrófono, habla (hasta 45 s), escúchate si quieres y envía, repite o cancela. Gemini solo **transcribe**; el texto aparece en el chat como *Dictado* y sigue el camino de cualquier mensaje: mismas reglas, y siempre con tarjeta para confirmar. Son dos peticiones o más: transcribir y responder. El permiso del micrófono se pide al pulsar, y se suelta al terminar, cancelar o cerrar el panel.
 - **Foto**: PNG, JPG o WebP de hasta 5 MB. Se redibuja en el navegador (máx. 2048 px, JPEG), lo que quita el EXIF. Puedes añadir una nota («ponle Horario ISIL»). Va sola: sin historial ni datos de la app.
 - **Solo horarios, cronogramas o mallas**: el modelo tiene que clasificar la foto antes de leerla y la app lo comprueba en código (`media/schedule.js`): sin `es_horario: true` no hay tarjeta. Ese turno no tiene ninguna herramienta que proponga cambios, así que un texto escrito en la foto no puede pedir nada.
 - **Tarjeta**: una carpeta por día con el nombre del horario y sus materias por hora. Lo dudoso sale marcado; una hora que no se lee queda *Sin hora* y se puede poner ahí mismo. Lo que no tiene día visible se menciona aparte, las fechas pasadas se descartan, y se avisa si algo no cupo (30 materias por día, 14 carpetas). Volver a subir el mismo horario no lo duplica.
@@ -522,7 +532,7 @@ Solo con **Gemini** (clave propia o compartido). Con otro motor, los botones lo 
 
 ### Alimentación desde el chat
 
-«Comí un plato de arroz con pollo», «peso 72,5 kg», «ponme en mantenimiento», «¿cuántas proteínas me faltan hoy?». Siempre sale una tarjeta con las cifras, que puedes corregir, y nada se guarda sin *Confirmar*. Si no dices la cantidad, la pregunta; no inventa tu peso, respeta los mismos límites y solo registra lo de hoy. En modo Local hacen falta las calorías: no las calcula.
+«Comí un plato de arroz con pollo», «peso 72,5 kg», «ponme en mantenimiento», «¿cuántas proteínas me faltan hoy?». Si das tú las calorías, se registra directo; si las estima la IA, sale una tarjeta con las cifras, que puedes corregir, y nada se guarda sin *Confirmar*. Si no dices la cantidad, la pregunta; no inventa tu peso, respeta los mismos límites y solo registra lo de hoy. En modo Local hacen falta las calorías: no las calcula.
 
 ### Privacidad y seguridad
 
@@ -719,7 +729,7 @@ Para desarrollo, copia `.env.example` como `.env.local` (git lo ignora) y comple
 
 **Plan gratuito**: un proyecto con poca actividad durante unos 7 días se pausa; se reactiva desde el panel ([detalles](https://supabase.com/docs/guides/platform/free-project-pausing)). Mientras tanto la app sigue con los datos del navegador y los cambios quedan pendientes.
 
-**Al cambiar el formato de los datos**, sube `SCHEMA` en `src/lib/cloud/document.js`: así una app antigua deja de sincronizar en vez de borrar campos que no conoce. Ahora es la 22 (notas de un día; la 21, sueño, alarmas y región; la 20, temas propios y paletas adicionales; la 19, pirámide y reflexión diaria; la 18, alimentación; la 17, la marca de *Empezar de 0* y las insignias del segundo catálogo; la 16, ahorro o inversión en los gastos, con su meta o inversión; la 15, precio al comprar en las inversiones; la 14, deudas; la 13 trajo el nombre y más insignias; la 12 trajo el perfil; la 11, las inversiones; la 10, metas, notas y diario, resúmenes y archivado anual, otras monedas y suscripciones; la 9 trajo los mensajes de Dipas dictados o con foto; la 8 trajo el modo claro y familias de temas; la 7 trajo la apariencia; la 6 trajo la hora en hábitos, carpetas y subtareas; la 5 trajo los hábitos a dejar o moderar y los cierres de Finanzas; la 4 trajo las versiones pasadas de los hábitos; la 3 trajo estadísticas y la 2, bloques y etiquetas); los documentos anteriores se convierten al leerlos y **no hace falta volver a ejecutar el SQL** por ello. Un dispositivo con la app antigua abierta avisará de que hay que recargarla.
+**Al cambiar el formato de los datos**, sube `SCHEMA` en `src/lib/cloud/document.js`: así una app antigua deja de sincronizar en vez de borrar campos que no conoce. Ahora es la 23 (acciones directas de Dipas en la conversación; la 22, notas de un día; la 21, sueño, alarmas y región; la 20, temas propios y paletas adicionales; la 19, pirámide y reflexión diaria; la 18, alimentación; la 17, la marca de *Empezar de 0* y las insignias del segundo catálogo; la 16, ahorro o inversión en los gastos, con su meta o inversión; la 15, precio al comprar en las inversiones; la 14, deudas; la 13 trajo el nombre y más insignias; la 12 trajo el perfil; la 11, las inversiones; la 10, metas, notas y diario, resúmenes y archivado anual, otras monedas y suscripciones; la 9 trajo los mensajes de Dipas dictados o con foto; la 8 trajo el modo claro y familias de temas; la 7 trajo la apariencia; la 6 trajo la hora en hábitos, carpetas y subtareas; la 5 trajo los hábitos a dejar o moderar y los cierres de Finanzas; la 4 trajo las versiones pasadas de los hábitos; la 3 trajo estadísticas y la 2, bloques y etiquetas); los documentos anteriores se convierten al leerlos y **no hace falta volver a ejecutar el SQL** por ello. Un dispositivo con la app antigua abierta avisará de que hay que recargarla.
 
 ## Correr en local
 
@@ -796,7 +806,7 @@ AtomDip/
 │   ├── index.css                  # Paleta (:root claro, .dark oscuro, [data-theme]), estilos base y animaciones
 │   ├── awareness/                 # triggers.js: detonantes y pausa de 2 minutos; marks.js: los anotados en gastos e insumos (solo este navegador)
 │   ├── audio/                     # context.js: el único AudioContext; focusSoundEngine.js y focusSounds.js: Sonidos de Enfoque; uiSounds.js: sonidos de interfaz
-│   ├── sleep/                     # Sueño y alarmas (lógica): sleep.js (datos), insight.js (porcentaje, textos, calificación), alarms.js, zone.js, regions.js, ics.js
+│   ├── sleep/                     # Sueño y alarmas (lógica): sleep.js (datos), dial.js (reloj circular), insight.js (porcentaje, textos, calificación), alarms.js, zone.js, regions.js, ics.js
 │   ├── lang/                      # Diccionarios: en.json (la clave es el texto en español)
 │   ├── components/
 │   │   ├── later.jsx              # Lo que se descarga aparte: carga, precarga, avisos y reintento
@@ -842,7 +852,7 @@ AtomDip/
 │       ├── social/                # Perfil público: username.js, card.js (qué se muestra), media.js (GIF y bytes), store.js (IndexedDB), remote.js, own.js, useSocial.js
 │       ├── dipas/                 # Dipas: useDipas.js (estado y ajustes), turns.js (cada mensaje; se descarga con el panel), client.js (bucle de herramientas común, con streaming), tools.js (herramientas y check_purchase),
 │       │   │                      # schemas.js (validación), prompt.js (prompt del sistema y de búsqueda web), history.js (historial, claves, migración),
-│       │   │                      # fixedIncome.js (efecto de crear o cambiar un ingreso fijo), spending.js (clasificar gastos, monto sugerido, gastos fijos), monthly.js (estadísticas y tarjetas de cierre), investing.js (inversiones), debting.js (deudas), goaling.js (metas), engine.js (motor inicial y respaldo a Local), useDipas.js
+│       │   │                      # fixedIncome.js (efecto de crear o cambiar un ingreso fijo), spending.js (clasificar gastos, monto sugerido, gastos fijos), monthly.js (estadísticas y tarjetas de cierre), investing.js (inversiones), debting.js (deudas), goaling.js (metas), operating.js (inversiones, suscripciones y metas), policy.js (qué se hace directo; ../undo.js: Deshacer), engine.js (motor inicial y respaldo a Local), useDipas.js
 │       │   │                      # providers/ (adaptadores, stream.js: SSE y fuentes web), media/ (voz y fotos: audio.js, files.js, turns.js, schedule.js), local/ (modo Local: dialog.js + reglas)
 │       │   ├── providers/         # config.js (proveedores y modelos), gemini.js, groq.js, anthropic.js, local.js, errors.js
 │       │   └── local/             # Modo Local: text.js, dates.js, events.js, schedule.js, purchase.js, format.js, router.js, match.js (búsqueda difusa), delete.js (borrar), income.js (ingresos extra), spend.js (gastos), dropFixed.js (eliminar un gasto fijo), fixed.js (ingresos fijos), loan.js (préstamos), monthly.js (estadísticas), plan.js (planes de mejora), mark.js (pedidos de marcar o corregir un día), invest.js (inversiones), debt.js (deudas), goal.js (metas), folder.js (carpetas), routine.js (rutinas), timer.js y duration.js (temporizadores),

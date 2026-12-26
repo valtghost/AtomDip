@@ -153,7 +153,7 @@ test('qué suena al pulsar: lo desactivado calla, un campo también, y una etiqu
 })
 
 test('cambiar de pestaña o de apartado no suena: ni existe ese sonido ni suena el toque de las barras', () => {
-  assert.deepEqual(Object.keys(RANK), ['tap', 'check', 'confirm', 'alert'])
+  assert.deepEqual(Object.keys(RANK), ['tick', 'tap', 'check', 'confirm', 'alert'])
   const root = new URL('../src/', import.meta.url)
   const read = (f) => readFileSync(new URL(f, root), 'utf8')
   for (const f of readdirSync(root, { recursive: true }).map((f) => String(f).replaceAll('\\', '/')).filter((f) => /\.jsx?$/.test(f))) assert.doesNotMatch(read(f), /(?:askSound|\.ask)\('nav'|sound="nav"/, f)

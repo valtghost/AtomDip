@@ -4,9 +4,9 @@ import { tr } from '../../lib/i18n.js'
 // Esfera flotante que abre Dipas. Abajo a la derecha, por encima de la barra inferior del
 // móvil (y, en Finanzas en móvil, también por encima del selector flotante Quincenal/Mensual), con
 // el área segura. Desde sm no hay barra inferior: va a 1.5rem del borde. Queda por debajo de los
-// modales (z-50) y del panel de Dipas. `state`: rest | thinking | alert (DipasOrb.jsx); va en el nombre y se anuncia al cambiar.
-export default function DipasLauncher({ ref, onOpen, hidden, state }) {
-  const text = ORB_TEXT[state] ? tr(ORB_TEXT[state]) : ''
+// modales (z-50) y del panel de Dipas. `state`: rest | thinking | alert (DipasOrb.jsx); `note` lo dice (orbText): va en el nombre y se anuncia al cambiar.
+export default function DipasLauncher({ ref, onOpen, hidden, state, note = ORB_TEXT[state] }) {
+  const text = note && tr(note)
   const label = `${tr('Abrir Dipas, asistente')}${text ? `. ${text}` : ''}`
   return (
     <>

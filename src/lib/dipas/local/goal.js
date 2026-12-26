@@ -12,7 +12,7 @@ import { capFirst, collapse, fold, removeSpans } from './text.js'
 
 export const GOAL_LINES = {
   cancel: 'De acuerdo, no creo la meta.',
-  edit: 'Una meta no se cambia ni se pospone, y darla por cumplida o abandonarla lo haces tú en Hábitos › Metas.',
+  edit: 'Una meta no se cambia ni se pospone. Puedo darla por cumplida o abandonarla: «cumplí la meta …», «abandona la meta …».',
   type: '¿La meta es ahorrar un monto o lograr algo con tus hábitos? Responde «ahorro» u «objetivo».',
   title: '¿Qué quieres lograr? Dímelo en una frase, p. ej. «terminar el curso de inglés».',
   amount: '¿Cuánto quieres ahorrar?',

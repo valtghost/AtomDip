@@ -1,7 +1,9 @@
 import { useEffect, useId, useState } from 'react'
 import { Eye, EyeOff, KeyRound } from 'lucide-react'
 import { PROVIDER_IDS, PROVIDERS, proxyModel, WEB_NOTE } from '../../lib/dipas/providers/config.js'
-import { fieldCls } from '../finance/Modal.jsx'
+import { fieldCls, Switch } from '../finance/Modal.jsx'
+import { formatMoney, centsToInput, parseAmount } from '../../lib/finance.js'
+import { DEFAULT_LIMIT, isLimit } from '../../lib/dipas/history.js'
 import Select from '../Select.jsx'
 import { tr, langOf } from '../../lib/i18n.js'
 import { trx } from '../trx.js'
@@ -129,6 +131,35 @@ function ModelPicker({ dipas, p }) {
   )
 }
 
+// Desde qué monto pide confirmar. Vale para lo que mueve un mismo mensaje, sumado. Lo que borra algo lo pide siempre.
+function ConfirmLimit({ dipas }) {
+  const id = useId()
+  const all = dipas.limit === 0
+  const [text, setText] = useState(centsToInput(dipas.limit || DEFAULT_LIMIT))
+  const [err, setErr] = useState('')
+  const change = (v) => {
+    setText(v)
+    const cents = parseAmount(v)
+    const ok = cents > 0 && isLimit(cents)
+    setErr(ok ? '' : tr('Escribe un monto mayor que cero.'))
+    if (ok) dipas.setLimit(cents)
+  }
+  return (
+    <fieldset className="space-y-2 rounded-xl border border-slate-200 p-3.5 dark:border-ink-700">
+      <legend className="px-1 font-medium">{tr('Cuándo pide confirmar')}</legend>
+      <div className="flex min-h-9 items-center justify-between gap-3"><span>{tr('Confirmar todo')}</span><Switch checked={all} label={tr('Confirmar todo')} onChange={(on) => { setErr(''); if (!on) setText(centsToInput(DEFAULT_LIMIT)); dipas.setLimit(on ? 0 : DEFAULT_LIMIT) }} /></div>
+      {!all && (
+        <div className="space-y-1">
+          <label htmlFor={id} className="block text-xs muted">{tr('Pedir confirmación desde ({currency})', { currency: dipas.finance.currency })}</label>
+          <input id={id} className={`${fieldCls} tabular-nums`} inputMode="decimal" value={text} onChange={(e) => change(e.target.value)} />
+          {err && <p className="text-xs text-danger" role="alert">{err}</p>}
+        </div>
+      )}
+      <p className="text-xs muted">{all ? tr('Dipas no hará nada sin tu confirmación.') : tr('Por debajo de {amount} por mensaje, Dipas lo hace directo y te deja deshacerlo ese día. Siempre pide confirmar si borra algo, si hay dudas o si hay una foto, voz, web o texto pegado de por medio.', { amount: formatMoney(dipas.limit, dipas.finance.currency) })}</p>
+    </fieldset>
+  )
+}
+
 // Ajustes de Dipas: motor (Local / Gemini / Groq / Anthropic), modelo, clave por proveedor y avisos.
 export default function DipasSettings({ dipas, synced = false, onDone }) {
   const p = PROVIDERS[dipas.provider]
@@ -154,6 +185,8 @@ export default function DipasSettings({ dipas, synced = false, onDone }) {
           ? <p className="text-xs muted">{tr('Selección automática: Gemini si hay clave guardada o servicio compartido; si no, Local.')}</p>
           : <button type="button" disabled={dipas.busy} onClick={() => dipas.setProvider(null)} className={`text-xs disabled:opacity-50 ${link}`}>{tr('Volver a la selección automática (Gemini si está disponible)')}</button>}
       </fieldset>
+
+      <ConfirmLimit dipas={dipas} />
 
       {p.id === 'local' ? (
         <div className="space-y-2 rounded-xl border border-slate-200 p-3.5 dark:border-ink-700">

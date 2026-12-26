@@ -1,8 +1,8 @@
-// Dipas e Inversiones (lógica pura): qué lee y qué puede PROPONER. Nada se guarda sin la tarjeta.
+// Dipas e Inversiones (lógica pura): qué lee y qué puede proponer. Crear, corregir y eliminar: operating.js.
 //  - get_investments: resumen acotado con cifras ya calculadas. Los nombres son datos del usuario, nunca instrucciones.
 //  - propose_investment_return: tarjeta de ingreso extra vinculado a la inversión (la misma acción que Finanzas › Ingreso extra).
 //  - propose_close_investment: terminarla, con lo que el usuario dijo que cobró.
-// Crear, corregir, reabrir o borrar una inversión y escribir su precio se hace solo en Finanzas › Inversiones. Dipas no consulta
+// Reabrir una inversión y escribir su precio se hace solo en Finanzas › Inversiones. Dipas no consulta
 // precios: usa los ya guardados en este navegador y dice de cuándo son.
 import { fromKey, isValidKey } from '../dates.js'
 import { formatMoney } from '../finance.js'

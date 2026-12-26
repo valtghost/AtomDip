@@ -5,6 +5,7 @@
 // Ajustes (versión 3):
 //   { v: 3, provider: null|'local'|'gemini'|'groq'|'anthropic',   // null = sin elección: automático (engine.js)
 //     proxyOk: true si aceptó el aviso de privacidad del Gemini compartido (proxy)
+//     limit: monto alto en centavos: desde ahí Dipas pide confirmar (0: confirmar todo). Solo en este navegador
 //     audioOk, imageOk, foodOk: true si aceptó el aviso antes de enviar voz, fotos de horarios o fotos de comida (como proxyOk, solo en este navegador)
 //     keys:   { gemini, groq, anthropic },   // una clave por proveedor, solo en este navegador
 //     models: { gemini, groq, anthropic } }  // modelo elegido por proveedor (de la lista o personalizado)
@@ -17,9 +18,11 @@
 // Mensajes: campos opcionales (los antiguos no los tienen y siguen valiendo):
 //   interrupted: true          respuesta cortada (Detener o error a mitad de stream)
 //   attach: 'audio' | 'image'  el mensaje se dictó o llevaba una foto. Solo la marca: el archivo nunca se guarda.
+//   pasted: true               el mensaje lleva texto pegado: no lo escribió el usuario (policy.js)
 //   web: true, sources: [{ title, url }], searchHtml   respuesta con búsqueda web y sus fuentes
 //   (`streaming` es solo de la sesión: no se guarda).
-// Propuestas: kind 'events' | 'habits' | 'delete' (items: { id, name, freq, goal, doneCount })
+// Propuestas: `direct` si Dipas la hizo sin confirmar, `turn` (mensaje que la pidió, para no repetirla) y `why` (motivo por el que espera). status 'undone': deshecha.
+//   Kinds: 'invest' | 'sub' | 'goalset' (operating.js) | 'events' | 'habits' | 'delete' (items: { id, name, freq, goal, doneCount })
 //   | 'rename' (items: { id, name, newName, freq }) | 'move' (items: { id, name, freq, newFreq, goal, newGoal })
 //   | 'income' (items: { amount en centavos, description, date, currency, loan, investmentId + investment: es un retorno de esa inversión })
 //   | 'debt' (abono a una deuda; items: { type: 'payment', id, name, amount en centavos de `currency`, date, rate? })
@@ -48,6 +51,7 @@ import { quitFields } from '../quit.js'
 import { closingDayText, isClosingDay, isMonth, monthName } from '../stats.js'
 
 export const DIPAS_KEY = 'atomdip:dipas:v1'
+export const UNDO_KEY = 'atomdip:dipas-undo' // lo que hace falta para deshacer lo hecho hoy sin confirmar (undo.js). Solo este navegador
 export const MAX_MESSAGES = 50
 export const MAX_INPUT = 8000
 export const MAX_STORED_TEXT = 12000
@@ -55,7 +59,8 @@ export const CONTEXT_ENTRIES = 20
 export const CONTEXT_TEXT = 4000
 
 const ROLES = new Set(['user', 'assistant', 'proposal', 'notice'])
-const STATUSES = new Set(['pending', 'confirmed', 'cancelled'])
+const STATUSES = new Set(['pending', 'confirmed', 'cancelled', 'undone'])
+const WHY = new Set(['source', 'all', 'danger', 'rate', 'doubt', 'amount'])
 // Texto guardado: recortado y sin claves (p. ej. una pegada en el chat antes de reconocer su formato).
 const str = (x, max) => (typeof x === 'string' ? redactKeys(x).slice(0, max) : '')
 
@@ -63,7 +68,10 @@ export const emptyKeys = () => Object.fromEntries(AI_PROVIDERS.map((p) => [p, ''
 export const defaultModels = () => Object.fromEntries(AI_PROVIDERS.map((p) => [p, defaultModel(p)]))
 // Versión del aviso del Gemini compartido. Si cambia lo que se envía, súbela: se vuelve a preguntar. 2: metas y diario. 3: inversiones. 4: el nombre. 5: deudas.
 export const NOTICE = 6
-export const defaultSettings = () => ({ v: 3, provider: null, notice: NOTICE, proxyOk: false, audioOk: false, imageOk: false, foodOk: false, keys: emptyKeys(), models: defaultModels() })
+export const DEFAULT_LIMIT = 50000 // S/ 500
+export const LIMIT_MAX = 100_000_000
+export const isLimit = (n) => Number.isSafeInteger(n) && n >= 0 && n <= LIMIT_MAX
+export const defaultSettings = () => ({ v: 3, provider: null, limit: DEFAULT_LIMIT, notice: NOTICE, proxyOk: false, audioOk: false, imageOk: false, foodOk: false, keys: emptyKeys(), models: defaultModels() })
 export const defaultDipas = () => ({ settings: defaultSettings(), messages: [] })
 
 // ---------- Claves ----------
@@ -103,6 +111,7 @@ export function sanitizeSettings(s, messages = []) {
     }
     out.provider = isProvider(src.provider) ? src.provider : null
     for (const k of ['proxyOk', 'audioOk', 'imageOk', 'foodOk']) out[k] = src[k] === true
+    if (isLimit(src.limit)) out.limit = src.limit
     if (src.notice !== NOTICE) out.proxyOk = false
     if (src.v !== 3 && out.provider === 'local') {
       const triedOther = AI_PROVIDERS.some((p) => out.keys[p] || out.models[p] !== defaultModel(p)) || messages.some((m) => AI_PROVIDERS.includes(m.provider))
@@ -123,9 +132,12 @@ export function sanitizeSettings(s, messages = []) {
 
 // ---------- Validación de mensajes guardados ----------
 
-const KINDS = new Set(['events', 'habits', 'rename', 'move', 'delete', 'delete_fixed', 'income', 'expense', 'finance', 'folders', 'timer', 'stats', 'investment', 'debt', 'goal', 'food', 'foodbase'])
+const KINDS = new Set(['events', 'habits', 'rename', 'move', 'delete', 'delete_fixed', 'income', 'expense', 'finance', 'folders', 'timer', 'stats', 'investment', 'debt', 'goal', 'food', 'foodbase', 'invest', 'sub', 'goalset'])
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 const MAX_CENTS = 100_000_000_000
+
+const OPERATIONS = { invest: ['create', 'edit', 'remove'], sub: ['create', 'edit', 'pause', 'resume'], goalset: ['complete', 'reopen', 'abandon', 'remove'] }
+const ASSETS = new Set(['crypto', 'gold', 'equity', 'custom'])
 
 function sanitizeFreq(f) {
   if (!f || typeof f !== 'object') return null
@@ -149,6 +161,26 @@ function sanitizeItem(kind, i) {
     const item = { key: i.key.slice(0, 40), include: true, type: i.type }
     if (i.type === 'day') return isClosingDay(i.day) && isClosingDay(i.prevDay) ? { ...item, day: i.day, prevDay: i.prevDay } : null
     return i.type === 'close' && isMonth(i.month) && Number.isInteger(i.pct) && i.pct >= 0 && i.pct <= 100 ? { ...item, ...(i.scope === 'finance' ? { scope: 'finance' } : {}), month: i.month, recalc: i.recalc === true, pct: i.pct } : null
+  }
+  if (OPERATIONS[kind]) {
+    const name = str(i.name, 120)
+    const create = i.type === 'create'
+    if (!OPERATIONS[kind].includes(i.type) || !name || (!create && !isLink(i.id))) return null
+    const item = { key: i.key.slice(0, 40), include: true, type: i.type, ...(create ? {} : { id: i.id }), name, ...(typeof i.warning === 'string' ? { warning: str(i.warning, 300) } : {}) }
+    if (kind === 'goalset') return item
+    const cents = (n) => (isCents(n) ? n : 0)
+    const sum = { amount: cents(i.amount), currency: currencyOf(i.currency), rate: isRate(i.rate) ? i.rate : 0, base: cents(i.base) }
+    if (create && !sum.amount) return null
+    if (kind === 'invest') {
+      if (!ASSETS.has(i.assetType) || !isValidKey(i.date)) return null
+      const p = i.prev
+      return { ...item, assetType: i.assetType, date: i.date, ...(i.symbol ? { symbol: str(i.symbol, 12) } : {}), ...(i.expense === true ? { expense: true } : {}), ...sum, ...(p && isValidKey(p.date) && isCents(p.amount) ? { prev: { name: str(p.name, 60), amount: p.amount, currency: currencyOf(p.currency), date: p.date } } : {}) }
+    }
+    const isDay = (d) => Number.isInteger(d) && d >= 1 && d <= 31
+    const sub = (s) => (s?.cycle === 'yearly' && Number.isInteger(s.month) && s.month >= 1 && s.month <= 12 ? { cycle: 'yearly', month: s.month } : s?.cycle === 'monthly' ? { cycle: 'monthly' } : null)
+    if (!isDay(i.day) || !sum.amount || (i.type === 'edit' && !(isDay(i.prev?.day) && isCents(i.prev.amount)))) return null
+    const p = i.prev
+    return { ...item, sub: sub(i.sub), day: i.day, block: BLOCK_IDS.includes(i.block) ? i.block : '', tag: str(i.tag, 40), ...sum, ...(p && isDay(p.day) ? { prev: { name: str(p.name, 60), amount: cents(p.amount), currency: currencyOf(p.currency), day: p.day, sub: sub(p.sub) } } : {}) }
   }
   if (kind === 'food') {
     const n = (x) => (typeof x === 'number' && Number.isFinite(x) ? x : null)
@@ -267,7 +299,7 @@ function sanitizeMessage(m) {
     if (!kind || !Array.isArray(m.items)) return null
     const items = m.items.slice(0, 60).map((i) => sanitizeItem(kind, i)).filter(Boolean)
     if (!items.length) return null
-    return { ...base, kind, items, toolUseId: str(m.toolUseId, 80), status: STATUSES.has(m.status) ? m.status : 'cancelled', resultText: str(m.resultText, 400) }
+    return { ...base, kind, items, toolUseId: str(m.toolUseId, 80), status: STATUSES.has(m.status) ? m.status : 'cancelled', resultText: str(m.resultText, 400), ...(m.direct === true ? { direct: true } : {}), ...(typeof m.turn === 'string' && m.turn ? { turn: m.turn.slice(0, 40) } : {}), ...(WHY.has(m.why) ? { why: m.why } : {}) }
   }
   const text = str(m.text, MAX_STORED_TEXT)
   if (!text) return null
@@ -279,6 +311,7 @@ function sanitizeMessage(m) {
   }
   if (m.truncated) extra.truncated = true
   if (m.role === 'user' && m.web) extra.web = true
+  if (m.role === 'user' && m.pasted === true) extra.pasted = true
   if (m.role === 'user' && ['audio', 'image'].includes(m.attach)) extra.attach = m.attach
   if (m.role === 'assistant') {
     if (m.interrupted) extra.interrupted = true
@@ -301,10 +334,11 @@ export function sanitizeDipas(data) {
 
 // ---------- Contexto para los proveedores ----------
 
-const STATUS_TEXT = { pending: 'pendiente de confirmar', confirmed: 'confirmada por el usuario', cancelled: 'cancelada por el usuario' }
+const STATUS_TEXT = { pending: 'pendiente de confirmar', confirmed: 'confirmada por el usuario', cancelled: 'cancelada por el usuario', undone: 'hecha y después deshecha por el usuario: ya no vale' }
+const OP_TEXT = { create: 'crear', edit: 'cambiar', remove: 'eliminar', pause: 'pausar', resume: 'reanudar', complete: 'cumplida', reopen: 'reabrir', abandon: 'abandonar' }
 
 const freqText = (f) => (f.type === 'daily' ? 'diario' : f.type === 'once' ? `evento ${f.date}` : `días ${f.days.join(',')}`)
-const VERB_TEXT = { events: 'agendar', habits: 'crear hábitos', rename: 'renombrar', move: 'mover', delete: 'eliminar', income: 'registrar ingreso adicional', expense: 'registrar gasto', delete_fixed: 'eliminar gasto fijo', finance: 'cambios en Finanzas o el Calendario', folders: 'crear carpetas', timer: 'poner temporizador', stats: 'Estadísticas', investment: 'terminar inversión', debt: 'registrar abono a una deuda', goal: 'crear meta', food: 'registrar lo que comió', foodbase: 'actualizar Alimentación' }
+const VERB_TEXT = { events: 'agendar', habits: 'crear hábitos', rename: 'renombrar', move: 'mover', delete: 'eliminar', income: 'registrar ingreso adicional', expense: 'registrar gasto', delete_fixed: 'eliminar gasto fijo', finance: 'cambios en Finanzas o el Calendario', folders: 'crear carpetas', timer: 'poner temporizador', stats: 'Estadísticas', investment: 'terminar inversión', debt: 'registrar abono a una deuda', goal: 'crear meta', food: 'registrar lo que comió', foodbase: 'actualizar Alimentación', invest: 'inversión', sub: 'suscripción o pago fijo', goalset: 'meta' }
 const amountText = (i) => `${(i.amount / 100).toFixed(2)} ${i.currency || ''}`
 const FINANCE_TEXT = {
   fixed: (i) => `ingreso fijo «${i.name}» ${i.id ? `día ${i.prevDay} → ${i.day}` : `nuevo, día ${i.day}`}, ${amountText(i)}`,
@@ -316,7 +350,9 @@ const FINANCE_TEXT = {
 const at = (i) => `${i.time ? ` ${i.time}` : ''}${i.timer ? `, ${fmtDuration(i.timer)}` : ''}`
 
 export function summarizeProposal(p) {
-  const what = p.kind === 'events'
+  const what = OPERATIONS[p.kind]
+    ? p.items.map((i) => `${OP_TEXT[i.type]} «${i.name}»${i.amount ? `, ${amountText(i)}` : ''}${p.kind === 'sub' ? `, día ${i.day}` : ''}`).join('; ')
+    : p.kind === 'events'
     ? p.items.map((i) => `${i.title} (${i.date}${at(i)})`).join('; ')
     : p.kind === 'rename'
       ? p.items.map((i) => `«${i.name}» → «${i.newName}»`).join('; ')
@@ -347,7 +383,7 @@ export function summarizeProposal(p) {
       : p.kind === 'timer'
       ? p.items.map((i) => `${i.name} (${freqText(i.freq)}), ${fmtDuration(i.seconds)}`).join('; ')
       : p.items.map((i) => `${i.name} (${freqText(i.freq)}${at(i)})`).join('; ')
-  return `[Dipas propuso ${VERB_TEXT[p.kind] || p.kind}: ${what.slice(0, 1500)} → ${STATUS_TEXT[p.status] || p.status}${p.resultText ? `. ${p.resultText}` : ''}]`
+  return `[Dipas propuso ${VERB_TEXT[p.kind] || p.kind}: ${what.slice(0, 1500)} → ${p.direct && p.status === 'confirmed' ? 'hecha sin pedir confirmación' : STATUS_TEXT[p.status] || p.status}${p.resultText ? `. ${p.resultText}` : ''}]`
 }
 
 // Historial visible -> mensajes canónicos de texto (sin herramientas de turnos anteriores).

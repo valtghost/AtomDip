@@ -1,0 +1,27 @@
+/* Reloj de sueño (SleepDial.jsx). Se descarga con él. El efecto de vidrio son capas translúcidas fijas, sin backdrop-filter: así arrastrar no repinta lo de detrás. */
+.dial { position: relative; width: min(100%, 20rem); margin-inline: auto; aspect-ratio: 1; user-select: none; -webkit-user-select: none; }
+.dial > svg { display: block; width: 100%; height: 100%; overflow: visible; touch-action: none; fill: none; }
+.dial:not([data-set]) .dial-arc { opacity: .45; }
+.dial-track { stroke: rgb(var(--slate-400) / .18); }
+.dial-edge { stroke: rgb(255 255 255 / .55); stroke-width: 1; }
+.dark .dial-edge { stroke: rgb(255 255 255 / .12); }
+.dial-marks { stroke: currentColor; stroke-width: 1.2; stroke-linecap: round; opacity: .5; }
+.dial-hours text { fill: currentColor; font-size: 11px; text-anchor: middle; dominant-baseline: central; opacity: .7; font-variant-numeric: tabular-nums; }
+.dial-arc { cursor: grab; }
+.dial-night { stroke: #3d4a9c; }
+.dial-tint { stroke: rgb(var(--accent) / .3); } /* la noche, con algo del color del tema */
+.dial-dawn { stroke: rgb(var(--dial-sun)); opacity: .14; }
+.dial { --dial-sun: 255 176 72; }
+.dial-cycle { fill: rgb(255 255 255 / .85); pointer-events: none; }
+.dial-now circle { fill: rgb(var(--accent)); }
+.dial-end { cursor: grab; outline: none; color: rgb(24 26 44); }
+.dial-end svg { fill: none; stroke: currentColor; }
+.dial-knob { fill: #fff; stroke: rgb(24 26 44 / .18); stroke-width: 1; }
+.dial-end:focus-visible .dial-knob { stroke: rgb(var(--accent)); stroke-width: 3.5; }
+.dial > svg:active, .dial > svg:active .dial-end, .dial > svg:active .dial-arc { cursor: grabbing; }
+.dial-center { position: absolute; inset: 27%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .25rem; pointer-events: none; text-align: center; }
+.dial-moon { fill: rgb(var(--dial-sun)); }
+.dial-moon-off { fill: rgb(var(--slate-400) / .3); }
+.dial-text strong { display: block; font-size: 1.35rem; line-height: 1.2; font-weight: 600; font-variant-numeric: tabular-nums; }
+.dial:not([data-set]) .dial-text strong { font-size: .85rem; }
+.dial-text span { font-size: .75rem; opacity: .75; font-variant-numeric: tabular-nums; }

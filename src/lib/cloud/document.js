@@ -57,7 +57,9 @@ import { tr, trn } from '../i18n.js'
 // 20: temas propios y paletas adicionales en la apariencia (themes, themeId)
 // 21: sueño y alarmas (sleep), y país y zona horaria en el perfil (region)
 // 22: día del Calendario al que pertenece una nota (day)
-export const SCHEMA = 22
+// 23: tarjetas de Dipas hechas sin confirmar o deshechas (direct, turn, why, status 'undone'), las de inversiones, suscripciones y metas (invest,
+//     sub, goalset) y mensajes con texto pegado (pasted)
+export const SCHEMA = 23
 export const MAX_BYTES = 3_000_000
 export const SECTIONS = ['habits', 'finance', 'dipas', 'stats', 'look', 'goals', 'notes', 'years', 'investments', 'debts', 'profile', 'food', 'sleep']
 export const SECTION_LABEL = { get habits() { return tr('Hábitos') }, get finance() { return tr('Finanzas') }, dipas: 'Dipas', get stats() { return tr('Estadísticas') }, get look() { return tr('Apariencia') }, get goals() { return tr('Metas') }, get notes() { return tr('Notas y diario') }, get years() { return tr('Resúmenes anuales') }, get investments() { return tr('Inversiones') }, get debts() { return tr('Deudas') }, get profile() { return tr('Perfil') }, get food() { return tr('Alimentación') }, get sleep() { return tr('Sueño y alarmas') } }

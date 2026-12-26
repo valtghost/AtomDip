@@ -5,11 +5,12 @@ import { m } from '../../lib/i18n.js'
 // Dipas como esfera viva: un núcleo con dos órbitas (las del logotipo de AtomDip). Es adorno: el nombre y el estado los dice quien la usa.
 //   rest      respira despacio                      centro: punto
 //   thinking  las órbitas giran deprisa             centro: tres puntos
-//   alert     el halo llama y las órbitas se paran  centro: signo de exclamación
+//   alert     espera tu confirmación o hubo un error: el halo llama y las órbitas se paran  centro: signo de exclamación
 // El dibujo del centro cambia con el estado, así que se entiende quieta y sin distinguir colores. Animación: index.css, solo dentro de [data-live]
 // (lib/stage.js: a la vista, con la pestaña visible y sin modal encima). `on`: false si está oculta.
-export const orbState = ({ busy, hasPending }) => (busy ? 'thinking' : hasPending ? 'alert' : 'rest')
-export const ORB_TEXT = { rest: '', thinking: m('Dipas está pensando…'), alert: m('Dipas espera tu confirmación.') }
+export const orbState = ({ busy, hasPending, failed }) => (busy ? 'thinking' : hasPending || failed ? 'alert' : 'rest')
+export const ORB_TEXT = { rest: '', thinking: m('Dipas está pensando…'), alert: m('Dipas espera tu confirmación.'), failed: m('Dipas tuvo un problema: abre el chat para verlo.') }
+export const orbText = (dipas) => ORB_TEXT[dipas.failed && !dipas.busy && !dipas.hasPending ? 'failed' : orbState(dipas)]
 
 export default function DipasOrb({ state, on = true, className = '' }) {
   const ref = useRef(null)

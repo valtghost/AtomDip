@@ -98,7 +98,7 @@ test('Local: con todo, tarjeta; si falta algo, pregunta y sigue', () => {
   assert.match(f.say('quiero una meta de ahorro de 300').text, /fecha límite/)
   assert.match(f.say('olvídalo').text, /no creo la meta/)
   assert.match(chat([]).say('crea una meta: correr una maratón para el 1 de mayo').text, /aún no tienes ninguno/)
-  assert.match(chat(habits).say('elimina mi meta').text, /Hábitos › Metas/)
+  assert.match(chat(habits).say('elimina mi meta').text, /No tienes metas/)
 })
 
 test('Local: lo de siempre no se confunde con una meta', () => {

@@ -9,10 +9,10 @@ export function cleanUiSound(x) {
   return { on: x?.on !== false, volume: Number.isFinite(x?.volume) ? Math.round(Math.min(100, Math.max(0, x.volume))) : 40 }
 }
 
-export const RANK = { tap: 1, check: 2, confirm: 3, alert: 4 }
+export const RANK = { tick: 0, tap: 1, check: 2, confirm: 3, alert: 4 }
 export const COOLDOWN = 70 // ms entre dos sonidos
 export const SUBMIT_WAIT = 180 // ms: lo que se espera al guardar un formulario, por si se confirma
-const LATE = { tap: 200, check: 200, confirm: 1000, alert: 1000 } // más tarde que esto, mejor callar
+const LATE = { tick: 90, tap: 200, check: 200, confirm: 1000, alert: 1000 } // más tarde que esto, mejor callar
 const IDLE = 20000 // ms sin sonar para soltar el audio
 
 const peak = (volume) => 0.5 * (volume / 100) ** 2 // al 40 % por defecto, unos -26 dBFS de pico como mucho
@@ -61,6 +61,7 @@ function burst(ctx, out, t, { from, len, vol, attack = 0.001 }) {
 
 // Cada receta devuelve la fuente que termina la última.
 const RECIPE = {
+  tick: (c, o, t) => { burst(c, o, t, { from: 3200, len: 0.008, vol: 0.32 }); return tone(c, o, t, { from: 420, to: 300, len: 0.022, vol: 0.26 }) }, // un diente de la rueda
   tap: (c, o, t) => { burst(c, o, t, { from: 1800, len: 0.014, vol: 0.45 }); return tone(c, o, t, { from: 240, to: 150, len: 0.05, vol: 0.55 }) }, // clic seco y cálido
   check: (c, o, t) => { burst(c, o, t, { from: 2200, len: 0.012, vol: 0.4 }); tone(c, o, t, { from: 300, to: 200, len: 0.045, vol: 0.45 }); return tone(c, o, t + 0.018, { from: 587, len: 0.09, vol: 0.22 }) },
   confirm: (c, o, t) => { tone(c, o, t, { from: 523.25, len: 0.17, vol: 0.38, attack: 0.008 }); return tone(c, o, t + 0.085, { from: 783.99, len: 0.28, vol: 0.32, attack: 0.008 }) },

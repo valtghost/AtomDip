@@ -71,14 +71,14 @@ test('lectura: lo de hoy con lo que falta; sin datos o en solo registro, sin met
   assert.ok(!('meta' in foodToday(setBase(FOOD, { plain: true }, TODAY), TODAY)))
 })
 
-test('confirmación obligatoria: ninguna herramienta escribe, y el hook solo guarda dentro de resolveProposal', () => {
+test('confirmación obligatoria: ninguna herramienta escribe, y el hook solo guarda al aplicar una tarjeta', () => {
   const own = TOOL_DEFS.filter((t) => /food/.test(t.name))
   assert.deepEqual(own.map((t) => t.name), ['get_food_today', 'propose_food', 'propose_food_profile'])
   for (const t of own.slice(1)) assert.match(t.description, /NO guarda nada/)
   const hook = readFileSync(new URL('../src/lib/dipas/turns.js', import.meta.url), 'utf8')
   const at = [...hook.matchAll(/food\.(?:addItems|setBase|saveItem|removeItem)\(/g)].map((x) => x.index)
   assert.equal(at.length, 2)
-  assert.ok(at.every((i) => i > hook.indexOf('const resolveProposal') && i > hook.indexOf("msg.kind === 'foodbase'")))
+  assert.ok(at.every((i) => i > hook.indexOf('const applyCard') && i < hook.indexOf('const resolveProposal') && i > hook.indexOf("msg.kind === 'foodbase'")))
   assert.match(buildSystemPrompt(new Date(2026, 11, 21)), /propose_food[\s\S]*No inventes su peso/)
 })
 

@@ -71,7 +71,7 @@ test('las traducciones no conservan palabras españolas', () => {
 // Excepciones, cada una con su motivo. Añadir una es una decisión: si el usuario lo ve, va con tr().
 const NOT_SHOWN = [
   [/^src\/sleep\/regions\.js$/, 'códigos de país y zonas horarias IANA; los nombres los pone Intl'],
-  [/^src\/lib\/dipas\/(?:local\/|prompt|schemas|tools|history|monthly|debting|goaling|feeding|investing|spending|english|name|media\/)/, 'instrucciones y datos para el modelo, o modo Local (solo español)'],
+  [/^src\/lib\/dipas\/(?:local\/|prompt|schemas|tools|history|monthly|debting|goaling|operating|policy|feeding|investing|spending|english|name|media\/)/, 'instrucciones y datos para el modelo, o modo Local (solo español)'],
   [/^src\/lib\/dipas\/providers\/config\.js$|^src\/lib\/assets\.js$/, 'nombres propios (modelos y activos; los metales se traducen al mostrarlos)'],
   [/^src\/lib\/wisdomBank\.js$/, 'banco bilingüe: cada entrada trae su versión en cada idioma, porque una cita no se retraduce (lo vigila wisdom.test.js)'],
   [/^src\/lib\/cursor\.js$/, 'selectores CSS y consultas de medios'],

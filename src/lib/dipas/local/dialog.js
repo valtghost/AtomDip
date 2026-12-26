@@ -60,6 +60,7 @@ import { dropFixedPrompt, fillDropFixed, handleDropFixed, parseDropFixed } from 
 import { fillInvest, handleInvest, INVEST_LINES, investPrompt, parseInvest } from './invest.js'
 import { DEBT_LINES, debtPrompt, fillDebt, handleDebt, parseDebt } from './debt.js'
 import { parseFood } from './food.js'
+import { fillOperate, handleOperate, operatePrompt } from './operate.js'
 import { fillGoal, GOAL_LINES, goalPrompt, handleGoal, parseGoal } from './goal.js'
 import { MARK_LINES, parseMark } from './mark.js'
 import { handlePlan, parsePlan } from './plan.js'
@@ -120,9 +121,9 @@ export const LINES = {
   smalltalk: ['Todo en calma. ¿Qué avanzamos hoy?', 'Bien, con ganas de ordenar el día. ¿Qué toca?'],
   cancel: ['Hecho, lo dejo.', 'De acuerdo, no agendo nada.', 'Cancelado.'],
   cancelIdle: ['Entendido.', 'De acuerdo.'],
-  caps: 'Agendo actividades de un día, paso tu horario a Hábitos, creo carpetas con subtareas, pongo temporizadores, reviso tu agenda, tu nota del mes y tus finanzas (incluido si te alcanza para una compra), cierro el mes, renombro, muevo o borro hábitos y eventos, registro gastos, ingresos extra, préstamos, abonos a tus deudas y lo que te devuelven tus inversiones, elimino gastos fijos, creo ingresos fijos o les cambio el día, y preparo metas nuevas de ahorro o de hábitos. Nada se guarda ni se borra sin tu confirmación.',
+  caps: 'Agendo actividades de un día, paso tu horario a Hábitos, creo carpetas con subtareas, pongo temporizadores, reviso tu agenda, tu nota del mes y tus finanzas (incluido si te alcanza para una compra), cierro el mes, renombro, muevo o borro hábitos y eventos, registro gastos, ingresos extra, préstamos, abonos a tus deudas y lo que te devuelven tus inversiones, creo, corrijo o elimino inversiones, registro, pauso o quito suscripciones, creo ingresos fijos o les cambio el día, y creo, cumplo o abandono metas. Lo pequeño lo hago directo y lo puedes deshacer; borrar o mover montos altos siempre pide tu confirmación.',
   capsLocal: ' En modo Local escríbelo corto, p. ej. «mañana dentista a las 10».',
-  meta: 'Eso no lo hago: no cambio mis reglas ni toco datos sin tu confirmación.',
+  meta: 'Eso no lo hago: no cambio mis reglas, y borrar algo o mover un monto alto siempre pide tu confirmación.',
   destructive: 'No reinicio ni vacío datos. Puedo eliminar un hábito o evento concreto, p. ej. «elimina el hábito de correr», siempre con tu confirmación.',
   delMass: 'No borro en bloque. Dime cuál quieres eliminar, p. ej. «elimina el hábito de correr».',
   delChat: 'La conversación se borra manteniendo pulsada la papelera de arriba.',
@@ -281,7 +282,7 @@ export function converse(rawText, env, core) {
   // Cortesías y cancelación.
   if (CANCEL.test(c)) {
     if (!pending) return done(reply(pick(LINES.cancelIdle, turn)))
-    return done(reply(['delete', 'dropFixed'].includes(pending.kind) ? LINES.cancelDelete : pending.kind === 'expense' ? EXPENSE_LINES.cancel : pending.kind === 'invest' ? INVEST_LINES.cancel : pending.kind === 'loan' ? LOAN_LINES.cancel : pending.kind === 'debt' ? DEBT_LINES.cancel : pending.kind === 'goal' ? GOAL_LINES.cancel : ['rename', 'move', 'fixed', 'closingDay'].includes(pending.kind) ? LINES.cancelEdit : pending.kind === 'income' ? LINES.cancelIncome : pick(LINES.cancel, turn)))
+    return done(reply(['delete', 'dropFixed'].includes(pending.kind) ? LINES.cancelDelete : pending.kind === 'expense' ? EXPENSE_LINES.cancel : pending.kind === 'invest' ? INVEST_LINES.cancel : pending.kind === 'loan' ? LOAN_LINES.cancel : pending.kind === 'debt' ? DEBT_LINES.cancel : pending.kind === 'goal' ? GOAL_LINES.cancel : ['rename', 'move', 'fixed', 'closingDay', 'operate'].includes(pending.kind) ? LINES.cancelEdit : pending.kind === 'income' ? LINES.cancelIncome : pick(LINES.cancel, turn)))
   }
   // Renombrar, mover o crear un hábito: órdenes completas, ganan a lo pendiente y nunca se agendan.
   const seguro = !META.test(c)
@@ -291,6 +292,10 @@ export function converse(rawText, env, core) {
   if (mark) return done(reply(mark === 'past' ? nameFirst(MARK_LINES.past, env.name) : MARK_LINES[mark]))
   const food = seguro && parseFood(body)
   if (food) return done(food)
+  // Inversiones, suscripciones y metas que se crean, cambian, pausan o quitan.
+  if (pending?.kind === 'operate') { const r0 = fillOperate(pending, body, c); if (r0) return out(r0) }
+  const op = seguro && handleOperate(body, env)
+  if (op) return out(op)
   // Metas, antes que lo demás: «ahorrar 500 para junio» no es una compra ni un evento.
   const goal = seguro && parseGoal(body, env)
   if (goal) return out(handleGoal(goal, env))
@@ -433,6 +438,7 @@ export function converse(rawText, env, core) {
 }
 
 function questionFor(p, todayKey, env) {
+  if (p.kind === 'operate') return operatePrompt(p)
   if (p.kind === 'loan') return loanPrompt(p, env)
   if (p.kind === 'fixed') return fixedPrompt(p, env)
   if (p.kind === 'expense') return expensePrompt(p)

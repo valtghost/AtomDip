@@ -48,7 +48,7 @@ import { lightText } from './components/sleep/SleepToday.jsx'
 import { Segmented } from './components/finance/Modal.jsx'
 import CrossfadePanels from './components/CrossfadePanels.jsx'
 import DipasLauncher from './components/dipas/DipasLauncher.jsx'
-import { orbState } from './components/dipas/DipasOrb.jsx'
+import { orbState, orbText } from './components/dipas/DipasOrb.jsx'
 import { useDipas } from './lib/dipas/useDipas.js'
 import { isFolder } from './lib/folders.js'
 import { addThemes, ownThemes } from './lib/ownThemes.js'
@@ -139,11 +139,11 @@ export default function App() {
   }
   const deleteHabits = (ids) => { timers.clear(ids); sleep.unlinkHabits(ids); removeHabits(ids) }
   const deleteHabit = (id) => deleteHabits([id])
-  // Dipas: asistente (modo Local o IA con la clave del propio usuario). Solo PROPONE: crear o
-  // borrar hábitos/eventos, añadir ingresos y gastos o eliminar un gasto fijo (con las mismas funciones de la app, así
-  // Hábitos, Calendario y Finanzas se actualizan solos). Todo pasa por Confirmar / Cancelar.
+  // Dipas: asistente (modo Local o IA con la clave del propio usuario). Usa las mismas funciones que la app, así
+  // Hábitos, Calendario y Finanzas se actualizan solos. Lo pequeño y reversible lo hace directo, con Deshacer; lo que borra, lo de monto alto y lo
+  // dudoso espera Confirmar / Cancelar. Lo decide el código (dipas/policy.js), nunca el modelo.
   const diary = recentDiary(notes.notes, toKey(new Date()))
-  const dipas = useDipas({ habits, archive, completions, isDone, saveHabits, deleteHabit, finance: fin.finance, saveExtra: fin.saveExtra, saveExpense: fin.saveExpense, deleteFixedExpense: fin.deleteFixedExpense, saveFixedIncome: fin.saveFixedIncome, startTimer: timers.start, stats, investments: invest, debts, goals, food, archivedYear: yearArchive.hidden, diary, name: profile.name })
+  const dipas = useDipas({ habits, archive, completions, isDone, saveHabits, deleteHabit, finance: fin.finance, saveExtra: fin.saveExtra, saveExpense: fin.saveExpense, deleteFixedExpense: fin.deleteFixedExpense, saveFixedIncome: fin.saveFixedIncome, saveFixedExpense: fin.saveFixedExpense, setFixedExpenseActive: fin.setFixedExpenseActive, startTimer: timers.start, timerRuns: timers.runs, release: (ids, run) => { timers.clear([...ids, run]); sleep.unlinkHabits(ids) }, stats, investments: invest, debts, goals, food, archivedYear: yearArchive.hidden, diary, name: profile.name })
   // Cuenta y copia en la nube (opcional). Los datos se guardan siempre antes en este navegador.
   const theme = useLook() // apariencia (Ajustes): claro u oscuro, familia y tema
   const cloud = useCloud({ data: [theme, habits, completions, slips, fin.finance, dipas.streaming ? null : dipas.messages, dipas.models, dipas.auto, dipas.provider, stats.stats, goals.goals, notes.notes, years, invest.investments, debts.debts, profile.profile, food.food, sleep.sleep], dipas, clearTimers: timers.clearAll })
@@ -159,8 +159,10 @@ export default function App() {
   const [draft, setDraft] = useState('') // mensaje escrito al abrir Dipas desde un cierre
   const askDipas = (text) => whenReady('dipas', () => { setDraft(text); setDipasOpen(true) })
   const launcherRef = useRef(null)
+  const seeDipasError = dipas.seeError
   const closeDipas = useCallback(() => {
     setDipasOpen(false)
+    seeDipasError()
     setDraft('')
     requestAnimationFrame(() => launcherRef.current?.focus())
   }, [])
@@ -402,7 +404,7 @@ export default function App() {
       </nav>
 
       {/* Dipas: esfera flotante (abajo a la derecha) y panel de chat */}
-      <DipasLauncher ref={launcherRef} onOpen={() => askDipas('')} hidden={dipasOpen || selecting} state={orb} />
+      <DipasLauncher ref={launcherRef} onOpen={() => askDipas('')} hidden={dipasOpen || selecting} state={orb} note={orbText(dipas)} />
       <NotesButton onOpen={() => showPad()} hidden={dipasOpen || selecting || padOpen} />
       {padOpen && !selecting && <NotePad api={notes} plan={plan} onAll={openNotes} folded={dipasOpen && window.innerWidth < 1024} />}
       {dipasOpen && <DipasPanel dipas={dipas} synced={!!cloud.user} draft={draft} light={lightText(sleep, toKey(new Date()), resetDay)} onClose={closeDipas} />}
