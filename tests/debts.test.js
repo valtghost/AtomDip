@@ -315,7 +315,7 @@ test('documento: viaja con respaldo y nube; uno antiguo sin deudas se lee vacío
   assert.equal(isEmptyDoc(buildDoc({ debts: make() })), false)
   const { debts: _d, ...old } = toRow(doc)
   assert.deepEqual(parseRow(old).debts, defaultDebts())
-  assert.equal(SCHEMA, 19)
+  assert.equal(SCHEMA, 20)
 })
 
 test('datos dañados: lo que no vale se descarta y lo demás queda', () => {

@@ -8,6 +8,7 @@ import Modal, { Segmented } from '../finance/Modal.jsx'
 import HoldToDeleteButton from '../HoldToDeleteButton.jsx'
 import NameField from '../NameField.jsx'
 import { DailySwitch } from '../DailyCard.jsx'
+import FeelSettings from '../FeelSettings.jsx'
 import LanguageSettings from '../LanguageSettings.jsx'
 import ThemeSettings from '../ThemeSettings.jsx'
 import AuthForm from './AuthForm.jsx'
@@ -234,6 +235,7 @@ export default function SettingsModal({ cloud, profile, moneyIn, onExport, onClo
         </section>
         <LanguageSettings />
         <ThemeSettings />
+        <FeelSettings />
         <TimeFormat />
         <DailySettings />
         <Backups cloud={cloud} />

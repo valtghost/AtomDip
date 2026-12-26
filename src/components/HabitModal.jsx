@@ -11,6 +11,7 @@ import { DEFAULT_COLOR } from '../lib/habits.js'
 import { noteOf, timeOf } from '../lib/times.js'
 import TimeField, { halfTime } from './TimeField.jsx'
 import TimerPicker from './TimerPicker.jsx'
+import { askSound } from '../lib/useUiSound.js'
 import { tr } from '../lib/i18n.js'
 import { trx } from './trx.js'
 
@@ -64,6 +65,7 @@ export default function HabitModal({ habit, check, onSave, onClose }) {
     const closed = closedError(habit, next, toKey(new Date())) || check?.(next)
     if (closed) return setError(closed)
     onSave(next)
+    askSound('confirm')
     onClose()
   }
 

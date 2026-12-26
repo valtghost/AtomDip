@@ -18,8 +18,10 @@ function current() {
   if (raw !== last.raw) last = { raw, look: readLook() }
   return last.look
 }
-export function setLook(patch) {
-  const next = changeLook(current(), patch)
+export const setLook = (patch) => editLook((look) => changeLook(look, patch))
+// fn: apariencia -> la nueva (temas propios)
+export function editLook(fn) {
+  const next = fn(current())
   try { localStorage.setItem(LOOK_KEY, JSON.stringify(next)); unsaved = null } catch { unsaved = next }
   subs.forEach((fn) => fn())
 }

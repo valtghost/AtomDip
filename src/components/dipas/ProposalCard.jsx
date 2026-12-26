@@ -16,6 +16,7 @@ import { DEBT_TYPES } from '../../lib/debts.js'
 import Outcome from '../finance/Outcome.jsx'
 import { goalName, itemError, numOf } from '../../lib/food.js'
 import { grams, kcal, macrosText } from '../food/FoodParts.jsx'
+import { askSound } from '../../lib/useUiSound.js'
 import { fmtDec, tr, trn } from '../../lib/i18n.js'
 
 const MAX_CONCEPT = 60
@@ -66,6 +67,7 @@ export default function ProposalCard({ msg, onResolve, onEdit, preview, finance 
   const resolve = (confirm) => {
     const r = onResolve(msg.id, confirm, items)
     if (r && !r.ok && r.error) setError(r.error)
+    else if (confirm) askSound('confirm')
   }
 
   // Cambiar una hora la confirma: deja de ser una suposición.

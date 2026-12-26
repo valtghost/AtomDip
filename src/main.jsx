@@ -10,6 +10,8 @@ initLang().then(() => createRoot(document.getElementById('root')).render(<App />
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('./sw.js').catch(() => {})
+    // El creador de temas no frena el arranque, pero se deja en la caché para usarlo sin conexión (también tras una versión nueva que no cambie sw.js).
+    navigator.serviceWorker.ready.then(() => setTimeout(() => import('./components/ThemeStudio.jsx').catch(() => {}), 5000))
   })
 }
 

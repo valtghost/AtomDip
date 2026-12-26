@@ -48,8 +48,11 @@ import { orbState } from './components/dipas/DipasOrb.jsx'
 import DipasPanel from './components/dipas/DipasPanel.jsx'
 import { useDipas } from './lib/dipas/useDipas.js'
 import { isFolder } from './lib/folders.js'
-import { paintLook } from './lib/look.js'
-import { useLook } from './lib/useLook.js'
+import { addThemes, ownThemes } from './lib/ownThemes.js'
+import { cachePaint, paintLook } from './lib/look.js'
+import { editLook, useLook } from './lib/useLook.js'
+import { askSound, useUiSounds } from './lib/useUiSound.js'
+import CustomCursor from './components/CustomCursor.jsx'
 import { useLang } from './lib/useLang.js'
 import { useTimers } from './lib/useTimers.js'
 import { useFocusTimers } from './lib/useFocusSound.js'
@@ -123,7 +126,7 @@ export default function App() {
   const inside = access === 'open' || access === 'local'
   const moneyIn = hasMoney(fin.finance) ? fin.finance.currency : ''
   const due = [[stats.metrics.due, tr('Hábitos')], [stats.money.due, tr('Finanzas')]].filter(([d]) => d).map(([d, l]) => tr('{month} en {l}', { month: monthName(d.month), l })).join(tr(' y '))
-  const exportAll = () => exportData({ finance: fin.finance, stats: stats.stats, goals: goals.goals, notes: notes.notes, years, investments: invest.investments, debts: debts.debts, profile: profile.view, food: food.food })
+  const exportAll = () => exportData({ finance: fin.finance, stats: stats.stats, goals: goals.goals, notes: notes.notes, years, investments: invest.investments, debts: debts.debts, profile: profile.view, food: food.food, ...(ownThemes(theme).length ? { themes: ownThemes(theme) } : {}) })
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [dipasOpen, setDipasOpen] = useState(false)
   const [draft, setDraft] = useState('') // mensaje escrito al abrir Dipas desde un cierre
@@ -189,7 +192,18 @@ export default function App() {
     closeShared(from, () => setModal(null))
   }, [])
 
-  useLayoutEffect(() => paintLook(theme), [theme])
+  useLayoutEffect(() => { paintLook(theme); cachePaint(theme) }, [theme])
+
+  // Sonidos de interfaz: los toques suenan solos; aquí, lo que cambia la app. askSound calla si el usuario no acaba de hacer algo.
+  useUiSounds()
+  const orb = orbState(dipas)
+  const { level } = profile.level
+  const wasLevel = useRef(level)
+  const trouble = !!(storageError || fin.storageError || (cloud.notice && cloud.notice.tone !== 'ok'))
+  useEffect(() => { askSound('nav') }, [tab, section])
+  useEffect(() => { if (level > wasLevel.current) askSound('confirm'); wasLevel.current = level }, [level])
+  useEffect(() => { if (orb === 'alert') askSound('alert', { within: 60000 }) }, [orb])
+  useEffect(() => { if (trouble) askSound('alert', { within: 10000 }) }, [trouble])
 
   // hold-to-delete: la confirmación es mantener pulsada la papelera (HoldToDeleteButton).
   const askDelete = (h) => deleteHabit(h.id)
@@ -203,7 +217,7 @@ export default function App() {
       const text = await file.text()
       const data = parseBackup(text)
       // Respaldos antiguos (solo hábitos) no traen "finance": en ese caso las finanzas no se tocan.
-      const { finance: rawFinance, stats: rawStats, goals: rawGoals, notes: rawNotes, years: rawYears, investments: rawInvestments, debts: rawDebts, profile: rawProfile, food: rawFood } = JSON.parse(text)
+      const { finance: rawFinance, stats: rawStats, goals: rawGoals, notes: rawNotes, years: rawYears, investments: rawInvestments, debts: rawDebts, profile: rawProfile, food: rawFood, themes: rawThemes } = JSON.parse(text)
       const finance = rawFinance != null ? validateFinance(rawFinance) : null
       const closings = rawStats != null ? validateStats(rawStats) : null // los antiguos tampoco traen cierres mensuales
       // Metas, notas, diario, resúmenes, inversiones, deudas, alimentación y lo ganado en el perfil nunca se reemplazan: se unen con los de aquí (los antiguos no los traen).
@@ -222,6 +236,7 @@ export default function App() {
         replaceData(data)
         if (finance) fin.replaceFinance(finance)
         const joined = [goals.merge(extra.goals), notes.merge(extra.notes), yearApi.merge(extra.years), invest.merge(extra.investments), debts.merge(extra.debts), food.merge(extra.food), profile.merge(extra.profile)].find((r) => !r.ok)
+        editLook((look) => ({ ...look, themes: addThemes(look, rawThemes).themes })) // temas propios: se añaden, sin cambiar el que se ve
         if (joined) window.alert(tr('Las metas, notas, resúmenes, inversiones, deudas, la alimentación o el perfil del respaldo no se importaron: {error}', { error: joined.error }))
         if (closings) {
           const r = stats.replace(closings)
@@ -339,12 +354,13 @@ export default function App() {
       </nav>
 
       {/* Dipas: esfera flotante (abajo a la derecha) y panel de chat */}
-      <DipasLauncher ref={launcherRef} onOpen={() => setDipasOpen(true)} hidden={dipasOpen || selecting} state={orbState(dipas)} />
+      <DipasLauncher ref={launcherRef} onOpen={() => setDipasOpen(true)} hidden={dipasOpen || selecting} state={orb} />
       {dipasOpen && <DipasPanel dipas={dipas} synced={!!cloud.user} draft={draft} onClose={closeDipas} />}
 
       <TimerAlerts timers={timers} isDone={isDone} onToggle={toggle} />
 
       <FocusModal />
+      <CustomCursor />
 
       {modal?.folder && <FolderModal folder={modal.habit} onSave={saveHabit} onClose={closeModal} />}
       {modal && !modal.folder && <HabitModal habit={modal.habit} check={saveError} onSave={saveHabit} onClose={closeModal} />}

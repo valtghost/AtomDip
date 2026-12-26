@@ -1,6 +1,7 @@
 import { createContext, useEffect, useId, useRef } from 'react'
 import { X } from 'lucide-react'
 import PillGroup from '../SlidingPill.jsx'
+import { askSound } from '../../lib/useUiSound.js'
 import { tr } from '../../lib/i18n.js'
 
 // Contenedor de modal con el mismo estilo que HabitModal (hoja inferior en móvil).
@@ -21,6 +22,10 @@ export default function Modal({ title, onClose, onSubmit, children, footer, behi
     return () => window.removeEventListener('keydown', onKey)
   }, [onClose])
 
+  // Cerrarse justo después de guardar es que se guardó: suena la confirmación.
+  const sent = useRef(-Infinity)
+  useEffect(() => () => { if (performance.now() - sent.current < 1000) askSound('confirm') }, [])
+
   const Tag = onSubmit ? 'form' : 'div'
   return (
     <div ref={box} data-overlay inert={behind} className="fixed inset-0 z-50 !m-0 flex items-end justify-center bg-black/50 p-0 backdrop-blur-sm sm:items-center sm:p-4" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
@@ -28,7 +33,7 @@ export default function Modal({ title, onClose, onSubmit, children, footer, behi
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        onSubmit={onSubmit}
+        onSubmit={onSubmit && ((e) => { sent.current = performance.now(); return onSubmit(e) })}
         noValidate={onSubmit ? true : undefined}
         className="fade-up max-h-[92vh] w-full max-w-md space-y-5 overflow-y-auto rounded-t-2xl border border-slate-200 bg-white p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] shadow-2xl dark:border-ink-700 dark:bg-ink-900 sm:rounded-2xl sm:pb-5"
       >
@@ -88,11 +93,11 @@ export function AutoBadge() {
 }
 
 // Control segmentado con pastilla deslizante (SlidingPill). `magnet`: el grupo entero lleva imán y
-// las etiquetas se desplazan algo más (data-magnet="group" + data-magnet-inner). `compact`: cuatro opciones caben a 320 px.
-export function Segmented({ options, value, onChange, label, className = '', magnet = false, compact = false }) {
+// las etiquetas se desplazan algo más (data-magnet="group" + data-magnet-inner). `compact`: cuatro opciones caben a 320 px. `sound`: 'nav' si cambia de apartado.
+export function Segmented({ options, value, onChange, label, className = '', magnet = false, compact = false, sound }) {
   return (
     <PillGroup index={options.findIndex(([k]) => k === value)} pillClassName="rounded-md pill-on"
-      role="radiogroup" aria-label={label} data-magnet={magnet ? 'group' : undefined}
+      role="radiogroup" aria-label={label} data-sound={sound} data-magnet={magnet ? 'group' : undefined}
       className={`flex rounded-lg border border-slate-200 p-0.5 text-sm dark:border-ink-700 ${className}`}>
       {options.map(([k, l]) => (
         <button type="button" role="radio" aria-checked={value === k} key={k} onClick={() => onChange(k)}

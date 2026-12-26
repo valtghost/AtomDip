@@ -13,6 +13,7 @@
    accent: acción, pestaña activa, progreso · ok: hecho y positivo · danger: recaída, exceso, borrar
    warn: avisos y gastos del calendario · info: sincronizando · dipas: asistente
    -text: el mismo color, legible como texto pequeño (y, en danger, como barra o punto) · --edge: intensidad de los bordes de acento
+   Las paletas adicionales y los temas del usuario (lib/palette.js) escriben estas mismas variables en <html>.
    --hue-*: los 8 colores de hábitos y carpetas (claves de lib/habits.js); -text: legible en pequeño.
    ========================================================================== */
 :root {
@@ -28,6 +29,12 @@
   --slate-300: 203 213 225;
   --slate-400: 148 163 184;
   --slate-500: 90 106 129;  /* algo más oscuro que el de Tailwind: se lee sobre los ocho fondos claros */
+  --slate-600: 71 85 105;   /* 600 a 900: texto en claro. Solo los cambia un tema propio o una paleta adicional */
+  --slate-700: 51 65 85;
+  --slate-800: 30 41 59;
+  --slate-900: 15 23 42;
+  --paper: 255 255 255;     /* tarjetas en claro (bg-white) */
+  --line: var(--slate-200); /* bordes y separadores; el mismo tono de relleno es slate-200 (en oscuro, ink-700) */
 
   --accent: 12 107 133;     /* #0C6B85 */
   --accent-hover: 14 85 107;
@@ -62,6 +69,7 @@
   --hue-slate: 71 85 105;    --hue-slate-text: var(--hue-slate);
 }
 .dark {
+  --line: var(--ink-700);
   --slate-300: 203 213 225;
   --slate-400: 148 163 184;
   --accent: 0 240 255;      /* #00F0FF cian eléctrico */
@@ -788,6 +796,38 @@
 .eq[data-live] .eq-bar { animation: eqSway 2.4s ease-in-out infinite; }
 .eq[data-live] .eq-bar:nth-child(2) { animation-duration: 3.1s; }
 .eq[data-live] .eq-bar:nth-child(3) { animation-duration: 1.9s; }
+
+/* --- cursor propio (lib/cursor.js, CustomCursor.jsx) ----------------------
+   La caja va clavada al puntero con translate3d; lo que crece o se encoge es el dibujo de dentro (transform). El halo es un degradado quieto: nada de
+   filtros en algo que se mueve. El nativo solo se oculta mientras existe [data-cursor], y nunca sobre lo que ya tiene un cursor útil. */
+.cur { position: fixed; left: 0; top: 0; z-index: 2147483000; pointer-events: none; opacity: 0; view-transition-name: cursor; }
+/* al abrir un modal con View Transition sigue vivo por encima, en vez de quedar congelado en la captura */
+::view-transition-group(cursor), ::view-transition-new(cursor) { animation: none; }
+::view-transition-old(cursor) { display: none; }
+.cur[data-on] { opacity: 1; }
+.cur-at { position: absolute; left: 0; top: 0; }
+.cur-ring, .cur-dot, .cur-ticks { position: absolute; border-radius: 9999px; transition: transform var(--dur) var(--ease), opacity var(--dur) var(--ease); }
+.cur-ring { left: -14px; top: -14px; width: 28px; height: 28px; border: 1.5px solid rgb(var(--accent-text)); outline: 1px solid rgb(var(--cur-gap) / .55); background: radial-gradient(closest-side, rgb(var(--accent) / 0) 45%, rgb(var(--accent) / .2)); box-shadow: var(--glow); }
+.cur-dot { left: -3px; top: -3px; width: 6px; height: 6px; background: rgb(var(--accent-text)); outline: 1px solid rgb(var(--cur-gap) / .7); }
+.cur-ticks { left: -12px; top: -12px; width: 24px; height: 24px; }
+.cur-ticks > i { position: absolute; left: 11px; top: 0; width: 2px; height: 7px; border-radius: 1px; background: rgb(var(--accent-text)); outline: 1px solid rgb(var(--cur-gap) / .55); transform-origin: 1px 12px; }
+.cur-ticks > i:nth-child(2) { transform: rotate(90deg); }
+.cur-ticks > i:nth-child(3) { transform: rotate(180deg); }
+.cur-ticks > i:nth-child(4) { transform: rotate(270deg); }
+:root { --cur-gap: var(--paper); }
+.dark { --cur-gap: var(--ink-950); }
+.cur[data-over] .cur-ring { transform: scale(1.45); }
+.cur[data-over] .cur-ticks { transform: scale(1.25) rotate(45deg); }
+.cur[data-over][data-style="dot-halo"] .cur-dot { transform: scale(.7); }
+.cur[data-style="pill-magnet"] .cur-dot { opacity: 0; }
+.cur[data-style="pill-magnet"][data-cta] .cur-dot { opacity: 1; }
+.cur[data-style="pill-magnet"][data-cta] .cur-ring { transform: scale(2.1, 1.7); }
+.cur[data-down] .cur-ring { transform: scale(.85); }
+.cur[data-down] .cur-ticks { transform: scale(.85); }
+html[data-cursor], html[data-cursor] *:not(input:not([type="checkbox"], [type="radio"], [type="range"]), textarea, iframe, :disabled, [popover], [draggable="true"], .cursor-not-allowed, .cursor-ew-resize, :disabled *, [popover] *, .cursor-not-allowed *, .cursor-ew-resize *) { cursor: none !important; }
+:where(html[data-cursor]) :where([popover], iframe, [draggable="true"]) { cursor: auto; } /* si no, heredarían el none; sin especificidad: cede ante cualquier cursor propio */
+.cur-demo { position: relative; display: block; width: 0; height: 0; }
+@media (forced-colors: active), print { .cur { display: none; } }
 
 /* --- movimiento reducido: casi instantáneo, sin lupa, sin imán ni estiramiento --- */
 @media (prefers-reduced-motion: reduce) {

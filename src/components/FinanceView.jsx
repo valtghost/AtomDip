@@ -173,7 +173,7 @@ export default function FinanceView({ fin, invest, debts: debtsApi, goalsApi, go
       </div>
 
       <div>
-        <Segmented magnet compact label={tr('Sección de finanzas')} className="sm:max-w-md" options={[['summary', tr('Resumen')], ['invest', tr('Inversiones')], ['debts', tr('Deudas')], ['history', tr('Historial')]]} value={view} onChange={(v) => { setRefused(''); setView(v) }} />
+        <Segmented magnet compact sound="nav" label={tr('Sección de finanzas')} className="sm:max-w-md" options={[['summary', tr('Resumen')], ['invest', tr('Inversiones')], ['debts', tr('Deudas')], ['history', tr('Historial')]]} value={view} onChange={(v) => { setRefused(''); setView(v) }} />
       </div>
 
       {noCurrency && (

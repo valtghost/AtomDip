@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { ChevronDown, Plus } from 'lucide-react'
 import Fill from './Fill.jsx'
 import HabitList from './HabitList.jsx'
@@ -17,6 +17,7 @@ import ChargeAlerts from './finance/ChargeAlerts.jsx'
 import { linkBtn, plainBtn } from './cloud/status.js'
 import { DIARY_AI, NOTES_AI } from '../lib/notes.js'
 import { upcomingCharges } from '../lib/subs.js'
+import { askSound } from '../lib/useUiSound.js'
 import { tr } from '../lib/i18n.js'
 
 // Cajón plegado: nota nueva y el diario de hoy, con los mismos formularios de Hábitos › Notas.
@@ -54,6 +55,9 @@ export default function TodayView({ habits, slips, quitRows, onSlip, isDone, onT
   const list = useMemo(() => scheduledOn(habits, [], today, key), [habits, today, key])
   const quits = useMemo(() => quitsOn(habits, [], slips, key, key), [habits, slips, key])
   const done = list.filter((h) => isDone(h.id, today)).length
+  const full = list.length > 0 && done === list.length
+  const wasFull = useRef(full)
+  useEffect(() => { if (full && !wasFull.current) askSound('confirm'); wasFull.current = full }, [full])
   const charges = upcomingCharges(finance, key)
   const pct = list.length ? Math.round((done / list.length) * 100) : 0
 

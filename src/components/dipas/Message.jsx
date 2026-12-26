@@ -1,5 +1,6 @@
 import { AlertCircle, Globe, Image, Info, Mic, RotateCcw } from 'lucide-react'
 import { hostOf, safeUrl } from '../../lib/dipas/providers/stream.js'
+import { modeOf } from '../../lib/look.js'
 import { useLook } from '../../lib/useLook.js'
 import { tr } from '../../lib/i18n.js'
 
@@ -76,7 +77,7 @@ function Sources({ sources }) {
 // Sugerencias de búsqueda que Google exige mostrar con Grounding (HTML/CSS de Google). Se aíslan
 // en un iframe con sandbox sin scripts ni mismo origen; los enlaces abren en pestaña nueva.
 function SearchSuggestions({ html }) {
-  const { baseMode } = useLook() // el de la app, no el del sistema
+  const baseMode = modeOf(useLook()) // el de la app, no el del sistema
   return (
     <iframe title={tr('Sugerencias de Google Search')} sandbox="allow-popups allow-popups-to-escape-sandbox" referrerPolicy="no-referrer"
       srcDoc={`<!doctype html><meta charset="utf-8"><meta name="color-scheme" content="${baseMode}"><base target="_blank"><style>html,body{margin:0;background:transparent}</style>${html}`}

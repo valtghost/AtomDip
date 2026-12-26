@@ -172,7 +172,7 @@ export default function NotesView({ api }) {
   const [view, setView] = useState('journal')
   return (
     <div className="space-y-4">
-      <Segmented label={tr('Notas o diario')} className="sm:max-w-xs" options={[['journal', tr('Diario')], ['notes', tr('Notas')]]} value={view} onChange={setView} />
+      <Segmented sound="nav" label={tr('Notas o diario')} className="sm:max-w-xs" options={[['journal', tr('Diario')], ['notes', tr('Notas')]]} value={view} onChange={setView} />
       <Privacy>{view === 'journal' ? tr(DIARY_AI) : tr(NOTES_AI)}</Privacy>
       {view === 'journal' ? <Journal api={api} today={today} /> : <Notes api={api} />}
     </div>

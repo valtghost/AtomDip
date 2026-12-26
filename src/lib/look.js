@@ -1,8 +1,13 @@
 // Apariencia: base (oscura o clara), familia (Neón o Sin neón) y tema. Los tonos de la app viven en index.css
 // (.dark, [data-theme], [data-neon]); aquí van los de la vista previa y los de la barra del navegador
-// (tests/theme.test.js comprueba que coincidan).
+// (tests/theme.test.js comprueba que coincidan). Además de esos ocho, themeId puede ser una paleta adicional (PALETTES, palette.js) o un tema
+// del usuario (ownThemes.js): sus tonos se calculan y se escriben en <html>.
 import { tr } from './i18n.js'
-export const LOOK_KEY = 'atomdip:look' // { baseMode, neonMode, themeId, at, baseAt, daily?: { on, at } }
+import { stable } from './digest.js'
+import { modeOfColors, PALETTES, swatch, tokensOf } from './palette.js'
+import { cleanThemes, dropTheme, mergeThemes, ownTheme } from './ownThemes.js'
+export const LOOK_KEY = 'atomdip:look' // { baseMode, neonMode, themeId, at, baseAt, daily?: { on, at }, themes?: [ver ownThemes.js] }
+export const PAINT_KEY = 'atomdip:paint' // los tonos ya calculados del tema elegido, para que index.html los ponga antes del primer pintado
 export const OLD_BASE_KEY = 'atomdip:theme' // 'light' | 'dark': donde estaba el modo claro antes. Solo se lee para migrar.
 export const DEFAULT_THEME = 'cyber-cyan'
 const p = (bg, card, text, accent, ok, danger) => ({ bg, card, text, accent, ok, danger })
@@ -28,6 +33,7 @@ const time = (t) => (Number.isFinite(t) && t > 0 ? Math.floor(t) : 0)
 // at / baseAt: cuándo se eligieron el tema (con su familia) y la base, en ms; 0 = nunca.
 // Un tema desconocido cae al primero de su familia, y uno de la otra familia, al de su mismo puesto.
 // Lee también lo de antes, { theme, neon, at }: el neón apagado pasa al tema sobrio del mismo puesto.
+// Las paletas adicionales y los temas propios no tienen resplandor: van con la familia Sin neón.
 export function validateLook(raw) {
   const old = raw && typeof raw === 'object' && !Object.hasOwn(raw, 'themeId')
   const id = old ? raw.theme : raw?.themeId
@@ -35,7 +41,12 @@ export function validateLook(raw) {
   const look = defaultLook()
   look.at = time(raw?.at)
   look.baseAt = time(raw?.baseAt)
-  if (look.at) {
+  const themes = cleanThemes(raw?.themes)
+  if (themes.length) look.themes = themes
+  if (look.at && !old && (Object.hasOwn(PALETTES, id) || ownTheme(look, id))) {
+    look.neonMode = 'off'
+    look.themeId = id
+  } else if (look.at) {
     const known = Object.hasOwn(THEMES, id)
     look.neonMode = mode === 'on' || mode === 'off' ? mode : known ? THEMES[id].neon : 'on'
     look.themeId = known ? themeIn(look.neonMode, id) : family(look.neonMode)[0]
@@ -53,20 +64,26 @@ export function mergeLook(a, b) {
   const { baseMode, baseAt } = later(a, b, 'baseAt', 'baseMode') ? b : a
   const [x, y] = [a.daily, b.daily]
   const daily = x && y ? (y.at !== x.at ? (y.at > x.at ? y : x) : x.on ? y : x) : x || y
-  return { baseMode, neonMode, themeId, at, baseAt, ...(daily ? { daily } : {}) }
+  return validateLook({ baseMode, neonMode, themeId, at, baseAt, daily, themes: mergeThemes(a.themes, b.themes) }) // si el elegido se borró, cae a uno base
 }
 // ¿Se muestra la tarjeta diaria de «Hoy»? Sin haberlo elegido, sí. Solo se guarda al elegirlo.
 export const dailyOn = (look) => look.daily?.on !== false
-export const sameLook = (a, b) => Object.keys(defaultLook()).every((k) => a[k] === b[k]) && a.daily?.on === b.daily?.on && a.daily?.at === b.daily?.at
+export const sameLook = (a, b) => Object.keys(defaultLook()).every((k) => a[k] === b[k]) && a.daily?.on === b.daily?.on && a.daily?.at === b.daily?.at && stable(a.themes || []) === stable(b.themes || [])
 
 // patch: { baseMode } | { neonMode } | { themeId } (trae su familia) | { daily: true | false }. La elección nueva siempre es posterior a
-// la que se está viendo, aunque el reloj vaya atrasado.
+// la que se está viendo, aunque el reloj vaya atrasado. Pasar de una paleta adicional o propia a otra familia lleva a su primer tema.
 export function changeLook(look, patch, now = Date.now()) {
   const next = { ...look, ...patch, ...('daily' in patch ? { daily: { on: patch.daily, at: Math.max(now, (look.daily?.at || 0) + 1) } } : {}) }
   if (patch.baseMode) next.baseAt = Math.max(now, look.baseAt + 1)
   if (patch.themeId || patch.neonMode) next.at = Math.max(now, look.at + 1)
   if (patch.themeId && Object.hasOwn(THEMES, patch.themeId)) next.neonMode = THEMES[patch.themeId].neon
+  else if (patch.neonMode && !Object.hasOwn(THEMES, look.themeId)) next.themeId = family(patch.neonMode)[0]
   return validateLook(next)
+}
+// Borra un tema propio. Si era el que se veía, vuelve al primero de los sobrios.
+export function removeTheme(look, id, now = Date.now()) {
+  const next = look.themeId === id ? changeLook(look, { themeId: family('off')[0] }, now) : look
+  return validateLook({ ...next, themes: dropTheme(look, id, now) })
 }
 
 // Antes el modo claro se guardaba aparte y sin fecha. 'light' solo podía ser una elección: cuenta como la más
@@ -81,13 +98,30 @@ export function readLook(store = localStorage) {
   return look
 }
 
-export const colorsOf = ({ themeId, baseMode }) => THEMES[themeId][baseMode]
+// Los 7 colores de una paleta adicional o de un tema propio; null si es uno de los ocho.
+export const paletteOf = (look) => (Object.hasOwn(PALETTES, look.themeId) ? PALETTES[look.themeId][look.baseMode] : ownTheme(look, look.themeId)?.colors || null)
+// Claro u oscuro de verdad: un tema propio lo decide con su fondo.
+export const modeOf = (look) => { const c = ownTheme(look, look.themeId)?.colors; return c ? modeOfColors(c) : look.baseMode }
+export const colorsOf = (look) => (Object.hasOwn(THEMES, look.themeId) ? THEMES[look.themeId][look.baseMode] : swatch(paletteOf(look)))
 
 // El script de index.html hace lo mismo antes del primer pintado.
 export function paintLook(look, doc = document) {
   const root = doc.documentElement
-  root.classList.toggle('dark', look.baseMode === 'dark')
+  const colors = paletteOf(look)
+  const vars = colors ? tokensOf(colors) : {}
+  root.classList.toggle('dark', modeOf(look) === 'dark')
   root.dataset.theme = look.themeId
   root.dataset.neon = look.neonMode
+  if (root.style) {
+    for (const k of [...root.style]) if (k.startsWith('--') && !Object.hasOwn(vars, k)) root.style.removeProperty(k)
+    for (const [k, v] of Object.entries(vars)) root.style.setProperty(k, v)
+  }
   doc.querySelector('meta[name="theme-color"]')?.setAttribute('content', colorsOf(look).bg)
+}
+export function cachePaint(look, store = localStorage) {
+  const colors = paletteOf(look)
+  try {
+    if (!colors) store.removeItem(PAINT_KEY)
+    else store.setItem(PAINT_KEY, JSON.stringify({ id: look.themeId, own: !Object.hasOwn(PALETTES, look.themeId), dark: modeOf(look) === 'dark', bar: colorsOf(look).bg, vars: tokensOf(colors) }))
+  } catch {}
 }

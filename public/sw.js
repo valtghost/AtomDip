@@ -1,6 +1,6 @@
 // Service worker de AtomDip: cachea la app shell para uso offline.
 // Rutas relativas al scope, así funciona en cualquier subruta (GitHub Pages).
-const VERSION = 'atomdip-v3'
+const VERSION = 'atomdip-v4'
 const SHELL = ['./', './index.html', './manifest.webmanifest', './manifest.en.webmanifest', './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png']
 
 self.addEventListener('install', (event) => {
@@ -15,6 +15,8 @@ self.addEventListener('install', (event) => {
         // Los diccionarios de idioma (en-<hash>.json) los nombra el JS, no el HTML: así cambiar de idioma funciona sin conexión.
         const code = await Promise.all(assets.filter((a) => a.endsWith('.js')).map((a) => cache.match(a).then((r) => r.text())))
         await cache.addAll([...new Set(code.join('\n').match(/\b[a-z]{2}-[\w-]{8}\.json\b/g))].map((n) => `./assets/${n}`))
+        // Lo que se carga al usarlo (el creador de temas): lo nombra el JS como import("./Nombre-<hash>.js").
+        await cache.addAll([...new Set(code.join('\n').match(/\bThemeStudio-[\w-]{8}\.js\b/g))].map((n) => `./assets/${n}`))
       } catch {}
     })
   )

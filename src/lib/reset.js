@@ -29,7 +29,7 @@ export const KEPT = [
   m('Foto o GIF, banner, @username y tu nombre'),
   m('Insignias ya desbloqueadas (no vuelven a dar XP)'),
   m('Socios y tu cuenta'),
-  m('Tema, idioma, moneda, porcentajes del método, meses del fondo de emergencia, modo de conciencia y sabiduría diaria, sonido de enfoque, día de cierre y claves de IA'),
+  m('Tema, temas propios, sonidos de interfaz, cursor, idioma, moneda, porcentajes del método, meses del fondo de emergencia, modo de conciencia y sabiduría diaria, sonido de enfoque, día de cierre y claves de IA'),
 ]
 
 // doc -> el documento que queda. notes: también se borran notas y diario. Lanza Error si algo no cuadra.

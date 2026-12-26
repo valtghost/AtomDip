@@ -18,8 +18,8 @@ Fuente de verdad para Metas, Resumen anual, Monedas, Pagos recurrentes, Notas, D
 | `atomdip:food:v1` | `food` | `validateFood` | peso, objetivo e insumos por día con su meta (sección 18) |
 | `atomdip:profile:v1` | `profile` | `validateProfile` | foto, nombre y lo ya ganado: `badges`, `xp`, `goals`, `focus` (sección 12) |
 
-- `SCHEMA` = 19. **Por `SCHEMA` no hay que volver a ejecutar `supabase/schema.sql`**: guarda un solo `jsonb` y no cambia (por una
-  insignia nueva, sí: sección 14). Una app antigua se detiene al ver la 19 y la tabla le impide sobrescribirla.
+- `SCHEMA` = 20. **Por `SCHEMA` no hay que volver a ejecutar `supabase/schema.sql`**: guarda un solo `jsonb` y no cambia (por una
+  insignia nueva, sí: sección 14). Una app antigua se detiene al ver la 20 y la tabla le impide sobrescribirla.
 - Todo campo nuevo es opcional y solo se escribe si tiene contenido. Lo publicado antes se lee igual, sin convertir montos,
   y no cuenta como cambio al sincronizar.
 - Unión: Metas, Notas y diario, Años, Inversiones, Deudas, Alimentación, Perfil y Estadísticas se unen solos. Hábitos, Finanzas y Dipas preguntan si cambiaron en
@@ -467,10 +467,36 @@ insignias anteriores, que ya no dan XP.
 
 ## 22. Audio compartido y Sonidos de Enfoque (`src/audio/`, `useFocusSound.js`, `components/FocusSound.jsx`)
 
-- **Un solo `AudioContext`** (`audio/context.js`): `openAudio('quien')` dentro de un gesto, `leaveAudio('quien')` al terminar. Sin usuarios se suspende; `closeAudio()` lo cierra solo si nadie lo usa. Todo sonido nuevo pasa por aquí. Usuarios de hoy: `alarm`, `ring`, `focus`. (Dipas decodifica notas de voz con uno propio y breve.)
+- **Un solo `AudioContext`** (`audio/context.js`): `openAudio('quien')` dentro de un gesto, `leaveAudio('quien')` al terminar. Sin usuarios se suspende; `closeAudio()` lo cierra solo si nadie lo usa. Todo sonido nuevo pasa por aquí. Usuarios de hoy: `alarm`, `ring`, `focus`, `ui`. (Dipas decodifica notas de voz con uno propio y breve.)
 - **Motor** (`focusSoundEngine.js`): `play(id)` solo desde un gesto, `pause`, `setVolume(0-100)`, `mute`, `duck`, `dispose`. Estados: `idle`, `playing`, `interrupted`, `unsupported`. Es JavaScript: con el Node mínimo (20.19), `node --test` no lee TypeScript.
 - **Ruido**: bucles de 12 s calculados al empezar, cosidos con `seamless` y con RMS fijo. Rosa: filtro refinado de Paul Kellet (firstpr.com.au/dsp/pink-noise). `LEVEL` sale de medir cada pista (BS.1770); si cambia una receta, hay que volver a medirla.
 - **Volumen**: cada cambio pasa por `fader`, que parte del valor de ese momento. Nunca se escribe `gain.value` mientras suena.
 - **Temporizador**: `blockEnded(antes, después)` compara las cuentas guardadas; no toca `timers.js` ni qué pestaña hace sonar la alarma.
 - **Solo local**: `atomdip:focus-sound` `{ track, volume, endPause }`. No sube `SCHEMA`, ni entra en respaldos, perfil público o Dipas. *Empezar de 0* lo conserva; quitar los datos de una cuenta al salir lo borra.
 - **Textos**: ni frecuencias Solfeggio ni promesas de salud. Los binaurales llevan siempre su nota.
+
+## 23. Sonidos de interfaz (`audio/uiSounds.js`, `useUiSound.js`)
+
+- **Un escuchador** delegado en `document`: `soundOf(elemento)` decide `tap`, `check` o `nav`. Ningún botón necesita código. `data-sound="nav"` marca lo que cambia de apartado y `data-sound="off"` lo calla.
+- **Lo que decide la app** usa `askSound('confirm' | 'nav' | 'alert')`. No suena si el usuario no hizo nada en `within` ms (1000): por eso arrancar o sincronizar es silencioso.
+- **Un gesto, un sonido**: el toque se reproduce al acabar los manejadores del clic (`SUBMIT_WAIT` si es un envío) y `RANK` decide cuál queda. `COOLDOWN` = 70 ms, salvo para algo más importante.
+- **Audio**: usuario `ui` del contexto compartido; se suelta tras 20 s sin sonar y al ocultarse la pestaña. Si reanudarlo tarda más de `LATE`, no suena.
+- **Solo local**: `atomdip:ui-sound` `{ on, volume }`; activado si falta o está dañado.
+
+## 24. Cursor (`cursor.js`, `components/CustomCursor.jsx`)
+
+- **`effectiveCursor`**: `system` sin puntero fino, con movimiento reducido o con contraste forzado. Entonces no se monta nada.
+- **Nunca sin cursor**: `html[data-cursor]` se pone en el fotograma que lo pinta y se quita al salir, perder el foco, arrastrar, tocar, ocultar la pestaña, fallar o desmontar. `NATIVE` y su copia en `index.css` son los elementos que conservan el suyo.
+- **Coste**: `translate3d` y `requestAnimationFrame` solo mientras se mueve. Se mide un botón una vez, al entrar. Ni filtros ni animaciones continuas.
+- **Capa superior**: los modales no la usan y el cursor queda por encima; las listas `popover` sí, y ahí manda el nativo.
+- **Solo local**: `atomdip:cursor` `{ style }`.
+
+## 25. Paletas adicionales y temas propios (`palette.js`, `ownThemes.js`, `components/ThemeStudio.jsx`)
+
+- **Los ocho temas base no cambian**: siguen en `THEMES` e `index.css`. `themeId` puede ser además una clave de `PALETTES` o un id `my-…`; ambos van con `neonMode: 'off'`.
+- **Forma**: `look.themes?: [{ id, name, colors, at } | { id, gone: true, at }]`, sin la clave si está vacío. `colors` son siete `#RRGGBB`; cualquier otra cosa descarta el tema (`cleanColors`), venga de donde venga.
+- **Pintar** pasa siempre por `tokensOf`, que corrige antes el contraste (`fixColors`, idempotente). Un tono nuevo en `index.css` que dependa del tema debe añadirse ahí.
+- **Unión**: por id, la edición más reciente; `gone` gana siempre. Si el elegido ya no existe, `validateLook` pasa a Jade Obsidiana.
+- **Primer pintado**: `atomdip:paint` guarda los tonos calculados e `index.html` solo acepta ternas de números. Es una caché: se rehace al abrir y se borra con un tema base.
+- **Respaldo**: `themes`, solo los propios; `addThemes` los añade. No van en las copias automáticas ni en el perfil público.
+- **`SCHEMA` 20**, sin SQL.

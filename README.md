@@ -11,7 +11,8 @@ Guía personal de hábitos con calendario. Muestra exactamente qué te toca hace
 - **Finanzas**: varios ingresos fijos (sueldo, alquileres…) que se abonan solos, gastos fijos recurrentes, ingresos extra, gastos por bloque con etiquetas libres, método 50/30/20 con porcentajes editables y periodo quincenal o mensual (ver abajo).
 - **Dejar y moderar**: hábitos que quieres dejar del todo o limitar al mes, con su propia racha (ver *Dejar y moderar*).
 - **Estadísticas**: tu nota del mes en Hábitos y en Finanzas (0-100 %), racha, lo que más te cuesta con un ancla concreta para cada caso, y cierre mensual con historial (ver *Estadísticas*).
-- Modo oscuro por defecto o claro, con ocho temas (cuatro neón y cuatro sobrios) en *Ajustes › Apariencia*. Diseño responsivo.
+- Modo oscuro por defecto o claro, con ocho temas (cuatro neón y cuatro sobrios), cinco paletas más y un creador de temas propios en *Ajustes › Apariencia*. Diseño responsivo.
+- **Sonidos de interfaz** y **cursor propio**, los dos ajustables ([detalle](#sonidos-de-interfaz-y-cursor)).
 - En español (por defecto) o inglés, en *Ajustes › Idioma* ([detalle](#idioma)).
 - **Dipas**: asistente básico (modo Local gratis sin IA, o IA con tu clave gratuita de Gemini o Groq; Anthropic opcional) que agenda actividades, convierte un horario en hábitos, crea carpetas con subtareas, pone temporizadores, responde si te alcanza para una compra, renombra, mueve o elimina hábitos y eventos, registra gastos, ingresos extra y préstamos, elimina gastos fijos y crea ingresos fijos o les cambia el día, siempre con tu confirmación (ver abajo).
 - **PWA**: se puede instalar en el celular o el escritorio y funciona sin conexión.
@@ -58,6 +59,22 @@ Ruido **marrón**, **rosa** y **blanco**, **lluvia suave** y dos **binaurales** 
 - **Segundo plano**: en el ordenador sigue con la pestaña oculta. En el móvil depende del sistema: en iPhone, el modo silencio lo calla y suele pararse al bloquear la pantalla o cambiar de app. Al volver intenta seguir; si el navegador pide un toque, la línea lo dice.
 - **Qué esperar**: sirve para tapar ruido. En los binaurales, los estudios dan un efecto moderado y muy variable, y a 40 Hz se contradicen. No hay frecuencias «sanadoras», y `tests/focus-sound.test.js` impide que entren.
 - **Privado**: la pista y el volumen se guardan solo en este navegador (`atomdip:focus-sound`). No van en la cuenta, los respaldos, el perfil público, Socios ni Dipas.
+
+## Sonidos de interfaz y cursor
+
+*Más opciones › Ajustes*. Los dos se guardan solo en este navegador (`atomdip:ui-sound`, `atomdip:cursor`): no van en la cuenta ni en los respaldos.
+
+**Sonidos de interfaz** (activados): un clic seco al pulsar, otro al marcar un hábito, un barrido al cambiar de apartado y dos notas suaves al confirmar, completar el día, subir de nivel o avisar. Se sintetizan al momento, sin archivos.
+
+- **Un gesto, un sonido**: si el toque guarda algo o cambia de apartado, suena solo eso. Entre dos hay al menos 70 ms.
+- **Nunca suenan solos**: solo tras un toque o una tecla, no al abrir la app ni por lo que llega de otro dispositivo.
+- **Silencio**: callan con la pestaña oculta, con el interruptor apagado o con el volumen a cero. La web no puede saber si el equipo está en silencio: en iPhone el interruptor de silencio suele callarlos; en los demás siguen el volumen multimedia.
+- No paran los Sonidos de Enfoque ni la alarma: comparten el mismo audio.
+
+**Cursor**: *Anillo* (por defecto), *Punto y halo*, *Mira*, *Magnético* (el anillo se acerca al centro de los botones principales) o *Del sistema*.
+
+- Solo con ratón o panel táctil. En pantallas táctiles, con movimiento reducido o con contraste forzado se usa el del sistema, y Ajustes dice por qué.
+- El cursor normal se oculta solo mientras el otro está pintado: vuelve al salir de la ventana o si algo falla. En campos de texto, listas desplegables, botones desactivados y al arrastrar o redimensionar se ve siempre el normal.
 
 ## Finanzas
 
@@ -525,10 +542,19 @@ Solo con **Gemini** (clave propia o compartido). Con otro motor, los botones lo 
 - **Sin neón** no tiene ningún resplandor y suaviza los bordes de acento un 25 %. Las sombras negras de relieve se quedan. Sus temas definen también texto, bordes, avisos y Dipas: no heredan nada de Ciber Cian.
 - **Modo claro**: cada tema tiene su fondo y sus bordes teñidos, tarjetas blancas y acentos más oscuros que se leen sobre blanco. En Neón conserva un resplandor suave.
 - **Legibilidad**: donde el tono pedido no llega a 4,5:1 como texto pequeño se usa una variante solo para texto, barras y puntos: `#D36BFF` por `#BC13FE`, `#D883F5` por `#B620E0`, y en las alertas sobrias `#F2707A`, `#EB767A`, `#FF7B72` y `#FF5A4F` (esta, además, se distingue del acento rosado de Carbón Carmesí). El texto de los botones es negro o blanco, el que se lea.
-- **Dónde se guarda**: `atomdip:look` (`{ baseMode, neonMode, themeId, at, baseAt }`; las dos últimas, cuándo se eligieron el tema y el modo). Con sesión viaja a tus otros dispositivos y gana la última elección de cada cosa, sin preguntar. No entra en los respaldos ni en las copias de seguridad: restaurar datos no cambia el tema. Un tema desconocido cae al primero de su familia; uno de la otra familia, al de su mismo puesto.
+- **Dónde se guarda**: `atomdip:look` (`{ baseMode, neonMode, themeId, at, baseAt }`; las dos últimas, cuándo se eligieron el tema y el modo). Con sesión viaja a tus otros dispositivos y gana la última elección de cada cosa, sin preguntar. No entra en los respaldos (salvo tus temas propios) ni en las copias de seguridad: restaurar datos no cambia el tema. Un tema desconocido cae al primero de su familia; uno de la otra familia, al de su mismo puesto.
 - **Lo guardado antes** se traduce solo: con el neón apagado, el tema pasa al sobrio del mismo puesto (sus colores cambian), y el modo claro, que estaba en `atomdip:theme`, se conserva y pasa a sincronizarse.
 - No cambian con el tema: los colores de hábitos y carpetas, los iconos de la app ni el color de arranque del manifiesto.
 - **Añadir un tema**: `THEMES` en `src/lib/look.js`, sus dos bloques en `src/index.css` y sus fondos en el script de `index.html`, siempre uno por familia; `tests/theme.test.js` avisa si no coinciden, falta un tono o falta contraste. Sube `SCHEMA`: una app antigua no lo conocería.
+
+#### Más paletas y temas propios
+
+- **Más paletas**: Obsidian Gold, Alpine Slate, Botanical Moss, Sandstone y Nordic Ice, en claro y oscuro. Sin resplandor.
+- **Crear tema**: siete colores (fondo, tarjetas, borde, texto principal y secundario, acento principal y secundario) con vista previa en vivo de la cabecera, Hoy, la esfera de Dipas y la pirámide. Alertas, avisos y colores de hábitos se calculan a partir de ellos. El fondo decide si el tema es claro u oscuro.
+- **Contraste**: se mide mientras eliges (4,5:1 en los textos, 3:1 en los acentos, WCAG AA). No se puede guardar un tema que no se lea, y *Corregir contraste* cambia lo mínimo. Aunque llegara uno ilegible de otro dispositivo o de un respaldo, al pintarlo se corrige.
+- **Tus temas**: editar o renombrar, duplicar, aplicar y eliminar (manteniendo pulsado). Hasta 20, con nombres de hasta 30 caracteres. Si eliminas el que estás usando, vuelve Jade Obsidiana.
+- **Dónde se guardan**: con la apariencia (`atomdip:look`). Con sesión se unen entre dispositivos; uno eliminado no vuelve aunque otro dispositivo lo hubiera editado. Van en el respaldo exportado y al importarlo se añaden, sin cambiar el que ves. Nunca salen en tu perfil público.
+- **Sin conexión**: el creador se descarga aparte (3 kB) y queda guardado en la app instalada.
 
 ### Variables
 
@@ -617,7 +643,7 @@ Todo se guarda en `localStorage` del navegador y del dispositivo que uses. Si ad
 *Más opciones › Ajustes › Empezar de 0*. Dos advertencias, la opción de descargar antes un respaldo y escribir `EMPEZAR` (`START` en inglés).
 
 - **Borra**: hábitos, carpetas, eventos y lo marcado en el calendario; movimientos, ingresos y gastos fijos, suscripciones y etiquetas; inversiones, deudas y metas; el saldo declarado del fondo de emergencia; alimentación (peso, objetivo y comidas); cierres, rachas y resúmenes anuales; conversaciones con Dipas, temporizadores en curso y las copias automáticas. El nivel vuelve a 1.
-- **Conserva**: foto o GIF, banner, @username, nombre, insignias ya desbloqueadas (sin volver a dar XP; también *Buen combustible*), socios, tema, idioma, moneda, porcentajes, meses del fondo de emergencia, modo de conciencia y sabiduría diaria, día de cierre y claves de IA. Notas y diario también, salvo que marques su casilla.
+- **Conserva**: foto o GIF, banner, @username, nombre, insignias ya desbloqueadas (sin volver a dar XP; también *Buen combustible*), socios, tema, temas propios, sonidos de interfaz, cursor, idioma, moneda, porcentajes, meses del fondo de emergencia, modo de conciencia y sabiduría diaria, día de cierre y claves de IA. Notas y diario también, salvo que marques su casilla.
 - **Otros dispositivos**: se ponen a cero al conectarse. Lo que tuvieran sin subir no se une: queda como copia en *Ajustes › Copias de seguridad* de ese dispositivo.
 - **Con sesión** hace falta conexión y estar sincronizado. **Sin sesión**, se aplica a este navegador.
 - **Importar después un respaldo anterior** devuelve los datos, pero no el nivel ni la XP; la app lo avisa antes.
@@ -655,7 +681,7 @@ Para desarrollo, copia `.env.example` como `.env.local` (git lo ignora) y comple
 
 **Plan gratuito**: un proyecto con poca actividad durante unos 7 días se pausa; se reactiva desde el panel ([detalles](https://supabase.com/docs/guides/platform/free-project-pausing)). Mientras tanto la app sigue con los datos del navegador y los cambios quedan pendientes.
 
-**Al cambiar el formato de los datos**, sube `SCHEMA` en `src/lib/cloud/document.js`: así una app antigua deja de sincronizar en vez de borrar campos que no conoce. Ahora es la 19 (pirámide y reflexión diaria; la 18, alimentación; la 17, la marca de *Empezar de 0* y las insignias del segundo catálogo; la 16, ahorro o inversión en los gastos, con su meta o inversión; la 15, precio al comprar en las inversiones; la 14, deudas; la 13 trajo el nombre y más insignias; la 12 trajo el perfil; la 11, las inversiones; la 10, metas, notas y diario, resúmenes y archivado anual, otras monedas y suscripciones; la 9 trajo los mensajes de Dipas dictados o con foto; la 8 trajo el modo claro y familias de temas; la 7 trajo la apariencia; la 6 trajo la hora en hábitos, carpetas y subtareas; la 5 trajo los hábitos a dejar o moderar y los cierres de Finanzas; la 4 trajo las versiones pasadas de los hábitos; la 3 trajo estadísticas y la 2, bloques y etiquetas); los documentos anteriores se convierten al leerlos y **no hace falta volver a ejecutar el SQL** por ello. Un dispositivo con la app antigua abierta avisará de que hay que recargarla.
+**Al cambiar el formato de los datos**, sube `SCHEMA` en `src/lib/cloud/document.js`: así una app antigua deja de sincronizar en vez de borrar campos que no conoce. Ahora es la 20 (temas propios y paletas adicionales; la 19, pirámide y reflexión diaria; la 18, alimentación; la 17, la marca de *Empezar de 0* y las insignias del segundo catálogo; la 16, ahorro o inversión en los gastos, con su meta o inversión; la 15, precio al comprar en las inversiones; la 14, deudas; la 13 trajo el nombre y más insignias; la 12 trajo el perfil; la 11, las inversiones; la 10, metas, notas y diario, resúmenes y archivado anual, otras monedas y suscripciones; la 9 trajo los mensajes de Dipas dictados o con foto; la 8 trajo el modo claro y familias de temas; la 7 trajo la apariencia; la 6 trajo la hora en hábitos, carpetas y subtareas; la 5 trajo los hábitos a dejar o moderar y los cierres de Finanzas; la 4 trajo las versiones pasadas de los hábitos; la 3 trajo estadísticas y la 2, bloques y etiquetas); los documentos anteriores se convierten al leerlos y **no hace falta volver a ejecutar el SQL** por ello. Un dispositivo con la app antigua abierta avisará de que hay que recargarla.
 
 ## Correr en local
 
@@ -724,7 +750,7 @@ AtomDip/
 │   ├── App.jsx                    # Layout, pestañas, tema, exportar/importar
 │   ├── main.jsx                   # Punto de entrada; registra el service worker en producción
 │   ├── index.css                  # Paleta (:root claro, .dark oscuro, [data-theme]), estilos base y animaciones
-│   ├── audio/                     # context.js: el único AudioContext; focusSoundEngine.js y focusSounds.js: Sonidos de Enfoque
+│   ├── audio/                     # context.js: el único AudioContext; focusSoundEngine.js y focusSounds.js: Sonidos de Enfoque; uiSounds.js: sonidos de interfaz
 │   ├── lang/                      # Diccionarios: en.json (la clave es el texto en español)
 │   ├── components/
 │   │   ├── LanguageSettings.jsx, trx.js  # Ajustes › Idioma; textos traducidos con elementos dentro
@@ -754,6 +780,8 @@ AtomDip/
 │   │   ├── DayTimeline.jsx        # Línea de tiempo de hoy en el Calendario
 │   │   ├── Menu.jsx               # Menús de controles secundarios y acciones de fila
 │   │   ├── ThemeSettings.jsx      # Ajustes › Temas y Apariencia
+│   │   ├── ThemeStudio.jsx        # Creador de temas (se carga al abrirlo)
+│   │   ├── FeelSettings.jsx, CustomCursor.jsx  # Ajustes › Sonidos de interfaz y Cursor; el cursor propio
 │   │   ├── TimerPicker.jsx        # Selector de horas, minutos y segundos
 │   │   ├── HabitTimer.jsx         # Contador junto al hábito y avisos al terminar
 │   │   ├── cloud/                 # Ajustes, formulario de cuenta, elección de datos y contraseña nueva
@@ -792,6 +820,8 @@ AtomDip/
 │       ├── useStore.js            # Estado, persistencia en localStorage, validación y respaldo
 │       ├── i18n.js                # Idioma: traducción, plurales, fechas y números (useLang.js: preferencia y carga del diccionario)
 │       ├── look.js                # Apariencia (modo, familia y tema): lista, validación, unión y pintado (useLook.js: preferencia)
+│       ├── palette.js, ownThemes.js  # Paletas adicionales, contraste y tonos calculados; temas del usuario
+│       ├── cursor.js, useUiSound.js, pref.js  # Cursor propio; conexión de los sonidos de interfaz; preferencias de este navegador
 │       ├── timeline.js            # Integridad temporal: cómo era cada hábito en un día pasado y textos de día cerrado
 │       ├── stats.js               # Estadísticas: periodos, porcentaje, racha, cierres, validación y unión (useStats.js: estado y guardado)
 │       ├── periods.js             # Periodos de cierre y tramos, comunes a Hábitos y Finanzas

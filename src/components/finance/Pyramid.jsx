@@ -55,7 +55,7 @@ function Block({ floor, value, dim, active, heavy, onPick, order }) {
 }
 
 // Adorno: todo lo que dice está también en los botones de al lado.
-function Drawing({ p, active, onPick }) {
+export function Drawing({ p, active, onPick }) {
   const box = useRef(null)
   useLive(box)
   return (

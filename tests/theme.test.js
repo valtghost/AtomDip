@@ -3,7 +3,8 @@ import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { runInNewContext } from 'node:vm'
-import { changeLook, colorsOf, DEFAULT_THEME, defaultLook, family, LOOK_KEY, mergeLook, OLD_BASE_KEY, paintLook, readLook, themeIn, THEMES, validateLook } from '../src/lib/look.js'
+import { cachePaint, changeLook, colorsOf, DEFAULT_THEME, defaultLook, family, LOOK_KEY, mergeLook, OLD_BASE_KEY, PAINT_KEY, paintLook, readLook, themeIn, THEMES, validateLook } from '../src/lib/look.js'
+import { PALETTES } from '../src/lib/palette.js'
 import { COLOR_LABELS, colorOf, COLORS, colorText, DEFAULT_COLOR } from '../src/lib/habits.js'
 
 const css = readFileSync(new URL('../src/index.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
@@ -174,6 +175,33 @@ test('el script de index.html pinta lo mismo que la app antes de que cargue', ()
     runInNewContext(script, { document: first.document, localStorage })
     paintLook(readLook(localStorage), app.document)
     assert.deepEqual([first.attrs, first.dark, first.bar], [app.attrs, app.dark, app.bar], `${look} ${mode}`)
+  }
+  // Paletas adicionales y temas propios: los tonos salen de la caché que deja la app.
+  const style = () => { const s = []; s.setProperty = (k, v) => { if (!s.includes(k)) s.push(k); s[k] = v }; s.removeProperty = (k) => { s.splice(s.indexOf(k), 1); delete s[k] }; return s }
+  const own = { id: 'my-abc12345', name: 'Mío', at: 5, colors: { bg: '#FFFFFF', card: '#F4F4F4', line: '#CCCCCC', text: '#111111', soft: '#444444', accent: '#0044AA', accent2: '#006633' } }
+  for (const themeId of [...Object.keys(PALETTES), own.id]) for (const baseMode of ['dark', 'light']) {
+    const data = {}
+    const localStorage = { getItem: (k) => data[k] ?? null, setItem: (k, v) => { data[k] = v }, removeItem: (k) => { delete data[k] } }
+    const look = validateLook({ themeId, baseMode, at: 5, baseAt: 5, themes: [own] })
+    assert.equal(look.themeId, themeId)
+    data[LOOK_KEY] = JSON.stringify(look)
+    cachePaint(look, localStorage)
+    const [first, app] = [page(), page()]
+    for (const p of [first, app]) p.document.documentElement.style = style()
+    runInNewContext(script, { document: first.document, localStorage })
+    paintLook(look, app.document)
+    const vars = (p) => { const s = p.document.documentElement.style; return Object.fromEntries([...s].map((k) => [k, s[k]])) }
+    assert.deepEqual([first.attrs, first.dark, first.bar, vars(first)], [app.attrs, app.dark, app.bar, vars(app)], `${themeId} ${baseMode}`)
+    assert.ok(Object.keys(vars(app)).length > 40)
+    // Una caché manipulada no mete CSS, y al volver a un tema base no queda ningún tono.
+    data[PAINT_KEY] = JSON.stringify({ ...JSON.parse(data[PAINT_KEY]), vars: { '--accent': 'red;}', background: '1 2 3', '--ok': '1 2 3' } })
+    const bad = page()
+    bad.document.documentElement.style = style()
+    runInNewContext(script, { document: bad.document, localStorage })
+    assert.deepEqual(vars(bad), { '--ok': '1 2 3' })
+    paintLook(defaultLook(), app.document)
+    cachePaint(defaultLook(), localStorage)
+    assert.deepEqual([vars(app), data[PAINT_KEY]], [{}, undefined])
   }
   assert.equal(colorsOf({ themeId: 'synthwave', baseMode: 'light' }).bg, '#FEF7F1')
 })

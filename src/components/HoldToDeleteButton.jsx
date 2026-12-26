@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Trash2 } from 'lucide-react'
 import { cssMs } from '../lib/motion.js'
+import { askSound } from '../lib/useUiSound.js'
 import { tr } from '../lib/i18n.js'
 
 // ---------- hold-to-delete ----------
@@ -56,6 +57,7 @@ export default function HoldToDeleteButton({
     const exit = cssMs(el, '--hold-exit-dur', 250)
     const row = exitTarget ? el?.closest(exitTarget) : null
     setPhase('done')
+    askSound('confirm', { within: 5000 })
     t.current.by = null
     t.current.after.push(setTimeout(() => {
       row?.classList.add('hold-leaving')
