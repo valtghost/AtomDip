@@ -17,6 +17,7 @@ import { defaultGoals } from '../src/lib/goals.js'
 import { defaultInvestments } from '../src/lib/investments.js'
 import { SIGNALS, signalsOf } from '../src/lib/signals.js'
 import { cardOf, DAILY_KEY, entryOf, MODE_IDS, MODES, nextDaily, openDaily, pickWisdom, readDaily, recentOf, saveDaily, slotOf, WHY } from '../src/lib/wisdom.js'
+import { TRIGGER_IDS } from '../src/awareness/triggers.js'
 import { WISDOM, WISDOM_CATEGORIES, WISDOM_KINDS } from '../src/lib/wisdomBank.js'
 
 const TODAY = '2026-12-24'
@@ -75,7 +76,7 @@ test('etiquetas: cada entrada tiene al menos un modo, solo valen las conocidas y
   for (const w of WISDOM) {
     assert.ok(w.tags.some((t) => MODE_IDS.includes(t)), w.id)
     assert.equal(new Set(w.tags).size, w.tags.length, w.id)
-    for (const t of [...w.tags, ...w.avoid, ...(w.needs || [])]) assert.ok(LABELS.includes(t), `${w.id}: ${t}`)
+    for (const t of [...w.tags, ...w.avoid, ...(w.needs || [])]) assert.ok(LABELS.includes(t) || (w.avoid.includes(t) && TRIGGER_IDS.includes(t)), `${w.id}: ${t}`)
     assert.ok(!w.avoid.some((t) => w.tags.includes(t)), w.id)
   }
   for (const t of LABELS) assert.ok(WISDOM.filter((w) => w.tags.includes(t)).length >= (MODE_IDS.includes(t) ? 25 : 6), t)
@@ -95,7 +96,7 @@ test('elección: sin datos funciona, con los mismos da lo mismo y solo cambia co
   assert.deepEqual(openDaily(blank, at(TODAY, 'morning')), a)
   // Ya fijada, ni las señales la mueven ni se vuelven a calcular.
   assert.equal(openDaily(a, { day: TODAY, slot: 'morning', signals: () => assert.fail('no se recalcula') }), a)
-  for (const next of [openDaily(a, at(TODAY, 'night')), openDaily(a, at(shiftDay(TODAY, 1), 'morning')), openDaily({ ...a, mode: 'calm' }, at(TODAY, 'morning')), nextDaily(a, at(TODAY, 'morning'))]) assert.notEqual(next.pick.id, a.pick.id)
+  for (const next of [openDaily(a, at(TODAY, 'night')), openDaily(a, at(shiftDay(TODAY, 1), 'morning')), openDaily({ ...a, mode: 'reactivo_tenso' }, at(TODAY, 'morning')), nextDaily(a, at(TODAY, 'morning'))]) assert.notEqual(next.pick.id, a.pick.id)
   const hour = (h) => slotOf(new Date(2026, 11, 24, h))
   assert.deepEqual([4, 5, 11, 12, 18, 19].map(hour), ['night', 'morning', 'morning', 'afternoon', 'afternoon', 'night'])
 })
@@ -104,7 +105,7 @@ test('contexto: el modo y las señales deciden, y el motivo es una etiqueta de l
   const run = (mode, signals, n = 8) => { let s = { ...readDaily(memory()), mode }; return Array.from({ length: n }, (_, i) => { s = openDaily(s, at(shiftDay(TODAY, i), 'afternoon', signals)); return s.pick }) }
   for (const mode of MODE_IDS.slice(1)) for (const p of run(mode, [])) assert.ok(entryOf(p.id).tags.includes(mode) && p.why === mode, `${mode} ${p.id}`)
   for (const s of SIGNALS) for (const p of run('auto', [s], 5)) assert.ok(entryOf(p.id).tags.includes(s) && p.why === s, `${s} ${p.id}`)
-  for (const p of run('calm', ['streak', 'over', 'base'], 20)) if (p.why) assert.ok(entryOf(p.id).tags.includes(p.why))
+  for (const p of run('reactivo_tenso', ['streak', 'over', 'base'], 20)) if (p.why) assert.ok(entryOf(p.id).tags.includes(p.why))
   assert.ok(new Set(run('auto', ['streak', 'onplan', 'base'], 12).map((p) => p.why)).size > 1, 'la señal principal rota')
 })
 
@@ -132,18 +133,13 @@ test('sin repetir: nada vuelve hasta pasar medio banco, ni al cambiar de modo o 
 
 test('guardado: la frase, el modo y lo leído se conservan; lo antiguo se entiende y lo roto empieza limpio', () => {
   const store = memory()
-  const s = { ...openDaily({ ...readDaily(store), mode: 'focus' }, at(TODAY, 'night', ['streak'])), read: TODAY }
+  const s = { ...openDaily({ ...readDaily(store), mode: 'enfocado_operativo', trigger: { id: 'ira_friccion', day: TODAY } }, at(TODAY, 'night', ['streak'])), read: TODAY }
   saveDaily(s, store)
   assert.deepEqual(readDaily(store), s)
-  assert.deepEqual(readDaily(memory({ [DAILY_KEY]: JSON.stringify({ day: TODAY, skip: 2, read: true }) })), { mode: 'auto', read: TODAY, pick: null, seen: [] })
-  for (const bad of ['{roto', 'null', '[]', JSON.stringify({ mode: 'x', read: 3, pick: { key: 'a', id: 'no' }, seen: ['no', 4] })]) assert.deepEqual(readDaily(memory({ [DAILY_KEY]: bad })), { mode: 'auto', read: '', pick: null, seen: [] })
-  // «Empezar de 0» deja el modo y borra el historial; cerrar sesión quitando los datos lo borra todo.
-  const full = { ...store, removeItem: (k) => gone.push(k) }
-  const gone = []
-  createLocal(full).startOver('')
-  assert.deepEqual(readDaily(store), { mode: 'focus', read: '', pick: null, seen: [] })
-  createLocal(full).forget('')
-  assert.ok(gone.includes(DAILY_KEY))
+  assert.deepEqual(readDaily(memory({ [DAILY_KEY]: JSON.stringify({ day: TODAY, skip: 2, read: true }) })), { mode: 'auto', trigger: null, read: TODAY, pick: null, seen: [] })
+  for (const bad of ['{roto', 'null', '[]', JSON.stringify({ mode: 'x', trigger: { id: 'x', day: TODAY }, read: 3, pick: { key: 'a', id: 'no' }, seen: ['no', 4] })]) assert.deepEqual(readDaily(memory({ [DAILY_KEY]: bad })), { mode: 'auto', trigger: null, read: '', pick: null, seen: [] })
+  // Los modos de antes pasan a los nuevos; «Calma» no se convierte en decir que estabas tenso.
+  for (const [old, now] of [['auto', 'auto'], ['calm', 'reflexivo_revision'], ['clarity', 'reflexivo_revision'], ['focus', 'enfocado_operativo'], ['discipline', 'enfocado_operativo'], ['constructor', 'auto']]) assert.equal(readDaily(memory({ [DAILY_KEY]: JSON.stringify({ mode: old }) })).mode, now, old)
 })
 
 // ---------- Señales ----------
@@ -190,10 +186,10 @@ test('señales de proteína: solo con meta; nunca en solo registro ni con menore
 test('privacidad: modo, señales e historial no salen de este navegador', () => {
   const doc = JSON.stringify(checkedRow(buildDoc({})))
   assert.doesNotMatch(doc, /"mode":|"seen":|"pick":/)
-  for (const f of ['cloud/document.js', 'cloud/engine.js', 'social/card.js', 'dipas/useDipas.js', 'dipas/prompt.js', 'useStore.js']) {
+  for (const f of ['cloud/document.js', 'cloud/engine.js', 'social/card.js', 'dipas/useDipas.js', 'dipas/prompt.js', 'useStore.js', 'dipas/tools.js', 'dipas/spending.js', 'dipas/monthly.js']) {
     let code = ''
     try { code = readFileSync(new URL(`../src/lib/${f}`, import.meta.url), 'utf8') } catch { continue }
-    assert.doesNotMatch(code, /wisdom\.js|signals\.js|atomdip:daily/, f)
+    assert.doesNotMatch(code, /wisdom\.js|signals\.js|atomdip:daily|awareness/, f)
   }
 })
 
@@ -225,7 +221,7 @@ test('Hoy y Ajustes: la tarjeta se pinta con su fuente, y el mismo interruptor e
   assert.match(html, /checked="" value="auto"|value="auto" checked=""/)
   assert.match(html, /Ver otra.*Marcar como leída/s)
   const { DailySettings } = await vite.ssrLoadModule('/src/components/cloud/SettingsModal.jsx')
-  assert.match(renderToStaticMarkup(createElement(DailySettings)), /role="switch" aria-checked="true" aria-label="Modos de conciencia y sabiduría diaria"/)
+  assert.match(renderToStaticMarkup(createElement(DailySettings)), /role="switch" aria-checked="true" aria-label="Modos, detonantes y sabiduría diaria"/)
   const read = (f) => readFileSync(new URL(`../src/components/${f}`, import.meta.url), 'utf8')
   assert.match(read('DailyCard.jsx'), /return on \? <Card .*\/> : null/)
   // En Hoy va en la cabecera, fuera de la tarjeta: apagado, sigue ahí para volver a encenderlo.

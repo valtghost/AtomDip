@@ -2,7 +2,7 @@
 
 Guía personal de hábitos con calendario. Muestra exactamente qué te toca hacer **hoy** y en qué días tienes programadas tus demás actividades (no todo se repite a diario).
 
-- **Hoy**: hábitos programados para el día, marcar/desmarcar con un clic, barra de progreso y un modo de conciencia con una frase del día y su fuente, que se puede apagar.
+- **Hoy**: hábitos programados para el día, marcar/desmarcar con un clic, barra de progreso y un modo de conciencia, un detonante opcional y una frase del día con su fuente, que se pueden apagar.
 - **Calendario**: vista mensual y semanal, con indicadores por día; al tocar un día ves y marcas sus hábitos, y ves sus ingresos y gastos. Filtro *Todo / Hábitos / Finanzas* (ver abajo).
 - **Hábitos**: crear, editar y eliminar (nombre, meta opcional, color y frecuencia diaria, por días de la semana o **un solo día** con su fecha, para citas y tareas puntuales: aparecen solo ese día en *Hoy* y *Calendario*). Para eliminar, en toda la app, mantén pulsada la papelera 1,5 s.
 - **Hora opcional** en hábitos, eventos, carpetas y subtareas: ordena el día y dibuja la línea de tiempo de hoy (ver *Hora y orden del día*).
@@ -264,17 +264,24 @@ Hay dos nombres distintos: el **nombre para Dipas** (privado, lo cambias cuando 
 
 ## Modos de conciencia y sabiduría diaria
 
-Una tarjeta al inicio de *Hoy* con un selector de modo y una frase, idea o principio, su fuente debajo («— Epicteto»), a veces una pregunta o acción breve y, si viene al caso, el motivo («Porque llevas una buena racha.»). *Ver otra* la cambia, *Fuente* dice la obra y el pasaje, y *Marcar como leída* la deja en una línea hasta mañana.
+Una tarjeta al inicio de *Hoy* con un selector de modo, un detonante opcional y una frase, idea o principio, su fuente debajo («— Epicteto»), a veces una pregunta o acción breve y, si viene al caso, el motivo («Porque llevas una buena racha.»). *Ver otra* la cambia, *Fuente* dice la obra y el pasaje, y *Marcar como leída* la deja en una línea hasta mañana.
 
-**Encender y apagar**: con el interruptor junto a «Hoy», que sigue ahí al apagarla, o en *Ajustes*. Es el mismo, viene activado y, con sesión, vale en todos tus dispositivos.
+**Encender y apagar**: con el interruptor junto a «Hoy», que sigue ahí al apagarla, o en *Ajustes*. Es el mismo, vale también para los detonantes de Finanzas y Alimentación, viene activado y, con sesión, vale en todos tus dispositivos.
 
-**Modos de conciencia**: *Automático* (de inicio: decide el contexto), *Calma* (bajar el ritmo), *Enfoque* (una cosa a la vez), *Disciplina* (sostener lo que te propusiste) y *Claridad* (ver y decidir). El modo se queda hasta que lo cambies, en este navegador.
+**Modos de conciencia**: *Según tu día* (de inicio: decide el contexto), *Piloto automático*, *Reactivo o tenso*, *Enfocado, operativo* y *Reflexivo, en revisión*. El modo se queda hasta que lo cambies, en este navegador. Los de antes pasan solos: *Calma* y *Claridad* a *Reflexivo*; *Enfoque* y *Disciplina* a *Enfocado*.
 
-**Cómo se elige**: según el modo, tu reparto del mes, la Base de la pirámide, tu racha, tu proteína de hoy y la franja del día (mañana desde las 5, tarde desde las 12, noche desde las 19). Cambia solo con la fecha, la franja o el modo, y ninguna vuelve hasta que pasa medio banco. Sin datos también funciona. Todo se calcula aquí: ni el modo ni las señales se envían, se respaldan o salen en tu perfil. Con *Solo registrar* o menos de 18 años no hay señal de proteína, y nunca se miran las calorías.
+**Detonantes** (`src/awareness/`): *Deseo o impulso*, *Ira o fricción*, *Miedo o evasión*, *Orgullo o rigidez* y *Neutralidad o razón*. Cada uno trae una pregunta sobre de dónde viene el pensamiento y una sugerencia. Es un marco reflexivo de apoyo, no clínico ni numérico. Volver a pulsar el elegido lo quita.
+
+- **En Hoy**: vale solo ese día y orienta la frase.
+- **Al registrar o editar un gasto**: con *Deseo o impulso* en un gasto nuevo, Dipas sugiere una **pausa de 2 minutos**. Se puede omitir, cerrar sin perder lo escrito o confirmar al acabar, y *Guardar* funciona siempre. La cuenta va por la hora, así que sigue bien con la pestaña oculta. No usa IA. No sale al editar ni en los gastos que propone Dipas en el chat, que ya piden confirmación.
+- **Al registrar o corregir un insumo**: solo la nota, sin preguntas ni pausa.
+- **Privados**: se guardan aparte del gasto y del insumo, solo en este navegador. No van a la nube, los respaldos, Socios ni Dipas, así que en otro dispositivo no se ven. *Empezar de 0* los borra.
+
+**Cómo se elige**: según el detonante de hoy, el modo, tu reparto del mes, la Base de la pirámide, tu racha, tu proteína de hoy y la franja del día (mañana desde las 5, tarde desde las 12, noche desde las 19). Cambia solo con la fecha, la franja, el modo o el detonante, y ninguna vuelve hasta que pasa medio banco. Sin datos también funciona. Todo se calcula aquí: ni el modo ni las señales se envían, se respaldan o salen en tu perfil. Con *Solo registrar* o menos de 18 años no hay señal de proteína, y nunca se miran las calorías.
 
 **De dónde salen** (`src/lib/wisdomBank.js`): 102 entradas. 80 citas comprobadas en su edición (dominio público), 5 ideas parafraseadas y 17 principios de psicología, hábitos y nutrición. Solo las citas llevan comillas. En español son la Reina-Valera de 1909 o traducción propia del texto inglés que se indica. Camus y Frankl van siempre como paráfrasis. Los 5 segundos se presentan como un truco popular, no como neurociencia.
 
-**Añadir una**: una entrada más en `ENTRIES` con su texto en los dos idiomas, fuente y referencia, y sus etiquetas en `TAGS`; las citas, además, con el enlace donde se comprobó. `tests/wisdom.test.js` revisa el formato, no la exactitud: eso hay que leerlo en la obra.
+**Añadir una**: una entrada más en `ENTRIES` con su texto en los dos idiomas, fuente y referencia, y sus etiquetas en `TAGS` (y en `THEMES` si encaja con un detonante); las citas, además, con el enlace donde se comprobó. `tests/wisdom.test.js` revisa el formato, no la exactitud: eso hay que leerlo en la obra.
 
 ## Dejar y moderar
 
@@ -642,8 +649,8 @@ Todo se guarda en `localStorage` del navegador y del dispositivo que uses. Si ad
 
 *Más opciones › Ajustes › Empezar de 0*. Dos advertencias, la opción de descargar antes un respaldo y escribir `EMPEZAR` (`START` en inglés).
 
-- **Borra**: hábitos, carpetas, eventos y lo marcado en el calendario; movimientos, ingresos y gastos fijos, suscripciones y etiquetas; inversiones, deudas y metas; el saldo declarado del fondo de emergencia; alimentación (peso, objetivo y comidas); cierres, rachas y resúmenes anuales; conversaciones con Dipas, temporizadores en curso y las copias automáticas. El nivel vuelve a 1.
-- **Conserva**: foto o GIF, banner, @username, nombre, insignias ya desbloqueadas (sin volver a dar XP; también *Buen combustible*), socios, tema, temas propios, sonidos de interfaz, cursor, idioma, moneda, porcentajes, meses del fondo de emergencia, modo de conciencia y sabiduría diaria, día de cierre y claves de IA. Notas y diario también, salvo que marques su casilla.
+- **Borra**: hábitos, carpetas, eventos y lo marcado en el calendario; movimientos, ingresos y gastos fijos, suscripciones y etiquetas; inversiones, deudas y metas; el saldo declarado del fondo de emergencia; alimentación (peso, objetivo y comidas); cierres, rachas y resúmenes anuales; conversaciones con Dipas, temporizadores en curso y las copias automáticas; modo de conciencia y detonantes. El nivel vuelve a 1.
+- **Conserva**: foto o GIF, banner, @username, nombre, insignias ya desbloqueadas (sin volver a dar XP; también *Buen combustible*), socios, tema, temas propios, sonidos de interfaz, cursor, idioma, moneda, porcentajes, meses del fondo de emergencia, modos y sabiduría diaria activados o no, día de cierre y claves de IA. Notas y diario también, salvo que marques su casilla.
 - **Otros dispositivos**: se ponen a cero al conectarse. Lo que tuvieran sin subir no se une: queda como copia en *Ajustes › Copias de seguridad* de ese dispositivo.
 - **Con sesión** hace falta conexión y estar sincronizado. **Sin sesión**, se aplica a este navegador.
 - **Importar después un respaldo anterior** devuelve los datos, pero no el nivel ni la XP; la app lo avisa antes.
@@ -750,6 +757,7 @@ AtomDip/
 │   ├── App.jsx                    # Layout, pestañas, tema, exportar/importar
 │   ├── main.jsx                   # Punto de entrada; registra el service worker en producción
 │   ├── index.css                  # Paleta (:root claro, .dark oscuro, [data-theme]), estilos base y animaciones
+│   ├── awareness/                 # triggers.js: detonantes y pausa de 2 minutos; marks.js: los anotados en gastos e insumos (solo este navegador)
 │   ├── audio/                     # context.js: el único AudioContext; focusSoundEngine.js y focusSounds.js: Sonidos de Enfoque; uiSounds.js: sonidos de interfaz
 │   ├── lang/                      # Diccionarios: en.json (la clave es el texto en español)
 │   ├── components/

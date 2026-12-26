@@ -165,7 +165,7 @@ export function useFinance({ lockedYear, investments, debts } = {}) {
   const saveFixedExpense = useCallback((rule) => saveRule('fixedExpenses', rule), [saveRule])
   const setFixedExpenseActive = useCallback((id, active) => setRuleActive('fixedExpenses', id, active), [setRuleActive])
 
-  // Guarda (crea o edita) un elemento de una lista: 'expenses' | 'extras' | 'incomes'. `fx`, como en saveRule. -> { ok, error? }
+  // Guarda (crea o edita) un elemento de una lista: 'expenses' | 'extras' | 'incomes'. `fx`, como en saveRule. -> { ok, id?, error? }
   // Un ingreso extra puede llevar `investmentId` (retorno de esa inversión) y un gasto, `debtId` (abono a esa deuda); null lo desvincula.
   // Un gasto de Ahorro / Inversión, además, `subtype` y `goalId`, `fund` o `investmentId` (savingLink en marks.js); null los quita.
   // fixed: el id lo pone quien llama (compra o venta de una inversión): si ya existe se sustituye, nunca se duplica.
@@ -193,7 +193,7 @@ export function useFinance({ lockedYear, investments, debts } = {}) {
         : { ...st, [list]: [...st[list], settled({ ...it, id, createdAt: Date.now() })] })
       return list === 'expenses' ? saveTagged(s, next, prev, apply) : apply(s, next)
     })
-    return { ok: true }
+    return { ok: true, id: before ? before.id : id }
   }, [lockedYear, investments, debts])
   const removeIn = useCallback((list, id, { fixed = false } = {}) => {
     const x = live.current[list].find((i) => i.id === id)

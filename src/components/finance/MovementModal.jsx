@@ -8,6 +8,10 @@ import { MoneyFields, useMoneyInput } from './MoneyFields.jsx'
 import ReturnLink from './ReturnLink.jsx'
 import DebtLink from './DebtLink.jsx'
 import SavingLink from './SavingLink.jsx'
+import AwarenessPicker from '../AwarenessPicker.jsx'
+import { PauseModal, PauseOffer } from './ImpulsePause.jsx'
+import { markOf, setMark } from '../../awareness/marks.js'
+import { suggestsPause } from '../../awareness/triggers.js'
 import { goalsUndone } from '../../lib/goals.js'
 import { savingLink } from '../../lib/marks.js'
 import { purchaseId } from '../../lib/investments.js'
@@ -46,6 +50,10 @@ export default function MovementModal({ kind, item, preset, defaultDate, finance
   const [adding, setAdding] = useState('') // '' | 'goal' | 'investment'
   const savingBox = useRef(null)
   const doneAdding = () => { setAdding(''); requestAnimationFrame(() => savingBox.current?.focus({ preventScroll: true })) }
+  // Detonante: no va en el gasto (marks.js). La pausa solo se sugiere; el botón de guardar sigue igual.
+  const [marked] = useState(() => (isExpense ? markOf('expense', item?.id) : ''))
+  const [trigger, setTrigger] = useState(marked)
+  const [pause, setPause] = useState('') // '' | 'offer' | 'open'
   const [errors, setErrors] = useState({})
 
   // Editar un ahorro puede dejar sin cumplir una meta que ya lo estaba: se avisa antes.
@@ -53,7 +61,7 @@ export default function MovementModal({ kind, item, preset, defaultDate, finance
     ? goalsUndone({ items: goals }, finance, { id: item.id, date, amount: money.baseCents, block, tag, ...(paymentOf ? { debtId: paymentOf.id } : {}), ...(asksSaving ? savingLink({ block, ...saving }) : purchaseOf ? savingLink({ ...item, block }) : {}) }, toKey(new Date())) : []
 
   const submit = (e) => {
-    e.preventDefault()
+    e?.preventDefault()
     const errs = money.errors(tr('250 o 250.50'))
     if (!DATE_RE.test(date)) errs.date = tr('Elige una fecha válida.')
     if (isExpense && !block) errs.block = tr('Elige a qué bloque pertenece.')
@@ -74,6 +82,7 @@ export default function MovementModal({ kind, item, preset, defaultDate, finance
       ...(asksSaving ? { subtype: saving.subtype || null, goalId: saving.goalId || null, fund: saving.fund || null, investmentId: saving.investmentId || null } : {}),
     })
     if (!r.ok) return setErrors({ form: r.error })
+    if (trigger !== marked) setMark('expense', r.id, trigger, finance.expenses.map((x) => x.id))
     onClose()
   }
   const clear = (k) => setErrors((x) => ({ ...x, [k]: '', form: '' }))
@@ -138,9 +147,15 @@ export default function MovementModal({ kind, item, preset, defaultDate, finance
             onChange={(e) => { setDescription(e.target.value); setErrors((x) => ({ ...x, description: '' })) }} />
         </Field>
       )}
+      {isExpense && (
+        <AwarenessPicker value={trigger} onChange={(id) => { setTrigger(id); setPause(suggestsPause({ trigger: id, kind, editing: !!item }) ? 'offer' : '') }}>
+          {pause && <PauseOffer onStart={() => setPause('open')} onSkip={() => setPause('')} />}
+        </AwarenessPicker>
+      )}
       {undone.length > 0 && <p className="text-xs text-warn" role="status">{trn(undone.length, 'Al guardar, {names} dejaría de estar cumplida.', 'Al guardar, {names} dejarían de estar cumplidas.', { names: undone.map((t) => quoted(t)).join(tr(' y ')) })}</p>}
       {errors.form && <p className="text-sm text-danger" role="alert">{errors.form}</p>}
     </Modal>
+    {pause === 'open' && <PauseModal onClose={() => setPause('')} onConfirm={() => { setPause(''); submit() }} />}
     {adding && addForms[adding]?.({
       money: money.baseCents > 0 ? { amount: money.baseCents, ...(money.foreign ? { fx: { amount: money.cents, currency: money.currency, rate: money.rateValue } } : {}) } : undefined, date,
       onCreated: (id) => setSaving((s) => ({ ...s, ...(adding === 'goal' ? { goalId: id, fund: false } : { investmentId: id }) })), onClose: doneAdding,

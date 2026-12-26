@@ -448,14 +448,18 @@ insignias anteriores, que ya no dan XP.
 
 - **Integridad** (`kind`): `quote`, texto exacto de la edición de `ref`, con `url`, y lo único que lleva comillas; `idea`, paráfrasis y lo dice en `by`; `principle`, sin autor. En español, una cita es la Reina-Valera
   de 1909 o traducción propia declarada. Autores con derechos vigentes, nunca `quote`. Si no se puede comprobar en la obra, no entra como cita.
-- **Etiquetas**: `TAGS` (modos, señales y franjas), `AVOID` (señales con las que sonaría a reproche: no sale) y `NEEDS` (solo con esa señal). Son decisión editorial. Toda entrada lleva al menos un modo.
-- **Modos** (`MODE_IDS`): `auto`, `calm`, `focus`, `discipline`, `clarity`.
+- **Etiquetas**: `TAGS` (modos, señales y franjas), `AVOID` (señales, modos y detonantes con los que sonaría a reproche: no sale) y `NEEDS` (solo con esa señal). Son decisión editorial. Toda entrada lleva al menos un modo.
+- **Modos** (`MODE_IDS`): `auto`, `piloto_automatico`, `reactivo_tenso`, `enfocado_operativo`, `reflexivo_revision`. Los antiguos se convierten al leer (`OLD_MODES`).
+- **Detonantes** (`src/awareness/triggers.js`): `deseo_impulso`, `ira_friccion`, `miedo_evasion`, `orgullo_rigidez`, `neutralidad_razon`, con `question`, `actionHint` y `tags` (temas de `THEMES`). Es `.js`: `node --test` en
+  Node 20.19 no carga TypeScript. Nada de cifras, escalas, diagnóstico ni lenguaje espiritual (`tests/awareness.test.js`). En Alimentación no se muestra la pregunta ni la sugerencia: podrían empujar a restringir.
+- **Pausa** (`suggestsPause`, `pauseLeft`, `ImpulsePause.jsx`): solo gasto nuevo del formulario con `deseo_impulso`. Cuenta por hora de inicio, no por segundos. Es una sugerencia local: guardar nunca depende de ella.
 - **Señales** (`signalsOf`, pura): `over`, `onplan`, `base`, `baseDone`, `streak`, `restart`, `proteinLeft`, `proteinMet`. Respetan el corte de la sección 17. Sin meta de proteína (solo registro, menores) no hay
   señal de alimentación, y nunca se usan las calorías.
-- **Elección** (`pickWisdom`): determinista. Modo 4 puntos, señal principal 3 (rota por fecha y franja), las demás 1, franja 1, mismo autor que la anterior −2. Fuera queda lo visto en el último medio banco (`recentOf`).
-- **Estable**: se fija en `pick` con la clave `día|franja|modo`; un cambio en las señales no la mueve. Solo cambia con esa clave o con «Ver otra».
+- **Elección** (`pickWisdom`): determinista. Detonante de hoy 5 puntos, modo 4, señal principal 3 (rota por fecha y franja), las demás 1, franja 1, mismo autor que la anterior −2. Fuera queda lo visto en el último medio banco (`recentOf`).
+- **Estable**: se fija en `pick` con la clave `día|franja|modo[|detonante]`; un cambio en las señales no la mueve. Solo cambia con esa clave o con «Ver otra».
 - **Motivo** (`WHY`): sin cifras, sin culpa, y siempre una etiqueta de la propia entrada.
-- **Solo local**: `atomdip:daily` `{ mode, read, pick, seen }`. No se sincroniza, ni entra en respaldos, perfil público o Dipas; por eso no subió `SCHEMA`. *Empezar de 0* conserva `mode` y borra el resto (`resetDaily`);
+- **Solo local**: `atomdip:daily` `{ mode, trigger: { id, day }, read, pick, seen }` y `atomdip:awareness:v1` `{ 'expense:<id>' | 'food:<id>': detonante }` (`marks.js`, 300 como mucho; al anotar otro se sueltan los de lo eliminado). Son datos
+  emocionales: van **fuera** del gasto y del insumo para que no lleguen a la nube, los respaldos, el perfil público ni Dipas. Por eso no subió `SCHEMA` ni hay SQL. *Empezar de 0* borra las dos, también en los demás dispositivos cuando reciben el corte (`local.startOver`);
   quitar los datos de una cuenta al salir lo borra todo.
 - **Interruptor**: `look.daily? { on, at }`, con su propia marca (gana la última) y activado si falta. Viaja con la apariencia y sobrevive a *Empezar de 0*. `DailySwitch` es el mismo en Hoy y en Ajustes.
 

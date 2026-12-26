@@ -77,13 +77,15 @@ const NOT_SHOWN = [
   [/^src\/lib\/cloud\/config\.js$/, 'errores de instalación, para quien compila'],
 ]
 const LITERALS = new Set([
-  'Google', 'Gemini', 'Groq', 'Anthropic', 'Dipas', 'Claude', 'Coinbase', 'Twelve Data', 'Frankfurter', 'apikey 0', 'Bearer 0', 'HTTP 0', 'Español', 'English', // nombres propios y técnicos
+  'Google', 'Gemini', 'Groq', 'Anthropic', 'Dipas', 'Dipas:', 'Claude', 'Coinbase', 'Twelve Data', 'Frankfurter', 'apikey 0', 'Bearer 0', 'HTTP 0', 'Español', 'English', // nombres propios y técnicos
   'Ctrl K', 'Meta+K', 'Enter', 'Aa', 'matrix(-1 0 0 1 120 0)', 'matrix(-1 0 0 1 64 0)', 'border-danger/40 bg-danger/5', 'border-dipas/50 bg-dipas/5', '0/time_series?symbol=0&interval=1day&start_date=0&end_date=0',
   // Valores guardados o que se comparan: no se traducen, se traduce al mostrarlos
   'Ingreso fijo', 'Ingreso fijo 0', 'Deudas', 'extras', 'carpeta', 'evento', 'hábito', 'hábitos', 'ahorro', 'skate', 'kcal', 'VES', 'meta.0.0.0', '[clave oculta]', '0 (otra versión)', 'BORRAR 0', 'ingreso extra 0', 'ingreso fijo 0',
   'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo', 'seguridad', 'ayuda', 'sistema', 'usuario', 'perfil', 'socio', 'socios', // DAY_NAMES (modelo y Local) y nombres de usuario reservados
   'Renta / Servicios|sky|needs', 'Comida|teal|needs', 'Transporte|slate|needs', 'Antojos|rose|wants', 'Salidas|violet|wants', 'Ahorro|emerald|savings', 'Inversión|amber|savings', // categorías de una versión antigua
   'atomdip-finanzas-anteriores.json', 'atomdip-respaldo-0.json', // nombres de archivo
+  'deseo_impulso', 'ira_friccion', 'miedo_evasion', 'orgullo_rigidez', 'neutralidad_razon', 'pausa', 'respuesta', 'paso', // detonantes y sus temas
+  'piloto_automatico', 'reactivo_tenso', 'enfocado_operativo', 'reflexivo_revision', // modos de conciencia
   'foto', 'confirmado', 'sin_cambios', 'finanzas', 'cancelado', 'El usuario canceló la propuesta; 0.', '[Nota de AtomDip: en este turno no hay búsqueda web.]', // para el modelo
 ])
 const CODE = /^let t;onmessage=|^<!DOCTYPE html>/ // un worker y la plantilla del resumen descargable

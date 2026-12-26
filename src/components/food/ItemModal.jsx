@@ -8,13 +8,16 @@ import { IMAGE_TYPES, MediaError, shrinkImage } from '../../lib/dipas/media/file
 import { itemError, MAX_NAME, mismatch, numOf } from '../../lib/food.js'
 import { fmtDec, tr } from '../../lib/i18n.js'
 import { kcal } from './FoodParts.jsx'
+import AwarenessPicker from '../AwarenessPicker.jsx'
+import { markOf, setMark } from '../../awareness/marks.js'
 
 const NUMS = ['kcal', 'protein', 'carbs', 'fat']
 const text = (n) => (n == null ? '' : fmtDec(n))
 const fields = (i) => ({ name: i?.name || '', ...Object.fromEntries(NUMS.map((k) => [k, text(i?.[k])])) })
 
 // Añadir o corregir un insumo de hoy. Una foto solo rellena este formulario: nada se guarda hasta pulsar Registrar.
-export default function ItemModal({ item, dipas, onSave, onClose }) {
+// ids: insumos que existen, para soltar las notas de los eliminados.
+export default function ItemModal({ item, ids = [], dipas, onSave, onClose }) {
   const [f, setF] = useState(() => fields(item))
   const [from, setFrom] = useState(null) // borrador de la foto: { value, portions }
   const [view, setView] = useState('form') // 'form' | 'notice' | 'photo'
@@ -22,6 +25,8 @@ export default function ItemModal({ item, dipas, onSave, onClose }) {
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [marked] = useState(() => markOf('food', item?.id))
+  const [trigger, setTrigger] = useState(marked)
   const input = useRef(null)
   const live = useRef(true)
   const working = useRef(false)
@@ -40,8 +45,9 @@ export default function ItemModal({ item, dipas, onSave, onClose }) {
     const bad = itemError(draft)
     if (bad) return setError(bad)
     const r = onSave(draft)
-    if (r.ok) onClose()
-    else setError(r.error)
+    if (!r.ok) return setError(r.error)
+    if (trigger !== marked) setMark('food', r.id, trigger, ids)
+    onClose()
   }
 
   const ready = dipas.media.ok && dipas.ready
@@ -135,6 +141,7 @@ export default function ItemModal({ item, dipas, onSave, onClose }) {
       </div>
       {sum > 0 && <p className="text-xs text-warn">{tr('Esos gramos suman unas {kcal}: revisa si las cifras son de la misma porción. Puedes registrarlo igual.', { kcal: kcal(sum) })}</p>}
       <p className="text-xs muted">{tr('Los gramos son opcionales: vacíos cuentan como 0.')}</p>
+      <AwarenessPicker food value={trigger} onChange={setTrigger} />
       {problem}
     </TopModal>
     </>

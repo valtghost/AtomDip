@@ -205,10 +205,10 @@ export function DailySettings() {
   return (
     <section className="space-y-2 border-t border-slate-200 pt-4 dark:border-ink-700">
       <div className="flex min-h-9 items-center justify-between gap-3">
-        <h3 className="text-sm font-medium">{tr('Modos de conciencia y sabiduría diaria')}</h3>
+        <h3 className="text-sm font-medium">{tr('Modos, detonantes y sabiduría diaria')}</h3>
         <DailySwitch />
       </div>
-      <p className="text-xs muted">{tr('Un modo para el día y una frase o principio breve, con su fuente, según tus hábitos, finanzas y alimentación. Se elige en este navegador y no se envía. También se apaga y se enciende desde Hoy; con sesión, eso vale en todos tus dispositivos.')}</p>
+      <p className="text-xs muted">{tr('Un modo, un detonante opcional (también al anotar gastos e insumos) y una frase o principio breve, con su fuente, según tu día. Todo se queda en este navegador: no se envía, no entra en los respaldos y se borra al empezar de 0. Se apaga y se enciende también desde Hoy; con sesión, eso vale en todos tus dispositivos.')}</p>
     </section>
   )
 }

@@ -23,13 +23,14 @@ export const ERASED = [
   m('Alimentación: objetivo, peso, datos base e insumos'),
   m('Cierres mensuales, rachas y resúmenes anuales'),
   m('Conversaciones con Dipas, temporizadores en curso y las copias automáticas de este navegador'),
+  m('Modo de conciencia y detonantes anotados'),
   m('Nivel y XP: vuelves al nivel 1'),
 ]
 export const KEPT = [
   m('Foto o GIF, banner, @username y tu nombre'),
   m('Insignias ya desbloqueadas (no vuelven a dar XP)'),
   m('Socios y tu cuenta'),
-  m('Tema, temas propios, sonidos de interfaz, cursor, idioma, moneda, porcentajes del método, meses del fondo de emergencia, modo de conciencia y sabiduría diaria, sonido de enfoque, día de cierre y claves de IA'),
+  m('Tema, temas propios, sonidos de interfaz, cursor, idioma, moneda, porcentajes del método, meses del fondo de emergencia, modos y sabiduría diaria activados o no, sonido de enfoque, día de cierre y claves de IA'),
 ]
 
 // doc -> el documento que queda. notes: también se borran notas y diario. Lanza Error si algo no cuadra.

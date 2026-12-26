@@ -24,6 +24,8 @@ export default function FoodView({ api, dipas }) {
   const close = () => setOpen(null)
   const { base } = food
   const day = dayOf(food, today, today)
+  // Con el id del insumo: uno nuevo queda el último del día.
+  const saveItem = (d) => { const r = api.saveItem(today, d); return r.ok ? { ok: true, id: d.id || r.value.days[today].items.at(-1).id } : r }
   const past = Object.keys(food.days).filter((k) => k < today).sort().reverse()
   const add = <button type="button" className={`${primaryBtn} inline-flex items-center gap-1.5`} onClick={() => setOpen({ item: null })}><Plus size={16} aria-hidden="true" />{tr('Añadir insumo')}</button>
   return (
@@ -95,7 +97,7 @@ export default function FoodView({ api, dipas }) {
 
       {open === 'base' && <BaseModal base={base} onSave={api.setBase} onClose={close} />}
       {open?.goal && <GoalModal base={base} goal={open.goal} onSave={api.setBase} onClose={close} />}
-      {open && 'item' in Object(open) && <ItemModal item={open.item} dipas={dipas} onSave={(d) => api.saveItem(today, d)} onClose={close} />}
+      {open && 'item' in Object(open) && <ItemModal item={open.item} ids={Object.values(food.days).flatMap((d) => d.items.map((i) => i.id))} dipas={dipas} onSave={saveItem} onClose={close} />}
     </div>
   )
 }
