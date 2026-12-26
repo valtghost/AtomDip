@@ -1,7 +1,7 @@
 // Cursor propio: estilos, cuándo manda el del sistema y que el nativo nunca desaparezca sin que el otro esté pintado.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { cleanCursor, CURSORS, effectiveCursor, mountCursor, NATIVE, QUERIES, whySystem } from '../src/lib/cursor.js'
 
 const MOUSE = { fine: true, reduced: false, forced: false }
@@ -109,9 +109,14 @@ test('el anillo con retardo alcanza el punto y se para; el magnético mide el bo
 
 test('index.css: mismas excepciones que el código, sin filtros y sin capturar clics', () => {
   const css = readFileSync(new URL('../src/index.css', import.meta.url), 'utf8')
-  const rule = css.match(/html\[data-cursor\], html\[data-cursor\] \*:not\((.+)\) \{ cursor: none !important; \}/)[1]
+  const rule = css.match(/html\[data-cursor\], html\[data-cursor\] :is\([^)]+\):not\((.+)\) \{ cursor: none !important; \}/)[1]
   assert.ok(rule.startsWith(NATIVE), rule)
   assert.match(css, /\.cur \{[^}]*pointer-events: none/)
   assert.doesNotMatch(css.slice(css.indexOf('.cur {'), css.indexOf('.cur-demo')), /filter|animation(?!: none)/)
   assert.equal(css.match(/cursor: none/g).length, 1)
+  // Un cursor propio nuevo tiene que estar en la regla (o en las excepciones): si no, se verían los dos.
+  const own = css.match(/html\[data-cursor\] :is\(([^)]+)\)/)[1]
+  for (const f of readdirSync(new URL('../src', import.meta.url), { recursive: true }).filter((f) => f.endsWith('.jsx'))) {
+    for (const [c] of readFileSync(new URL(`../src/${f.replaceAll('\\', '/')}`, import.meta.url), 'utf8').matchAll(/\bcursor-(?!wrap)[a-z-]+/g)) assert.ok(own.includes(`.${c}`) || NATIVE.includes(`.${c}`), `${f}: ${c}`)
+  }
 })

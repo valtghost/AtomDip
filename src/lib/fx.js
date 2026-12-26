@@ -22,13 +22,8 @@ export const MAX_CENTS = 100_000_000_000 // 1.000 millones de unidades
 export const MAIN_CURRENCIES = ['PEN', 'USD']
 
 export function isValidCurrency(code) {
-  if (typeof code !== 'string' || !/^[A-Z]{3}$/.test(code)) return false
-  try {
-    new Intl.NumberFormat('es', { style: 'currency', currency: code })
-    return true
-  } catch {
-    return false
-  }
+  // Con tres mayúsculas, cualquier código tiene la forma que pide Intl (que no comprueba si la moneda existe).
+  return typeof code === 'string' && /^[A-Z]{3}$/.test(code)
 }
 
 const isCents = (n) => Number.isSafeInteger(n) && n > 0 && n <= MAX_CENTS

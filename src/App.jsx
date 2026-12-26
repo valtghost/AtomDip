@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { CalendarDays, ChartNoAxesColumn, Download, EllipsisVertical, ListChecks, Plus, Settings, SunMedium, Upload, Wallet, X } from 'lucide-react'
 import { useStore } from './lib/useStore.js'
 import { useFinance } from './lib/useFinance.js'
@@ -32,22 +32,12 @@ import FirstCurrency from './components/FirstCurrency.jsx'
 import { monthName, validateStats } from './lib/stats.js'
 import { validateFinance } from './lib/finance.js'
 import TodayView from './components/TodayView.jsx'
-import CalendarView from './components/CalendarView.jsx'
-import HabitManager from './components/HabitManager.jsx'
-import ProfileView from './components/ProfileView.jsx'
-import ProfileGate from './components/ProfileGate.jsx'
 import { profileAccess } from './lib/cloud/auth.js'
 import ProfileFrame from './components/ProfileFrame.jsx'
-import HabitModal from './components/HabitModal.jsx'
-import FolderModal, { NewFolderButton } from './components/FolderModal.jsx'
+import NewFolderButton from './components/NewFolderButton.jsx'
 import { TimerAlerts } from './components/HabitTimer.jsx'
 import { FocusModal } from './components/FocusSound.jsx'
-import StatsView from './components/StatsView.jsx'
-import FinanceView from './components/FinanceView.jsx'
-import GoalsView from './components/GoalsView.jsx'
-import NotesView from './components/NotesView.jsx'
-import FoodView from './components/food/FoodView.jsx'
-import { Bedside, SleepView } from './components/sleep/lazy.jsx'
+import { Bedside, CalendarView, DipasPanel, FinanceView, FolderModal, FoodView, GoalsView, HabitManager, HabitModal, NotesView, ProfileGate, ProfileView, SettingsModal, SleepView, StatsView, useReady, whenReady } from './components/later.jsx'
 import AlarmRing from './components/sleep/AlarmRing.jsx'
 import NightModal from './components/sleep/NightModal.jsx'
 import { lightText } from './components/sleep/SleepToday.jsx'
@@ -55,7 +45,6 @@ import { Segmented } from './components/finance/Modal.jsx'
 import CrossfadePanels from './components/CrossfadePanels.jsx'
 import DipasLauncher from './components/dipas/DipasLauncher.jsx'
 import { orbState } from './components/dipas/DipasOrb.jsx'
-import DipasPanel from './components/dipas/DipasPanel.jsx'
 import { useDipas } from './lib/dipas/useDipas.js'
 import { isFolder } from './lib/folders.js'
 import { addThemes, ownThemes } from './lib/ownThemes.js'
@@ -68,7 +57,6 @@ import { useTimers } from './lib/useTimers.js'
 import { useFocusTimers } from './lib/useFocusSound.js'
 import { useCloud } from './lib/cloud/useCloud.js'
 import { useSocial } from './lib/social/useSocial.js'
-import SettingsModal from './components/cloud/SettingsModal.jsx'
 import ChoiceModal from './components/cloud/ChoiceModal.jsx'
 import RecoveryModal from './components/cloud/RecoveryModal.jsx'
 import { syncLook } from './components/cloud/status.js'
@@ -86,6 +74,9 @@ const TABS = [
 
 // Paneles, en orden de lectura. Estadísticas y Perfil se abren con sus botones de la cabecera.
 const PANELS = [...TABS.map((t) => t.id), 'stats', 'profile']
+
+// Partes que se descargan aparte (components/later.jsx).
+const SECTION_PART = { list: 'habits', goals: 'goals', notes: 'notes', food: 'food', sleep: 'sleep' }
 
 const MAX_IMPORT = 20_000_000 // bytes
 
@@ -158,9 +149,10 @@ export default function App() {
   const due = [[stats.metrics.due, tr('Hábitos')], [stats.money.due, tr('Finanzas')]].filter(([d]) => d).map(([d, l]) => tr('{month} en {l}', { month: monthName(d.month), l })).join(tr(' y '))
   const exportAll = () => exportData({ finance: fin.finance, stats: stats.stats, goals: goals.goals, notes: notes.notes, years, investments: invest.investments, debts: debts.debts, profile: profile.view, food: food.food, sleep: sleep.sleep, ...(ownThemes(theme).length ? { themes: ownThemes(theme) } : {}) })
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const openSettings = () => whenReady('settings', () => setSettingsOpen(true))
   const [dipasOpen, setDipasOpen] = useState(false)
   const [draft, setDraft] = useState('') // mensaje escrito al abrir Dipas desde un cierre
-  const askDipas = (text) => { setDraft(text); setDipasOpen(true) }
+  const askDipas = (text) => whenReady('dipas', () => { setDraft(text); setDipasOpen(true) })
   const launcherRef = useRef(null)
   const closeDipas = useCallback(() => {
     setDipasOpen(false)
@@ -173,6 +165,10 @@ export default function App() {
   const [tab, setTab] = useState('today')
   const social = useSocial({ cloud, profile, stats, open: tab === 'profile' }) // perfil público y socios: nunca pasan a Dipas
   const [section, setSection] = useState('list') // apartado de Hábitos
+  // Lo que se ve: si la parte de la pestaña aún se está descargando, la anterior sigue un momento (el botón ya se marca).
+  const shownSection = useReady(section, SECTION_PART[section])
+  // Y se dibuja a trozos (useDeferredValue): el botón y su pastilla responden ya, sin esperar a una pestaña con mucho dentro.
+  const shown = useDeferredValue(useReady(tab, tab === 'habits' ? SECTION_PART[section] : tab === 'profile' ? (inside ? 'profile' : 'gate') : tab === 'today' ? '' : tab))
   const [selecting, setSelecting] = useState(false) // selección múltiple de Hábitos abierta
   const openGoals = () => { setSection('goals'); setTab('habits') }
   const openNotes = () => { setSection('notes'); setTab('habits') }
@@ -215,8 +211,10 @@ export default function App() {
 
   // shared element: el título de la fila (o el botón "Nuevo hábito") viaja al modal y vuelve al cerrar.
   const openModal = (next, sourceEl) => {
-    sharedFrom.current = sourceEl || null
-    openShared(sourceEl, () => setModal(next))
+    whenReady(next.folder ? 'folderModal' : 'habitModal', () => {
+      sharedFrom.current = sourceEl || null
+      openShared(sourceEl, () => setModal(next))
+    })
   }
   const newFolder = (e) => openModal({ folder: true }, e.currentTarget)
   const closeModal = useCallback(() => {
@@ -315,7 +313,7 @@ export default function App() {
             icon={<><EllipsisVertical size={18} />{look && <span aria-hidden="true" className={`absolute right-1.5 top-1.5 h-2 w-2 rounded-full ${look.dot}`} />}</>}>
             {(close) => (
               <>
-                <MenuItem icon={<Settings size={16} />} note={look?.label} onClick={() => { close(); setSettingsOpen(true) }}>{tr('Ajustes')}</MenuItem>
+                <MenuItem icon={<Settings size={16} />} note={look?.label} onClick={() => { close(); openSettings() }}>{tr('Ajustes')}</MenuItem>
                 <MenuLine />
                 <MenuItem icon={<Download size={16} />} onClick={() => { exportAll(); close() }}>{tr('Exportar respaldo')}</MenuItem>
                 <MenuItem icon={<Upload size={16} />} onClick={() => { fileRef.current?.click(); close() }}>{tr('Importar respaldo')}</MenuItem>
@@ -349,7 +347,7 @@ export default function App() {
 
       <main className="flex-1">
         {/* crossfade: los paneles de pestaña se funden entre sí (ver CrossfadePanels) */}
-        <CrossfadePanels active={tab} order={PANELS} render={(id) => (
+        <CrossfadePanels active={shown} hold={shown !== tab} order={PANELS} render={(id) => (
           <>
             {id === 'today' && <TodayView habits={habits} slips={slips} quitRows={stats.metrics.quits} onSlip={slip} isDone={isDone} onToggle={toggle} timers={timers} onNewFolder={newFolder}
               goalAlert={goalAlerts(stats.current())[0]} onOpenGoals={openGoals} finance={fin.finance} onOpenFinance={() => setTab('finance')} notes={notes} onOpenNotes={openNotes} food={food.food} onOpenFood={openFood} sleep={sleepApi} resetDay={resetDay} onOpenSleep={openSleep} onNight={(wake) => (wake ? wokeUp() : setNight({ wake }))}
@@ -357,21 +355,21 @@ export default function App() {
             {id === 'calendar' && <CalendarView purgedTo={purged?.to} yearArchive={yearArchive} habits={habits} archive={archive} slips={slips} quitRows={stats.metrics.quits} onSlip={slip} isDone={isDone} onToggle={toggle} timers={timers} finance={fin.finance} debts={debts.debts} onOpenFinance={openInFinance} />}
             {id === 'finance' && <FinanceView fin={fin} invest={invest} debts={debts} goalsApi={goals} goals={stats.goals} profile={profile.view} onAsk={askDipas} yearArchive={yearArchive} focus={financeFocus} onFocused={clearFinanceFocus} />}
             {id === 'stats' && <StatsView stats={stats} sleep={sleepApi} resetDay={resetDay} onAsk={askDipas} onGoals={openGoals} request={yearRequest} onRequestShown={yearShown}
-              year={{ actions: cloud.year, api: yearApi, purged: { habits: purged, finance: fin.finance.purged }, years, signedIn: !!cloud.user, hasBackups: cloud.backups.length > 0, onOpenSettings: () => setSettingsOpen(true) }} />}
+              year={{ actions: cloud.year, api: yearApi, purged: { habits: purged, finance: fin.finance.purged }, years, signedIn: !!cloud.user, hasBackups: cloud.backups.length > 0, onOpenSettings: openSettings }} />}
             {id === 'profile' && !inside && <ProfileGate access={access} cloud={cloud} profile={profile} moneyIn={moneyIn} />}
             {id === 'profile' && inside && <ProfileView profile={profile} stats={stats} habits={habits} completions={completions} archive={archive} slips={slips} purged={purged} finance={fin.finance} investments={invest.investments} food={food.food} signedIn={!!cloud.user} social={social} />}
             {id === 'habits' && (
               <section className="space-y-5">
                 <div className="flex min-h-9 items-center justify-between gap-3">
-                  <h1 className="page-title">{SECTION_TITLE[section]}</h1>
-                  {section === 'list' && <NewFolderButton onClick={newFolder} />}
+                  <h1 className="page-title">{SECTION_TITLE[shownSection]}</h1>
+                  {shownSection === 'list' && <NewFolderButton onClick={newFolder} />}
                 </div>
                 <Segmented label={tr('Apartado')} compact className="sm:max-w-md" options={SECTIONS} value={section} onChange={setSection} />
-                {section === 'list' && <HabitManager alarms={habitAlarms} habits={habits} goals={stats.goals} today={stats.metrics.today} onEdit={(h, e) => openModal({ habit: h, folder: isFolder(h) }, e?.currentTarget.closest('li')?.querySelector('[data-habit-title]'))} onDelete={askDelete} onDeleteMany={deleteHabits} onSelecting={setSelecting} />}
-                {section === 'goals' && <GoalsView api={goals} stats={stats} habits={habits} />}
-                {section === 'notes' && <NotesView api={notes} />}
-                {section === 'food' && <FoodView api={food} dipas={dipas} />}
-                {section === 'sleep' && <SleepView api={sleepApi} alarms={alarms} habits={habits} region={profile.region} onRegion={profile.saveRegion} day={resetDay} tab={sleepTab} onTab={setSleepTab} onNight={(wake) => (wake ? wokeUp() : setNight({ wake }))} onBedside={() => setBedside(true)} />}
+                {shownSection === 'list' && <HabitManager alarms={habitAlarms} habits={habits} goals={stats.goals} today={stats.metrics.today} onEdit={(h, e) => openModal({ habit: h, folder: isFolder(h) }, e?.currentTarget.closest('li')?.querySelector('[data-habit-title]'))} onDelete={askDelete} onDeleteMany={deleteHabits} onSelecting={setSelecting} />}
+                {shownSection === 'goals' && <GoalsView api={goals} stats={stats} habits={habits} />}
+                {shownSection === 'notes' && <NotesView api={notes} />}
+                {shownSection === 'food' && <FoodView api={food} dipas={dipas} />}
+                {shownSection === 'sleep' && <SleepView api={sleepApi} alarms={alarms} habits={habits} region={profile.region} onRegion={profile.saveRegion} day={resetDay} tab={sleepTab} onTab={setSleepTab} onNight={(wake) => (wake ? wokeUp() : setNight({ wake }))} onBedside={() => setBedside(true)} />}
                 <p className="pt-2 text-xs muted">{cloud.user ? tr('Tus datos viven en este navegador y se copian en tu cuenta. Respaldos: menú «Más opciones», arriba.') : tr('Tus datos viven en este navegador. Respaldos: menú «Más opciones», arriba.')}</p>
               </section>
             )}
@@ -388,7 +386,7 @@ export default function App() {
       </nav>
 
       {/* Dipas: esfera flotante (abajo a la derecha) y panel de chat */}
-      <DipasLauncher ref={launcherRef} onOpen={() => setDipasOpen(true)} hidden={dipasOpen || selecting} state={orb} />
+      <DipasLauncher ref={launcherRef} onOpen={() => askDipas('')} hidden={dipasOpen || selecting} state={orb} />
       {dipasOpen && <DipasPanel dipas={dipas} synced={!!cloud.user} draft={draft} light={lightText(sleep, toKey(new Date()), resetDay)} onClose={closeDipas} />}
 
       <TimerAlerts timers={timers} isDone={isDone} onToggle={toggle} />

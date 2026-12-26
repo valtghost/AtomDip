@@ -8,6 +8,7 @@ import { editLook, setLook, useLook } from '../lib/useLook.js'
 import { Segmented } from './finance/Modal.jsx'
 import { plainBtn } from './cloud/status.js'
 import { quoted, tr } from '../lib/i18n.js'
+import { load } from './later.jsx'
 
 // Colores propios de cada tema (no los del tema activo), en la base elegida: fondo, tarjeta con texto, y acento,
 // éxito y alerta.
@@ -50,9 +51,6 @@ function Group({ title, children }) {
   )
 }
 
-// El creador se descarga al abrirlo (main.jsx lo deja guardado para usarlo sin conexión).
-const loadStudio = () => import('./ThemeStudio.jsx')
-
 // Ajustes › Apariencia. Se aplica al elegir, sin guardar.
 export default function ThemeSettings() {
   const look = useLook()
@@ -64,7 +62,7 @@ export default function ThemeSettings() {
   const full = mine.length >= MAX_THEMES
   const open = async (theme) => {
     setError('')
-    try { const { default: View } = await loadStudio(); setStudio({ View, theme }) } catch { setError(tr('No se pudo abrir el creador. Revisa tu conexión y recarga la página.')) }
+    try { const View = await load('themeStudio'); setStudio({ View, theme }) } catch { setError(tr('No se pudo abrir el creador. Revisa tu conexión y recarga la página.')) }
   }
   const copy = (t) => editLook((l) => {
     const { themes } = saveTheme(l, { name: tr('{name} (copia)', { name: [...t.name].slice(0, MAX_NAME - 8).join('') }), colors: t.colors })

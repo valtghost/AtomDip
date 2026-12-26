@@ -8,10 +8,10 @@ import { constancyRule, goalAlerts, goalProgress, profile } from '../lib/goalLin
 import { formatMoney, parseAmount } from '../lib/finance.js'
 import { addDays, fromKey, toKey } from '../lib/dates.js'
 import { useToday } from '../lib/useToday.js'
-import { tr, locale } from '../lib/i18n.js'
+import { fmtDate, tr, locale } from '../lib/i18n.js'
 import { trx } from './trx.js'
 
-const day = (k) => fromKey(k).toLocaleDateString(locale(), { day: 'numeric', month: 'short', year: 'numeric' })
+const day = (k) => fmtDate(fromKey(k), { day: 'numeric', month: 'short', year: 'numeric' })
 const SHOWN = 10
 
 // Lo común del alta de una meta, en la página o en un modal. type: con qué empieza. onDone(id): ya creada.

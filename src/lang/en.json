@@ -3178,5 +3178,6 @@
  "En la noche corta faltaron {hours} para llegar a la base.|Entre las {n} noches cortas faltaron {hours} para llegar a la base.": "The short night was {hours} short of the base.|The {n} short nights were {hours} short of the base in total.",
  "{n} noche registrada|{n} noches registradas": "{n} night logged|{n} nights logged",
  "{n} alarma|{n} alarmas": "{n} alarm|{n} alarms",
- "En tu dispositivo serán las {time}.": "On your device it'll be {time}."
+ "En tu dispositivo serán las {time}.": "On your device it'll be {time}.",
+ "Hay una versión nueva de AtomDip. Actualiza para abrir esta parte: lo que ya guardaste no se pierde.": "There's a new version of AtomDip. Update to open this part: what you already saved isn't lost."
 }

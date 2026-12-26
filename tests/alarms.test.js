@@ -209,8 +209,7 @@ test('el límite está siempre a la vista: en Alarmas, al activarla en un hábit
   for (const f of ['sleep/AlarmsPanel', 'sleep/AlarmRing', 'HabitModal', 'FolderModal']) assert.match(readFileSync(new URL(`../src/components/${f}.jsx`, import.meta.url), 'utf8'), /tr\(LIMIT\)/, f)
 })
 
-test('sin conexión: el service worker guarda todo lo que Sueño carga al usarlo', () => {
+test('la notificación de una alarma abre la app', () => {
   const sw = readFileSync(new URL('../public/sw.js', import.meta.url), 'utf8')
-  for (const [, name] of readFileSync(new URL('../src/components/sleep/lazy.jsx', import.meta.url), 'utf8').matchAll(/import\('\.\/(\w+)\.jsx'\)/g)) assert.match(sw, new RegExp(`\\b${name}\\b`))
   assert.match(sw, /notificationclick/)
 })

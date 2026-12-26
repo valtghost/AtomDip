@@ -70,8 +70,8 @@ test('el prompt lo lleva solo cuando toca; el de la web, nunca', () => {
   assert.equal(p(null), buildSystemPrompt(new Date(now)))
   assert.equal(nameBlock(null), '')
   assert.ok(!String(buildWebPrompt(new Date(now), 'Ana')).includes('Ana'))
-  const hook = readFileSync(new URL('../src/lib/dipas/useDipas.js', import.meta.url), 'utf8')
-  const web = hook.slice(hook.indexOf('const runWeb'), hook.indexOf('const hasPending'))
+  const hook = readFileSync(new URL('../src/lib/dipas/turns.js', import.meta.url), 'utf8')
+  const web = hook.slice(hook.indexOf('const runWeb'), hook.indexOf('const send = '))
   assert.ok(web.length > 100 && !/nameForTurn|\.name\b/.test(web))
 })
 

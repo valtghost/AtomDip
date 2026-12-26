@@ -1,6 +1,6 @@
 import { fromKey, toKey, weekdayIndex } from './dates.js'
 import { isQuit } from './quit.js'
-import { locale, m, tr, dayName } from './i18n.js'
+import { fmtDate, m, tr, dayName } from './i18n.js'
 
 // Colores de hábitos y carpetas. Se guarda la CLAVE, nunca el tono: las claves son las de siempre (datos,
 // respaldos, nube y versiones anteriores siguen valiendo) y cada una se ve con el neón de su mismo matiz.
@@ -42,9 +42,9 @@ export const isScheduled = (habit, date) => {
 export const fallsOn = (freq, k, weekday) => (freq.type === 'once' ? k === freq.date : freq.type === 'daily' || freq.days.includes(weekday))
 
 // "jue, 21 ene 2027"
-export const fmtOnce = (key) => fromKey(key).toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })
+export const fmtOnce = (key) => fmtDate(fromKey(key), { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })
 // "jueves, 21 de enero de 2027"
-export const fmtOnceLong = (key) => fromKey(key).toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
+export const fmtOnceLong = (key) => fmtDate(fromKey(key), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
 
 export const freqLabel = (freq) => {
   if (freq.type === 'once') return tr('Un solo día · {date}', { date: fmtOnce(freq.date) })

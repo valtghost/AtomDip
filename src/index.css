@@ -479,10 +479,10 @@
   grid-area: 1 / 1;
   min-width: 0;
   opacity: 0;
-  pointer-events: none; /* el panel que sale no recibe clics (además lleva inert) */
   transition: opacity var(--dur) var(--ease);
 }
-.panel.activo { opacity: 1; pointer-events: auto; }
+/* El que sale lleva inert (no recibe clics ni foco). Sin pointer-events aquí: se hereda, y cambiarlo obliga a recalcular el estilo de los dos paneles enteros. */
+.panel.activo { opacity: 1; }
 
 /* --- shared element: título del hábito ↔ modal (View Transitions API) ----- */
 /* La raíz no se funde (cambia al instante: el modal ya tiene su propia entrada),
@@ -511,8 +511,10 @@
 /* --- foco en una fila de la lista de hábitos: las demás se atenúan --------- */
 @media (hover: hover) {
   .habit-list > li { transition: opacity var(--dur) var(--ease); }
-  /* solo con 2+ hábitos; el activo (hover o foco de teclado) queda entero */
-  .habit-list:has(> li:nth-child(2)):has(> li:hover, :focus-visible) > li:not(:hover):not(:has(:focus-visible)) { opacity: var(--focus-opacity); }
+  /* solo con 2+ hábitos; el activo (hover o foco de teclado) queda entero. El :has de cada fila solo se mira en la que tiene el foco: al bajar
+     por una lista larga con el puntero encima, esto se recalcula en cada fila que pasa. */
+  .habit-list:where(:hover:has(> li:hover), :focus-within:has(:focus-visible)) > li:where(:not(:only-child, :hover)) { opacity: var(--focus-opacity); }
+  .habit-list > li:focus-within:has(:focus-visible) { opacity: 1; }
 }
 /* mantener pulsada una fila para seleccionarla: sin lupa ni selección de texto del sistema */
 @media (hover: none) { .press-row { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; } }
@@ -745,6 +747,11 @@
   transition: translate var(--magnet-t, var(--magnet-dur)) var(--ease);
 }
 /* contenido interior: se desplaza todavía más (hijos directos, o [data-magnet-inner] en grupos) */
+/* Solo pasan de un nivel al siguiente donde hace falta: si se heredaran, cada movimiento del ratón recalcularía el estilo de todo lo que hay
+   dentro (una celda del calendario tiene decenas de elementos). */
+@property --magnet-xy { syntax: '*'; inherits: false; }
+@property --magnet-inner-xy { syntax: '*'; inherits: false; }
+[data-magnet] > *, [data-magnet="group"] [data-magnet-inner] { --magnet-inner-xy: inherit; }
 [data-magnet]:not([data-magnet="group"]) > *,
 [data-magnet="group"] [data-magnet-inner] {
   translate: var(--magnet-inner-xy, none);
@@ -824,7 +831,8 @@
 .cur[data-style="pill-magnet"][data-cta] .cur-ring { transform: scale(2.1, 1.7); }
 .cur[data-down] .cur-ring { transform: scale(.85); }
 .cur[data-down] .cur-ticks { transform: scale(.85); }
-html[data-cursor], html[data-cursor] *:not(input:not([type="checkbox"], [type="radio"], [type="range"]), textarea, iframe, :disabled, [popover], [draggable="true"], .cursor-not-allowed, .cursor-ew-resize, :disabled *, [popover] *, .cursor-not-allowed *, .cursor-ew-resize *) { cursor: none !important; }
+/* El none se hereda: solo se repite en lo que trae su propio cursor. Preguntarlo en cada elemento (*) duplicaba el trabajo de estilo al cambiar de pestaña. */
+html[data-cursor], html[data-cursor] :is(a, area, button, label, summary, input, select, option, [role="button"], .cursor-pointer):not(input:not([type="checkbox"], [type="radio"], [type="range"]), textarea, iframe, :disabled, [popover], [draggable="true"], .cursor-not-allowed, .cursor-ew-resize, :disabled *, [popover] *, .cursor-not-allowed *, .cursor-ew-resize *) { cursor: none !important; }
 :where(html[data-cursor]) :where([popover], iframe, [draggable="true"]) { cursor: auto; } /* si no, heredarían el none; sin especificidad: cede ante cualquier cursor propio */
 .cur-demo { position: relative; display: block; width: 0; height: 0; }
 @media (forced-colors: active), print { .cur { display: none; } }

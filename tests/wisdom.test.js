@@ -186,7 +186,7 @@ test('señales de proteína: solo con meta; nunca en solo registro ni con menore
 test('privacidad: modo, señales e historial no salen de este navegador', () => {
   const doc = JSON.stringify(checkedRow(buildDoc({})))
   assert.doesNotMatch(doc, /"mode":|"seen":|"pick":/)
-  for (const f of ['cloud/document.js', 'cloud/engine.js', 'social/card.js', 'dipas/useDipas.js', 'dipas/prompt.js', 'useStore.js', 'dipas/tools.js', 'dipas/spending.js', 'dipas/monthly.js']) {
+  for (const f of ['cloud/document.js', 'cloud/engine.js', 'social/card.js', 'dipas/useDipas.js', 'dipas/turns.js', 'dipas/prompt.js', 'useStore.js', 'dipas/tools.js', 'dipas/spending.js', 'dipas/monthly.js']) {
     let code = ''
     try { code = readFileSync(new URL(`../src/lib/${f}`, import.meta.url), 'utf8') } catch { continue }
     assert.doesNotMatch(code, /wisdom\.js|signals\.js|atomdip:daily|awareness/, f)

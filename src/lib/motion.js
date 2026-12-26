@@ -157,6 +157,7 @@ export function useMagnet() {
     let dirty = true
     let measuredAt = 0
     let frame = 0
+    let scrolling = 0 // temporizador: hay un desplazamiento en curso
     let px = -1e5
     let py = -1e5
     let radius = 150
@@ -225,7 +226,7 @@ export function useMagnet() {
         el.style.setProperty('--magnet-inner-xy', `${(vx * k * di).toFixed(2)}px ${(vy * k * di).toFixed(2)}px`)
       }
     }
-    const schedule = () => { if (!frame) frame = requestAnimationFrame(tick) }
+    const schedule = () => { if (!frame && !scrolling) frame = requestAnimationFrame(tick) }
 
     const onMove = (e) => {
       if (e.pointerType !== 'mouse' || !fine.matches || reducedMotion()) {
@@ -237,24 +238,32 @@ export function useMagnet() {
       schedule()
     }
     const invalidate = () => { dirty = true; if (on.size || px > -1e5) schedule() }
+    // Al desplazarse no se mide en cada fotograma (obligaría a recolocar en plena rueda): vuelven a su sitio y se retoma al parar.
+    const onScroll = () => {
+      if (px <= -1e5) { dirty = true; return }
+      if (!scrolling) { cancelAnimationFrame(frame); frame = 0; releaseAll() }
+      clearTimeout(scrolling)
+      scrolling = setTimeout(() => { scrolling = 0; invalidate() }, 120)
+    }
     const onLeave = () => { px = -1e5; py = -1e5; releaseAll() }
     const onOut = (e) => { if (!e.relatedTarget) onLeave() }
 
     const mo = new MutationObserver(() => { dirty = true })
     mo.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'inert', 'disabled'] })
     window.addEventListener('pointermove', onMove, { passive: true })
-    window.addEventListener('scroll', invalidate, { passive: true, capture: true })
+    window.addEventListener('scroll', onScroll, { passive: true, capture: true })
     window.addEventListener('resize', invalidate)
     document.addEventListener('pointerout', onOut)
     window.addEventListener('blur', onLeave)
     return () => {
       mo.disconnect()
       window.removeEventListener('pointermove', onMove)
-      window.removeEventListener('scroll', invalidate, { capture: true })
+      window.removeEventListener('scroll', onScroll, { capture: true })
       window.removeEventListener('resize', invalidate)
       document.removeEventListener('pointerout', onOut)
       window.removeEventListener('blur', onLeave)
       cancelAnimationFrame(frame)
+      clearTimeout(scrolling)
       releaseAll(true)
       magnetReleaseAll = null
     }

@@ -1,4 +1,5 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { Trash2 } from 'lucide-react'
 import { cssMs } from '../lib/motion.js'
 import { askSound } from '../lib/useUiSound.js'
@@ -37,6 +38,7 @@ export default function HoldToDeleteButton({
   const ref = useRef(null)
   const [phase, setPhase] = useState('idle') // idle | holding | done
   const [tip, setTip] = useState(false)
+  const [armed, setArmed] = useState(false) // la píldora y la pista se crean al pulsar: en una lista larga eran miles de elementos que nadie ve
   const t = useRef({ hold: 0, tip: 0, after: [], start: 0, by: null, end: 0 })
 
   const clearHold = () => { clearTimeout(t.current.hold); t.current.hold = 0 }
@@ -46,10 +48,15 @@ export default function HoldToDeleteButton({
     t.current.after.forEach(clearTimeout)
   }, [])
 
-  // ancho real del botón: la píldora deja el icono exactamente sobre el original. Se vuelve a
-  // medir al empezar a mantener pulsado (en PC el tamaño de la interfaz cambia con la ventana).
-  const measure = () => { if (ref.current) ref.current.style.setProperty('--hold-w', `${ref.current.offsetWidth}px`) }
-  useLayoutEffect(measure, [])
+  // Al empezar a mantener pulsado: ancho real del botón, para que la píldora deje el icono exactamente sobre el original.
+  // Si acaba de crearse, el navegador la calcula en reposo antes de moverla (si no, aparecería sin transición).
+  const measure = () => {
+    if (!armed) flushSync(() => setArmed(true))
+    const el = ref.current
+    if (!el) return
+    el.style.setProperty('--hold-w', `${el.offsetWidth}px`)
+    for (const x of el.querySelectorAll('.hold-pill, .hold-layers, .hold-fill, .hold-tip')) void getComputedStyle(x).transform
+  }
 
   const finish = () => {
     const el = ref.current
@@ -120,7 +127,7 @@ export default function HoldToDeleteButton({
   const onClick = (e) => {
     e.preventDefault()
     if (t.current.by || phase !== 'idle' || performance.now() - t.current.end < 500) return
-    if (e.detail === 0 && window.confirm(confirmText || tr('¿{label}?', { label }))) finish()
+    if (e.detail === 0 && window.confirm(confirmText || tr('¿{label}?', { label }))) { measure(); finish() }
   }
 
   const handlers = {
@@ -146,7 +153,7 @@ export default function HoldToDeleteButton({
   const status = (
     <span className="sr-only" role="status" aria-live="polite">{phase === 'done' ? tr('Eliminado') : tip ? hint : ''}</span>
   )
-  const tipEl = (
+  const tipEl = armed && (
     <span className="hold-tip rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs text-slate-700 shadow-lg dark:border-ink-700 dark:bg-ink-900 dark:text-frost" aria-hidden="true">{hint}</span>
   )
 
@@ -155,9 +162,9 @@ export default function HoldToDeleteButton({
       <>
         <button ref={ref} type="button" aria-label={label} title={hint} data-hold={phase} data-tip={tip ? 'on' : undefined}
           className={`hold-btn hold-btn-label ${className}`} {...handlers}>
-          {layers}
+          {armed && layers}
           <span className="hold-face-std">{children}</span>
-          <span className="hold-face-done text-on-danger" aria-hidden="true"><Trash2 size={iconSize} />{tr('Eliminado')}</span>
+          {armed && <span className="hold-face-done text-on-danger" aria-hidden="true"><Trash2 size={iconSize} />{tr('Eliminado')}</span>}
           {tipEl}
         </button>
         {status}
@@ -170,11 +177,11 @@ export default function HoldToDeleteButton({
       <button ref={ref} type="button" aria-label={label} title={hint} data-hold={phase} data-tip={tip ? 'on' : undefined}
         className={`hold-btn ${className}`} {...handlers}>
         <Trash2 size={iconSize} />
-        <span className="hold-pill" aria-hidden="true">
+        {armed && <span className="hold-pill" aria-hidden="true">
           {layers}
           <span className="hold-face hold-face-hold text-slate-900 dark:text-frost">{tr('Mantén pulsado')}<span className="hold-face-icon"><Trash2 size={iconSize} /></span></span>
           <span className="hold-face hold-face-done text-on-danger">{tr('Eliminado')}<span className="hold-face-icon"><Trash2 size={iconSize} /></span></span>
-        </span>
+        </span>}
         {tipEl}
       </button>
       {status}

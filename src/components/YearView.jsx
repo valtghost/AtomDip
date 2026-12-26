@@ -13,10 +13,10 @@ import { downloadFile, downloadJson } from '../lib/useStore.js'
 import { isFail } from '../lib/goals.js'
 import { fromKey, toKey } from '../lib/dates.js'
 import { useToday } from '../lib/useToday.js'
-import { tr, locale } from '../lib/i18n.js'
+import { fmtDate, tr, locale } from '../lib/i18n.js'
 
 const MAX_FILE = 20_000_000
-const day = (k) => fromKey(k).toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: 'numeric' })
+const day = (k) => fmtDate(fromKey(k), { day: 'numeric', month: 'long', year: 'numeric' })
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1)
 
 async function readFile(file) {

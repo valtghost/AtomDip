@@ -1,3 +1,6 @@
+import { createHash } from 'node:crypto'
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { defineConfig, loadEnv } from 'vite'
 import react from '@vitejs/plugin-react'
@@ -16,6 +19,24 @@ const devOnlyPlugin = () => ({
   },
 })
 
+// Escribe en sw.js qué archivos tiene esta versión y su huella (ver public/sw.js). Si cambia cualquier archivo publicado, cambia sw.js y los navegadores
+// instalan la versión nueva entera.
+const swPlugin = () => ({
+  name: 'atomdip-sw',
+  apply: 'build',
+  writeBundle: { order: 'post', handler({ dir }, bundle) {
+    const file = join(dir, 'sw.js')
+    const code = readFileSync(file, 'utf8')
+    const slot = /const BUILD = \{.*\}/
+    const entry = Object.values(bundle).find((c) => c.isEntry)?.fileName
+    if (!entry || !slot.test(code)) this.error('No se pudo escribir la lista de archivos en sw.js.')
+    const assets = readdirSync(join(dir, 'assets')).sort()
+    const hash = createHash('sha256')
+    for (const f of readdirSync(dir, { recursive: true, withFileTypes: true }).filter((f) => f.isFile()).map((f) => join(f.parentPath, f.name)).sort()) hash.update(readFileSync(f))
+    writeFileSync(file, code.replace(slot, () => `const BUILD = ${JSON.stringify({ id: hash.digest('hex').slice(0, 12), entry, assets })}`))
+  } },
+})
+
 // base './' => rutas relativas: funciona en GitHub Pages con cualquier nombre de repo
 // (https://usuario.github.io/<repo>/) y también en la raíz de un dominio.
 export default defineConfig(({ command, mode }) => {
@@ -31,7 +52,7 @@ export default defineConfig(({ command, mode }) => {
   if (cloud.error) throw new Error(cloud.error)
   return {
     base: './',
-    plugins: [react(), devOnlyPlugin(), cspPlugin({ proxy: raw, supabase: cloud.config?.url, prices })],
+    plugins: [react(), devOnlyPlugin(), cspPlugin({ proxy: raw, supabase: cloud.config?.url, prices }), swPlugin()],
     server: { host: true },
     preview: { host: true },
   }

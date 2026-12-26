@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { RegionPicker } from './lazy.jsx'
+import { RegionPicker } from '../later.jsx'
 import { tr } from '../../lib/i18n.js'
 
 // Ajustes › País y zona horaria. Se guarda al elegir.

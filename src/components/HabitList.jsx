@@ -13,6 +13,8 @@ import { noteOf, sortByTime, sortItems, timeOf } from '../lib/times.js'
 import { useFmtTime } from '../lib/useTime.js'
 import { tr } from '../lib/i18n.js'
 
+const ENTER = 40 // filas que entran con animación: las siguientes caen fuera de la pantalla
+
 // mode="day": checkboxes para una fecha (las carpetas muestran sus subtareas). mode="manage": editar / eliminar.
 // Orden: con hora, de más temprano a más tarde; al final, sin hora (sortByTime).
 // Solo se marca hoy: en otro día los botones quedan con aria-disabled (no `disabled`, para que se puedan
@@ -45,7 +47,7 @@ export default function HabitList({ habits, mode = 'day', date, isDone, onToggle
     // escritorio (lg+): la gestión de hábitos va en cuadrícula de 2 columnas.
     <ul className={`habit-list ${mode === 'manage' ? 'lg:grid lg:grid-cols-2 lg:gap-x-10' : 'rows'}${className && !lock ? ` ${className}` : ''}`}>
       {sortByTime(habits).map((h, i) => (
-        <li key={h.id} className="fade-up" style={{ animationDelay: `${Math.min(i, 6) * 25}ms` }}>
+        <li key={h.id} className={i < ENTER ? 'fade-up' : undefined} style={i < ENTER ? { animationDelay: `${Math.min(i, 6) * 25}ms` } : undefined}>
           {mode === 'manage' ? <ManageRow h={h} onEdit={onEdit} onDelete={onDelete} selection={selection} alarms={alarms} />
             : isFolder(h) ? <FolderRow h={h} date={date} isDone={isDone} day={day} />
             : <DayRow h={h} date={date} done={isDone(h.id, date)} day={day} timers={timers} />}

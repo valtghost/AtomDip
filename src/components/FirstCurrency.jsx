@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Field, fieldCls } from './finance/Modal.jsx'
 import Select from './Select.jsx'
-import { RegionPicker } from './sleep/lazy.jsx'
+import { RegionPicker } from './later.jsx'
 import { NAME_LABEL, NameInput } from './NameField.jsx'
 import { linkBtn, primaryBtn } from './cloud/status.js'
 import { isValidCurrency } from '../lib/finance.js'

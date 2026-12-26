@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { Clock, FolderPlus, Plus, X } from 'lucide-react'
+import { Clock, Plus, X } from 'lucide-react'
 import { MAX_SUBTASK_NAME, MAX_SUBTASKS, normalizeItems } from '../lib/folders.js'
 import { toKey } from '../lib/dates.js'
 import { closedError } from '../lib/timeline.js'
@@ -13,16 +13,6 @@ import { LIMIT } from '../sleep/alarms.js'
 import Modal, { ModalFooter, Switch } from './finance/Modal.jsx'
 import { tr, m } from '../lib/i18n.js'
 import { trx } from './trx.js'
-
-// Pareja de «Nuevo hábito» (App.jsx): misma altura, relleno, letra e imán; con contorno en vez de fondo, por ser la acción secundaria.
-// compact: solo el icono en pantallas estrechas, como él.
-export function NewFolderButton({ onClick, compact }) {
-  return (
-    <button type="button" data-magnet onClick={onClick} aria-label={tr('Nueva carpeta')} title={tr('Nueva carpeta')} className="btn-outline flex shrink-0 items-center rounded-lg px-3 py-2 text-sm font-medium">
-      <span className="flex items-center gap-1.5"><FolderPlus size={16} strokeWidth={2.25} /><span className={compact ? 'hidden md:inline' : ''}>{tr('Nueva carpeta')}</span></span>
-    </button>
-  )
-}
 
 const HINT = 'max-[374px]:placeholder:text-xs' // para que quepan enteros en móviles de 320 px
 // Una por campo, en orden; desde el cuarto se repiten.

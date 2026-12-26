@@ -19,6 +19,8 @@ export default function MovementList({ rows, currency, investments = [], debts =
   )
 }
 
+const ENTER = 24 // solo se animan las primeras filas: las demás quedan fuera de la vista
+
 // Tocar la fila la edita; «⋯» abre debajo Editar y Eliminar.
 function Row({ kind, item, index, currency, investment, debt, goal, onEdit, onDelete }) {
   const isIncome = kind === 'income'
@@ -31,7 +33,7 @@ function Row({ kind, item, index, currency, investment, debt, goal, onEdit, onDe
   const meta = [...(isExtra ? [link || kindLabel] : [block, debt ? tr('Abono a «{name}»', { name: debt.name }) : item.description && item.tag]), fmtShort(fromKey(item.date))].filter(Boolean).join(' · ')
   const menu = useRowMenu(title)
   return (
-    <li data-fin-id={item.id} className="fade-up" style={{ animationDelay: `${Math.min(index, 10) * 25}ms` }}>
+    <li data-fin-id={item.id} className={index < ENTER ? 'fade-up' : undefined} style={index < ENTER ? { animationDelay: `${Math.min(index, 10) * 25}ms` } : undefined}>
       <div className="flex items-center gap-3 py-2 pl-4 pr-2">
         {isIncome
           ? <Wallet size={14} className="shrink-0 text-ok" aria-hidden="true" />

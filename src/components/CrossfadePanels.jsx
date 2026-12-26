@@ -7,7 +7,9 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 // luego se desmonta (igual que antes: cada pestaña se monta al entrar), con `inert`
 // + aria-hidden para que no se pueda enfocar ni lo lean los lectores de pantalla.
 // Solo se anima opacity (transform/filter en el panel romperían la barra `fixed` de Finanzas).
-export default function CrossfadePanels({ active, order, render }) {
+// hold: ya se eligió otra pestaña y se está preparando. Mientras, y al salir, un panel se queda como estaba: no se vuelve a dibujar algo que se va.
+export default function CrossfadePanels({ active, hold = false, order, render }) {
+  const last = useRef({})
   const [shown, setShown] = useState([active])
   const activeRef = useRef(active)
   const mountedRef = useRef(false)
@@ -22,11 +24,14 @@ export default function CrossfadePanels({ active, order, render }) {
     setShown((s) => (id === activeRef.current ? s : s.filter((x) => x !== id)))
   }, [])
 
+  const draw = (id) => ((hold || id !== active) && last.current[id]) || (last.current[id] = render(id))
+  useEffect(() => { for (const id of Object.keys(last.current)) if (!shown.includes(id)) delete last.current[id] }, [shown])
+
   return (
     <div className="panels">
       {order.filter((id) => shown.includes(id)).map((id) => (
         <Panel key={id} id={id} active={id === active} appear={mountedRef.current} onExited={onExited}>
-          {render(id)}
+          {draw(id)}
         </Panel>
       ))}
     </div>
@@ -40,7 +45,7 @@ function Panel({ id, active, appear, onExited, children }) {
 
   useLayoutEffect(() => {
     if (active) {
-      void ref.current.offsetWidth // fija opacity:0 antes de activar, para que la transición arranque
+      void getComputedStyle(ref.current).opacity // fija opacity:0 antes de activar, para que la transición arranque (sin obligar a recolocar la página)
       setOn(true)
     } else {
       setOn(false)

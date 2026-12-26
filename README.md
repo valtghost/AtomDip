@@ -727,6 +727,12 @@ npm run build      # genera dist/
 npm run preview    # sirve dist/ en http://localhost:4173
 ```
 
+### Carga y versiones
+
+- Al abrir se descarga solo lo necesario para ver **Hoy**, y para que suenen alarmas y temporizadores. Las demás pestañas, los modales, el chat de Dipas con sus proveedores y Supabase van aparte (`src/components/later.jsx`) y se traen en los ratos libres, así que al tocarlos ya suelen estar.
+- El **service worker** guarda la versión entera al instalarse, o nada: tras la primera visita con conexión, todo se abre sin ella. Al publicar una versión nueva, conserva las dos anteriores para las pestañas que seguían abiertas. Si aun así a una le falta una parte, ofrece **Actualizar**; lo guardado no se toca.
+- `tests/load.test.js` compila la app y falla si lo inicial pasa de su tope comprimido, o si algo pesado vuelve a entrar ahí. Antes de subir el tope, mira si lo nuevo puede ir en `later.jsx`.
+
 ### Modo prueba del perfil (solo desarrollo)
 
 Para ver escudos, rachas, XP e insignias sin tener que ganarlos: `npm run dev` y botón **Modo prueba**, abajo a la izquierda en cualquier pestaña. No hace falta cuenta.
@@ -767,7 +773,7 @@ AtomDip/
 ├── .github/workflows/deploy.yml   # Build + publicación en GitHub Pages
 ├── public/
 │   ├── manifest.webmanifest       # Manifiesto PWA
-│   ├── sw.js                      # Service worker (caché de la app shell, offline)
+│   ├── sw.js                      # Service worker: una caché por versión; vite.config.js escribe en él la lista de archivos al compilar
 │   └── icons/                     # Iconos de la app (SVG, 192, 512, maskable, apple-touch)
 ├── proxy/                         # Proxy opcional de Gemini (Cloudflare Worker): worker.js, rules.js, wrangler.toml, README
 ├── supabase/schema.sql            # Tabla user_data, perfil público, socios e imágenes, con sus políticas RLS
@@ -776,13 +782,14 @@ AtomDip/
 ├── .env.example                   # Variables de Supabase (sin valores)
 ├── src/
 │   ├── App.jsx                    # Layout, pestañas, tema, exportar/importar
-│   ├── main.jsx                   # Punto de entrada; registra el service worker en producción
+│   ├── main.jsx                   # Punto de entrada; precarga el resto en los ratos libres y registra el service worker en producción
 │   ├── index.css                  # Paleta (:root claro, .dark oscuro, [data-theme]), estilos base y animaciones
 │   ├── awareness/                 # triggers.js: detonantes y pausa de 2 minutos; marks.js: los anotados en gastos e insumos (solo este navegador)
 │   ├── audio/                     # context.js: el único AudioContext; focusSoundEngine.js y focusSounds.js: Sonidos de Enfoque; uiSounds.js: sonidos de interfaz
 │   ├── sleep/                     # Sueño y alarmas (lógica): sleep.js (datos), insight.js (porcentaje, textos, calificación), alarms.js, zone.js, regions.js, ics.js
 │   ├── lang/                      # Diccionarios: en.json (la clave es el texto en español)
 │   ├── components/
+│   │   ├── later.jsx              # Lo que se descarga aparte: carga, precarga, avisos y reintento
 │   │   ├── LanguageSettings.jsx, trx.js  # Ajustes › Idioma; textos traducidos con elementos dentro
 │   │   ├── CrossfadePanels.jsx    # Crossfade entre pestañas
 │   │   ├── SlidingPill.jsx        # Pastilla deslizante de pestañas y controles segmentados
@@ -796,16 +803,16 @@ AtomDip/
 │   │   ├── QuitList.jsx           # Hábitos a dejar o moderar de un día
 │   │   ├── FinanceView.jsx        # Vista "Finanzas" (resumen, periodo, historial)
 │   │   ├── GoalsView.jsx          # Hábitos › Metas
-│   │   ├── NotesView.jsx          # Hábitos › Notas y diario
+│   │   ├── NotesView.jsx          # Hábitos › Notas y diario (Journal.jsx: diario de hoy y formulario de una nota, también en Hoy)
 │   │   ├── YearView.jsx           # Estadísticas › Año: resumen, descarga, reabrir, borrar y recuperar
 │   │   ├── finance/               # Modales y bloques de Finanzas (50/30/20, pirámide de resiliencia, gastos, ingresos fijos, pagos recurrentes, inversiones, deudas, monedas, etiquetas, historial)
-│   │   ├── sleep/                 # Sueño y Alarmas: SleepView, AlarmsPanel, AlarmRing (lo que suena), Bedside (modo mesita), región; lazy.jsx carga al usarlo
-│   │   ├── food/                  # Alimentación: FoodView (hoy, objetivo y días pasados), ItemModal (a mano o con foto), BaseModal (datos y objetivo)
+│   │   ├── sleep/                 # Sueño y Alarmas: SleepView, AlarmsPanel, AlarmRing (lo que suena), Bedside (modo mesita), región
+│   │   ├── food/                  # Alimentación: FoodToday (el día, también en Hoy), FoodView (objetivo y días pasados), ItemModal (a mano o con foto), BaseModal (datos y objetivo)
 │   │   ├── CalendarView.jsx       # Calendario mensual/semanal y detalle del día
 │   │   ├── CalendarFinance.jsx    # Ingresos y gastos en el calendario (marcas, líneas y detalle)
 │   │   ├── HabitList.jsx          # Lista de hábitos (marcar o gestionar)
 │   │   ├── HabitModal.jsx         # Crear/editar hábito (diario, días específicos o un solo día; interruptor Tiempo)
-│   │   ├── FolderModal.jsx        # Crear/editar carpeta y sus subtareas
+│   │   ├── FolderModal.jsx        # Crear/editar carpeta y sus subtareas (NewFolderButton.jsx: el botón)
 │   │   ├── HabitFields.jsx        # Color y frecuencia (comunes a ambos)
 │   │   ├── TimeField.jsx          # Hora opcional: campo y etiqueta editable de las tarjetas
 │   │   ├── DayTimeline.jsx        # Línea de tiempo de hoy en el Calendario
@@ -821,7 +828,7 @@ AtomDip/
 │   └── lib/
 │       ├── cloud/                 # Cuenta y sincronización: document.js (qué se sube y huellas), engine.js (reglas), local.js (navegador y copias), remote.js (tabla), auth.js, client.js, config.js, useCloud.js
 │       ├── social/                # Perfil público: username.js, card.js (qué se muestra), media.js (GIF y bytes), store.js (IndexedDB), remote.js, own.js, useSocial.js
-│       ├── dipas/                 # Dipas: client.js (bucle de herramientas común, con streaming), tools.js (herramientas y check_purchase),
+│       ├── dipas/                 # Dipas: useDipas.js (estado y ajustes), turns.js (cada mensaje; se descarga con el panel), client.js (bucle de herramientas común, con streaming), tools.js (herramientas y check_purchase),
 │       │   │                      # schemas.js (validación), prompt.js (prompt del sistema y de búsqueda web), history.js (historial, claves, migración),
 │       │   │                      # fixedIncome.js (efecto de crear o cambiar un ingreso fijo), spending.js (clasificar gastos, monto sugerido, gastos fijos), monthly.js (estadísticas y tarjetas de cierre), investing.js (inversiones), debting.js (deudas), goaling.js (metas), engine.js (motor inicial y respaldo a Local), useDipas.js
 │       │   │                      # providers/ (adaptadores, stream.js: SSE y fuentes web), media/ (voz y fotos: audio.js, files.js, turns.js, schedule.js), local/ (modo Local: dialog.js + reglas)

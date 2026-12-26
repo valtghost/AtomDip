@@ -55,32 +55,43 @@ export function useSlidingPill(ref, index) {
     if (animate && from && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) pill.animate(slideFrames(from, next), SLIDE).onfinish = () => state.current.settle?.()
   }
 
-  // Cambio de opción: anima (sin animar la primera vez).
+  state.current.place = place
+
+  // Cambio de opción: anima (sin animar la primera vez). Se mide en el fotograma siguiente: aquí obligaría a recolocar ya toda la página,
+  // con el panel nuevo recién montado. Volver a pintar sin cambiar de opción no mide nada: los cambios de tamaño los ve el ResizeObserver.
   useLayoutEffect(() => {
     const prev = state.current.index
     state.current.index = index
-    place(prev != null && prev >= 0 && prev !== index)
-  })
+    if (prev == null) { place(false); return }
+    const frame = requestAnimationFrame(() => place(prev >= 0 && prev !== index))
+    return () => cancelAnimationFrame(frame)
+  }, [index]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Cambios de tamaño del contenedor o de cualquier botón: recoloca sin animar. Si la pastilla se
   // está deslizando, no se corta el deslizamiento: se recoloca al terminar.
   useLayoutEffect(() => {
     const box = ref.current
     const pill = box?.querySelector(':scope > [data-pill]')
+    const seen = state.current.seen
+    if (seen && box && seen.length === box.children.length && seen.every((c, i) => c === box.children[i])) return // ya se observan estos
+    state.current.stop?.()
+    state.current.seen = null
     if (!pill || typeof ResizeObserver !== 'function') return
     let pending = false
     const sliding = () => pill.getAnimations().some((a) => a.playState === 'running')
     const ro = new ResizeObserver(() => {
       if (sliding()) pending = true
-      else place(false)
+      else state.current.place(false)
     })
     state.current.settle = () => {
-      if (pending && !sliding()) { pending = false; place(false) }
+      if (pending && !sliding()) { pending = false; state.current.place(false) }
     }
     ro.observe(box)
     for (const c of box.children) ro.observe(c)
-    return () => ro.disconnect()
+    state.current.seen = [...box.children]
+    state.current.stop = () => ro.disconnect()
   })
+  useLayoutEffect(() => () => { state.current.stop?.(); state.current.seen = null }, [])
 }
 
 // La pastilla sola (primer hijo del contenedor, que debe ser `relative`), para usar con el hook.

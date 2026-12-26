@@ -79,11 +79,22 @@ export function trSaved(text, depth = 0) {
 export const quoted = (x) => tr('«{x}»', { x })
 
 // ---------- Fechas, números y listas ----------
-export const fmtDate = (d, options) => d.toLocaleDateString(locale(), options)
-export const fmtDateTime = (d, options) => d.toLocaleString(locale(), options)
+// Crear un formateador es lo caro (décimas de ms, y una lista larga pide cientos): se guarda uno por idioma y formato. Se le pasa la hora local
+// como si fuera UTC: así sigue siendo correcto si el dispositivo cambia de zona horaria con la app abierta.
+const formats = new Map()
+function format(d, options) {
+  if (Number.isNaN(d.getTime())) return String(d)
+  const key = `${locale()}${JSON.stringify(options)}`
+  let f = formats.get(key)
+  if (!f) formats.set(key, (f = new Intl.DateTimeFormat(locale(), { ...options, timeZone: 'UTC' })))
+  return f.format(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate(), d.getHours(), d.getMinutes(), d.getSeconds()))
+}
+// options: siempre con lo que se quiere ver (día, mes…)
+export const fmtDate = format
+export const fmtDateTime = format
 // 0 = lunes … 6 = domingo
 export const dayName = (i, width = 'long') => {
-  const s = new Date(2024, 0, 1 + i).toLocaleDateString(locale(), { weekday: width })
+  const s = fmtDate(new Date(2024, 0, 1 + i), { weekday: width })
   return s.charAt(0).toUpperCase() + s.slice(1)
 }
 export const listAnd = (items) => (items.length < 2 ? items.join('') : tr('{list} y {last}', { list: items.slice(0, -1).join(', '), last: items.at(-1) }))

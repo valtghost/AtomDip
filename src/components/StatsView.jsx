@@ -12,10 +12,10 @@ import { closingDayText, dayText, isClosingDay, LAST, monthName, pctOf, RANGES, 
 import { Field } from './finance/Modal.jsx'
 import Select from './Select.jsx'
 import YearView from './YearView.jsx'
-import { SleepWeek } from './sleep/lazy.jsx'
+import { SleepWeek } from './later.jsx'
 import { isFail, PENALTY, PENALTY_CAP, REWARD } from '../lib/goals.js'
 import { linkBtn, plainBtn, primaryBtn } from './cloud/status.js'
-import { locale, tr, trn, langOf, trSaved } from '../lib/i18n.js'
+import { fmtDate, locale, tr, trn, langOf, trSaved } from '../lib/i18n.js'
 import { trx } from './trx.js'
 
 const TONE = { low: 'text-danger', mid: 'text-warn', high: 'text-ok' }
@@ -176,7 +176,7 @@ function AskDipas({ onAsk, scope, month }) {
   )
 }
 
-const when = (ms) => new Date(ms).toLocaleDateString(locale(), { day: 'numeric', month: 'short', year: 'numeric' })
+const when = (ms) => fmtDate(new Date(ms), { day: 'numeric', month: 'short', year: 'numeric' })
 
 // Un mes cerrado: la nota y, al abrirlo, su detalle tal como se guardó.
 function Closing({ c, money, open, onToggle, onRecalc }) {

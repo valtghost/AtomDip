@@ -1,6 +1,6 @@
 // Periodos de cierre, nota y tramos: lo común a las estadísticas de Hábitos (stats.js) y de Finanzas (financeStats.js).
 import { addDays, fromKey, toKey } from './dates.js'
-import { tr, locale } from './i18n.js'
+import { fmtDate, tr } from './i18n.js'
 
 export const LAST = 'last' // último día del mes
 
@@ -19,8 +19,8 @@ export const pctOf = (done, total) => (!total ? null : done === total ? 100 : Ma
 export const isMonth = (m) => typeof m === 'string' && /^\d{4}-(?:0[1-9]|1[0-2])$/.test(m)
 export const isClosingDay = (d) => d === LAST || (Number.isInteger(d) && d >= 1 && d <= 28)
 export const closingDayText = (d) => (d === LAST ? tr('último día del mes') : tr('día {d}', { d }))
-export const monthName = (m) => fromKey(`${m}-01`).toLocaleDateString(locale(), { month: 'long', year: 'numeric' })
-export const dayText = (k) => fromKey(k).toLocaleDateString(locale(), { day: 'numeric', month: 'long' })
+export const monthName = (m) => fmtDate(fromKey(`${m}-01`), { month: 'long', year: 'numeric' })
+export const dayText = (k) => fmtDate(fromKey(k), { day: 'numeric', month: 'long' })
 
 export const shiftMonth = (m, n) => { const d = fromKey(`${m}-01`); return toKey(new Date(d.getFullYear(), d.getMonth() + n, 1)).slice(0, 7) }
 export const shiftDay = (k, n) => toKey(addDays(fromKey(k), n))

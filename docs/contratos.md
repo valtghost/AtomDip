@@ -534,3 +534,18 @@ La alarma de un hábito (`habit.<id>`) no guarda hora ni días: los lee del háb
 - El fin de semana no compensa del todo: Depner 2019, https://pubmed.ncbi.nlm.nih.gov/30827911/. Regularidad, y que recuperar algo puede ayudar: NSF 2023 (resumen), https://pubmed.ncbi.nlm.nih.gov/37684151/.
 - Inercia: https://www.cdc.gov/niosh/work-hour-training-for-nurses/longhours/mod7/03.html. Bajón de la tarde: Monk 2005 (resumen), https://pubmed.ncbi.nlm.nih.gov/15892914/.
 - Límites del navegador: https://developer.chrome.com/blog/timer-throttling-in-chrome-88, https://developer.chrome.com/docs/web-platform/page-lifecycle-api, https://developer.chrome.com/docs/web-platform/notification-triggers (abandonado) y https://developer.mozilla.org/en-US/docs/Web/API/Screen_Wake_Lock_API.
+
+## 27. Carga, versiones y fluidez (`components/later.jsx`, `version.js`, `public/sw.js`, `vite.config.js`)
+
+- **`later.jsx`**: `load(id)` (una sola descarga; si falla, se puede repetir), `isReady`, `whenReady(id, fn)` (en el acto si ya está; si no, espera 400 ms como mucho),
+  `useReady(valor, id)` (la pestaña anterior sigue hasta que la nueva esté) y `preloadParts()`. Una vista o modal nuevo va en `PARTS`.
+- **No va ahí** lo que no puede fallar: `AlarmRing`, `NightModal`, `HabitTimer`, `ChoiceModal`, `RecoveryModal`. Lo que se abre con `openShared` tiene que estar
+  cargado antes: `flushSync` no espera.
+- **Dipas**: `useDipas` guarda el estado; `turns.js` lleva cada mensaje y todo lo pesado. Nada de lo inicial importa `providers/index.js`, `tools.js` ni `local/`.
+- **Service worker**: `BUILD` (`id`, `entry`, `assets`) lo escribe `swPlugin`. Se instala entero o nada, no guarda respuestas por el camino y conserva 2 versiones
+  anteriores. No borra cachés que no empiecen por `atomdip-`. Busca con `ignoreVary` (hay servidores con `Vary: Origin`).
+- **Fechas**: `fmtDate(fecha, opciones)`, nunca `toLocaleDateString`: crear el formato cada vez cuesta mucho en listas largas.
+- **Estilos**: en lo que cambia con el puntero o la pestaña, ninguna propiedad heredada en un contenedor grande (`pointer-events`, variables sin `@property`…) ni `:has()` por fila.
+  Medir (`offsetWidth`, `getBoundingClientRect`) al montar cada fila obliga a recolocar la página: se mide al pulsar.
+- En listas, solo las primeras filas llevan `fade-up` (`ENTER`).
+- **Pestañas**: la nueva se dibuja a trozos (`useDeferredValue` en `App`) y el panel que sale no se vuelve a dibujar (`hold` en `CrossfadePanels`).

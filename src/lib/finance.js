@@ -11,7 +11,7 @@ import { cleanMark, isLink, savingLink, validatePyramid } from './marks.js'
 
 export const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 export { isValidCurrency, MAX_CENTS } from './fx.js'
-import { locale, tr, langOf, pct as pctOf } from './i18n.js'
+import { fmtDate, locale, tr, langOf, pct as pctOf } from './i18n.js'
 
 // ---------- Bloques del método (50/30/20 por defecto, editable) ----------
 // Los porcentajes no están aquí: los elige el usuario (state.budgetSplit, ver budgetSplit.js).
@@ -130,7 +130,7 @@ export const inPeriod = (key, p) => inRange(key, p.start, p.end)
 export function periodLabel(p) {
   const s = fromKey(p.start)
   const e = fromKey(p.end)
-  const month = s.toLocaleDateString(locale(), { month: 'long' })
+  const month = fmtDate(s, { month: 'long' })
   const cap = month.charAt(0).toUpperCase() + month.slice(1)
   if (p.type === 'monthly') return `${cap} ${s.getFullYear()}`
   return `${s.getDate()}–${e.getDate()} ${cap.slice(0, 3)} ${s.getFullYear()}`
