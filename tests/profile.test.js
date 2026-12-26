@@ -221,7 +221,7 @@ test('Cuentas claras: solo lo anotado a mano el mismo día; poner gastos viejos 
 })
 
 test('Nido propio: una meta de ahorro a tiempo, creada al menos 7 días antes; las de hábitos no cuentan', () => {
-  const goal = (createdAt, on, type = 'saving') => ({ items: [{ id: 'x', type, title: 'x', createdAt, targetDate: '2026-12-31', state: 'done', on, met: on }] })
+  const goal = (createdAt, on, type = 'saving') => ({ items: [{ id: 'x', type, title: 'x', createdAt, targetDate: '2026-12-31', state: 'done', on, met: on, saving: { amount: 100 } }] })
   const see = (goals) => moneyBadges({ finance: money([]), investments: { items: [] }, goals, stats: stats(), today: TODAY }).nest.on
   assert.deepEqual([see(goal('2026-12-01', '2026-12-10')), see(goal('2026-12-05', '2026-12-10')), see(goal('2026-12-01', '2026-12-10', 'habits'))], ['2026-12-10', '', ''])
 })

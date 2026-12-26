@@ -2,7 +2,7 @@
 // (.dark, [data-theme], [data-neon]); aquí van los de la vista previa y los de la barra del navegador
 // (tests/theme.test.js comprueba que coincidan).
 import { tr } from './i18n.js'
-export const LOOK_KEY = 'atomdip:look' // { baseMode, neonMode, themeId, at, baseAt }
+export const LOOK_KEY = 'atomdip:look' // { baseMode, neonMode, themeId, at, baseAt, daily?: { on, at } }
 export const OLD_BASE_KEY = 'atomdip:theme' // 'light' | 'dark': donde estaba el modo claro antes. Solo se lee para migrar.
 export const DEFAULT_THEME = 'cyber-cyan'
 const p = (bg, card, text, accent, ok, danger) => ({ bg, card, text, accent, ok, danger })
@@ -41,6 +41,7 @@ export function validateLook(raw) {
     look.themeId = known ? themeIn(look.neonMode, id) : family(look.neonMode)[0]
   }
   if (look.baseAt && raw.baseMode === 'light') look.baseMode = 'light'
+  if (time(raw?.daily?.at)) look.daily = { on: raw.daily.on !== false, at: time(raw.daily.at) }
   return look
 }
 
@@ -50,14 +51,18 @@ const later = (a, b, at, key) => (b[at] !== a[at] ? b[at] > a[at] : b[key] > a[k
 export function mergeLook(a, b) {
   const { themeId, neonMode, at } = later(a, b, 'at', 'themeId') ? b : a
   const { baseMode, baseAt } = later(a, b, 'baseAt', 'baseMode') ? b : a
-  return { baseMode, neonMode, themeId, at, baseAt }
+  const [x, y] = [a.daily, b.daily]
+  const daily = x && y ? (y.at !== x.at ? (y.at > x.at ? y : x) : x.on ? y : x) : x || y
+  return { baseMode, neonMode, themeId, at, baseAt, ...(daily ? { daily } : {}) }
 }
-export const sameLook = (a, b) => Object.keys(defaultLook()).every((k) => a[k] === b[k])
+// ¿Se muestra la tarjeta diaria de «Hoy»? Sin haberlo elegido, sí. Solo se guarda al elegirlo.
+export const dailyOn = (look) => look.daily?.on !== false
+export const sameLook = (a, b) => Object.keys(defaultLook()).every((k) => a[k] === b[k]) && a.daily?.on === b.daily?.on && a.daily?.at === b.daily?.at
 
-// patch: { baseMode } | { neonMode } | { themeId } (trae su familia). La elección nueva siempre es posterior a
+// patch: { baseMode } | { neonMode } | { themeId } (trae su familia) | { daily: true | false }. La elección nueva siempre es posterior a
 // la que se está viendo, aunque el reloj vaya atrasado.
 export function changeLook(look, patch, now = Date.now()) {
-  const next = { ...look, ...patch }
+  const next = { ...look, ...patch, ...('daily' in patch ? { daily: { on: patch.daily, at: Math.max(now, (look.daily?.at || 0) + 1) } } : {}) }
   if (patch.baseMode) next.baseAt = Math.max(now, look.baseAt + 1)
   if (patch.themeId || patch.neonMode) next.at = Math.max(now, look.at + 1)
   if (patch.themeId && Object.hasOwn(THEMES, patch.themeId)) next.neonMode = THEMES[patch.themeId].neon

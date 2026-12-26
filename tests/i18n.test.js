@@ -72,6 +72,7 @@ test('las traducciones no conservan palabras españolas', () => {
 const NOT_SHOWN = [
   [/^src\/lib\/dipas\/(?:local\/|prompt|schemas|tools|history|monthly|debting|goaling|feeding|investing|spending|english|name|media\/)/, 'instrucciones y datos para el modelo, o modo Local (solo español)'],
   [/^src\/lib\/dipas\/providers\/config\.js$|^src\/lib\/assets\.js$/, 'nombres propios (modelos y activos; los metales se traducen al mostrarlos)'],
+  [/^src\/lib\/wisdomBank\.js$/, 'banco bilingüe: cada entrada trae su versión en cada idioma, porque una cita no se retraduce (lo vigila wisdom.test.js)'],
   [/^src\/lib\/cloud\/config\.js$/, 'errores de instalación, para quien compila'],
 ]
 const LITERALS = new Set([

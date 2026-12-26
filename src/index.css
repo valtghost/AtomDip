@@ -597,6 +597,14 @@
 @keyframes wingBeat { 0%, 100% { transform: none; } 50% { transform: scale(1.035) translate3d(0, -1%, 0); } }
 .rank-wings { transform-origin: 50% 60%; }
 .rank[data-live] .rank-wings { animation: wingBeat 4.5s ease-in-out infinite; }
+/* Pirámide de Finanzas: el bloque elegido se levanta (transform) y detrás respira un halo suave (opacity), solo a la vista. */
+.pyr-block { pointer-events: none; }
+.pyr-lift { transition: transform var(--dur) var(--ease), opacity var(--dur) var(--ease); }
+.pyr-lift[data-active] { transform: translate3d(0, -3%, 0); }
+.pyr-glow { opacity: .5; background: radial-gradient(closest-side, rgb(var(--accent) / .22), transparent); }
+:root[data-neon="off"] .pyr-glow { display: none; }
+@keyframes pyrGlow { 0%, 100% { opacity: .35; } 50% { opacity: .8; } }
+.pyr[data-live] .pyr-glow { animation: pyrGlow 6s ease-in-out infinite; }
 
 /* Banner del perfil. Sin imagen: degradado del tema (rejilla de luces suaves; sin neón, solo el tono). */
 .profile-banner { position: relative; aspect-ratio: 3 / 1; width: 100%; max-height: 16rem; min-height: 7.5rem; overflow: hidden; border-radius: .95rem .95rem 0 0;
@@ -768,5 +776,6 @@
   .hold-leaving { animation: none; opacity: 0; }
   .hold-pill > .hold-layers, .xsearch-frame { transition: opacity .01ms; }
   .fade-up, .finance-focus > :first-child::after, .tier[data-live] .fx, .rank[data-live] .rank-wings { animation: none !important; }
-  .transition-transform { transition: none; }
+  .pyr[data-live] .pyr-glow { animation: none; }
+  .transition-transform, .pyr-lift { transition: none; }
 }

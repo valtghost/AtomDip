@@ -20,7 +20,7 @@
 // días se conservan (ver cutsOf en yearArchive.js). Lo que queda se borra con el año siguiente.
 //
 // QUE NADA CAMBIE. La marca `purged` guarda las rachas (general, limpia, financiera y las de cada hábito) tal como iban al corte, y los
-// hábitos cuentan desde el día siguiente (`since`). Lo ahorrado para una meta que aún existe se resume en ella (`saved`), y lo que
+// hábitos cuentan desde el día siguiente (`since`). Lo ahorrado para una meta que aún existe, el fondo de emergencia y lo invertido se resumen en ella (`saved`), y lo que
 // devolvió cada inversión y lo abonado a cada deuda, también (`returns`, `payments`).
 // Los ciclos cerrados ya no se recalculan.
 //
@@ -37,6 +37,7 @@ import { validateFinance } from './finance.js'
 import { controlStreak, cycleStats, own } from './financeStats.js'
 import { periodAt, periodOf, shiftDay, shiftMonth } from './periods.js'
 import { resolveGoals, savingsOf } from './goals.js'
+import { savingLink } from './marks.js'
 import { cutsOf } from './yearArchive.js'
 import { cleanStreak, failedDays, isQuit, quitCarry } from './quit.js'
 import { habitRuns, periodStats, streaks } from './stats.js'
@@ -177,14 +178,15 @@ export function purgeYear(doc, { year, today, file, confirm, now = Date.now() })
   return { ...doc, habits: trimHabits(h, markH), finance: trimFinance(f, markF), stats: { ...stats, best: Math.max(stats.best, best) }, years: { ...doc.years, summaries } }
 }
 
-// Lo apartado en Ahorro que se va a borrar y cuenta para alguna meta de ahorro, sumado por día, etiqueta y vínculo.
+// Lo apartado en Ahorro que se va a borrar y cuenta para alguna meta de ahorro o tiene un piso en la pirámide (pyramid.js), sumado por día, etiqueta y vínculo.
 function savedFor(goals, f, to) {
   const from = minKey(goals.items.filter((g) => g.type === 'saving').map((g) => g.createdAt))
   const by = new Map()
-  if (from) for (const e of savingsOf({ ...f, purged: undefined })) {
-    if (e.date < from || e.date > to) continue
-    const k = `${e.date}|${e.subtype || ''}|${e.goalId || ''}|${tagKey(e.tag)}`
-    by.set(k, { date: e.date, tag: e.tag, amount: (by.get(k)?.amount || 0) + e.amount, ...(e.subtype ? { subtype: e.subtype } : {}), ...(e.goalId ? { goalId: e.goalId } : {}) })
+  for (const e of savingsOf({ ...f, purged: undefined })) {
+    if (e.date > to || !((from && e.date >= from) || e.fund || e.goalId || e.subtype === 'investment')) continue
+    const link = savingLink({ ...e, block: 'savings', debtId: undefined })
+    const k = `${e.date}|${Object.values(link).join('|')}|${tagKey(e.tag)}`
+    by.set(k, { date: e.date, tag: e.tag, amount: (by.get(k)?.amount || 0) + e.amount, ...link })
   }
   return [...by.values()]
 }

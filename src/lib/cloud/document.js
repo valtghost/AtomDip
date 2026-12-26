@@ -1,7 +1,7 @@
 // Documento que se sincroniza (lógica pura). Es una LISTA BLANCA: solo sale de aquí lo que se nombra
 // abajo, en doce secciones:
 //   habits:  { habits, completions, archive?, slips?, purged? }   finance: Finanzas completas   dipas: { provider, models, messages }
-//   look: base clara u oscura, familia, tema y cuándo se eligieron (gana lo último, sin preguntar)
+//   look: base clara u oscura, familia, tema, tarjeta diaria y cuándo se eligieron (gana lo último, sin preguntar)
 //   stats: día de cierre, cierres mensuales (de Hábitos y de Finanzas) y racha máxima (se unen solas, ver mergeStats)
 //   goals: metas · notes: notas y diario (sin cifrar) · years: resúmenes anuales · investments: inversiones · debts: deudas ·
 //   profile: foto, cómo quiere que lo llamen, insignias ganadas, XP consolidada y días con temporizador · food: alimentación (sin cifrar).
@@ -50,7 +50,9 @@ import { tr, trn } from '../i18n.js'
 //     se vincula; también en la marca de un año borrado (saved)
 // 17: marca de corte de «Empezar de 0» en el perfil (reset). Una app anterior la perdería y volvería a subir lo borrado: por eso se detiene.
 // 18: alimentación (food): objetivo, datos base e insumos de cada día
-export const SCHEMA = 18
+// 19: ajustes de la pirámide en Finanzas (pyramid), destino «Fondo de emergencia» en un ahorro (fund), inversión en lo resumido de un año
+//     borrado (saved) y tarjeta diaria activada o no, en la apariencia (daily)
+export const SCHEMA = 19
 export const MAX_BYTES = 3_000_000
 export const SECTIONS = ['habits', 'finance', 'dipas', 'stats', 'look', 'goals', 'notes', 'years', 'investments', 'debts', 'profile', 'food']
 export const SECTION_LABEL = { get habits() { return tr('Hábitos') }, get finance() { return tr('Finanzas') }, dipas: 'Dipas', get stats() { return tr('Estadísticas') }, get look() { return tr('Apariencia') }, get goals() { return tr('Metas') }, get notes() { return tr('Notas y diario') }, get years() { return tr('Resúmenes anuales') }, get investments() { return tr('Inversiones') }, get debts() { return tr('Deudas') }, get profile() { return tr('Perfil') }, get food() { return tr('Alimentación') } }
@@ -84,7 +86,7 @@ export const toRow = (doc) => ({ app: 'atomdip', ...doc })
 
 // Última comprobación antes de subir: exactamente los campos de la lista blanca, válidos y sin claves.
 // Devuelve la fila o lanza Error.
-const SHAPE = { habits: ['habits', 'completions', 'archive', 'slips', 'purged'], finance: [...Object.keys(defaultFinance()), 'currencySet', 'rates', 'purged'], dipas: ['provider', 'models', 'messages'], stats: [...Object.keys(defaultStats()), 'financeClosings'], look: Object.keys(defaultLook()), goals: Object.keys(defaultGoals()), notes: Object.keys(defaultNotes()), years: [...Object.keys(defaultYears()), 'open', 'seen'], investments: Object.keys(defaultInvestments()), debts: Object.keys(defaultDebts()), profile: [...Object.keys(defaultProfile()), 'photo', 'name', 'reset'], food: Object.keys(defaultFood()) }
+const SHAPE = { habits: ['habits', 'completions', 'archive', 'slips', 'purged'], finance: [...Object.keys(defaultFinance()), 'currencySet', 'rates', 'pyramid', 'purged'], dipas: ['provider', 'models', 'messages'], stats: [...Object.keys(defaultStats()), 'financeClosings'], look: [...Object.keys(defaultLook()), 'daily'], goals: Object.keys(defaultGoals()), notes: Object.keys(defaultNotes()), years: [...Object.keys(defaultYears()), 'open', 'seen'], investments: Object.keys(defaultInvestments()), debts: Object.keys(defaultDebts()), profile: [...Object.keys(defaultProfile()), 'photo', 'name', 'reset'], food: Object.keys(defaultFood()) }
 const only = (x, keys) => x && typeof x === 'object' && !Array.isArray(x) && Object.keys(x).every((k) => keys.includes(k))
 export function checkedRow(doc) {
   const row = toRow(doc)
@@ -201,7 +203,7 @@ export function summarize(doc) {
 // inicial de las versiones anteriores.
 export function isEmptyDoc(doc) {
   const f = doc.finance
-  return !Object.values(summarize(doc)).some(Boolean) && !doc.habits.archive?.length && ['MXN', DEFAULT_CURRENCY].includes(f.currency) && f.period === 'monthly' && isDefaultSplit(f.budgetSplit) && !f.tags.length
+  return !Object.values(summarize(doc)).some(Boolean) && !doc.habits.archive?.length && ['MXN', DEFAULT_CURRENCY].includes(f.currency) && f.period === 'monthly' && isDefaultSplit(f.budgetSplit) && !f.tags.length && !f.pyramid?.opening
 }
 
 export function summaryText(s) {

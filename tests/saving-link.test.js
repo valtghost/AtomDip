@@ -102,7 +102,7 @@ test('formulario: Ahorro e Inversión por separado; sin metas o inversiones, el 
   assert.ok(buttons(await link({ subtype: 'savings' })).includes('Añadir meta'))
   assert.ok(buttons(await link({ subtype: 'investment' })).includes('Añadir inversión'))
   const withGoal = await link({ subtype: 'savings' }, { goals: [viaje] })
-  assert.match(withGoal, /Meta de ahorro \(opcional\).*Sin meta concreta/s)
+  assert.match(withGoal, /Destino \(opcional\).*Sin destino concreto/s)
   assert.ok(!buttons(withGoal).includes('Añadir meta'))
   assert.match(await link({ subtype: 'savings', goalId: viaje.id }, { goals: [viaje] }), />Viaje</)
   assert.match(await link({ subtype: 'investment', investmentId: 'i1' }, { investments: [investment] }), /Inversión \(opcional\).*Oro/s)

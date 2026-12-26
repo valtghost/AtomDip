@@ -27,6 +27,7 @@ import { isFolder } from './folders.js'
 import { outcomeOf as goalOutcome } from './goals.js'
 import { costOf, returnsOf } from './investments.js'
 import { GOAL_DAYS } from './level.js'
+import { BALANCED, DEFAULT_MONTHS, monthsOf, pyramid } from './pyramid.js'
 import { periodAt, periodOf, shiftDay, shiftMonth } from './periods.js'
 import { failedDays, strictRuns } from './quit.js'
 import { spans, walkDays } from './stats.js'
@@ -50,6 +51,7 @@ export const DEEP_DAYS = 30
 export const BALANCE_ACTS = 3
 export const NOTED_DAYS = { ledger: 30, auditor: 120 }
 export const NOURISH_DAYS = 20
+export const BEDROCK_DAYS = 3
 
 export const CATEGORIES = opts([['steady', m('Constancia')], ['habit', m('Hábitos y bienestar')], ['money', m('Finanzas')], ['study', m('Estudios')], ['sport', m('Deportes')], ['hobby', m('Hobbys')]])
 const activity = (cat, id, name) => ({
@@ -112,11 +114,13 @@ export const BADGES = [
   { id: 'auditor', cat: 'money', get name() { return tr('Libro mayor') }, xp: 50, get how() { return tr('{days} días distintos con un movimiento anotado a mano ese mismo día. Los de fechas pasadas no cuentan.', { days: NOTED_DAYS.auditor }) } },
   // Tercer catálogo (SQL_TIERS).
   { id: 'nourish', cat: 'habit', get name() { return tr('Buen combustible') }, xp: 50, get how() { return tr('{days} días distintos, sin que tengan que ser seguidos, con {good} puntos o más en Alimentación: energía cerca de tu meta y proteína suficiente. Quedarse muy por debajo no cuenta.', { days: NOURISH_DAYS, good: GOOD }) } },
+  // Cuarto catálogo.
+  { id: 'bedrock', cat: 'money', get name() { return tr('Cimiento firme') }, xp: 50, get how() { return tr('Completar la Base de tu pirámide con al menos {months} meses, o llevar sus tres pisos al {pct} % o más, con aportes anotados el mismo día en {days} días distintos.', { months: DEFAULT_MONTHS, pct: BALANCED, days: BEDROCK_DAYS }) } },
 ]
 export const BADGE_IDS = BADGES.map((b) => b.id)
 // Las que admite una base de datos según el último schema.sql que se ejecutó en ella, de más a menos (social/remote.js).
 export const BASE_IDS = BADGE_IDS.slice(0, 23)
-export const SQL_TIERS = [BADGE_IDS, BADGE_IDS.slice(0, 47), BASE_IDS]
+export const SQL_TIERS = [BADGE_IDS, BADGE_IDS.slice(0, 48), BADGE_IDS.slice(0, 47), BASE_IDS]
 
 // Orden para enseñarlas en poco sitio: primero las que más valen; igual en el perfil propio que en el público.
 const RANKED = [...BADGES].sort((a, b) => b.xp - a.xp)
@@ -322,6 +326,16 @@ function noted({ finance, today }) {
   return Object.fromEntries(Object.entries(NOTED_DAYS).map(([id, n]) => [id, { on: days[n - 1] || '', value: Math.min(n, days.length), goal: n, text: tr('{done} de {goal} días.', { done: Math.min(n, days.length), goal: n }) }]))
 }
 
+// La pirámide tal como quedó ayer: ni lo de hoy ni lo escrito hoy con fecha pasada cuentan todavía.
+export function bedrock({ finance, investments, goals, today }) {
+  const end = shiftDay(today, -1)
+  const known = finance.expenses.filter((e) => !e.createdAt || toKey(new Date(e.createdAt)) <= end)
+  const p = pyramid({ finance: { ...finance, expenses: known, pyramid: { ...finance.pyramid, months: Math.max(DEFAULT_MONTHS, monthsOf(finance)) } }, investments, goals, today: end })
+  const days = notedDays({ extras: [], expenses: known.filter((e) => e.block === 'savings' && (e.fund || e.goalId || e.subtype === 'investment')) }, today).length
+  const ok = days >= BEDROCK_DAYS && (p.base.done || p.balanced)
+  return { on: ok ? end : '', value: Math.min(99, Math.floor((p.base.pct || 0) * 0.7 + (Math.min(days, BEDROCK_DAYS) / BEDROCK_DAYS) * 30)), goal: 100, text: tr('Base al {pct} %; {done} de {goal} días con aportes.', { pct: p.base.pct || 0, done: Math.min(days, BEDROCK_DAYS), goal: BEDROCK_DAYS }) }
+}
+
 function iron({ stats, today }) {
   const by = {}
   for (const [m, c] of Object.entries(stats.closings)) (by[m.slice(0, 4)] ||= []).push(c.pct)
@@ -334,7 +348,7 @@ function iron({ stats, today }) {
 
 // Por partes, para recalcular solo lo que cambió: { id: { on, value, goal, text } }.
 export const habitBadges = (x) => ({ ...activities(x), ...steady(x), unbreakable: unbreakable(x), freedom: unbreakable(x, FREE_DAYS), iron: iron(x) })
-export const moneyBadges = (x) => ({ economist: economist(x), investor: investor(x), sniper: sniper(x), nest: nest(x), ...noted(x) })
+export const moneyBadges = (x) => ({ economist: economist(x), investor: investor(x), sniper: sniper(x), nest: nest(x), bedrock: bedrock(x), ...noted(x) })
 // Días DISTINTOS, no seguidos: descansar de registrar no quita nada, y un día muy por debajo de la meta no cuenta (food.js).
 export function foodBadges({ food, today }) {
   const days = goodDays(food, today)

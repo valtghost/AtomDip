@@ -14,10 +14,11 @@ const choices = (list, open, linkedId, gone) => {
 
 // Dentro del bloque Ahorro / Inversión: qué fue (Ahorro o Inversión) y, si se quiere, a qué meta o inversión se vincula. El bloque
 // no cambia: en el presupuesto y en Estadísticas los dos suman juntos.
-//   value: { subtype, goalId, investmentId } · onChange(cambio) · linked: el movimiento que se edita · goals: ya resueltas
+//   value: { subtype, goalId, fund, investmentId } (fund: es del fondo de emergencia, sin meta) · onChange(cambio) · linked: el movimiento que se edita · goals: ya resueltas
 //   onAdd('goal' | 'investment'): abre el alta sin perder lo escrito · box: ref del grupo, para devolverle el foco
+const FUND = 'fund' // no choca con un id de meta: todos empiezan por «meta.»
 export default function SavingLink({ value, onChange, linked, date, goals, investments, expenses, error, onAdd, box }) {
-  const { subtype, goalId, investmentId } = value
+  const { subtype, goalId, fund, investmentId } = value
   const saving = goals.filter((g) => g.type === 'saving')
   const goalOptions = choices(saving, (g) => g.state === 'open', linked?.goalId || goalId, tr('Meta eliminada'))
   const investOptions = choices(investments, (i) => i.status === 'active', linked?.investmentId || investmentId, tr('Inversión eliminada'))
@@ -32,14 +33,12 @@ export default function SavingLink({ value, onChange, linked, date, goals, inves
       </div>
       {subtype === 'savings' && (
         <div key="savings" className="fade-up">
-          {goalOptions.length ? (
             <div className="space-y-1.5">
-              <Field label={tr('Meta de ahorro (opcional)')} hint={early ? tr('Esa meta empezó el {createdAt}: un gasto anterior no le suma.', { createdAt: fmtShort(fromKey(goal.createdAt)) }) : goalId ? tr('Suma solo a esta meta.') : tr('Sin elegir, suma a las metas que coincidan, como siempre.')}>
-                <Select value={goalId} onChange={(v) => onChange({ goalId: v })} options={[['', tr('Sin meta concreta')], ...goalOptions]} />
+              <Field label={tr('Destino (opcional)')} hint={fund ? tr('Llena la Base de tu pirámide. No suma a tus otras metas.') : early ? tr('Esa meta empezó el {createdAt}: un gasto anterior no le suma.', { createdAt: fmtShort(fromKey(goal.createdAt)) }) : goalId ? tr('Suma solo a esta meta.') : tr('Sin elegir, suma a las metas que coincidan, como siempre.')}>
+                <Select value={fund ? FUND : goalId} onChange={(v) => onChange(v === FUND ? { fund: true, goalId: '' } : { fund: false, goalId: v })} options={[['', tr('Sin destino concreto')], [FUND, tr('Fondo de emergencia')], ...goalOptions]} />
               </Field>
-              <button type="button" className={`${linkBtn} min-h-9`} onClick={() => onAdd('goal')}>{tr('Añadir otra meta')}</button>
+              <button type="button" className={`${linkBtn} min-h-9`} onClick={() => onAdd('goal')}>{goalOptions.length ? tr('Añadir otra meta') : tr('Añadir meta')}</button>
             </div>
-          ) : <Empty text={tr('Aún no tienes metas de ahorro abiertas. Puedes guardar sin una.')} action={tr('Añadir meta')} onClick={() => onAdd('goal')} />}
         </div>
       )}
       {subtype === 'investment' && (

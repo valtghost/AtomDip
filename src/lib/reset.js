@@ -19,7 +19,7 @@ export const confirms = (text) => [CONFIRM_WORD, confirmWord()].includes(String(
 export const ERASED = [
   m('Hábitos, carpetas y eventos, con todo lo marcado en el calendario'),
   m('Movimientos, ingresos y gastos fijos, suscripciones y etiquetas'),
-  m('Inversiones, deudas y metas'),
+  m('Inversiones, deudas y metas, y el saldo declarado de tu fondo de emergencia'),
   m('Alimentación: objetivo, peso, datos base e insumos'),
   m('Cierres mensuales, rachas y resúmenes anuales'),
   m('Conversaciones con Dipas, temporizadores en curso y las copias automáticas de este navegador'),
@@ -29,7 +29,7 @@ export const KEPT = [
   m('Foto o GIF, banner, @username y tu nombre'),
   m('Insignias ya desbloqueadas (no vuelven a dar XP)'),
   m('Socios y tu cuenta'),
-  m('Tema, idioma, moneda, porcentajes del método, día de cierre y claves de IA'),
+  m('Tema, idioma, moneda, porcentajes del método, meses del fondo de emergencia, tarjeta diaria, día de cierre y claves de IA'),
 ]
 
 // doc -> el documento que queda. notes: también se borran notas y diario. Lanza Error si algo no cuadra.
@@ -41,7 +41,7 @@ export function startOver(doc, { today = toKey(new Date()), now = Date.now(), no
   const n = epochOf(doc.profile) + 1
   return {
     ...blank,
-    finance: { ...blank.finance, currency: f.currency, period: f.period, budgetSplit: f.budgetSplit, ...(f.currencySet || hasMoney(f) ? { currencySet: true } : {}), ...(f.rates ? { rates: f.rates } : {}) },
+    finance: { ...blank.finance, currency: f.currency, period: f.period, budgetSplit: f.budgetSplit, ...(f.currencySet || hasMoney(f) ? { currencySet: true } : {}), ...(f.rates ? { rates: f.rates } : {}), ...(f.pyramid?.months ? { pyramid: { months: f.pyramid.months } } : {}) },
     dipas: { ...doc.dipas, messages: [] },
     stats: { ...defaultStats(), closingDay: doc.stats.closingDay, closingDayAt: doc.stats.closingDayAt },
     look: doc.look,

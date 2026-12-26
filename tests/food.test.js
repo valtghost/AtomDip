@@ -149,9 +149,8 @@ test('insignia: 20 días distintos y terminados cerca de la meta; los de comer m
   for (let i = 0, k = '2026-10-01'; i < 40; i++, k = shiftDay(k, 1)) hungry = eat(hungry, k, item('Poco', 700, 115))
   assert.deepEqual([goodDays(hungry, TODAY), b(hungry).value], [[], 0])
   assert.equal(b(eat(start({ plain: true }), TODAY, item('x', 2000, 100)), '2027-01-01').value, 0)
-  const row = BADGE_IDS.at(-1)
-  assert.equal(row, 'nourish')
-  assert.match(readFileSync(new URL('../supabase/schema.sql', import.meta.url), 'utf8'), /cardinality\(badges\) <= 48[\s\S]*'nourish'\]::text\[\]/)
+  assert.deepEqual(BADGE_IDS.slice(-2), ['nourish', 'bedrock'])
+  assert.match(readFileSync(new URL('../supabase/schema.sql', import.meta.url), 'utf8'), /cardinality\(badges\) <= 49[\s\S]*'nourish', 'bedrock'\]::text\[\]/)
 })
 
 test('documento: viaja en la nube, los respaldos y el año descargado, y nunca en la ficha pública', () => {

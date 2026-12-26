@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { ChevronDown, Plus } from 'lucide-react'
 import Fill from './Fill.jsx'
 import HabitList from './HabitList.jsx'
+import DailyCard from './DailyCard.jsx'
 import QuitList from './QuitList.jsx'
 import { FoodToday } from './food/FoodView.jsx'
 import { NewFolderButton } from './FolderModal.jsx'
@@ -66,6 +67,7 @@ export default function TodayView({ habits, slips, quitRows, onSlip, isDone, onT
           </div>
           <NewFolderButton onClick={onNewFolder} compact />
         </header>
+        <DailyCard today={key} />
         {goalAlert && (
           <div role="status" className="rounded-lg border border-warn/30 px-3 py-2 text-xs">
             <p className="break-words">{goalAlert.text}</p>

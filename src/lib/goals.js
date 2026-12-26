@@ -10,7 +10,7 @@
 //   'saving': se cumple sola el día en que lo registrado en Ahorro / Inversión desde que se creó (de su etiqueta, si
 //             tiene) llega al monto. Nadie la marca a mano: la calcula resolveGoals con los datos de Finanzas.
 //             Qué cuenta (countsFor): lo vinculado a una meta, solo para esa; lo no vinculado, para todas, como siempre; y lo
-//             marcado como Inversión, solo para la que pide justo su etiqueta.
+//             marcado como Inversión, solo para la que pide justo su etiqueta; lo del fondo de emergencia, solo para la meta del fondo.
 //
 // PUNTOS. A tiempo (el día límite incluido): +100 al perfil. Tarde: 0. No suben la nota del mes: una meta no tapa hábitos
 // sin hacer. Sí suben el puntaje de constancia (constancy).
@@ -149,7 +149,7 @@ export function removeGoal(goals, id, today) {
 
 // ---------- Metas de ahorro ----------
 
-// Lo apartado en Ahorro / Inversión: [{ date, tag, amount, subtype?, goalId? }]. Pagar una deuda no es ahorrar. Incluye lo que resume un año borrado (purge.js).
+// Lo apartado en Ahorro / Inversión: [{ date, tag, amount, subtype?, goalId?, fund?, investmentId? }]. Pagar una deuda no es ahorrar. Incluye lo que resume un año borrado (purge.js).
 export function savingsOf(finance) {
   const past = []
   for (let m = finance.purged; m; m = m.prev) past.push(...(m.saved || []))
@@ -157,14 +157,14 @@ export function savingsOf(finance) {
 }
 
 // ¿Este movimiento suma a esta meta? Un vínculo manda sobre la etiqueta: así un ahorro nunca cuenta en dos metas.
-const countsFor = (g, key) => (e) => (e.goalId ? e.goalId === g.id : key ? tagKey(e.tag) === key : e.subtype !== 'investment')
+const countsFor = (g, key, fundGoal) => (e) => (e.fund ? fundGoal === g.id : e.goalId ? e.goalId === g.id : key ? tagKey(e.tag) === key : e.subtype !== 'investment')
 
 // -> { saved, reached: 'YYYY-MM-DD' en que se llegó al monto o '' }
 export function savingProgress(g, finance, today) {
   const key = tagKey(g.saving.tag)
   let saved = 0
   let reached = ''
-  const mine = countsFor(g, key)
+  const mine = countsFor(g, key, finance.pyramid?.goalId)
   const list = savingsOf(finance).filter((e) => e.date >= g.createdAt && e.date <= today && mine(e)).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0))
   for (const e of list) {
     saved += e.amount

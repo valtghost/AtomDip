@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowRightLeft, ChevronLeft, ChevronRight, Coins, EllipsisVertical, Minus, Plus } from 'lucide-react'
 import BudgetSummary from './finance/BudgetSummary.jsx'
+import Pyramid from './finance/Pyramid.jsx'
 import BudgetSplitModal from './finance/BudgetSplitModal.jsx'
 import MovementList from './finance/MovementList.jsx'
 import MovementModal from './finance/MovementModal.jsx'
@@ -64,14 +65,15 @@ function Projection({ summary, money }) {
 
 // `focus` ({ id, date, debt? }): movimiento, regla o deuda abierto desde el Calendario. Se muestra el periodo de esa
 // fecha, se lleva la fila a la vista y se resalta un momento; `onFocused` avisa de que ya se atendió.
+// profile: lo guardado del perfil (corte de «Empezar de 0» e insignias) · onAsk(texto): abre Dipas con ese mensaje escrito.
 // goalsApi: useGoals, para crear una meta desde un gasto. goals: las metas ya resueltas (useStats).
-export default function FinanceView({ fin, invest, debts: debtsApi, goalsApi, goals, yearArchive, focus, onFocused }) {
+export default function FinanceView({ fin, invest, debts: debtsApi, goalsApi, goals, profile, yearArchive, focus, onFocused, onAsk }) {
   const { finance } = fin
   const today = useToday()
   const [anchor, setAnchor] = useState(() => (focus ? fromKey(focus.date) : null)) // null = periodo actual
   const [view, setView] = useState('summary') // 'summary' | 'invest' | 'debts' | 'history'
   const [filter, setFilter] = useState('all') // de Pagos recurrentes
-  const [modal, setModalRaw] = useState(null) // { type: 'expense'|'extra'|'income'|'currency'|'fixedIncome'|'fixed'|'split', item?, draft?, linkTo? }
+  const [modal, setModalRaw] = useState(null) // { type: 'expense'|'extra'|'income'|'currency'|'fixedIncome'|'fixed'|'split', item?, draft?, linkTo?, preset? }
   const [refused, setRefused] = useState('') // por qué no se pudo borrar un movimiento
   const investments = invest.investments.items
   const { debts } = debtsApi
@@ -239,6 +241,10 @@ export default function FinanceView({ fin, invest, debts: debtsApi, goalsApi, go
             </div>
 
             <BudgetSummary summary={summary} currency={finance.currency} notes={{ wants: wantsNote }} onEdit={() => setModal({ type: 'split' })} />
+
+            <Pyramid finance={finance} investments={invest.investments} debts={debts} goals={goals} today={todayKey} profile={profile} locked={off}
+              onSettings={fin.setPyramid} onContribute={(preset) => setModal({ type: 'expense', preset })} onAssign={(item) => openEdit('expense', item)}
+              onIncome={() => setModal({ type: 'fixedIncome' })} onDebts={() => setView('debts')} onAsk={onAsk} />
           </div>
 
           <div className="min-w-0 space-y-6">
@@ -295,7 +301,8 @@ export default function FinanceView({ fin, invest, debts: debtsApi, goalsApi, go
         <MovementModal
           kind={modal.type}
           item={modal.item}
-          defaultDate={modal.linkTo ? todayKey : defaultDate}
+          preset={modal.preset}
+          defaultDate={modal.linkTo || modal.preset ? todayKey : defaultDate}
           finance={finance}
           investments={investments}
           debts={debts.items}

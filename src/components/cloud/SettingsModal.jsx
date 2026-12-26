@@ -4,7 +4,9 @@ import { forgetLegacy, legacyFinance } from '../../lib/financeStorage.js'
 import { downloadJson } from '../../lib/useStore.js'
 import { summaryText } from '../../lib/cloud/document.js'
 import { setTimeFormat, useTimeFormat } from '../../lib/useTime.js'
-import Modal, { Segmented } from '../finance/Modal.jsx'
+import { setLook, useLook } from '../../lib/useLook.js'
+import { dailyOn } from '../../lib/look.js'
+import Modal, { Segmented, Switch } from '../finance/Modal.jsx'
 import HoldToDeleteButton from '../HoldToDeleteButton.jsx'
 import NameField from '../NameField.jsx'
 import LanguageSettings from '../LanguageSettings.jsx'
@@ -199,6 +201,19 @@ function TimeFormat() {
   )
 }
 
+export function DailySettings() {
+  const on = dailyOn(useLook())
+  return (
+    <section className="space-y-2 border-t border-slate-200 pt-4 dark:border-ink-700">
+      <div className="flex min-h-9 items-center justify-between gap-3">
+        <h3 className="text-sm font-medium">{tr('Reflexión diaria en Hoy')}</h3>
+        <Switch checked={on} onChange={(v) => setLook({ daily: v })} label={tr('Mostrar la reflexión diaria')} />
+      </div>
+      <p className="text-xs muted">{tr('Una frase o un principio breve al empezar el día, con su fuente. Con sesión, esta elección vale en todos tus dispositivos.')}</p>
+    </section>
+  )
+}
+
 export default function SettingsModal({ cloud, profile, moneyIn, onExport, onClose }) {
   const [starting, setStarting] = useState(false)
   return (
@@ -222,6 +237,7 @@ export default function SettingsModal({ cloud, profile, moneyIn, onExport, onClo
         <LanguageSettings />
         <ThemeSettings />
         <TimeFormat />
+        <DailySettings />
         <Backups cloud={cloud} />
         <LegacyFinance />
         <section className="space-y-3 border-t border-slate-200 pt-4 dark:border-ink-700">

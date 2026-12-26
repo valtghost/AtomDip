@@ -10,7 +10,7 @@ import { linkError } from './investments.js'
 import { paymentError } from './debts.js'
 import { FINANCE_KEY, LEGACY_KEY, loadFinance, saveFinance } from './financeStorage.js'
 import { saveTagged } from './tags.js'
-import { savingLink } from './marks.js'
+import { savingLink, validatePyramid } from './marks.js'
 import { markSuspect } from './cloud/suspect.js'
 import { tr } from './i18n.js'
 
@@ -36,7 +36,7 @@ const NO_CURRENCY = { ok: false, need: 'currency', get error() { return tr('Prim
 const lockedError = (year) => tr('El detalle de {year} está archivado y es de solo lectura. Para cambiarlo, reábrelo en Estadísticas › Año.', { year })
 
 // Al cambiar de bloque, de subtipo o pasar a ser un abono, el vínculo que ya no corresponde se quita (marks.js).
-const tidy = ({ subtype: _s, goalId: _g, investmentId: _i, ...x }, raw) => ({ ...x, ...savingLink(raw) })
+const tidy = ({ subtype: _s, goalId: _g, fund: _f, investmentId: _i, ...x }, raw) => ({ ...x, ...savingLink(raw) })
 
 // lockedYear: ref con (fecha) -> año archivado al que pertenece, o 0 (yearArchive.js). Lo archivado no se añade, no se
 // edita y no se borra hasta reabrir el año; los cargos automáticos atrasados sí entran.
@@ -133,6 +133,9 @@ export function useFinance({ lockedYear, investments, debts } = {}) {
   // Porcentajes del método: solo se guardan si son enteros que suman 100.
   const setBudgetSplit = useCallback((split) => { if (isValidSplit(split)) update({ budgetSplit: normalizeSplit(split) }) }, [update])
 
+  // Ajustes de la pirámide (pyramid.js): { months } | { opening: { amount, date } } | { goalId } ('' la quita).
+  const setPyramid = useCallback((patch) => setState((s) => ({ ...s, pyramid: validatePyramid({ ...s.pyramid, ...patch }) })), [])
+
   // Reglas recurrentes ('fixedIncomes' | 'fixedExpenses'): crear/editar y activar/pausar.
   // Editar solo afecta a los próximos movimientos (editRule). En otra moneda: `fx: { amount, currency, rate }` en vez de
   // `amount` (fx: null la devuelve a la principal). -> { ok, error? }
@@ -164,7 +167,7 @@ export function useFinance({ lockedYear, investments, debts } = {}) {
 
   // Guarda (crea o edita) un elemento de una lista: 'expenses' | 'extras' | 'incomes'. `fx`, como en saveRule. -> { ok, error? }
   // Un ingreso extra puede llevar `investmentId` (retorno de esa inversión) y un gasto, `debtId` (abono a esa deuda); null lo desvincula.
-  // Un gasto de Ahorro / Inversión, además, `subtype` y `goalId` o `investmentId` (savingLink en marks.js); null los quita.
+  // Un gasto de Ahorro / Inversión, además, `subtype` y `goalId`, `fund` o `investmentId` (savingLink en marks.js); null los quita.
   // fixed: el id lo pone quien llama (compra o venta de una inversión): si ya existe se sustituye, nunca se duplica.
   const saveIn = useCallback((list, item, { fixed = false } = {}) => {
     const id = fixed ? item.id : uid()
@@ -226,6 +229,7 @@ export function useFinance({ lockedYear, investments, debts } = {}) {
     setCurrency,
     setReferenceRate,
     setBudgetSplit,
+    setPyramid,
     saveFixedIncome,
     setFixedIncomeActive,
     deleteFixedIncome,

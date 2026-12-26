@@ -8,7 +8,7 @@ Fuente de verdad para Metas, Resumen anual, Monedas, Pagos recurrentes, Notas, D
 | Clave de localStorage | Sección en la nube | Validador | Contenido |
 |---|---|---|---|
 | `atomdip:v1` | `habits` | `validateData` | `purged` |
-| `atomdip:finance:v2` | `finance` | `validateFinance` | `fx` en movimientos y reglas, `sub` en gastos fijos, `currencySet`, `rates`, `purged`, `investmentId` en ingresos extra, `debtId` en gastos, y en los de `savings`, `subtype`, `goalId` e `investmentId` (sección 15) |
+| `atomdip:finance:v2` | `finance` | `validateFinance` | `fx` en movimientos y reglas, `sub` en gastos fijos, `currencySet`, `rates`, `purged`, `investmentId` en ingresos extra, `debtId` en gastos, y en los de `savings`, `subtype`, `fund`, `goalId` e `investmentId` (sección 15); `pyramid` (sección 19) |
 | `atomdip:stats:v1` | `stats` | `validateStats` | `goals` y `advice` dentro de cada cierre |
 | `atomdip:goals:v1` | `goals` | `validateGoals` | metas |
 | `atomdip:notes:v1` | `notes` | `validateNotes` | notas (con `tags`) y diario |
@@ -18,8 +18,8 @@ Fuente de verdad para Metas, Resumen anual, Monedas, Pagos recurrentes, Notas, D
 | `atomdip:food:v1` | `food` | `validateFood` | peso, objetivo e insumos por día con su meta (sección 18) |
 | `atomdip:profile:v1` | `profile` | `validateProfile` | foto, nombre y lo ya ganado: `badges`, `xp`, `goals`, `focus` (sección 12) |
 
-- `SCHEMA` = 18. **Por `SCHEMA` no hay que volver a ejecutar `supabase/schema.sql`**: guarda un solo `jsonb` y no cambia (por una
-  insignia nueva, sí: sección 14). Una app antigua se detiene al ver la 18 y la tabla le impide sobrescribirla.
+- `SCHEMA` = 19. **Por `SCHEMA` no hay que volver a ejecutar `supabase/schema.sql`**: guarda un solo `jsonb` y no cambia (por una
+  insignia nueva, sí: sección 14). Una app antigua se detiene al ver la 19 y la tabla le impide sobrescribirla.
 - Todo campo nuevo es opcional y solo se escribe si tiene contenido. Lo publicado antes se lee igual, sin convertir montos,
   y no cuenta como cambio al sincronizar.
 - Unión: Metas, Notas y diario, Años, Inversiones, Deudas, Alimentación, Perfil y Estadísticas se unen solos. Hábitos, Finanzas y Dipas preguntan si cambiaron en
@@ -283,7 +283,7 @@ programadas o más y 85 % (igual lo demás que se hace a diario, `minTimes`). La
 da **una sola** actividad, la primera de la tabla que encaje (de concreta a genérica); encargos («pagar el gym») y ocio pasivo («ver fútbol») no cuentan. Economista: 50/30/20 literal, con gastos a mano en 8 días. Arquitecto: 14 días seguidos con un temporizador
 de 10 minutos o más que llegó a cero; se registra **desde esta versión**, porque antes no se guardaba. Todas se conceden al día siguiente.
 
-**Segundo catálogo** (24 más; reglas para añadir otras):
+**Segundo catálogo** (26 más; reglas para añadir otras):
 - **Nada falseable hacia atrás**: solo cuenta lo que se marca el mismo día (hábitos, recaídas, temporizadores), metas con `createdAt` inmutable, o movimientos a mano con `createdAt` del
   mismo día que `date` (`notedDays`). Un cierre de Finanzas o un gasto con fecha pasada no sirven.
 - **Sin XP doble**: si lo que cuenta ya da XP (racha, día limpio, meta, varios hábitos en un ciclo), vale 0.
@@ -342,7 +342,7 @@ hay dos cifras que puedan contradecirse y sincronizar dos veces no duplica nada.
 
 - **Datos**: `public_profiles` (`username`, `level`, `streak`, `badges`, `avatar`, `banner`, `media_id`) y `partners` (`owner`, `partner`). `CHECK` de formato,
   rango y catálogo; `UNIQUE` sobre `username`, que solo admite minúsculas. **Al añadir una insignia** hay que añadirla al `CHECK` y volver a ejecutar el SQL (lo
-  vigila `tests/social.test.js`). Sin ejecutarlo, el `CHECK` responde 23514 y `remote.js` reintenta con el catálogo anterior (`SQL_TIERS`: 48, 47, 23); la ficha queda `partial` (los ids aceptados) y no se
+  vigila `tests/social.test.js`). Sin ejecutarlo, el `CHECK` responde 23514 y `remote.js` reintenta con el catálogo anterior (`SQL_TIERS`: 49, 48, 47, 23); la ficha queda `partial` (los ids aceptados) y no se
   insiste hasta la próxima sesión.
 - **Quién lee qué**: por tabla, cada quien solo su ficha; `partners`, nadie (contiene `user_id`). De otros, solo por `find_profile(nombre exacto)` y `my_partners()`,
   `security definer` con `search_path` vacío, que devuelven seis columnas. `anon`, nada. Lo interno vive en `atomdip_private`, que la API no publica.
@@ -371,12 +371,12 @@ desliza a los lados en pantallas estrechas.
 
 **Un solo bloque**: `subtype` no crea otro. Todo total (presupuesto, Estadísticas, cierres, resumen anual) sigue sumando por `block`.
 
-- **Campos**, solo en gastos de `savings` que no son un abono (`debtId`): `subtype: 'savings' | 'investment'`; `goalId` solo con `savings`; `investmentId` solo con `investment`. Al
+- **Campos**, solo en gastos de `savings` que no son un abono (`debtId`): `subtype: 'savings' | 'investment'`; `goalId` o `fund: true` (fondo de emergencia; excluye `goalId`) solo con `savings`; `investmentId` solo con `investment`. Al
   cambiar de bloque o de subtipo, el vínculo que sobra se quita. Lo que no trae subtipo se queda sin él: ni la lectura ni la migración lo adivinan.
 - **`investmentId` en un gasto no es un retorno**: `returnsOf` solo mira ingresos extra. Tampoco cambia costo, cantidad ni resultado; el formulario lo dice, y avisa si la
   compra de esa inversión ya está como gasto. El gasto `buy.<id>` nace clasificado y su vínculo no se cambia desde el formulario.
-- **Metas** (`countsFor`): con `goalId`, solo esa, con cualquier etiqueta y desde el día en que se creó; sin él, la regla de siempre; `investment`, solo la meta que pide su etiqueta.
-  Una meta cumplida solo cambia si el usuario edita un gasto, y se avisa antes (`goalsUndone`). Al borrar un año, `saved` guarda `subtype` y `goalId`.
+- **Metas** (`countsFor`): con `goalId`, solo esa, con cualquier etiqueta y desde el día en que se creó; sin él, la regla de siempre; `fund`, solo la meta que representa el fondo; `investment`, solo la meta que pide su etiqueta.
+  Una meta cumplida solo cambia si el usuario edita un gasto, y se avisa antes (`goalsUndone`). Al borrar un año, `saved` guarda `subtype`, `goalId`, `fund` e `investmentId`, haya metas o no: también los lee la pirámide.
 - **Vínculo a algo eliminado**: se conserva y se muestra como eliminado; no suma a otra meta.
 - **Automáticos y Dipas**: sin subtipo. Clasificar un automático cuenta como edición al sincronizar.
 - **Altas desde el gasto**: el modal se abre encima (`behind` deja inerte el de abajo) y vuelve con lo creado ya elegido. Escape cierra solo el de arriba.
@@ -425,3 +425,29 @@ insignias anteriores, que ya no dan XP.
 - **Foto** (`estimateMeal`): una imagen sin EXIF, la nota y una sola herramienta que no escribe (`leer_comida`). `readMeal` descarta lo que no es comida y deja vacío lo no creíble. Consentimiento propio
   (`settings.foodOk`), por navegador. El proxy ya admite esa forma: no hay que desplegarlo.
 - **Privacidad**: nunca llega a `lib/social/`. `BadgeModal` sin `own` (perfil ajeno) no muestra avance ni fecha; en el propio, la fecha es la guardada en `badges`.
+
+## 19. Pirámide de resiliencia (`pyramid.js`, `components/finance/Pyramid.jsx`)
+
+**Solo lee**: ningún total, presupuesto ni cierre depende de ella, y nada se bloquea por ella. Es orientación, no asesoría.
+
+- **Datos**: `finance.pyramid? { months, opening { amount, date }, goalId }`, todo opcional (`validatePyramid`). Lo demás se calcula. Los aportes salen de `expenses` y de `purged.saved`.
+- **Un aporte, un piso**: `fund` o la meta `goalId` del fondo, Base; otra meta, Metas; `investment`, Inversión. Sin destino: `loose`, visible y sin sumar. Los abonos a deudas no son ahorro.
+- **Base**: `opening.amount` es el saldo **al empezar** `opening.date`, y se le suman los aportes desde ese día. `openingFor` resta lo ya aportado hoy, así que puede ser negativo. Usar el fondo es
+  declarar un saldo menor. El mes es el mayor entre los fijos activos de Necesidades y su parte del ingreso fijo, sin cuotas de deudas.
+- **Metas**: cada una topa en su monto. Las abandonadas o borradas no entran en el objetivo; lo aportado a ellas va a `extra`.
+- **Inversión**: aportes, no valor de mercado. `unrecorded` son las inversiones sin gasto vinculado; `back`, lo aportado a las terminadas. El objetivo es el de la Base, solo como referencia.
+- **Sin objetivo**, `pct` es `null`: nunca 0 ni una división por cero. `pct` no llega a 100 antes de tiempo.
+- **Alto interés**: `HIGH_RATE` (20 % efectivo anual) con `yearlyRate`. Es un criterio de la app, y la interfaz lo dice.
+- **Corte** (sección 17): `pyramid({ day })` usa `movesSince`, y `moneySince` quita un `opening` anterior. *Empezar de 0* conserva `months` y borra el saldo y la meta.
+- **Insignia** `bedrock`: Base completa o los tres pisos en `BALANCED` (50 %), a cierre de un día terminado, con aportes anotados el mismo día en `BEDROCK_DAYS` (3) días distintos. Se mide con 3 meses como
+  mínimo, así que bajar los meses no la da. El saldo declarado cuenta para la Base, pero solo no basta: hacen falta esos días con aportes.
+- **Dipas**: la tarjeta escribe un borrador en el chat (`onAsk`); lo envía el usuario y `propose_goal` pide confirmar.
+- **Dibujo**: SVG de bloques planos. Lo único continuo es `pyrGlow`, fuera del SVG y sujeto a `useLive`.
+
+## 20. Reflexión diaria (`wisdom.js`, `wisdomBank.js`, `components/DailyCard.jsx`)
+
+- **Integridad** (`kind`): `quote`, texto exacto de la edición de `ref`, con `url`, y lo único que lleva comillas; `idea`, paráfrasis y lo dice en `by`; `principle`, sin autor. En español, una cita es la Reina-Valera
+  de 1909 o traducción propia declarada. Autores con derechos vigentes, nunca `quote`. Si no se puede comprobar en la obra, no entra como cita.
+- **Elección** (`wisdomFor`): solo depende de la fecha local y del banco; recorre todo sin repetir. Añadir entradas cambia el orden, no los datos.
+- **Interruptor**: `look.daily? { on, at }`, con su propia marca (gana la última) y activado si falta. Viaja con la apariencia y sobrevive a *Empezar de 0*.
+- **Leída y «ver otra»**: `atomdip:daily`, por navegador y solo hoy; no se sincroniza ni entra en respaldos.

@@ -2,7 +2,7 @@
 
 Guía personal de hábitos con calendario. Muestra exactamente qué te toca hacer **hoy** y en qué días tienes programadas tus demás actividades (no todo se repite a diario).
 
-- **Hoy**: hábitos programados para el día, marcar/desmarcar con un clic y barra de progreso.
+- **Hoy**: hábitos programados para el día, marcar/desmarcar con un clic, barra de progreso y una reflexión diaria con su fuente, que se puede apagar.
 - **Calendario**: vista mensual y semanal, con indicadores por día; al tocar un día ves y marcas sus hábitos, y ves sus ingresos y gastos. Filtro *Todo / Hábitos / Finanzas* (ver abajo).
 - **Hábitos**: crear, editar y eliminar (nombre, meta opcional, color y frecuencia diaria, por días de la semana o **un solo día** con su fecha, para citas y tareas puntuales: aparecen solo ese día en *Hoy* y *Calendario*). Para eliminar, en toda la app, mantén pulsada la papelera 1,5 s.
 - **Hora opcional** en hábitos, eventos, carpetas y subtareas: ordena el día y dibuja la línea de tiempo de hoy (ver *Hora y orden del día*).
@@ -76,7 +76,7 @@ Pestaña *Finanzas*, junto a *Hoy* y *Calendario*.
   - *Quincenal*: además se muestra la quincena del periodo. Cada gasto fijo cuenta **entero en la quincena donde cae su día** (1–15 → 1.ª; 16–31 → 2.ª; 29–31 caen el último día del mes, siempre en la 2.ª); **no se reparte a la mitad**. El ingreso de cada quincena es la suma de los ingresos fijos activos cuyo día cae en ella (un único sueldo el día 30 deja la 1.ª quincena sin ingreso, y se avisa). El Disponible proyectado de una quincena solo resta los fijos cuyo cargo cae dentro de ella.
   - *Al crear o editar un gasto fijo*: el modal muestra, mientras escribes monto, día o bloque, cómo quedaría su bloque (`Con este gasto, Gustos quedaría en S/ 170.00 de S/ 450.00 al mes` o `te excedes por S/ Z`), el total de fijos frente al ingreso y, en vista quincenal, la quincena donde cae.
 - **Gastos: bloque y etiqueta**: cada gasto tiene monto, fecha y uno de los 3 bloques (**Necesidades**, **Gustos**, **Ahorro / Inversión**). No hay categorías que configurar: la **Etiqueta (opcional)** es texto libre («Galleta» en Gustos, etiqueta «Comida»). Una etiqueta nueva se guarda sola y la próxima vez aparece como sugerencia. Los gastos que ya tenían descripción la conservan en *Detalle*. Lógica en `src/lib/tags.js`.
-- **Ahorro o inversión**: al elegir el bloque **Ahorro / Inversión**, el gasto pregunta cuál de los dos fue y deja vincularlo, si quieres, a una **meta de ahorro** o a una **inversión** (si no hay, el botón *Añadir meta* o *Añadir inversión* abre el alta sin perder lo escrito). En el presupuesto y en Estadísticas siguen sumando juntos. Lo vinculado a una meta suma solo a esa; vincular a una inversión solo las relaciona, sin tocar su costo ni su ganancia. Los gastos anteriores, los fijos y los de Dipas quedan sin clasificar hasta que los edites.
+- **Ahorro o inversión**: al elegir el bloque **Ahorro / Inversión**, el gasto pregunta cuál de los dos fue y deja vincularlo, si quieres, al **fondo de emergencia**, a una **meta de ahorro** o a una **inversión** (si no hay, el botón *Añadir meta* o *Añadir inversión* abre el alta sin perder lo escrito). En el presupuesto y en Estadísticas siguen sumando juntos. Lo vinculado a una meta suma solo a esa; lo del fondo, a la Base de la [pirámide](#pirámide-de-resiliencia) y a ninguna otra meta; vincular a una inversión solo las relaciona, sin tocar su costo ni su ganancia. Los gastos anteriores, los fijos y los de Dipas quedan sin clasificar hasta que los edites.
 - **Si vienes de una versión con categorías**: al abrir la app, cada gasto y gasto fijo pasa al bloque de su categoría y el nombre de la categoría queda como etiqueta; las categorías propias sin gastos quedan como sugerencias. Lo mismo ocurre con respaldos antiguos y con los datos de la nube. Los datos anteriores se quedan intactos en `atomdip:finance:v1`: en *Ajustes › Finanzas antes de la actualización* puedes descargar esa copia o eliminarla (solo se descarta sola si el navegador se queda sin espacio, o al borrar los datos o cambiar de cuenta).
 - **Historial**: filtros por rango (periodo, mes, 3 meses, año, todo o personalizado), tipo (gastos, ingresos extra, abonos de ingresos fijos o todo), bloque y etiqueta (tras *Bloque y etiqueta*) y búsqueda; resumen por etiqueta con total y porcentaje (toca una para filtrar), y lista cronológica.
 - **Moneda**: hay una moneda base (menú *Opciones de Finanzas*; la eliges en la primera pantalla, antes del primer registro o al crear una cuenta; a quien ya tenía montos no se le pregunta) y cada movimiento o regla fija puede ir en otra (ver *Otras monedas*).
@@ -84,6 +84,24 @@ Pestaña *Finanzas*, junto a *Hoy* y *Calendario*.
   - *Con días de pago*: se crea un ingreso fijo por cada día (`Ingreso fijo`, o `Ingreso fijo 1` / `Ingreso fijo 2`) con el monto repartido como antes, el mismo estado activo/pausado, fecha de inicio y última fecha revisada. Los abonos ya registrados se asignan al ingreso de su día, así que no se duplican ni se pierden.
   - *Sin días de pago* (antiguo modo clásico): se crea `Ingreso fijo` con el monto mensual el día 1 (en vista quincenal, dos ingresos, día 1 y día 16, con la mitad cada uno) que empieza el 1.º del mes actual; se registra a lo sumo el abono de este mes, así que el periodo actual muestra lo mismo que antes. Los periodos anteriores, que antes calculaban el ingreso sin guardarlo, ahora muestran solo lo realmente registrado (sin ingreso fijo). Si ya había abonos este mes, no se genera el del día 1.
 - Los montos se guardan en centavos (enteros) para evitar errores de redondeo.
+
+### Pirámide de resiliencia
+
+En el resumen de *Finanzas*, tres pisos que se llenan con lo que anotas. Pulsa uno para ver su porcentaje, cuánto falta, registrar un aporte o preparar la meta con Dipas (que solo se crea si confirmas). **Es una guía, no asesoría financiera.**
+
+| Piso | Se llena con | Objetivo |
+|---|---|---|
+| **Base** (fondo de emergencia) | Ahorro con destino *Fondo de emergencia*, lo aportado a la meta que elijas como fondo y el saldo que declares | Un mes de necesidades × 1, 3, 6 o 12 meses. El mes es lo mayor entre tus gastos fijos de Necesidades y su parte de tus ingresos fijos |
+| **Metas y patrimonio** | Ahorro vinculado a una meta | La suma de tus metas de ahorro; lo que sobra en una no tapa a otra |
+| **Inversión y crecimiento** | Aportes marcados como *Inversión* | El mismo monto que la Base, como referencia de equilibrio |
+
+- **Si usas el fondo**: *Usé parte del fondo* o *Ajustar el saldo* en el panel de la Base. No crea ningún movimiento; el gasto se anota aparte, como siempre.
+- **Sin destino**: el ahorro sin clasificar no llena ningún piso. Aparece en una lista con *Asignar*.
+- **Inversiones**: cuentan por el aporte anotado como gasto, no por su valor de hoy. Las que no tienen ese gasto se nombran, sin sumarlas; lo aportado a una ya terminada deja de contar.
+- **Base incompleta**: los pisos de arriba se ven más tenues, con un aviso. Nada se bloquea.
+- **Alto interés**: 20 % efectivo anual o más (una tasa mensual se convierte). Esas deudas agrietan la Base y se listan en su panel, sin cambiar el porcentaje.
+- **Sin gastos ni ingresos fijos** no hay objetivo que calcular: se muestra lo guardado, sin porcentaje.
+- El presupuesto 50/30/20 y Estadísticas siguen sumando *Ahorro / Inversión* junto.
 
 ### Pagos recurrentes
 
@@ -194,7 +212,7 @@ Se abre con tu foto, en la cabecera. **Necesita una cuenta**: sin sesión muestr
 - **Nombre**: cómo quieres que te llame Dipas. Es opcional; se pide al crear la cuenta o en la primera configuración y se cambia aquí o en *Ajustes*. Dipas lo usa solo de vez en cuando (un saludo, una despedida, un tropiezo, una corrección firme), nunca dos veces en sus últimas 6 respuestas. Va en tus respaldos, en tu cuenta y, en esos mensajes, al proveedor de IA que uses; nunca en búsquedas web.
 - **Nivel y escudo**: ganas XP por la parte del día que cumples (hasta 20, tengas 1 hábito o 15), por tu racha, por días limpios, por cerrar bien el mes, por metas a tiempo y por insignias. El escudo evoluciona con el nivel: Germen, Brote (5), Pluma (10), Vuelo (20), Órbita (35), Aurora (50) y Cenit (75). *De dónde sale tu XP* muestra el detalle.
 - **Rachas**: Global, De hábito, Limpia y Financiera, cada una con su propio fuego (hoguera, aro, gota y cristal), que crece por tramos: Inicio, Constancia (7 días), Élite (30) y Leyenda (180). La financiera se pausa si pasas 7 días sin anotar nada: no registrar no cuenta como control.
-- **Insignias**: 48, en seis grupos (constancia, hábitos y bienestar, finanzas, estudios, deportes y hobbys), con sus requisitos y tu avance. Las de actividades se reconocen por el nombre del hábito, y cada uno cuenta para una sola, la más concreta: «clase de tenis» es tenis. Las que cuentan algo que ya da XP (rachas, días limpios, metas de ahorro) no suman XP otra vez, y las de anotar movimientos solo valen el mismo día: poner gastos de fechas pasadas no cuenta. Se ganan solas y no se pierden al eliminar un hábito o borrar un año. *Arquitecto del tiempo* cuenta desde esta versión, porque antes no se guardaban los temporizadores terminados.
+- **Insignias**: 49, en seis grupos (constancia, hábitos y bienestar, finanzas, estudios, deportes y hobbys), con sus requisitos y tu avance. Las de actividades se reconocen por el nombre del hábito, y cada uno cuenta para una sola, la más concreta: «clase de tenis» es tenis. Las que cuentan algo que ya da XP (rachas, días limpios, metas de ahorro) no suman XP otra vez, y las de anotar movimientos solo valen el mismo día: poner gastos de fechas pasadas no cuenta. Se ganan solas y no se pierden al eliminar un hábito o borrar un año. *Cimiento firme* pide la Base completa, o los tres pisos al 50 %, con aportes anotados en 3 días distintos. *Arquitecto del tiempo* cuenta desde esta versión, porque antes no se guardaban los temporizadores terminados.
 - **Junto a tu nombre**: tu racha en curso y tus insignias desbloqueadas en pequeño (seis y *+N*, que las abre todas).
 - **Detalle de una insignia**: tócala, aquí o junto a tu nombre, para ver qué premia, su regla exacta, tu avance, si está bloqueada y el día en que la ganaste. En el perfil de otra persona solo salen el nombre y la regla.
 - **Avatar**: PNG, JPG, WebP o GIF (hasta 2 MB). La foto fija se recorta al centro y se reduce a 256 × 256 en tu dispositivo, sin datos de ubicación; va en tus respaldos y, con sesión, en tu cuenta. De un GIF se guarda así su primer fotograma, y la animación va aparte.
@@ -214,6 +232,14 @@ Hay dos nombres distintos: el **nombre para Dipas** (privado, lo cambias cuando 
 **Límites que conviene conocer**: nivel, racha e insignias los declara el navegador de cada quien; el servidor comprueba rangos y catálogo, pero alguien con conocimientos puede publicar un nivel inventado. No hay moderación, denuncias ni bloqueo: alguien puede subir una imagen ofensiva o hacerse pasar por otra persona con un nombre parecido, y quien administra tendría que borrarla a mano en Supabase. Tampoco hay un tope de búsquedas por persona, así que se pueden probar nombres uno a uno.
 
 **Eliminar varios hábitos**: en *Hábitos*, pulsa *Seleccionar* o mantén pulsada una fila. *Cancelar* o Escape salen sin cambiar nada. Se conservan los días pasados, igual que al eliminar uno.
+
+## Reflexión diaria
+
+Una tarjeta pequeña al inicio de *Hoy*: una frase, idea o principio, su fuente debajo («— Epicteto») y, a veces, una pregunta o acción breve. Es la misma para todos ese día, según la fecha local, y no se repite hasta recorrer el banco entero. *Ver otra* la cambia solo por hoy, *Fuente* dice la obra y el pasaje, y *Marcar como leída* la deja en una línea. Se apaga en *Ajustes › Reflexión diaria en Hoy*; con sesión, vale en todos tus dispositivos.
+
+**De dónde salen** (`src/lib/wisdomBank.js`): 42 citas comprobadas en su edición (dominio público), 5 ideas parafraseadas y 10 principios de psicología y hábitos. Solo las citas llevan comillas. En español son la Reina-Valera de 1909 o traducción propia de la versión inglesa que se indica. Camus y Frankl van siempre como paráfrasis. Los 5 segundos se presentan como un truco popular, no como neurociencia.
+
+**Añadir una**: una entrada más en `WISDOM` con su texto en los dos idiomas, fuente y referencia; las citas, además, con el enlace donde se comprobó. `tests/wisdom.test.js` revisa el formato, no la exactitud: eso hay que leerlo en la obra.
 
 ## Dejar y moderar
 
@@ -571,8 +597,8 @@ Todo se guarda en `localStorage` del navegador y del dispositivo que uses. Si ad
 
 *Más opciones › Ajustes › Empezar de 0*. Dos advertencias, la opción de descargar antes un respaldo y escribir `EMPEZAR` (`START` en inglés).
 
-- **Borra**: hábitos, carpetas, eventos y lo marcado en el calendario; movimientos, ingresos y gastos fijos, suscripciones y etiquetas; inversiones, deudas y metas; alimentación (peso, objetivo y comidas); cierres, rachas y resúmenes anuales; conversaciones con Dipas, temporizadores en curso y las copias automáticas. El nivel vuelve a 1.
-- **Conserva**: foto o GIF, banner, @username, nombre, insignias ya desbloqueadas (sin volver a dar XP; también *Buen combustible*), socios, tema, idioma, moneda, porcentajes, día de cierre y claves de IA. Notas y diario también, salvo que marques su casilla.
+- **Borra**: hábitos, carpetas, eventos y lo marcado en el calendario; movimientos, ingresos y gastos fijos, suscripciones y etiquetas; inversiones, deudas y metas; el saldo declarado del fondo de emergencia; alimentación (peso, objetivo y comidas); cierres, rachas y resúmenes anuales; conversaciones con Dipas, temporizadores en curso y las copias automáticas. El nivel vuelve a 1.
+- **Conserva**: foto o GIF, banner, @username, nombre, insignias ya desbloqueadas (sin volver a dar XP; también *Buen combustible*), socios, tema, idioma, moneda, porcentajes, meses del fondo de emergencia, reflexión diaria, día de cierre y claves de IA. Notas y diario también, salvo que marques su casilla.
 - **Otros dispositivos**: se ponen a cero al conectarse. Lo que tuvieran sin subir no se une: queda como copia en *Ajustes › Copias de seguridad* de ese dispositivo.
 - **Con sesión** hace falta conexión y estar sincronizado. **Sin sesión**, se aplica a este navegador.
 - **Importar después un respaldo anterior** devuelve los datos, pero no el nivel ni la XP; la app lo avisa antes.
@@ -594,7 +620,7 @@ Todo se guarda en `localStorage` del navegador y del dispositivo que uses. Si ad
 ### Activarla (una vez)
 
 1. Crea una cuenta y un proyecto en [supabase.com/dashboard](https://supabase.com/dashboard) (el plan gratuito sirve).
-2. **SQL Editor** › pega **todo** el contenido de [`supabase/schema.sql`](supabase/schema.sql) › **Run**. Se puede repetir sin perder datos. **Vuelve a ejecutarlo al actualizar** si el perfil público no muestra las insignias más nuevas (la última, *Buen combustible*): mientras tanto se publica igual, sin ellas. Crea también el perfil público, los socios y el bucket privado `perfiles` con sus límites y políticas: no hay que crear nada a mano en Storage. Si aparece el aviso «Storage no está disponible o es antiguo», el resto queda listo, pero no se podrán publicar imágenes.
+2. **SQL Editor** › pega **todo** el contenido de [`supabase/schema.sql`](supabase/schema.sql) › **Run**. Se puede repetir sin perder datos. **Vuelve a ejecutarlo al actualizar** si el perfil público no muestra las insignias más nuevas (la última, *Cimiento firme*): mientras tanto se publica igual, sin ellas. Crea también el perfil público, los socios y el bucket privado `perfiles` con sus límites y políticas: no hay que crear nada a mano en Storage. Si aparece el aviso «Storage no está disponible o es antiguo», el resto queda listo, pero no se podrán publicar imágenes.
 3. **Authentication › URL Configuration**:
    - *Site URL*: `https://valtghost.github.io/AtomDip/`
    - *Redirect URLs*: `https://valtghost.github.io/AtomDip/` y, para desarrollo, `http://localhost:5173/`
@@ -610,7 +636,7 @@ Para desarrollo, copia `.env.example` como `.env.local` (git lo ignora) y comple
 
 **Plan gratuito**: un proyecto con poca actividad durante unos 7 días se pausa; se reactiva desde el panel ([detalles](https://supabase.com/docs/guides/platform/free-project-pausing)). Mientras tanto la app sigue con los datos del navegador y los cambios quedan pendientes.
 
-**Al cambiar el formato de los datos**, sube `SCHEMA` en `src/lib/cloud/document.js`: así una app antigua deja de sincronizar en vez de borrar campos que no conoce. Ahora es la 18 (alimentación; la 17, la marca de *Empezar de 0* y las insignias del segundo catálogo; la 16, ahorro o inversión en los gastos, con su meta o inversión; la 15, precio al comprar en las inversiones; la 14, deudas; la 13 trajo el nombre y más insignias; la 12 trajo el perfil; la 11, las inversiones; la 10, metas, notas y diario, resúmenes y archivado anual, otras monedas y suscripciones; la 9 trajo los mensajes de Dipas dictados o con foto; la 8 trajo el modo claro y familias de temas; la 7 trajo la apariencia; la 6 trajo la hora en hábitos, carpetas y subtareas; la 5 trajo los hábitos a dejar o moderar y los cierres de Finanzas; la 4 trajo las versiones pasadas de los hábitos; la 3 trajo estadísticas y la 2, bloques y etiquetas); los documentos anteriores se convierten al leerlos y **no hace falta volver a ejecutar el SQL** por ello. Un dispositivo con la app antigua abierta avisará de que hay que recargarla.
+**Al cambiar el formato de los datos**, sube `SCHEMA` en `src/lib/cloud/document.js`: así una app antigua deja de sincronizar en vez de borrar campos que no conoce. Ahora es la 19 (pirámide y reflexión diaria; la 18, alimentación; la 17, la marca de *Empezar de 0* y las insignias del segundo catálogo; la 16, ahorro o inversión en los gastos, con su meta o inversión; la 15, precio al comprar en las inversiones; la 14, deudas; la 13 trajo el nombre y más insignias; la 12 trajo el perfil; la 11, las inversiones; la 10, metas, notas y diario, resúmenes y archivado anual, otras monedas y suscripciones; la 9 trajo los mensajes de Dipas dictados o con foto; la 8 trajo el modo claro y familias de temas; la 7 trajo la apariencia; la 6 trajo la hora en hábitos, carpetas y subtareas; la 5 trajo los hábitos a dejar o moderar y los cierres de Finanzas; la 4 trajo las versiones pasadas de los hábitos; la 3 trajo estadísticas y la 2, bloques y etiquetas); los documentos anteriores se convierten al leerlos y **no hace falta volver a ejecutar el SQL** por ello. Un dispositivo con la app antigua abierta avisará de que hay que recargarla.
 
 ## Correr en local
 
@@ -686,7 +712,7 @@ AtomDip/
 │   │   ├── SlidingPill.jsx        # Pastilla deslizante de pestañas y controles segmentados
 │   │   ├── HoldToDeleteButton.jsx # Botón "mantener para eliminar"
 │   │   ├── ExpandingSearch.jsx    # Búsqueda expandible (Historial de Finanzas)
-│   │   ├── TodayView.jsx          # Vista "Hoy"
+│   │   ├── TodayView.jsx          # Vista "Hoy" (DailyCard: reflexión diaria)
 │   │   ├── ProfileView.jsx        # Vista "Perfil" (ProfileParts: lo que solo pinta, común con el modo prueba; ProfileFrame, StreakEmblem y BadgeMedal: escudos, fuego de las rachas y medallas en SVG; Showcase: insignias y racha junto al nombre)
 │   │   ├── Select.jsx, FilePicker.jsx, NameField.jsx  # Selector propio (no uses <select>), elegir archivo y nombre del usuario
 │   │   ├── HabitManager.jsx       # Hábitos: selección múltiple
@@ -696,7 +722,7 @@ AtomDip/
 │   │   ├── GoalsView.jsx          # Hábitos › Metas
 │   │   ├── NotesView.jsx          # Hábitos › Notas y diario
 │   │   ├── YearView.jsx           # Estadísticas › Año: resumen, descarga, reabrir, borrar y recuperar
-│   │   ├── finance/               # Modales y bloques de Finanzas (50/30/20, gastos, ingresos fijos, pagos recurrentes, inversiones, deudas, monedas, etiquetas, historial)
+│   │   ├── finance/               # Modales y bloques de Finanzas (50/30/20, pirámide de resiliencia, gastos, ingresos fijos, pagos recurrentes, inversiones, deudas, monedas, etiquetas, historial)
 │   │   ├── food/                  # Alimentación: FoodView (hoy, objetivo y días pasados), ItemModal (a mano o con foto), BaseModal (datos y objetivo)
 │   │   ├── CalendarView.jsx       # Calendario mensual/semanal y detalle del día
 │   │   ├── CalendarFinance.jsx    # Ingresos y gastos en el calendario (marcas, líneas y detalle)
@@ -734,6 +760,8 @@ AtomDip/
 │       ├── subs.js                # Pagos recurrentes: tipos, subtotales y próximos cobros
 │       ├── debts.js               # Deudas: cuotas, intereses, saldo, comparación con el retorno y unión (useDebts.js: acciones)
 │       ├── food.js                # Alimentación: meta estimada, límites, puntuación, solo hoy y unión (useFood.js: acciones; dipas/feeding.js, dipas/media/meal.js y dipas/local/food.js: chat, foto y modo Local)
+│       ├── pyramid.js             # Pirámide de resiliencia: qué llena cada piso, objetivos y alto interés
+│       ├── wisdom.js, wisdomBank.js  # Reflexión diaria: elección por fecha; banco de frases con su fuente
 │       ├── investments.js         # Inversiones: retornos, valor, cierre y unión (useInvestments.js: acciones junto con Finanzas)
 │       ├── prices.js              # Precios, tipos de cambio automáticos, su caché y su estado (usePrices.js: solo con Inversiones abierta)
 │       ├── assets.js, buying.js   # Activo a partir del nombre; precio en la fecha de compra y unidades (useBuying.js: formulario)

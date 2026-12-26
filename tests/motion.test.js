@@ -65,9 +65,9 @@ test('animaciones sin fin: solo dentro de [data-live], con fotogramas que existe
       if (/infinite/.test(v)) assert.match(sel, /\[data-live\]/, sel)
     }
   }
-  // Lo que se anima en un emblema: fx-out, fx-core y fx-spark; en un escudo, solo las alas. Nada dentro de un SVG.
+  // Lo que se anima en un emblema: fx-out, fx-core y fx-spark; en un escudo, solo las alas; en la pirámide, solo su halo. Nada dentro de un SVG.
   const live = new Set(rules.filter(([s]) => /\[data-live\]/.test(s) && !/\.fx,/.test(s)).map(([s]) => s.split(' ').at(-1)))
-  assert.deepEqual([...live].sort(), ['.fx-core', '.fx-out', '.fx-spark', '.rank-wings'])
+  assert.deepEqual([...live].sort(), ['.fx-core', '.fx-out', '.fx-spark', '.pyr-glow', '.rank-wings'])
   for (const [, t] of files) assert.doesNotMatch(t, /<(?:animate|animateTransform|animateMotion)\b/)
   assert.doesNotMatch(css, /filter:\s*drop-shadow/)
 })
@@ -90,6 +90,7 @@ test('GIF: fuera de vista, su primer fotograma; en listas, siempre', () => {
 test('movimiento reducido: sin fuego, alas ni entradas; sin neón, sin halo', () => {
   const reduced = css.slice(css.indexOf('prefers-reduced-motion: reduce'))
   assert.match(reduced, /\.fade-up, \.finance-focus > :first-child::after, \.tier\[data-live\] \.fx, \.rank\[data-live\] \.rank-wings \{ animation: none !important; \}/)
+  assert.match(reduced, /\.pyr\[data-live\] \.pyr-glow \{ animation: none; \}[\s\S]*\.pyr-lift \{ transition: none; \}/)
   assert.match(css, /:root\[data-neon="off"\] \.tier-halo \{ display: none; \}/)
 })
 

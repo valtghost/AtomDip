@@ -7,7 +7,7 @@ import { cleanTag, mergeTags, tagKey } from './tags.js'
 import { DEFAULT_SPLIT, allocate, normalizeSplit, splitOf } from './budgetSplit.js'
 import { effectiveDay, incomeRule, isDay, monthlyAmount, nextKey, projectedBetween, expenseRule, splitAmount } from './recurrence.js'
 import { isValidCurrency, MAX_CENTS, normalizeFx, validateRates } from './fx.js'
-import { cleanMark, isLink, savingLink } from './marks.js'
+import { cleanMark, isLink, savingLink, validatePyramid } from './marks.js'
 
 export const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 export { isValidCurrency, MAX_CENTS } from './fx.js'
@@ -465,6 +465,7 @@ export function validateFinance(data, today = toKey(new Date())) {
   const currency = isValidCurrency(data.currency) ? data.currency : old ? 'MXN' : DEFAULT_CURRENCY // 'MXN': lo que mostraban las versiones con categorías
   const purged = cleanMark(data.purged)
   const rates = validateRates(data.rates, currency)
+  const pyramid = validatePyramid(data.pyramid)
 
   const seen = new Set()
   const occurrences = new Set()
@@ -514,6 +515,7 @@ export function validateFinance(data, today = toKey(new Date())) {
     fixedExpenses,
     ...(data.currencySet === true ? { currencySet: true } : {}),
     ...(Object.keys(rates).length ? { rates } : {}),
+    ...(pyramid ? { pyramid } : {}),
     ...(purged ? { purged } : {}),
   }
 }

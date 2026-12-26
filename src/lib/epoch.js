@@ -66,6 +66,8 @@ export function moneySince({ finance, investments, goals, stats, today }, day) {
   if (!day) return x
   const lists = ['incomes', 'extras', 'expenses']
   const old = lists.some((l) => finance[l].some((m) => m.date < day))
+  const { opening, ...prefs } = finance.pyramid || {}
+  if (opening?.date < day) finance = { ...finance, pyramid: prefs } // el fondo declarado antes del corte tampoco
   return {
     ...x,
     finance: old ? { ...finance, ...Object.fromEntries(lists.map((l) => [l, finance[l].filter((m) => m.date >= day)])) } : finance,

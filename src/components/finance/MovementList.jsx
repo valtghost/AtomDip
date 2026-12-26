@@ -27,7 +27,7 @@ function Row({ kind, item, index, currency, investment, debt, goal, onEdit, onDe
   const title = isExtra ? item.description || kindLabel : expenseTitle(item)
   const link = investment && (item.id === settlementId(investment.id) ? tr('Venta de «{name}»', { name: investment.name }) : tr('Retorno de «{name}»', { name: investment.name }))
   // En Ahorro / Inversión, con subtipo se dice cuál de los dos fue y para qué; el punto de color es el del bloque.
-  const block = item.subtype === 'investment' ? (investment ? tr('Inversión en «{name}»', { name: investment.name }) : tr('Inversión')) : item.subtype === 'savings' ? (goal ? tr('Ahorro para «{title}»', { title: goal.title }) : tr('Ahorro')) : blockOf(item.block).label
+  const block = item.subtype === 'investment' ? (investment ? tr('Inversión en «{name}»', { name: investment.name }) : tr('Inversión')) : item.subtype === 'savings' ? (goal ? tr('Ahorro para «{title}»', { title: goal.title }) : item.fund ? tr('Fondo de emergencia') : tr('Ahorro')) : blockOf(item.block).label
   const meta = [...(isExtra ? [link || kindLabel] : [block, debt ? tr('Abono a «{name}»', { name: debt.name }) : item.description && item.tag]), fmtShort(fromKey(item.date))].filter(Boolean).join(' · ')
   const menu = useRowMenu(title)
   return (

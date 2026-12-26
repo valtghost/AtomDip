@@ -129,10 +129,10 @@ test('SQL sin volver a ejecutar: se publica sin las insignias nuevas y no se ins
     const end = (row) => ({ select: () => ({ single: async () => answer(row) }) })
     return { sent, api: createSocial({ from: () => ({ insert: (row) => end(row), update: (row) => ({ eq: () => end(row) }) }) }) }
   }
-  const stats = { level: 9, streak: 40, badges: ['gym', 'music', 'nourish', 'tide'] }
+  const stats = { level: 9, streak: 40, badges: ['gym', 'music', 'tide', 'nourish', 'bedrock'] }
   for (const call of [(api) => api.saveStats('u', stats), (api) => api.create('u', 'ana', stats)]) {
-    // Cada versión anterior del SQL conserva todo lo que ya admitía: la de 47 insignias solo pierde la de alimentación.
-    for (const [known, badges, tries] of [[SQL_TIERS[1], ['gym', 'music', 'tide'], 2], [BASE_IDS, ['gym'], 3]]) {
+    // Cada versión anterior del SQL conserva todo lo que ya admitía: la de 48 insignias solo pierde la de la pirámide, y la de 47, también la de alimentación.
+    for (const [known, badges, tries] of [[SQL_TIERS[1], ['gym', 'music', 'tide', 'nourish'], 2], [SQL_TIERS[2], ['gym', 'music', 'tide'], 3], [BASE_IDS, ['gym'], 4]]) {
       const old = db(known)
       const card = await call(old.api)
       assert.deepEqual([card.level, card.streak, card.badges, old.sent.length], [9, 40, badges, tries])
@@ -140,7 +140,7 @@ test('SQL sin volver a ejecutar: se publica sin las insignias nuevas y no se ins
     }
     const fresh = db(BADGE_IDS)
     const full = await call(fresh.api)
-    assert.deepEqual([full.badges.length, full.partial, fresh.sent.length], [4, undefined, 1])
+    assert.deepEqual([full.badges.length, full.partial, fresh.sent.length], [5, undefined, 1])
   }
   // Otro rechazo del CHECK no se disfraza, ni se repite sin motivo.
   const bad = db([])

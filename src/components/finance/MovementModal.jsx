@@ -19,7 +19,8 @@ import { tr, trn, quoted } from '../../lib/i18n.js'
 // conserva su ruleId y su fecha de ocurrencia.
 // goals: metas ya resueltas. addForms: { goal, investment }, cada uno (props) => modal de alta; se abre encima y este queda
 // montado debajo, con lo que ya se había escrito.
-export default function MovementModal({ kind, item, defaultDate, finance, investments = [], debts = [], goals = [], addForms = {}, linkTo, onSave, onDelete, onClose }) {
+// preset: { block, subtype, goalId?, fund?, investmentId? } para un gasto nuevo que ya sabe a dónde va (la pirámide).
+export default function MovementModal({ kind, item, preset, defaultDate, finance, investments = [], debts = [], goals = [], addForms = {}, linkTo, onSave, onDelete, onClose }) {
   const isExpense = kind === 'expense'
   const isIncome = kind === 'income'
   const money = useMoneyInput(item, finance, item)
@@ -36,10 +37,10 @@ export default function MovementModal({ kind, item, defaultDate, finance, invest
   const [debtId, setDebtId] = useState(owed?.id || '')
   const paymentOf = isPayment ? debts.find((x) => x.id === debtId) : undefined
   const [description, setDescription] = useState(item?.description || '')
-  const [block, setBlock] = useState(item?.block || '')
+  const [block, setBlock] = useState((item || preset)?.block || '')
   const [tag, setTag] = useState(item?.tag || '')
   // Ahorro o Inversión, dentro de ese bloque. La compra que creó una inversión ya dice cuál es: no se cambia desde aquí.
-  const [saving, setSaving] = useState({ subtype: item?.subtype || '', goalId: item?.goalId || '', investmentId: isExpense ? item?.investmentId || '' : '' })
+  const [saving, setSaving] = useState(() => { const x = item || preset; return { subtype: x?.subtype || '', goalId: x?.goalId || '', fund: !!x?.fund, investmentId: isExpense ? x?.investmentId || '' : '' } })
   const purchaseOf = isExpense && item ? investments.find((x) => purchaseId(x.id) === item.id) : undefined
   const asksSaving = isExpense && block === 'savings' && !isPayment && !purchaseOf
   const [adding, setAdding] = useState('') // '' | 'goal' | 'investment'
@@ -70,7 +71,7 @@ export default function MovementModal({ kind, item, defaultDate, finance, invest
       ...(paymentOf ? { debtId: paymentOf.id } : owed ? { debtId: null } : {}),
       ...(returnOf ? { investmentId: returnOf.id } : linked && !locked ? { investmentId: null } : {}),
       ...(isExpense ? { block, tag } : {}),
-      ...(asksSaving ? { subtype: saving.subtype || null, goalId: saving.goalId || null, investmentId: saving.investmentId || null } : {}),
+      ...(asksSaving ? { subtype: saving.subtype || null, goalId: saving.goalId || null, fund: saving.fund || null, investmentId: saving.investmentId || null } : {}),
     })
     if (!r.ok) return setErrors({ form: r.error })
     onClose()
@@ -142,7 +143,7 @@ export default function MovementModal({ kind, item, defaultDate, finance, invest
     </Modal>
     {adding && addForms[adding]?.({
       money: money.baseCents > 0 ? { amount: money.baseCents, ...(money.foreign ? { fx: { amount: money.cents, currency: money.currency, rate: money.rateValue } } : {}) } : undefined, date,
-      onCreated: (id) => setSaving((s) => ({ ...s, [adding === 'goal' ? 'goalId' : 'investmentId']: id })), onClose: doneAdding,
+      onCreated: (id) => setSaving((s) => ({ ...s, ...(adding === 'goal' ? { goalId: id, fund: false } : { investmentId: id }) })), onClose: doneAdding,
     })}
     </>
   )
