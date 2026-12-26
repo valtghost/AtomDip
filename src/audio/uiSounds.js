@@ -1,7 +1,7 @@
 // Sonidos de interfaz: gestos breves sintetizados con Web Audio, en el AudioContext de toda la app (context.js). Sin archivos.
 //
-// Un gesto, un sonido: el toque pide el suyo y espera a que acaben los manejadores del clic. Si ese mismo clic guarda algo, cambia de apartado o
-// completa el día, suena solo lo más importante (RANK).
+// Un gesto, un sonido: el toque pide el suyo y espera a que acaben los manejadores del clic. Si ese mismo clic guarda algo o
+// completa el día, suena solo lo más importante (RANK). Cambiar de pestaña o de apartado no suena: ni un sonido propio ni el del toque.
 import { audioReady, leaveAudio, openAudio, wakeAudio } from './context.js'
 
 export const UI_SOUND_KEY = 'atomdip:ui-sound' // { on, volume: 0-100 }
@@ -9,10 +9,10 @@ export function cleanUiSound(x) {
   return { on: x?.on !== false, volume: Number.isFinite(x?.volume) ? Math.round(Math.min(100, Math.max(0, x.volume))) : 40 }
 }
 
-export const RANK = { tap: 1, check: 2, nav: 3, confirm: 4, alert: 5 }
+export const RANK = { tap: 1, check: 2, confirm: 3, alert: 4 }
 export const COOLDOWN = 70 // ms entre dos sonidos
 export const SUBMIT_WAIT = 180 // ms: lo que se espera al guardar un formulario, por si se confirma
-const LATE = { tap: 200, check: 200, nav: 200, confirm: 1000, alert: 1000 } // más tarde que esto, mejor callar
+const LATE = { tap: 200, check: 200, confirm: 1000, alert: 1000 } // más tarde que esto, mejor callar
 const IDLE = 20000 // ms sin sonar para soltar el audio
 
 const peak = (volume) => 0.5 * (volume / 100) ** 2 // al 40 % por defecto, unos -26 dBFS de pico como mucho
@@ -35,7 +35,7 @@ function tone(ctx, out, t, { from, to = from, len, vol, attack = 0.003 }) {
 }
 
 let noise = null // { ctx, buffer }: 0,2 s de ruido, una sola vez
-function burst(ctx, out, t, { type = 'lowpass', from, to = from, len, vol, attack = 0.001 }) {
+function burst(ctx, out, t, { from, len, vol, attack = 0.001 }) {
   if (noise?.ctx !== ctx) {
     const buffer = ctx.createBuffer(1, Math.round(ctx.sampleRate * 0.2), ctx.sampleRate)
     const x = buffer.getChannelData(0)
@@ -46,9 +46,8 @@ function burst(ctx, out, t, { type = 'lowpass', from, to = from, len, vol, attac
   const f = ctx.createBiquadFilter()
   const g = ctx.createGain()
   src.buffer = noise.buffer
-  f.type = type
+  f.type = 'lowpass'
   f.frequency.setValueAtTime(from, t)
-  if (to !== from) f.frequency.exponentialRampToValueAtTime(to, t + len)
   g.gain.setValueAtTime(0, t)
   g.gain.linearRampToValueAtTime(vol, t + attack)
   g.gain.exponentialRampToValueAtTime(0.0001, t + len)
@@ -64,7 +63,6 @@ function burst(ctx, out, t, { type = 'lowpass', from, to = from, len, vol, attac
 const RECIPE = {
   tap: (c, o, t) => { burst(c, o, t, { from: 1800, len: 0.014, vol: 0.45 }); return tone(c, o, t, { from: 240, to: 150, len: 0.05, vol: 0.55 }) }, // clic seco y cálido
   check: (c, o, t) => { burst(c, o, t, { from: 2200, len: 0.012, vol: 0.4 }); tone(c, o, t, { from: 300, to: 200, len: 0.045, vol: 0.45 }); return tone(c, o, t + 0.018, { from: 587, len: 0.09, vol: 0.22 }) },
-  nav: (c, o, t) => burst(c, o, t, { type: 'bandpass', from: 380, to: 1300, len: 0.14, vol: 1.15, attack: 0.045 }), // barrido
   confirm: (c, o, t) => { tone(c, o, t, { from: 523.25, len: 0.17, vol: 0.38, attack: 0.008 }); return tone(c, o, t + 0.085, { from: 783.99, len: 0.28, vol: 0.32, attack: 0.008 }) },
   alert: (c, o, t) => { tone(c, o, t, { from: 440, len: 0.18, vol: 0.38, attack: 0.012 }); return tone(c, o, t + 0.12, { from: 349.23, len: 0.28, vol: 0.34, attack: 0.012 }) },
 }
@@ -77,13 +75,12 @@ export function synth(ctx, kind, volume, t = ctx.currentTime + 0.003) {
 
 // ---------- Qué suena al pulsar ----------
 
-// el: elemento del clic, antes de que la app reaccione -> 'tap' | 'check' | 'nav' | null
+// el: elemento del clic, antes de que la app reaccione -> 'tap' | 'check' | null
 export function soundOf(el) {
   const x = el?.closest?.('button, a[href], summary, input, label, [role="option"]')
   if (!x || x.disabled || x.getAttribute('aria-disabled') === 'true' || x.closest('[data-sound="off"], [data-hold="done"]')) return null
   if (x.matches('label')) return x.control ? null : 'tap' // el clic en su campo llega después y es el que cuenta
   if (x.matches('input')) return x.type === 'checkbox' ? (x.checked ? 'check' : 'tap') : /^(?:radio|button|submit)$/.test(x.type) ? 'tap' : null
-  if (x.closest('[data-sound="nav"]')) return 'nav'
   return x.matches('[aria-pressed="false"], [role="switch"][aria-checked="false"]') ? 'check' : 'tap'
 }
 

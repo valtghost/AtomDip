@@ -7,7 +7,7 @@ import { setTimeFormat, useTimeFormat } from '../../lib/useTime.js'
 import Modal, { Segmented } from '../finance/Modal.jsx'
 import HoldToDeleteButton from '../HoldToDeleteButton.jsx'
 import NameField from '../NameField.jsx'
-import { DailySwitch } from '../DailyCard.jsx'
+import { DailySwitch, VersesSwitch } from '../DailyCard.jsx'
 import FeelSettings from '../FeelSettings.jsx'
 import LanguageSettings from '../LanguageSettings.jsx'
 import RegionSettings from '../sleep/RegionSettings.jsx'
@@ -209,7 +209,11 @@ export function DailySettings() {
         <h3 className="text-sm font-medium">{tr('Modos, detonantes y sabiduría diaria')}</h3>
         <DailySwitch />
       </div>
-      <p className="text-xs muted">{tr('Un modo, un detonante opcional (también al anotar gastos e insumos) y una frase o principio breve, con su fuente, según tu día. Todo se queda en este navegador: no se envía, no entra en los respaldos y se borra al empezar de 0. Se apaga y se enciende también desde Hoy; con sesión, eso vale en todos tus dispositivos.')}</p>
+      <div className="flex min-h-9 items-center justify-between gap-3">
+        <h4 className="text-sm">{tr('Versículos bíblicos')}</h4>
+        <VersesSwitch />
+      </div>
+      <p className="text-xs muted">{tr('Un modo, un detonante opcional (también al anotar gastos e insumos) y una frase o principio breve, con su fuente, según tu día. Todo se queda en este navegador: no se envía, no entra en los respaldos y se borra al empezar de 0. Se apaga y se enciende también desde Hoy; con sesión, eso vale en todos tus dispositivos.')} {tr('Los versículos (Reina-Valera de 1909) se pueden quitar aparte, solo en este navegador.')}</p>
     </section>
   )
 }

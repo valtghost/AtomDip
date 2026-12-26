@@ -2,7 +2,7 @@ import { useId } from 'react'
 import { Check } from 'lucide-react'
 import { Switch } from './finance/Modal.jsx'
 import { cursorPref, CursorMarks, usePointerEnv } from './CustomCursor.jsx'
-import { whySystem } from '../lib/cursor.js'
+import { chooseCursor, whySystem } from '../lib/cursor.js'
 import { askSound, uiSoundPref } from '../lib/useUiSound.js'
 import { m, opts, pct, tr } from '../lib/i18n.js'
 
@@ -23,7 +23,7 @@ function Sounds() {
           <span aria-hidden="true" className="w-11 shrink-0 text-right text-xs tabular-nums muted">{pct(volume)}</span>
         </div>
       )}
-      <p className="text-xs muted">{tr('Clics breves al pulsar, cambiar de apartado y confirmar. Callan con la pestaña oculta. La web no puede saber si tu dispositivo está en silencio: en iPhone el interruptor de silencio suele callarlos; en los demás, usa el volumen del equipo o este interruptor.')}</p>
+      <p className="text-xs muted">{tr('Clics breves al pulsar, marcar y confirmar; cambiar de pestaña o de apartado no suena. Callan con la pestaña oculta. La web no puede saber si tu dispositivo está en silencio: en iPhone el interruptor de silencio suele callarlos; en los demás, usa el volumen del equipo o este interruptor.')}</p>
     </section>
   )
 }
@@ -43,7 +43,7 @@ function Cursor() {
           const on = style === k
           return (
             <label key={k} className={`relative flex cursor-pointer flex-col items-center gap-2 rounded-xl border px-1.5 pb-2 pt-3 text-xs has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent ${on ? 'border-accent bg-accent/10 font-medium' : 'border-slate-200 hover:border-slate-400 dark:border-ink-700 dark:hover:border-ink-600'}`}>
-              <input type="radio" name={id} value={k} checked={on} onChange={() => cursorPref.set({ style: k })} className="absolute inset-0 h-full w-full cursor-pointer opacity-0" />
+              <input type="radio" name={id} value={k} checked={on} onChange={() => cursorPref.set(chooseCursor(cursorPref.get(), k))} className="absolute inset-0 h-full w-full cursor-pointer opacity-0" />
               <span aria-hidden="true" className="grid h-8 place-items-center">
                 {k === 'system' ? <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round"><path d="M5 3l14 8-6.2 1.6L9.6 19z" /></svg> : <span className="cur-demo"><CursorMarks style={k} /></span>}
               </span>
@@ -52,7 +52,7 @@ function Cursor() {
           )
         })}
       </div>
-      <p className="text-xs muted">{why ? tr(WHY[why]) : tr('Solo con ratón o panel táctil. En los campos de texto y al arrastrar se ve el cursor de siempre.')}</p>
+      <p className="text-xs muted">{why ? tr(WHY[why]) : tr('Solo con ratón o panel táctil. Sobre texto y listas se encoge a un punto; en los campos, al seleccionar texto y al arrastrar se ve el cursor de siempre. Para volver a él rápido: menú «Más opciones», arriba.')}</p>
     </section>
   )
 }

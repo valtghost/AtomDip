@@ -220,3 +220,24 @@ test('ni en la app, ni en sus traducciones, comentarios o instrucciones de Dipas
   assert.ok(files.includes('lib/pyramid.js') && files.includes('lang/en.json') && files.includes('lib/dipas/prompt.js'))
   for (const f of files) assert.doesNotMatch(readFileSync(new URL(f, root), 'utf8'), /maslow/i, f)
 })
+
+test('tira de arriba: los tres pisos con su porcentaje, sin contar lo de antes de «Empezar de 0», y comparte panel con la pirámide', async () => {
+  const { default: Pyramid, PyramidPeek } = await vite.ssrLoadModule('/src/components/finance/Pyramid.jsx')
+  const noop = () => {}
+  const peek = (p) => renderToStaticMarkup(createElement(PyramidPeek, { p, onPick: noop }))
+  const old = fin([save('a', 45000, FUND)])
+  const [all, cut] = ['', '2026-12-26'].map((day) => see(old, { day, today: '2026-12-26' }))
+  assert.ok(all.base.have === 45000 && cut.base.have === 0)
+  const html = peek(all)
+  assert.equal(html.match(/<button [^>]*aria-haspopup="dialog"/g).length, 3)
+  assert.match(html, /Pirámide de resiliencia.*Ver completa.*Base.*Metas.*Inversión/s)
+  assert.doesNotMatch(html, /Maslow/i)
+  assert.ok(all.base.pct > 0 && html.includes(`>${all.base.pct}`))
+  assert.ok(!peek(cut).includes(`>${all.base.pct}`))
+  // Un solo cálculo, con el corte, y un solo piso abierto para la tira y el dibujo.
+  const view = readFileSync(new URL('../src/components/FinanceView.jsx', import.meta.url), 'utf8')
+  assert.match(view, /pyramid\(\{[^}]*day: resetDay \}\)/)
+  assert.ok(view.indexOf('<PyramidPeek p={resilience} onPick={setFloor}') < view.indexOf('<Balances '))
+  assert.match(view, /<Pyramid given=\{resilience\} floor=\{floor\} onFloor=\{setFloor\}/)
+  assert.match(renderToStaticMarkup(createElement(Pyramid, { given: all, floor: '', onFloor: noop, finance: old, investments: { items: [] }, debts: defaultDebts(), goals: trip, today, profile: defaultProfile(), locked: () => false, onSettings: noop, onContribute: noop, onAssign: noop, onIncome: noop, onDebts: noop, onAsk: noop })), /id="pyramid-title" tabindex="-1"/i)
+})

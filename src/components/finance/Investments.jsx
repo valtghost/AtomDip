@@ -55,7 +55,7 @@ export default function Investments({ invest, debts, finance: saved, today, onRe
       ) : (
         <>
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <Segmented sound="nav" label={tr('Vista de inversiones')} className="w-full sm:w-80" options={[['list', tr('Cartera')], ['stats', tr('Estadísticas')]]} value={view} onChange={setView} />
+            <Segmented sound="off" label={tr('Vista de inversiones')} className="w-full sm:w-80" options={[['list', tr('Cartera')], ['stats', tr('Estadísticas')]]} value={view} onChange={setView} />
             <button type="button" onClick={add} className="flex items-center gap-1.5 rounded-lg btn-primary px-3 py-2 text-sm font-medium"><Plus size={16} strokeWidth={2.5} />{tr('Añadir')}</button>
           </div>
 

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import Modal from './finance/Modal.jsx'
 import { linkBtn, plainBtn, primaryBtn } from './cloud/status.js'
 import { loadTurns } from '../lib/dipas/useDipas.js'
+import { readOn } from '../lib/daily.js'
 import { isStale } from '../lib/version.js'
 import { tr } from '../lib/i18n.js'
 
@@ -12,6 +13,7 @@ import { tr } from '../lib/i18n.js'
 //   - Si no llega, se dice y se puede reintentar; si es que hay una versión nueva publicada, se ofrece actualizar (lo guardado sigue en el navegador).
 // En orden de lo que más se abre: es el orden de la precarga.
 const PARTS = {
+  daily: () => import('./DailyCardBody.jsx'),
   habitModal: () => import('./HabitModal.jsx'),
   calendar: () => import('./CalendarView.jsx'),
   finance: () => import('./FinanceView.jsx'),
@@ -86,8 +88,8 @@ function Notice({ failed, stale, onRetry }) {
   return <p className="py-3 text-sm" role="alert">{tr('No se pudo cargar. Revisa tu conexión.')} <button type="button" className={`${linkBtn} min-h-9`} onClick={onRetry}>{tr('Reintentar')}</button></p>
 }
 
-// title: es un modal (recibe onClose), y el aviso también va en uno.
-const later = (id, title) => function Later(props) {
+// title: es un modal (recibe onClose), y el aviso también va en uno. wait(props): lo que ocupa su sitio mientras llega, en vez de «Cargando…».
+const later = (id, title, wait) => function Later(props) {
   const [View, setView] = useState(() => ready[id] || null)
   const [failed, setFailed] = useState(false)
   const [stale, setStale] = useState(false)
@@ -97,10 +99,13 @@ const later = (id, title) => function Later(props) {
   }
   useEffect(() => { if (!View) go() }, []) // eslint-disable-line react-hooks/exhaustive-deps
   if (View) return <View {...props} />
+  if (wait && !failed) return wait(props)
   const notice = <Notice failed={failed} stale={stale} onRetry={go} />
   return title ? <Modal title={title()} onClose={props.onClose} footer={<div className="flex justify-end"><button type="button" className={plainBtn} onClick={props.onClose}>{tr('Cerrar')}</button></div>}>{notice}</Modal> : notice
 }
 
+// Mismo alto que la tarjeta plegada del móvil: al llegar no mueve los hábitos.
+export const DailyCardBody = later('daily', null, ({ today }) => <div aria-hidden="true" className={readOn(today) ? 'min-h-9' : 'card h-[7.625rem]'} />)
 export const CalendarView = later('calendar')
 export const FinanceView = later('finance')
 export const HabitManager = later('habits')

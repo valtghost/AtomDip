@@ -1,7 +1,7 @@
 // Sonidos de interfaz: activados por defecto, preferencia guardada, un sonido por gesto, pausa mínima entre dos y silencio con la pestaña oculta.
 import test, { beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { audioContext, closeAudio, leaveAudio, openAudio } from '../src/audio/context.js'
 import { cleanUiSound, COOLDOWN, createUiSounds, RANK, soundOf, synth, UI_SOUND_KEY } from '../src/audio/uiSounds.js'
 import { createPref } from '../src/lib/pref.js'
@@ -77,10 +77,9 @@ test('pausa entre dos: los toques rápidos no se amontonan, y lo importante sí 
   p.stop()
 })
 
-test('un gesto, un sonido: guardar, cambiar de apartado o avisar sustituyen al toque', async () => {
+test('un gesto, un sonido: guardar o avisar sustituyen al toque', async () => {
   const p = player()
   p.press('tap')
-  p.ask('nav')
   p.ask('confirm')
   p.ask('check')
   await wait()
@@ -135,7 +134,7 @@ test('síntesis: breves, sin recortar ni a tope, sin clics al empezar y sin deja
     for (const n of inner) assert.deepEqual([n.gain.calls[0][0], n.gain.calls.at(-1)[0]], [0, 0.0001])
     const sources = ctx.nodes.filter((n) => 'started' in n)
     const end = Math.max(...sources.map((n) => n.stopped))
-    assert.ok(end <= (RANK[kind] > 3 ? 0.45 : 0.16), `${kind} ${end}`)
+    assert.ok(end <= (RANK[kind] > RANK.check ? 0.45 : 0.16), `${kind} ${end}`)
     sources.find((n) => n.stopped === end).onended()
     assert.ok(out.loose)
   }
@@ -147,10 +146,23 @@ test('qué suena al pulsar: lo desactivado calla, un campo también, y una etiqu
   assert.equal(soundOf(el()), 'tap')
   assert.equal(soundOf(el({ attrs: { 'aria-pressed': 'false' } })), 'check')
   assert.equal(soundOf(el({ attrs: { 'aria-pressed': 'true' } })), 'tap')
-  assert.equal(soundOf(el({ inside: ['data-sound="nav"'] })), 'nav')
+  assert.equal(soundOf(el({ inside: ['data-sound="off"'] })), null)
   for (const o of [{ disabled: true }, { attrs: { 'aria-disabled': 'true' } }, { inside: ['data-hold="done"'] }, { tag: 'label', control: {} }, { tag: 'input', type: 'text' }, { tag: 'input', type: 'range' }]) assert.equal(soundOf(el(o)), null)
   assert.deepEqual([soundOf(el({ tag: 'input', type: 'checkbox', checked: true })), soundOf(el({ tag: 'input', type: 'checkbox' })), soundOf(el({ tag: 'input', type: 'radio' }))], ['check', 'tap', 'tap'])
   assert.equal(soundOf(null), null)
+})
+
+test('cambiar de pestaña o de apartado no suena: ni existe ese sonido ni suena el toque de las barras', () => {
+  assert.deepEqual(Object.keys(RANK), ['tap', 'check', 'confirm', 'alert'])
+  const root = new URL('../src/', import.meta.url)
+  const read = (f) => readFileSync(new URL(f, root), 'utf8')
+  for (const f of readdirSync(root, { recursive: true }).map((f) => String(f).replaceAll('\\', '/')).filter((f) => /\.jsx?$/.test(f))) assert.doesNotMatch(read(f), /(?:askSound|\.ask)\('nav'|sound="nav"/, f)
+  // Todo lo que cambia de pestaña en la cabecera y la barra inferior, y los controles que cambian de apartado, van en silencio.
+  const app = read('App.jsx')
+  for (const [nav] of app.matchAll(/<nav [^>]*>/g)) assert.match(nav, /data-sound="off"/)
+  for (const t of ['stats', 'profile']) assert.match(app.split(`onClick={() => setTab('${t}')}`)[0].split('<button').at(-1), /data-sound="off"/, t)
+  assert.equal(read('components/QuickLinks.jsx').match(/data-sound="off"/g).length, 2)
+  for (const [f, label] of [['App.jsx', 'Apartado'], ['components/FinanceView.jsx', 'Sección de finanzas'], ['components/NotesView.jsx', 'Notas o diario'], ['components/sleep/SleepView.jsx', 'Sueño y alarmas'], ['components/finance/Investments.jsx', 'Vista de inversiones']]) assert.match(read(f), new RegExp(`<Segmented [^>]*sound="off"[^>]*label=\\{tr\\('${label}'`), f)
 })
 
 test('Ajustes no promete detectar el silencio del equipo', () => {

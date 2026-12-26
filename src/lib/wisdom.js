@@ -5,13 +5,15 @@
 // CÓMO SE ELIGE: con los mismos datos sale siempre la misma. Puntúa el detonante anotado hoy, el modo elegido, una señal que rota (la «principal» de esa franja), las demás señales
 // y la franja; empata una mezcla de fecha y entrada. Sin nada de eso también funciona.
 // SIN REPETIR: lo ya visto queda fuera hasta que pase medio banco.
+// VERSÍCULOS: con ctx.verses en false (interruptor «Versículos bíblicos») no sale ninguno, y el que estuviera fijado se cambia.
 // TODO LOCAL: modo, detonante, historial y motivo viven en DAILY_KEY. No van a la nube, a los respaldos, al perfil público ni a Dipas.
 import { WISDOM } from './wisdomBank.js'
+import { DAILY_KEY, held } from './daily.js'
 import { TRIGGER_IDS, triggerOf } from '../awareness/triggers.js'
 import { isValidKey } from './dates.js'
 import { m, opts } from './i18n.js'
 
-export const DAILY_KEY = 'atomdip:daily' // { mode, trigger: { id, day } o null (solo vale ese día), read: día en que se leyó, pick: { key, id, why }, seen: [id], lo último primero }
+export { DAILY_KEY, resetDaily } from './daily.js'
 // 'auto' no se llama «Automático»: junto a «Piloto automático» no se distinguirían.
 export const MODES = opts([['auto', m('Según tu día')], ['piloto_automatico', m('Piloto automático')], ['reactivo_tenso', m('Reactivo o tenso')], ['enfocado_operativo', m('Enfocado, operativo')], ['reflexivo_revision', m('Reflexivo, en revisión')]])
 export const MODE_IDS = ['auto', 'piloto_automatico', 'reactivo_tenso', 'enfocado_operativo', 'reflexivo_revision']
@@ -39,6 +41,8 @@ function hash(s) {
   return (h ^ (h >>> 13)) >>> 0
 }
 export const recentOf = (bank = WISDOM) => Math.floor(bank.length / 2)
+const NO_VERSES = WISDOM.filter((w) => !w.verse)
+const authorOf = (w) => (w?.verse ? 'verse' : w?.es.by) // dos versículos seguidos cuentan como el mismo autor
 const POINTS = { trigger: 5, mode: 4, lead: 3, other: 1, slot: 1, sameAuthor: -2 }
 
 // signals: ids de signals.js · trigger: detonante de hoy o '' · seen: ids vistos, lo último primero -> { id, why }
@@ -49,11 +53,11 @@ export function pickWisdom({ day, slot, mode = 'auto', trigger = '', signals = [
   const recent = new Set(seen.slice(0, recentOf(bank)))
   const allowed = bank.filter((w) => !w.avoid.some((s) => s === mode || s === trigger || signals.includes(s)) && (!w.needs || w.needs.some((s) => signals.includes(s))))
   const fresh = allowed.filter((w) => !recent.has(w.id))
-  const last = bank.find((w) => w.id === seen[0])?.es.by
+  const last = authorOf(bank.find((w) => w.id === seen[0]))
   let best = null
   for (const w of fresh.length ? fresh : allowed) {
     const has = (t) => w.tags.includes(t)
-    const points = (fits(w) ? POINTS.trigger : 0) + (has(mode) ? POINTS.mode : 0) + signals.reduce((a, s) => a + (has(s) ? (s === lead ? POINTS.lead : POINTS.other) : 0), 0) + (has(slot) ? POINTS.slot : 0) + (w.es.by === last ? POINTS.sameAuthor : 0)
+    const points = (fits(w) ? POINTS.trigger : 0) + (has(mode) ? POINTS.mode : 0) + signals.reduce((a, s) => a + (has(s) ? (s === lead ? POINTS.lead : POINTS.other) : 0), 0) + (has(slot) ? POINTS.slot : 0) + (authorOf(w) === last ? POINTS.sameAuthor : 0)
     const tie = hash(`${day}|${slot}|${mode}|${w.id}`)
     if (!best || points > best.points || (points === best.points && tie > best.tie)) best = { w, points, tie }
   }
@@ -74,30 +78,24 @@ const clean = (raw) => {
     seen: Array.isArray(raw?.seen) ? [...new Set(raw.seen.filter((id) => known.has(id)))].slice(0, recentOf()) : [],
   }
 }
-let unsaved = null // sin sitio en localStorage: vale mientras la app siga abierta
 export function readDaily(store = globalThis.localStorage) {
-  if (unsaved) return unsaved
+  if (held.state) return held.state
   try { return clean(JSON.parse(store.getItem(DAILY_KEY))) } catch { return clean(null) }
 }
 export function saveDaily(state, store = globalThis.localStorage) {
-  try { store.setItem(DAILY_KEY, JSON.stringify(state)); unsaved = null } catch { unsaved = state }
-}
-// «Empezar de 0»: se va todo, también el modo, que ahora dice cómo estabas. Encendido o apagado (look.daily) sí se conserva.
-export function resetDaily(store) {
-  unsaved = null
-  store.removeItem(DAILY_KEY)
+  try { store.setItem(DAILY_KEY, JSON.stringify(state)); held.state = null } catch { held.state = state }
 }
 export const triggerToday = (state, day) => (state.trigger?.day === day ? state.trigger.id : '')
 
-// ctx: { day, slot, signals: () => [ids] }. Las señales solo se calculan cuando toca elegir.
+// ctx: { day, slot, signals: () => [ids], verses?: false para no mostrar versículos }. Las señales solo se calculan cuando toca elegir.
 const keyOf = (state, { day, slot }) => [day, slot, state.mode, triggerToday(state, day)].filter(Boolean).join('|')
-export function nextDaily(state, { day, slot, signals }) {
-  const pick = pickWisdom({ day, slot, mode: state.mode, trigger: triggerToday(state, day), signals: signals(), seen: state.seen })
+export function nextDaily(state, { day, slot, signals, verses }) {
+  const pick = pickWisdom({ day, slot, mode: state.mode, trigger: triggerToday(state, day), signals: signals(), seen: state.seen }, verses === false ? NO_VERSES : WISDOM)
   return { ...state, trigger: triggerToday(state, day) ? state.trigger : null, pick: { key: keyOf(state, { day, slot }), ...pick }, seen: [pick.id, ...state.seen.filter((id) => id !== pick.id)].slice(0, recentOf()) }
 }
-export const openDaily = (state, ctx) => (state.pick?.key === keyOf(state, ctx) ? state : nextDaily(state, ctx))
+export const openDaily = (state, ctx) => (state.pick?.key === keyOf(state, ctx) && !(ctx.verses === false && entryOf(state.pick.id).verse) ? state : nextDaily(state, ctx))
 
-// Lo que se pinta. Solo una cita comprobada lleva comillas; el autor o la fuente va siempre con guion delante.
+// Lo que se pinta. Solo una cita comprobada lleva comillas; el autor o la fuente va siempre con guion delante; en un versículo, su referencia exacta.
 export function cardOf(entry, lang) {
   const x = entry[lang] || entry.es
   const quoted = entry.kind === 'quote' ? (lang === 'en' ? `“${x.text}”` : `«${x.text}»`) : x.text

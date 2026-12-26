@@ -447,12 +447,16 @@ insignias anteriores, que ya no dan XP.
 - **Insignia** `bedrock`: Base completa o los tres pisos en `BALANCED` (50 %), a cierre de un día terminado, con aportes anotados el mismo día en `BEDROCK_DAYS` (3) días distintos. Se mide con 3 meses como
   mínimo, así que bajar los meses no la da. El saldo declarado cuenta para la Base, pero solo no basta: hacen falta esos días con aportes.
 - **Dipas**: la tarjeta escribe un borrador en el chat (`onAsk`); lo envía el usuario y `propose_goal` pide confirmar.
+- **Tira de arriba** (`PyramidPeek`): va tras Disponible. `FinanceView` calcula la pirámide una vez, con el corte, y guarda el piso abierto (`floor`); la tira y el dibujo comparten los dos.
 - **Dibujo**: SVG de bloques planos. Lo único continuo es `pyrGlow`, fuera del SVG y sujeto a `useLive`.
 
-## 20. Modos de conciencia y sabiduría diaria (`wisdom.js`, `signals.js`, `wisdomBank.js`, `components/DailyCard.jsx`)
+## 20. Modos de conciencia y sabiduría diaria (`wisdom.js`, `signals.js`, `wisdomBank.js`, `daily.js`, `components/DailyCard.jsx`, `DailyCardBody.jsx`)
 
 - **Integridad** (`kind`): `quote`, texto exacto de la edición de `ref`, con `url`, y lo único que lleva comillas; `idea`, paráfrasis y lo dice en `by`; `principle`, sin autor. En español, una cita es la Reina-Valera
-  de 1909 o traducción propia declarada. Autores con derechos vigentes, nunca `quote`. Si no se puede comprobar en la obra, no entra como cita.
+  de 1909, el original español (Cervantes, Gracián) o traducción propia declarada. `url` es solo procedencia: nada la pide ni la muestra. Autores con derechos vigentes, nunca `quote`. Si no se puede comprobar en la obra, no entra como cita.
+- **Versículos** (`verse: true`): `by` es la referencia exacta, así que es lo que se ve bajo el texto. Solo Reina-Valera 1909 y King James, de dominio público; nunca 1960, NVI ni otras con derechos. Se comprobaron en getbible.net y, el
+  español, también en ebible.org (`spaRV1909`). Dos versículos seguidos cuentan como el mismo autor. Interruptor `atomdip:verses` `{ on }`, solo local, activado si falta; sobrevive a *Empezar de 0*. Apagado, `nextDaily` usa el banco sin ellos.
+- **Carga**: el banco va aparte (`later.jsx`, primera de la precarga). `daily.js` tiene lo que necesita lo inicial (`DAILY_KEY`, `resetDaily`, `readOn`): no importes `wisdom.js` desde ahí.
 - **Etiquetas**: `TAGS` (modos, señales y franjas), `AVOID` (señales, modos y detonantes con los que sonaría a reproche: no sale) y `NEEDS` (solo con esa señal). Son decisión editorial. Toda entrada lleva al menos un modo.
 - **Modos** (`MODE_IDS`): `auto`, `piloto_automatico`, `reactivo_tenso`, `enfocado_operativo`, `reflexivo_revision`. Los antiguos se convierten al leer (`OLD_MODES`).
 - **Detonantes** (`src/awareness/triggers.js`): `deseo_impulso`, `ira_friccion`, `miedo_evasion`, `orgullo_rigidez`, `neutralidad_razon`, con `question`, `actionHint` y `tags` (temas de `THEMES`). Es `.js`: `node --test` en
@@ -486,8 +490,9 @@ insignias anteriores, que ya no dan XP.
 
 ## 23. Sonidos de interfaz (`audio/uiSounds.js`, `useUiSound.js`)
 
-- **Un escuchador** delegado en `document`: `soundOf(elemento)` decide `tap`, `check` o `nav`. Ningún botón necesita código. `data-sound="nav"` marca lo que cambia de apartado y `data-sound="off"` lo calla.
-- **Lo que decide la app** usa `askSound('confirm' | 'nav' | 'alert')`. No suena si el usuario no hizo nada en `within` ms (1000): por eso arrancar o sincronizar es silencioso.
+- **Un escuchador** delegado en `document`: `soundOf(elemento)` decide `tap` o `check`. Ningún botón necesita código. `data-sound="off"` lo calla.
+- **Cambiar de pestaña o de apartado no suena**, ni siquiera el toque: las barras y los `Segmented` que cambian de apartado llevan `off`. No hay sonido de navegación (`tests/ui-sound.test.js`).
+- **Lo que decide la app** usa `askSound('confirm' | 'alert')`. No suena si el usuario no hizo nada en `within` ms (1000): por eso arrancar o sincronizar es silencioso.
 - **Un gesto, un sonido**: el toque se reproduce al acabar los manejadores del clic (`SUBMIT_WAIT` si es un envío) y `RANK` decide cuál queda. `COOLDOWN` = 70 ms, salvo para algo más importante.
 - **Audio**: usuario `ui` del contexto compartido; se suelta tras 20 s sin sonar y al ocultarse la pestaña. Si reanudarlo tarda más de `LATE`, no suena.
 - **Solo local**: `atomdip:ui-sound` `{ on, volume }`; activado si falta o está dañado.
@@ -498,7 +503,9 @@ insignias anteriores, que ya no dan XP.
 - **Nunca sin cursor**: `html[data-cursor]` se pone en el fotograma que lo pinta y se quita al salir, perder el foco, arrastrar, tocar, ocultar la pestaña, fallar o desmontar. `NATIVE` y su copia en `index.css` son los elementos que conservan el suyo.
 - **Coste**: `translate3d` y `requestAnimationFrame` solo mientras se mueve. Se mide un botón una vez, al entrar. Ni filtros ni animaciones continuas.
 - **Capa superior**: los modales no la usan y el cursor queda por encima; las listas `popover` sí, y ahí manda el nativo.
-- **Solo local**: `atomdip:cursor` `{ style }`.
+- **No estorbar**: `data-small` lo encoge a un punto sobre texto suelto y en `DENSE` (listas, menús, barras, botones de icono). Pulsar fuera de un control y mover es seleccionar: manda el nativo hasta soltar. El anillo no lleva relleno que tiña.
+- **Opción rápida**: `toggleCursor`, en *Más opciones*. Solo sale si `whySystem` no obliga ya al del sistema.
+- **Solo local**: `atomdip:cursor` `{ style, last? }`; `last` es el propio que había antes de `system`.
 
 ## 25. Paletas adicionales y temas propios (`palette.js`, `ownThemes.js`, `components/ThemeStudio.jsx`)
 
@@ -562,3 +569,9 @@ La alarma de un hábito (`habit.<id>`) no guarda hora ni días: los lee del háb
 - **Foco**: al abrir va al día; al elegir o con Escape vuelve al campo; al salir con Tab o pulsar fuera, el panel se cierra y el formulario no.
 - **`usePopover`** (lo comparten `Select` y `DatePicker`): capa superior del navegador, colocación y cierre. El panel solo entra con `fade-up`.
 - **Pruebas sin navegador** (`tests/shallow.js`): pinta un componente y deja usar sus controles; no ejecuta efectos, así que foco y medidas se comprueban en un navegador.
+
+## 29. Accesos rápidos (`components/QuickLinks.jsx`)
+
+- `QuickLinks` sale en la cabecera desde `lg` y debajo de ella en pantallas menores, en todas las pestañas. Lleva a los apartados *Metas* y *Notas* de Hábitos, que siguen ahí.
+- `NotesButton` flota a la izquierda de la esfera de Dipas, a su misma altura (z-30: bajo modales, avisos y barra inferior). Se oculta con Dipas abierto, al seleccionar hábitos y dentro de Notas. Solo avisa con `onOpen`: qué se abre lo decide `App.jsx`.
+- **Hoy**: `<aside>` es la columna lateral en `lg` y, en móvil, va entre la cabecera y los hábitos. La segunda fila de la cuadrícula es `1fr` para que una columna alta no baje la lista.

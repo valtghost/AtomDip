@@ -93,7 +93,7 @@ export function AutoBadge() {
 }
 
 // Control segmentado con pastilla deslizante (SlidingPill). `magnet`: el grupo entero lleva imán y
-// las etiquetas se desplazan algo más (data-magnet="group" + data-magnet-inner). `compact`: cuatro opciones caben a 320 px. `sound`: 'nav' si cambia de apartado.
+// las etiquetas se desplazan algo más (data-magnet="group" + data-magnet-inner). `compact`: cuatro opciones caben a 320 px. `sound`: 'off' si cambia de apartado (eso no suena).
 export function Segmented({ options, value, onChange, label, className = '', magnet = false, compact = false, sound }) {
   return (
     <PillGroup index={options.findIndex(([k]) => k === value)} pillClassName="rounded-md pill-on"

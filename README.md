@@ -2,7 +2,8 @@
 
 Guía personal de hábitos con calendario. Muestra exactamente qué te toca hacer **hoy** y en qué días tienes programadas tus demás actividades (no todo se repite a diario).
 
-- **Hoy**: hábitos programados para el día, marcar/desmarcar con un clic, barra de progreso y un modo de conciencia, un detonante opcional y una frase del día con su fuente, que se pueden apagar.
+- **Hoy**: hábitos programados para el día, marcar/desmarcar con un clic, barra de progreso y un modo de conciencia, un detonante opcional y una frase del día con su fuente, que se pueden apagar. En escritorio van en una columna al lado; en móvil, plegados arriba, para que los hábitos se vean al abrir.
+- **Metas y Notas a un toque**: accesos fijos en la cabecera (en móvil, justo debajo) y un botón flotante de *Notas* junto a Dipas. Siguen también dentro de *Hábitos*.
 - **Calendario**: vista mensual y semanal, con indicadores por día; al tocar un día ves y marcas sus hábitos, y ves sus ingresos y gastos. Filtro *Todo / Hábitos / Finanzas* (ver abajo).
 - **Hábitos**: crear, editar y eliminar (nombre, meta opcional, color y frecuencia diaria, por días de la semana o **un solo día** con su fecha, para citas y tareas puntuales: aparecen solo ese día en *Hoy* y *Calendario*). Para eliminar, en toda la app, mantén pulsada la papelera 1,5 s.
 - **Hora opcional** en hábitos, eventos, carpetas y subtareas: ordena el día y dibuja la línea de tiempo de hoy (ver *Hora y orden del día*).
@@ -83,9 +84,9 @@ Ruido **marrón**, **rosa** y **blanco**, **lluvia suave** y dos **binaurales** 
 
 *Más opciones › Ajustes*. Los dos se guardan solo en este navegador (`atomdip:ui-sound`, `atomdip:cursor`): no van en la cuenta ni en los respaldos.
 
-**Sonidos de interfaz** (activados): un clic seco al pulsar, otro al marcar un hábito, un barrido al cambiar de apartado y dos notas suaves al confirmar, completar el día, subir de nivel o avisar. Se sintetizan al momento, sin archivos.
+**Sonidos de interfaz** (activados): un clic seco al pulsar, otro al marcar un hábito y dos notas suaves al confirmar, completar el día, subir de nivel o avisar. Se sintetizan al momento, sin archivos.
 
-- **Un gesto, un sonido**: si el toque guarda algo o cambia de apartado, suena solo eso. Entre dos hay al menos 70 ms.
+- **Un gesto, un sonido**: si el toque guarda algo, suena solo eso. Cambiar de pestaña o de apartado no suena. Entre dos hay al menos 70 ms.
 - **Nunca suenan solos**: solo tras un toque o una tecla, no al abrir la app ni por lo que llega de otro dispositivo.
 - **Silencio**: callan con la pestaña oculta, con el interruptor apagado o con el volumen a cero. La web no puede saber si el equipo está en silencio: en iPhone el interruptor de silencio suele callarlos; en los demás siguen el volumen multimedia.
 - No paran los Sonidos de Enfoque ni la alarma: comparten el mismo audio.
@@ -93,7 +94,9 @@ Ruido **marrón**, **rosa** y **blanco**, **lluvia suave** y dos **binaurales** 
 **Cursor**: *Anillo* (por defecto), *Punto y halo*, *Mira*, *Magnético* (el anillo se acerca al centro de los botones principales) o *Del sistema*.
 
 - Solo con ratón o panel táctil. En pantallas táctiles, con movimiento reducido o con contraste forzado se usa el del sistema, y Ajustes dice por qué.
-- El cursor normal se oculta solo mientras el otro está pintado: vuelve al salir de la ventana o si algo falla. En campos de texto, listas desplegables, botones desactivados y al arrastrar o redimensionar se ve siempre el normal.
+- El cursor normal se oculta solo mientras el otro está pintado: vuelve al salir de la ventana o si algo falla. En campos de texto, listas desplegables, botones desactivados, al seleccionar texto y al arrastrar o redimensionar se ve siempre el normal.
+- Sobre texto, listas, menús y botones juntos se encoge a un punto, para no tapar lo que lees ni lo que vas a pulsar.
+- **Volver al del sistema rápido**: menú *Más opciones* de la cabecera, *Usar el cursor del sistema*. El mismo sitio devuelve el que tenías.
 
 ## Finanzas
 
@@ -135,7 +138,7 @@ Pestaña *Finanzas*, junto a *Hoy* y *Calendario*.
 
 ### Pirámide de resiliencia
 
-En el resumen de *Finanzas*, tres pisos que se llenan con lo que anotas. Pulsa uno para ver su porcentaje, cuánto falta, registrar un aporte o preparar la meta con Dipas (que solo se crea si confirmas). **Es una guía, no asesoría financiera.**
+En el resumen de *Finanzas*, tres pisos que se llenan con lo que anotas. Una tira bajo *Disponible actual* los resume: toca un piso para abrir su panel o *Ver completa* para ir al dibujo. Pulsa uno para ver su porcentaje, cuánto falta, registrar un aporte o preparar la meta con Dipas (que solo se crea si confirmas). **Es una guía, no asesoría financiera.**
 
 | Piso | Se llena con | Objetivo |
 |---|---|---|
@@ -284,9 +287,9 @@ Hay dos nombres distintos: el **nombre para Dipas** (privado, lo cambias cuando 
 
 ## Modos de conciencia y sabiduría diaria
 
-Una tarjeta al inicio de *Hoy* con un selector de modo, un detonante opcional y una frase, idea o principio, su fuente debajo («— Epicteto»), a veces una pregunta o acción breve y, si viene al caso, el motivo («Porque llevas una buena racha.»). *Ver otra* la cambia, *Fuente* dice la obra y el pasaje, y *Marcar como leída* la deja en una línea hasta mañana.
+Una tarjeta compacta en *Hoy* con un selector de modo, un detonante opcional y una frase, idea o principio, su fuente debajo («— Epicteto»; en un versículo, su referencia exacta: «— Proverbios 21:5»), a veces una pregunta o acción breve y, si viene al caso, el motivo («Porque llevas una buena racha.»). *Ver otra* la cambia, *Fuente* dice la obra y el pasaje, y *Marcar como leída* la deja en una línea hasta mañana. El modo, el detonante y los versículos se despliegan desde la propia tarjeta.
 
-**Encender y apagar**: con el interruptor junto a «Hoy», que sigue ahí al apagarla, o en *Ajustes*. Es el mismo, vale también para los detonantes de Finanzas y Alimentación, viene activado y, con sesión, vale en todos tus dispositivos.
+**Encender y apagar**: con el interruptor junto a «Hoy», que sigue ahí al apagarla, o en *Ajustes*. Es el mismo, vale también para los detonantes de Finanzas y Alimentación, viene activado y, con sesión, vale en todos tus dispositivos. **Versículos bíblicos** se apaga aparte, en la tarjeta o en *Ajustes*: viene activado y se guarda solo en este navegador.
 
 **Modos de conciencia**: *Según tu día* (de inicio: decide el contexto), *Piloto automático*, *Reactivo o tenso*, *Enfocado, operativo* y *Reflexivo, en revisión*. El modo se queda hasta que lo cambies, en este navegador. Los de antes pasan solos: *Calma* y *Claridad* a *Reflexivo*; *Enfoque* y *Disciplina* a *Enfocado*.
 
@@ -299,7 +302,7 @@ Una tarjeta al inicio de *Hoy* con un selector de modo, un detonante opcional y 
 
 **Cómo se elige**: según el detonante de hoy, el modo, tu reparto del mes, la Base de la pirámide, tu racha, tu proteína de hoy y la franja del día (mañana desde las 5, tarde desde las 12, noche desde las 19). Cambia solo con la fecha, la franja, el modo o el detonante, y ninguna vuelve hasta que pasa medio banco. Sin datos también funciona. Todo se calcula aquí: ni el modo ni las señales se envían, se respaldan o salen en tu perfil. Con *Solo registrar* o menos de 18 años no hay señal de proteína, y nunca se miran las calorías.
 
-**De dónde salen** (`src/lib/wisdomBank.js`): 102 entradas. 80 citas comprobadas en su edición (dominio público), 5 ideas parafraseadas y 17 principios de psicología, hábitos y nutrición. Solo las citas llevan comillas. En español son la Reina-Valera de 1909 o traducción propia del texto inglés que se indica. Camus y Frankl van siempre como paráfrasis. Los 5 segundos se presentan como un truco popular, no como neurociencia.
+**De dónde salen** (`src/lib/wisdomBank.js`): 153 entradas. 131 citas comprobadas en su edición (dominio público), de ellas 42 versículos, 5 ideas parafraseadas y 17 principios de psicología, hábitos y nutrición. Solo las citas llevan comillas. Los versículos son de la Reina-Valera de 1909 y la King James; las revisiones con derechos (1960, NVI) no se usan. Cervantes y Gracián van en su español original; el resto, en traducción propia del texto inglés que se indica. Los enlaces del banco solo anotan dónde se comprobó: la app no los abre ni los descarga. Camus y Frankl van siempre como paráfrasis. Los 5 segundos se presentan como un truco popular, no como neurociencia.
 
 **Añadir una**: una entrada más en `ENTRIES` con su texto en los dos idiomas, fuente y referencia, y sus etiquetas en `TAGS` (y en `THEMES` si encaja con un detonante); las citas, además, con el enlace donde se comprobó. `tests/wisdom.test.js` revisa el formato, no la exactitud: eso hay que leerlo en la obra.
 
@@ -795,7 +798,8 @@ AtomDip/
 │   │   ├── SlidingPill.jsx        # Pastilla deslizante de pestañas y controles segmentados
 │   │   ├── HoldToDeleteButton.jsx # Botón "mantener para eliminar"
 │   │   ├── ExpandingSearch.jsx    # Búsqueda expandible (Historial de Finanzas)
-│   │   ├── TodayView.jsx          # Vista "Hoy" (DailyCard: modos y sabiduría diaria)
+│   │   ├── TodayView.jsx          # Vista "Hoy" (DailyCard y DailyCardBody: modos y sabiduría diaria)
+│   │   ├── QuickLinks.jsx         # Accesos fijos a Metas y Notas, y el botón flotante de Notas
 │   │   ├── ProfileView.jsx        # Vista "Perfil" (ProfileParts: lo que solo pinta, común con el modo prueba; ProfileFrame, StreakEmblem y BadgeMedal: escudos, fuego de las rachas y medallas en SVG; Showcase: insignias y racha junto al nombre)
 │   │   ├── Select.jsx, DatePicker.jsx, FilePicker.jsx, NameField.jsx  # Selector y fecha propios (no uses <select> ni type="date"), elegir archivo y nombre del usuario
 │   │   ├── HabitManager.jsx       # Hábitos: selección múltiple
@@ -847,7 +851,7 @@ AtomDip/
 │       ├── debts.js               # Deudas: cuotas, intereses, saldo, comparación con el retorno y unión (useDebts.js: acciones)
 │       ├── food.js                # Alimentación: meta estimada, límites, puntuación, solo hoy y unión (useFood.js: acciones; dipas/feeding.js, dipas/media/meal.js y dipas/local/food.js: chat, foto y modo Local)
 │       ├── pyramid.js             # Pirámide de resiliencia: qué llena cada piso, objetivos y alto interés
-│       ├── wisdom.js, wisdomBank.js  # Sabiduría diaria: elección por contexto (señales en signals.js); banco de frases con su fuente
+│       ├── wisdom.js, wisdomBank.js  # Sabiduría diaria: elección por contexto (señales en signals.js); banco de frases con su fuente. daily.js: lo guardado, sin el banco
 │       ├── investments.js         # Inversiones: retornos, valor, cierre y unión (useInvestments.js: acciones junto con Finanzas)
 │       ├── prices.js              # Precios, tipos de cambio automáticos, su caché y su estado (usePrices.js: solo con Inversiones abierta)
 │       ├── assets.js, buying.js   # Activo a partir del nombre; precio en la fecha de compra y unidades (useBuying.js: formulario)

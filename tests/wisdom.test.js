@@ -27,8 +27,8 @@ before(async () => { vite = await createServer({ server: { middlewareMode: true,
 after(() => vite.close())
 afterEach(() => { delete globalThis.localStorage })
 
-test('banco: amplio (de 90 a 140 entradas), sin repetidas, con las cuatro categorías y los dos idiomas', () => {
-  assert.ok(WISDOM.length >= 90 && WISDOM.length <= 140, String(WISDOM.length))
+test('banco: amplio (de 140 a 190 entradas), sin repetidas, con las cuatro categorías y los dos idiomas', () => {
+  assert.ok(WISDOM.length >= 140 && WISDOM.length <= 190, String(WISDOM.length))
   assert.equal(new Set(WISDOM.map((w) => w.id)).size, WISDOM.length)
   assert.equal(new Set(WISDOM.map((w) => w.es.text)).size, WISDOM.length)
   for (const c of WISDOM_CATEGORIES) assert.ok(WISDOM.filter((w) => w.cat === c).length >= 8, c)
@@ -42,17 +42,17 @@ test('banco: amplio (de 90 a 140 entradas), sin repetidas, con las cuatro catego
     assert.equal(!!w.es.act, !!w.en.act, w.id)
   }
   const authors = WISDOM.map((w) => w.es.by).join('|')
-  for (const a of ['Sócrates', 'Marco Aurelio', 'Epicteto', 'Séneca', 'Dhammapada', 'Proverbios', 'Nietzsche', 'Camus', 'Dostoyevski', 'Tolstói', 'Frankl']) assert.ok(authors.includes(a), a)
+  for (const a of ['Sócrates', 'Marco Aurelio', 'Epicteto', 'Séneca', 'Dhammapada', 'Proverbios', 'Nietzsche', 'Camus', 'Dostoyevski', 'Tolstói', 'Frankl', 'Cervantes', 'Gracián', 'Montaigne', 'Franklin', 'George Eliot']) assert.ok(authors.includes(a), a)
 })
 
 test('integridad: una cita lleva obra, traducción y enlace; una paráfrasis lo dice; un principio no tiene autor', () => {
   for (const w of WISDOM) {
     if (w.kind === 'quote') {
-      assert.match(w.url, /^https:\/\/(?:www\.gutenberg\.org|en\.wikisource\.org|api\.getbible\.net)\//, w.id)
-      assert.match(w.es.ref, /Reina-Valera, 1909|traducción propia de(?:l original inglés$| la versión inglesa de)/, w.id)
-      assert.match(w.en.ref, /translated by|King James Version|original English text$/, w.id)
+      assert.match(w.url, /^https:\/\/(?:www\.gutenberg\.org|(?:en|es)\.wikisource\.org|api\.getbible\.net)\//, w.id)
+      assert.match(w.es.ref, /Reina-Valera, 1909$|traducción propia de(?:l original inglés$| la versión inglesa de)|texto original en español$/, w.id)
+      assert.match(w.en.ref, /translated by|King James Version$|original English text$|our own translation of the Spanish original$/, w.id)
       assert.doesNotMatch(w.es.by, /paráfrasis/)
-      assert.doesNotMatch(`${w.es.by}`, /Camus|Frankl|Buda/, 'con derechos vigentes o de atribución dudosa: nunca como cita suya')
+      assert.doesNotMatch(`${w.es.by}`, /Camus|Frankl\b|Buda/, 'con derechos vigentes o de atribución dudosa: nunca como cita suya')
     } else if (w.kind === 'idea') {
       assert.match(w.es.by, /\(paráfrasis\)$/, w.id)
       assert.match(w.en.by, /\(paraphrase\)$/, w.id)
@@ -60,6 +60,35 @@ test('integridad: una cita lleva obra, traducción y enlace; una paráfrasis lo 
   }
   const five = WISDOM.find((w) => w.id === 'mind-five-seconds')
   assert.match(five.es.text, /No es magia ni neurociencia probada/)
+})
+
+test('versículos: la referencia exacta va como autor en los dos idiomas, y solo se usan versiones de dominio público', () => {
+  const verses = WISDOM.filter((w) => w.verse)
+  assert.ok(verses.length >= 35 && verses.length < WISDOM.length / 3)
+  for (const w of verses) {
+    const [es, en] = [w.es.by, w.en.by].map((by) => by.match(/^((?:\d )?\p{L}+) (\d+:\d+)$/u))
+    assert.ok(es && en && es[2] === en[2], w.id)
+    assert.deepEqual([w.es.ref, w.en.ref], [`${w.es.by}; Reina-Valera, 1909`, `${w.en.by}; King James Version`])
+    assert.ok(w.url.endsWith(`/${es[2].split(':')[0]}.json`), w.id)
+  }
+  assert.equal(cardOf(entryOf('proverbs-diligent'), 'es').source, '— Proverbios 21:5')
+  for (const w of WISDOM) {
+    assert.equal(!!w.verse, /getbible/.test(w.url || ''), w.id)
+    assert.doesNotMatch(`${w.es.ref} ${w.en.ref}`, /1960|1977|1995|NVI|NIV|ESV|Nueva Versión/i, w.id)
+  }
+})
+
+test('versículos apagados: no sale ninguno, y el que estaba a la vista se cambia; encenderlos no mueve la frase', () => {
+  const off = (day, slot) => ({ day, slot, signals: () => [], verses: false })
+  let s = readDaily(memory())
+  for (let i = 0; i < 200; i++) { s = nextDaily(s, off(shiftDay(TODAY, i), ['morning', 'afternoon', 'night'][i % 3])); assert.ok(!entryOf(s.pick.id).verse, s.pick.id) }
+  const on = { ...off(TODAY, 'night'), verses: true }
+  let fixed = readDaily(memory())
+  while (!entryOf(fixed.pick?.id)?.verse) fixed = nextDaily(fixed, on)
+  assert.equal(openDaily(fixed, on), fixed)
+  const changed = openDaily(fixed, off(TODAY, 'night'))
+  assert.ok(!entryOf(changed.pick.id).verse)
+  assert.equal(openDaily(changed, on), changed)
 })
 
 test('formato: comillas solo en las citas, y la fuente siempre como «— Autor»', () => {
@@ -212,18 +241,25 @@ test('interruptor: activado de inicio, gana lo último, viaja con la cuenta y so
 
 test('Hoy y Ajustes: la tarjeta se pinta con su fuente, y el mismo interruptor está en los dos sitios', async () => {
   // El HTML del servidor usa la apariencia inicial (activada).
-  const { default: DailyCard } = await vite.ssrLoadModule('/src/components/DailyCard.jsx')
-  const html = renderToStaticMarkup(createElement(DailyCard, { today: TODAY, data: base() }))
+  const { default: DailyCardBody } = await vite.ssrLoadModule('/src/components/DailyCardBody.jsx')
+  const html = renderToStaticMarkup(createElement(DailyCardBody, { today: TODAY, data: base() }))
   const source = html.match(/<figcaption[^>]*>([^<]+)</)[1]
   assert.match(source, /^— \S/)
   assert.ok(WISDOM.some((w) => cardOf(w, 'es').source === source))
   assert.equal(html.match(/type="radio"/g).length, MODE_IDS.length)
   assert.match(html, /checked="" value="auto"|value="auto" checked=""/)
   assert.match(html, /Ver otra.*Marcar como leída/s)
+  // Compacta: el modo, el detonante y los versículos empiezan plegados.
+  const id = html.match(/aria-expanded="false" aria-controls="([^"]+)"/)[1]
+  assert.ok(html.split(`<div id="${id}" hidden=""`)[1].includes('type="radio"'))
+  assert.match(html, /role="switch" aria-checked="true" aria-label="Versículos bíblicos"/)
+  // Mientras se descarga, un hueco del mismo alto que la tarjeta plegada, sin texto.
+  const { default: DailyCard } = await vite.ssrLoadModule('/src/components/DailyCard.jsx')
+  assert.match(renderToStaticMarkup(createElement(DailyCard, { today: TODAY, data: base() })), /^<div aria-hidden="true" class="card h-\[[\d.]+rem\]"><\/div>$/)
   const { DailySettings } = await vite.ssrLoadModule('/src/components/cloud/SettingsModal.jsx')
   assert.match(renderToStaticMarkup(createElement(DailySettings)), /role="switch" aria-checked="true" aria-label="Modos, detonantes y sabiduría diaria"/)
   const read = (f) => readFileSync(new URL(`../src/components/${f}`, import.meta.url), 'utf8')
-  assert.match(read('DailyCard.jsx'), /return on \? <Card .*\/> : null/)
+  assert.match(read('DailyCard.jsx'), /return on \? <DailyCardBody .*\/> : null/)
   // En Hoy va en la cabecera, fuera de la tarjeta: apagado, sigue ahí para volver a encenderlo.
   assert.match(read('TodayView.jsx').split('</header>')[0], /<DailySwitch /)
   assert.match(read('cloud/SettingsModal.jsx'), /<DailySwitch \/>/)

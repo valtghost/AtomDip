@@ -814,7 +814,8 @@
 .cur[data-on] { opacity: 1; }
 .cur-at { position: absolute; left: 0; top: 0; }
 .cur-ring, .cur-dot, .cur-ticks { position: absolute; border-radius: 9999px; transition: transform var(--dur) var(--ease), opacity var(--dur) var(--ease); }
-.cur-ring { left: -14px; top: -14px; width: 28px; height: 28px; border: 1.5px solid rgb(var(--accent-text)); outline: 1px solid rgb(var(--cur-gap) / .55); background: radial-gradient(closest-side, rgb(var(--accent) / 0) 45%, rgb(var(--accent) / .2)); box-shadow: var(--glow); }
+/* hueco por dentro: nunca tiñe lo que hay debajo */
+.cur-ring { left: -11px; top: -11px; width: 22px; height: 22px; border: 1.5px solid rgb(var(--accent-text)); outline: 1px solid rgb(var(--cur-gap) / .55); }
 .cur-dot { left: -3px; top: -3px; width: 6px; height: 6px; background: rgb(var(--accent-text)); outline: 1px solid rgb(var(--cur-gap) / .7); }
 .cur-ticks { left: -12px; top: -12px; width: 24px; height: 24px; }
 .cur-ticks > i { position: absolute; left: 11px; top: 0; width: 2px; height: 7px; border-radius: 1px; background: rgb(var(--accent-text)); outline: 1px solid rgb(var(--cur-gap) / .55); transform-origin: 1px 12px; }
@@ -823,14 +824,20 @@
 .cur-ticks > i:nth-child(4) { transform: rotate(270deg); }
 :root { --cur-gap: var(--paper); }
 .dark { --cur-gap: var(--ink-950); }
-.cur[data-over] .cur-ring { transform: scale(1.45); }
-.cur[data-over] .cur-ticks { transform: scale(1.25) rotate(45deg); }
+.cur[data-over] .cur-ring { transform: scale(1.25); }
+.cur[data-over] .cur-ticks { transform: scale(1.1) rotate(45deg); }
 .cur[data-over][data-style="dot-halo"] .cur-dot { transform: scale(.7); }
 .cur[data-style="pill-magnet"] .cur-dot { opacity: 0; }
 .cur[data-style="pill-magnet"][data-cta] .cur-dot { opacity: 1; }
-.cur[data-style="pill-magnet"][data-cta] .cur-ring { transform: scale(2.1, 1.7); }
-.cur[data-down] .cur-ring { transform: scale(.85); }
-.cur[data-down] .cur-ticks { transform: scale(.85); }
+.cur[data-style="pill-magnet"][data-cta] .cur-ring { transform: scale(2.6, 2.1); }
+/* sobre texto y en listas, menús y botones juntos: casi un punto */
+.cur[data-small] .cur-ring { transform: scale(.28); }
+.cur-ring::after { content: ''; position: absolute; inset: -1px; border-radius: inherit; background: rgb(var(--accent-text)); opacity: 0; transition: opacity var(--dur) var(--ease); }
+.cur[data-small]:not([data-style="dot-halo"]) .cur-ring::after { opacity: 1; }
+.cur[data-small] .cur-ticks { transform: scale(.5); }
+.cur[data-small][data-style="dot-halo"] .cur-ring { transform: scale(.7); opacity: .5; }
+.cur[data-down]:not([data-small]) .cur-ring { transform: scale(.85); }
+.cur[data-down]:not([data-small]) .cur-ticks { transform: scale(.85); }
 /* El none se hereda: solo se repite en lo que trae su propio cursor. Preguntarlo en cada elemento (*) duplicaba el trabajo de estilo al cambiar de pestaña. */
 html[data-cursor], html[data-cursor] :is(a, area, button, label, summary, input, select, option, [role="button"], .cursor-pointer):not(input:not([type="checkbox"], [type="radio"], [type="range"]), textarea, iframe, :disabled, [popover], [draggable="true"], .cursor-not-allowed, .cursor-ew-resize, :disabled *, [popover] *, .cursor-not-allowed *, .cursor-ew-resize *) { cursor: none !important; }
 :where(html[data-cursor]) :where([popover], iframe, [draggable="true"]) { cursor: auto; } /* si no, heredarían el none; sin especificidad: cede ante cualquier cursor propio */

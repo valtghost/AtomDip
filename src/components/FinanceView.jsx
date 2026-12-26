@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowRightLeft, ChevronLeft, ChevronRight, Coins, EllipsisVertical, Minus, Plus } from 'lucide-react'
 import BudgetSummary from './finance/BudgetSummary.jsx'
-import Pyramid from './finance/Pyramid.jsx'
+import Pyramid, { PyramidPeek } from './finance/Pyramid.jsx'
 import BudgetSplitModal from './finance/BudgetSplitModal.jsx'
 import MovementList from './finance/MovementList.jsx'
 import MovementModal from './finance/MovementModal.jsx'
@@ -28,6 +28,7 @@ import { fromKey, toKey } from '../lib/dates.js'
 import { useToday } from '../lib/useToday.js'
 import { visibleFinance } from '../lib/yearArchive.js'
 import { needsBaseCurrency } from '../lib/fx.js'
+import { pyramid } from '../lib/pyramid.js'
 import { upcomingCharges } from '../lib/subs.js'
 import { debtAlerts, debtCommitment, debtRules, dueBetween, wantsImpact, wantsText } from '../lib/debts.js'
 import { tr, langOf } from '../lib/i18n.js'
@@ -108,6 +109,9 @@ export default function FinanceView({ fin, invest, debts: debtsApi, goalsApi, go
   const plan = useMemo(() => fixedPlan({ ...finance, fixedExpenses: [...finance.fixedExpenses, ...debtRules(debts, finance, todayKey)] }), [finance, debts, todayKey, langOf()])
   const wantsNote = useMemo(() => wantsText(wantsImpact(debts, finance, summary, period, todayKey), finance.currency), [debts, finance, summary, period, todayKey, langOf()])
   const dueNow = useMemo(() => (isCurrent ? dueBetween(debts, finance, '0000-01-01', period.end, todayKey).reduce((a, x) => a + x.base, 0) : 0), [isCurrent, debts, finance, period.end, todayKey, langOf()])
+  const resetDay = profile.reset?.day || ''
+  const resilience = useMemo(() => pyramid({ finance, investments: invest.investments, goals, debts, today: todayKey, day: resetDay }), [finance, invest.investments, goals, debts, todayKey, resetDay, langOf()])
+  const [floor, setFloor] = useState('') // piso de la pirámide abierto, desde la tira de arriba o desde el dibujo
   const own = view === 'invest' || view === 'debts' // vistas sin periodo
   const hasIncomes = finance.fixedIncomes.length > 0
   const money = (c) => formatMoney(c, finance.currency)
@@ -175,7 +179,7 @@ export default function FinanceView({ fin, invest, debts: debtsApi, goalsApi, go
       </div>
 
       <div>
-        <Segmented magnet compact sound="nav" label={tr('Sección de finanzas')} className="sm:max-w-md" options={[['summary', tr('Resumen')], ['invest', tr('Inversiones')], ['debts', tr('Deudas')], ['history', tr('Historial')]]} value={view} onChange={(v) => { setRefused(''); setView(v) }} />
+        <Segmented magnet compact sound="off" label={tr('Sección de finanzas')} className="sm:max-w-md" options={[['summary', tr('Resumen')], ['invest', tr('Inversiones')], ['debts', tr('Deudas')], ['history', tr('Historial')]]} value={view} onChange={(v) => { setRefused(''); setView(v) }} />
       </div>
 
       {noCurrency && (
@@ -230,6 +234,8 @@ export default function FinanceView({ fin, invest, debts: debtsApi, goalsApi, go
               )}
             </div>
 
+            <PyramidPeek p={resilience} onPick={setFloor} />
+
             <Balances finance={finance} period={period} total={summary.available} />
 
             <div className="flex flex-wrap gap-2">
@@ -244,7 +250,7 @@ export default function FinanceView({ fin, invest, debts: debtsApi, goalsApi, go
 
             <BudgetSummary summary={summary} currency={finance.currency} notes={{ wants: wantsNote }} onEdit={() => setModal({ type: 'split' })} />
 
-            <Pyramid finance={finance} investments={invest.investments} debts={debts} goals={goals} today={todayKey} profile={profile} locked={off}
+            <Pyramid given={resilience} floor={floor} onFloor={setFloor} finance={finance} investments={invest.investments} debts={debts} goals={goals} today={todayKey} profile={profile} locked={off}
               onSettings={fin.setPyramid} onContribute={(preset) => setModal({ type: 'expense', preset })} onAssign={(item) => openEdit('expense', item)}
               onIncome={() => setModal({ type: 'fixedIncome' })} onDebts={() => setView('debts')} onAsk={onAsk} />
           </div>

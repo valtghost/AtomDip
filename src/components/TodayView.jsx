@@ -63,9 +63,10 @@ export default function TodayView({ habits, slips, quitRows, onSlip, isDone, onT
   const pct = list.length ? Math.round((done / list.length) * 100) : 0
 
   return (
-    // escritorio (lg+): lista de hábitos a la izquierda y progreso del día a la derecha (sticky).
-    <section className="space-y-6 lg:grid lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start lg:gap-x-8 lg:gap-y-6 lg:space-y-0">
-      <div className="space-y-4 lg:col-span-2">
+    // escritorio (lg+): lo de hoy a la izquierda y, a la derecha, una columna fija con el progreso y la frase del día. En móvil esa columna queda
+    // encima de la lista, con la frase plegada. La segunda fila es 1fr: si la columna es más alta que la lista, no la empuja hacia abajo.
+    <section className="space-y-4 lg:grid lg:grid-cols-[minmax(0,1fr)_20rem] lg:grid-rows-[auto_1fr] lg:items-start lg:gap-x-8 lg:gap-y-5 lg:space-y-0">
+      <div className="space-y-4">
         <header className="flex items-end justify-between gap-3">
           <div className="min-w-0">
             <div className="flex items-center gap-2 text-sm muted">
@@ -78,7 +79,6 @@ export default function TodayView({ habits, slips, quitRows, onSlip, isDone, onT
           </div>
           <NewFolderButton onClick={onNewFolder} compact />
         </header>
-        <DailyCard today={key} data={signals} />
         {goalAlert && (
           <div role="status" className="rounded-lg border border-warn/30 px-3 py-2 text-xs">
             <p className="break-words">{goalAlert.text}</p>
@@ -93,23 +93,26 @@ export default function TodayView({ habits, slips, quitRows, onSlip, isDone, onT
         )}
       </div>
 
-      {list.length > 0 && (
-        <div className="lg:sticky lg:top-6 lg:col-start-2 lg:row-start-2">
-          <div className="mb-2 flex items-baseline justify-between text-sm">
-            <span className="muted">{tr('{done} de {length} completados', { done, length: list.length })}</span>
-            <span className="font-medium tabular-nums">{pct}%</span>
+      <aside aria-label={tr('Resumen de hoy')} className="space-y-4 lg:sticky lg:top-6 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:flex lg:flex-col-reverse lg:gap-5 lg:space-y-0">
+        <DailyCard today={key} data={signals} />
+        {list.length > 0 && (
+          <div>
+            <div className="mb-2 flex items-baseline justify-between text-sm">
+              <span className="muted">{tr('{done} de {length} completados', { done, length: list.length })}</span>
+              <span className="font-medium tabular-nums">{pct}%</span>
+            </div>
+            <div className="h-1.5 overflow-hidden rounded-full bg-slate-200 dark:bg-ink-700">
+              <Fill pct={pct} className={done === list.length ? 'bg-ok' : 'bg-accent'} />
+            </div>
+            {done === list.length && <p className="mt-3 text-sm text-ok">{tr('Día completo. Así se construye la constancia.')}</p>}
           </div>
-          <div className="h-1.5 overflow-hidden rounded-full bg-slate-200 dark:bg-ink-700">
-            <Fill pct={pct} className={done === list.length ? 'bg-ok' : 'bg-accent'} />
-          </div>
-          {done === list.length && <p className="mt-3 text-sm text-ok">{tr('Día completo. Así se construye la constancia.')}</p>}
-        </div>
-      )}
+        )}
+      </aside>
 
       <div className="space-y-6 lg:col-start-1 lg:row-start-2">
-        <FocusBar className="card" />
         {(list.length > 0 || !quits.length) && <HabitList habits={list} date={today} isDone={isDone} onToggle={onToggle} timers={timers} empty={habits.length ? tr('Hoy no hay nada programado. Descansar también es parte de la constancia.') : tr(NO_HABITS)} />}
         <QuitList quits={quits} rows={quitRows} dayKey={key} today={key} date={today} onSlip={onSlip} />
+        <FocusBar className="card" />
         <SleepToday api={sleep} today={key} day={resetDay} onOpen={onOpenSleep} onNight={onNight} />
         <FoodToday food={food} today={key} onOpen={onOpenFood} />
         <QuickNotes api={notes} today={key} onOpenNotes={onOpenNotes} />

@@ -1,5 +1,5 @@
 import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { CalendarDays, ChartNoAxesColumn, Download, EllipsisVertical, ListChecks, Plus, Settings, SunMedium, Upload, Wallet, X } from 'lucide-react'
+import { CalendarDays, ChartNoAxesColumn, Download, EllipsisVertical, ListChecks, MousePointer2, Plus, Settings, SunMedium, Upload, Wallet, X } from 'lucide-react'
 import { useStore } from './lib/useStore.js'
 import { useFinance } from './lib/useFinance.js'
 import { useStats } from './lib/useStats.js'
@@ -35,6 +35,7 @@ import TodayView from './components/TodayView.jsx'
 import { profileAccess } from './lib/cloud/auth.js'
 import ProfileFrame from './components/ProfileFrame.jsx'
 import NewFolderButton from './components/NewFolderButton.jsx'
+import QuickLinks, { NotesButton } from './components/QuickLinks.jsx'
 import { TimerAlerts } from './components/HabitTimer.jsx'
 import { FocusModal } from './components/FocusSound.jsx'
 import { Bedside, CalendarView, DipasPanel, FinanceView, FolderModal, FoodView, GoalsView, HabitManager, HabitModal, NotesView, ProfileGate, ProfileView, SettingsModal, SleepView, StatsView, useReady, whenReady } from './components/later.jsx'
@@ -51,7 +52,8 @@ import { addThemes, ownThemes } from './lib/ownThemes.js'
 import { cachePaint, paintLook } from './lib/look.js'
 import { editLook, useLook } from './lib/useLook.js'
 import { askSound, useUiSounds } from './lib/useUiSound.js'
-import CustomCursor from './components/CustomCursor.jsx'
+import CustomCursor, { cursorPref, usePointerEnv } from './components/CustomCursor.jsx'
+import { toggleCursor, whySystem } from './lib/cursor.js'
 import { useLang } from './lib/useLang.js'
 import { useTimers } from './lib/useTimers.js'
 import { useFocusTimers } from './lib/useFocusSound.js'
@@ -175,6 +177,9 @@ export default function App() {
   const openFood = () => { setSection('food'); setTab('habits') }
   const [sleepTab, setSleepTab] = useState('sleep') // Mi sueño | Alarmas
   const openSleep = () => { setSection('sleep'); setSleepTab('sleep'); setTab('habits') }
+  const quick = { current: tab === 'habits' ? section : '', onGoals: openGoals, onNotes: openNotes }
+  const cursor = cursorPref.use()
+  const ownCursor = !whySystem(usePointerEnv()) // con táctil, movimiento reducido o contraste alto manda el del sistema: no hay nada que elegir
   const resetDay = profile.view.reset?.day || ''
   const [modal, setModal] = useState(null) // null | { habit?, folder? }
   // Movimiento o regla que se abrió desde el Calendario: Finanzas va a su periodo y lo resalta.
@@ -225,13 +230,12 @@ export default function App() {
 
   useLayoutEffect(() => { paintLook(theme); cachePaint(theme) }, [theme])
 
-  // Sonidos de interfaz: los toques suenan solos; aquí, lo que cambia la app. askSound calla si el usuario no acaba de hacer algo.
+  // Sonidos de interfaz: los toques suenan solos; aquí, lo que cambia la app. Cambiar de pestaña no suena (data-sound="off" en las barras). askSound calla si el usuario no acaba de hacer algo.
   useUiSounds()
   const orb = orbState(dipas)
   const { level } = profile.level
   const wasLevel = useRef(level)
   const trouble = !!(storageError || fin.storageError || (cloud.notice && cloud.notice.tone !== 'ok'))
-  useEffect(() => { askSound('nav') }, [tab, section])
   useEffect(() => { if (level > wasLevel.current) askSound('confirm'); wasLevel.current = level }, [level])
   useEffect(() => { if (orb === 'alert') askSound('alert', { within: 60000 }) }, [orb])
   useEffect(() => { if (trouble) askSound('alert', { within: 10000 }) }, [trouble])
@@ -284,7 +288,7 @@ export default function App() {
     // y cada pestaña reparte su contenido en columnas (solo clases lg:, el móvil no cambia).
     // En PC todo escala con la ventana (font-size fluido de <html>, ver --ui-scale-* en index.css).
     <div className="mx-auto flex min-h-screen max-w-3xl flex-col px-4 pb-36 pt-5 sm:pb-24 sm:pt-8 lg:max-w-6xl lg:px-8">
-      <header className="mb-8 flex items-center justify-between">
+      <header className="mb-3 flex items-center justify-between lg:mb-8">
         <div className="flex items-center gap-2.5">
           <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-accent/15 text-accent">
             <svg viewBox="0 0 32 32" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="16" cy="16" r="3.5" fill="currentColor" /><ellipse cx="16" cy="16" rx="13" ry="5.5" /><ellipse cx="16" cy="16" rx="13" ry="5.5" transform="rotate(60 16 16)" /><ellipse cx="16" cy="16" rx="13" ry="5.5" transform="rotate(120 16 16)" /></svg>
@@ -293,20 +297,23 @@ export default function App() {
         </div>
 
         {/* pastilla deslizante: el fondo de la pestaña activa se desliza y se estira (SlidingPill) */}
-        <nav ref={navRef} className="relative hidden rounded-xl border border-slate-200 p-1 dark:border-ink-700 sm:flex">
+        <div className="flex items-center gap-3">
+        <nav ref={navRef} data-sound="off" className="relative hidden rounded-xl border border-slate-200 p-1 dark:border-ink-700 sm:flex">
           <Pill className="rounded-lg pill-on" />
           {TABS.map(({ id, label }) => (
             <button key={id} onClick={() => setTab(id)} className={`relative rounded-lg px-2.5 py-1.5 text-sm md:px-4 ${tab === id ? 'font-medium text-accent' : 'muted hover:text-slate-900 dark:hover:text-frost'}`}><span data-mag className="mag-label">{label}</span></button>
           ))}
         </nav>
+        <QuickLinks {...quick} className="hidden lg:flex" />
+        </div>
 
         <div className="flex items-center gap-1">
-          <button className={`icon-btn relative lg:w-auto lg:gap-1.5 lg:px-2.5 ${tab === 'stats' ? '!text-accent' : ''}`} onClick={() => setTab('stats')} aria-current={tab === 'stats' ? 'page' : undefined}
+          <button data-sound="off" className={`icon-btn relative xl:w-auto xl:gap-1.5 xl:px-2.5 ${tab === 'stats' ? '!text-accent' : ''}`} onClick={() => setTab('stats')} aria-current={tab === 'stats' ? 'page' : undefined}
             aria-label={due ? tr('Estadísticas. Falta cerrar {due}', { due }) : tr('Estadísticas')} title={due ? tr('Estadísticas · Falta cerrar {due}', { due }) : tr('Estadísticas')}>
-            <ChartNoAxesColumn size={18} /><span className="hidden text-sm lg:inline">{tr('Estadísticas')}</span>
+            <ChartNoAxesColumn size={18} /><span className="hidden text-sm xl:inline">{tr('Estadísticas')}</span>
             {due && <span aria-hidden="true" className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-warn" />}
           </button>
-          <button type="button" className={`icon-btn !rounded-full ${tab === 'profile' ? 'bg-accent/15' : ''}`} onClick={() => setTab('profile')} aria-current={tab === 'profile' ? 'page' : undefined}
+          <button type="button" data-sound="off" className={`icon-btn !rounded-full ${tab === 'profile' ? 'bg-accent/15' : ''}`} onClick={() => setTab('profile')} aria-current={tab === 'profile' ? 'page' : undefined}
             aria-label={tr('Perfil. Nivel {level}, {name}', { level: profile.level.level, name: profile.level.rank.name })} title={tr('Perfil · Nivel {level}', { level: profile.level.level })}><ProfileFrame level={profile.level.level} photo={profile.photo} size={34} /></button>
           {/* Lo secundario: ajustes y respaldos. El punto es el estado de la copia en la nube. */}
           <Menu label={look ? tr('Más opciones. {label}', { label: look.label }) : tr('Más opciones')} title={look ? tr('Más opciones · {label}', { label: look.label }) : tr('Más opciones')}
@@ -314,6 +321,7 @@ export default function App() {
             {(close) => (
               <>
                 <MenuItem icon={<Settings size={16} />} note={look?.label} onClick={() => { close(); openSettings() }}>{tr('Ajustes')}</MenuItem>
+                {ownCursor && <MenuItem icon={<MousePointer2 size={16} />} onClick={() => { cursorPref.set(toggleCursor(cursor)); close() }}>{cursor.style === 'system' ? tr('Usar el cursor de AtomDip') : tr('Usar el cursor del sistema')}</MenuItem>}
                 <MenuLine />
                 <MenuItem icon={<Download size={16} />} onClick={() => { exportAll(); close() }}>{tr('Exportar respaldo')}</MenuItem>
                 <MenuItem icon={<Upload size={16} />} onClick={() => { fileRef.current?.click(); close() }}>{tr('Importar respaldo')}</MenuItem>
@@ -323,10 +331,11 @@ export default function App() {
           <input ref={fileRef} type="file" accept="application/json,.json" className="hidden" onChange={onImportFile} />
           {/* imán: data-magnet; el <span> interior es el contenido que se desplaza más */}
           {tab !== 'finance' && tab !== 'profile' && !selecting && !(tab === 'habits' && section !== 'list') && <button data-magnet onClick={(e) => openModal({}, e.currentTarget)} className="flex items-center gap-1.5 rounded-lg btn-primary px-3 py-2 text-sm font-medium">
-            <span className="flex items-center gap-1.5"><Plus size={16} strokeWidth={2.5} /><span className="hidden md:inline">{tr('Nuevo hábito')}</span></span>
+            <span className="flex items-center gap-1.5"><Plus size={16} strokeWidth={2.5} /><span className="hidden whitespace-nowrap md:inline">{tr('Nuevo hábito')}</span></span>
           </button>}
         </div>
       </header>
+      <QuickLinks {...quick} className="mb-5 flex lg:hidden" />
 
       {[[storageError, dismissStorageError], [stats.storageError, stats.dismissStorageError], [fin.storageError, fin.dismissStorageError], [goals.storageError, goals.dismissStorageError], [notes.storageError, notes.dismissStorageError], [yearApi.storageError, yearApi.dismissStorageError], [invest.storageError, invest.dismissStorageError], [debts.storageError, debts.dismissStorageError], [food.storageError, food.dismissStorageError], [sleep.storageError, sleep.dismissStorageError], [profile.storageError, profile.dismissStorageError]].map(([msg, dismiss], i) => msg && (
         <div key={i} role="alert" className="mb-6 flex items-start justify-between gap-3 rounded-xl border border-warn/30 bg-warn/10 px-4 py-3 text-sm text-warn">
@@ -364,7 +373,7 @@ export default function App() {
                   <h1 className="page-title">{SECTION_TITLE[shownSection]}</h1>
                   {shownSection === 'list' && <NewFolderButton onClick={newFolder} />}
                 </div>
-                <Segmented label={tr('Apartado')} compact className="sm:max-w-md" options={SECTIONS} value={section} onChange={setSection} />
+                <Segmented sound="off" label={tr('Apartado')} compact className="sm:max-w-md" options={SECTIONS} value={section} onChange={setSection} />
                 {shownSection === 'list' && <HabitManager alarms={habitAlarms} habits={habits} goals={stats.goals} today={stats.metrics.today} onEdit={(h, e) => openModal({ habit: h, folder: isFolder(h) }, e?.currentTarget.closest('li')?.querySelector('[data-habit-title]'))} onDelete={askDelete} onDeleteMany={deleteHabits} onSelecting={setSelecting} />}
                 {shownSection === 'goals' && <GoalsView api={goals} stats={stats} habits={habits} />}
                 {shownSection === 'notes' && <NotesView api={notes} />}
@@ -377,7 +386,7 @@ export default function App() {
         )} />
       </main>
 
-      <nav className="fixed inset-x-0 bottom-0 z-40 flex border-t border-slate-200 bg-slate-50/95 pb-[env(safe-area-inset-bottom)] dark:border-ink-700 dark:bg-ink-950/95 sm:hidden">
+      <nav data-sound="off" className="fixed inset-x-0 bottom-0 z-40 flex border-t border-slate-200 bg-slate-50/95 pb-[env(safe-area-inset-bottom)] dark:border-ink-700 dark:bg-ink-950/95 sm:hidden">
         {TABS.map(({ id, label, icon: Icon }) => (
           <button key={id} onClick={() => setTab(id)} className={`flex flex-1 flex-col items-center gap-1 py-2.5 text-xs ${tab === id ? 'font-medium text-accent' : 'muted'}`}>
             <Icon size={20} />{label}
@@ -387,6 +396,7 @@ export default function App() {
 
       {/* Dipas: esfera flotante (abajo a la derecha) y panel de chat */}
       <DipasLauncher ref={launcherRef} onOpen={() => askDipas('')} hidden={dipasOpen || selecting} state={orb} />
+      <NotesButton onOpen={openNotes} hidden={dipasOpen || selecting || quick.current === 'notes'} />
       {dipasOpen && <DipasPanel dipas={dipas} synced={!!cloud.user} draft={draft} light={lightText(sleep, toKey(new Date()), resetDay)} onClose={closeDipas} />}
 
       <TimerAlerts timers={timers} isDone={isDone} onToggle={toggle} />

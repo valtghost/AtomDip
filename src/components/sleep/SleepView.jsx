@@ -20,7 +20,7 @@ const GOALS = Array.from({ length: (GOAL_LIMITS[1] - GOAL_LIMITS[0]) * 2 + 1 }, 
 export default function SleepView({ api, alarms, habits, region, onRegion, day, tab, onTab, onNight, onBedside }) {
   return (
     <div className="space-y-5">
-      <Segmented label={tr('Sueño y alarmas')} className="sm:max-w-xs" options={[['sleep', tr('Mi sueño')], ['alarms', tr('Alarmas')]]} value={tab} onChange={onTab} />
+      <Segmented sound="off" label={tr('Sueño y alarmas')} className="sm:max-w-xs" options={[['sleep', tr('Mi sueño')], ['alarms', tr('Alarmas')]]} value={tab} onChange={onTab} />
       {tab === 'alarms' ? <AlarmsPanel api={api} alarms={alarms} habits={habits} region={region} onRegion={onRegion} onBedside={onBedside} />
         : (
           <>

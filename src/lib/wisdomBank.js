@@ -6,7 +6,9 @@
 // INTEGRIDAD (tests/wisdom.test.js comprueba lo que se puede comprobar sin red)
 //   quote      cita textual. Se pinta entre comillas. Exige obra, pasaje y dónde se comprobó (url). El inglés es el texto exacto de una
 //              traducción de dominio público, o el original si se escribió en inglés. El español es la Reina-Valera de 1909 o una traducción
-//              propia de ese texto inglés, y lo dice.
+//              propia de ese texto inglés, y lo dice. Si la obra se escribió en español, el español es el original y el inglés, la traducción.
+//              Un versículo (verse) lleva como autor su referencia exacta («Proverbios 21:5») y se puede dejar fuera (lib/wisdom.js). Solo la
+//              Reina-Valera de 1909 y la King James: las revisiones posteriores (1960, NVI…) tienen derechos.
 //   idea       la idea de un autor con palabras de la app: sin comillas y con «(paráfrasis)» junto al nombre. Es lo único que vale para
 //              autores con derechos vigentes (Camus, Frankl) o cuando no se pudo comprobar el texto.
 //   principle  explicación educativa de la app: sin comillas y sin autor; la fuente es una etiqueta general.
@@ -26,6 +28,7 @@
  * @property {WisdomCategory} cat
  * @property {WisdomKind} kind
  * @property {string} [url] dónde se comprobó (obligatorio en quote)
+ * @property {true} [verse] es un versículo de la Biblia
  * @property {WisdomText} es
  * @property {WisdomText} en
  * @property {WisdomTag[]} tags    con qué modos, señales y franjas encaja (TAGS)
@@ -54,8 +57,14 @@ const aurelius = (id, at, text, act) => quote(id, 'classic', gutenberg(15877), [
 const epictetus = (id, at, text, act) => quote(id, 'classic', gutenberg(10661), ['Epicteto', 'Epictetus'], [`${at[0]}; ${own} George Long`, `${at[1]}; translated by George Long`], text, act)
 const seneca = (id, n, text, act) => quote(id, 'classic', letter(n), ['Séneca', 'Seneca'], [`Cartas a Lucilio, ${n}; ${own} R. M. Gummere`, `Moral Letters to Lucilius, ${n}; translated by R. M. Gummere`], text, act)
 const dhamma = (id, verse, text, act) => quote(id, 'tradition', gutenberg(2017), ['Dhammapada', 'Dhammapada'], [`Verso ${verse}; texto budista atribuido por la tradición a Buda; ${own} F. Max Müller`, `Verse ${verse}; Buddhist text traditionally attributed to the Buddha; translated by F. Max Müller`], text, act)
-const proverb = (id, at, text, act) => quote(id, 'tradition', `https://api.getbible.net/v2/valera/20/${at.split(':')[0]}.json`, ['Proverbios', 'Proverbs'], [`Proverbios ${at}; Reina-Valera, 1909`, `Proverbs ${at}; King James Version`], text, act)
-const ecclesiastes = (id, at, text, act) => quote(id, 'tradition', `https://api.getbible.net/v2/valera/21/${at.split(':')[0]}.json`, ['Eclesiastés', 'Ecclesiastes'], [`Eclesiastés ${at}; Reina-Valera, 1909`, `Ecclesiastes ${at}; King James Version`], text, act)
+// Los números de libro son los de getbible.net; el inglés está en la misma dirección con «kjv» en lugar de «valera».
+const BOOKS = { josh: [6, 'Josué', 'Joshua'], ps: [19, 'Salmos', 'Psalms'], prov: [20, 'Proverbios', 'Proverbs'], eccl: [21, 'Eclesiastés', 'Ecclesiastes'], isa: [23, 'Isaías', 'Isaiah'], matt: [40, 'Mateo', 'Matthew'], luke: [42, 'Lucas', 'Luke'], rom: [45, 'Romanos', 'Romans'], gal: [48, 'Gálatas', 'Galatians'], phil: [50, 'Filipenses', 'Philippians'], thess: [52, '1 Tesalonicenses', '1 Thessalonians'], tim: [55, '2 Timoteo', '2 Timothy'], jas: [59, 'Santiago', 'James'] }
+const verse = (id, book, at, text, act) => {
+  const [n, es, en] = BOOKS[book]
+  return { ...quote(id, 'tradition', `https://api.getbible.net/v2/valera/${n}/${at.split(':')[0]}.json`, [`${es} ${at}`, `${en} ${at}`], [`${es} ${at}; Reina-Valera, 1909`, `${en} ${at}; King James Version`], text, act), verse: true }
+}
+const proverb = (id, at, text, act) => verse(id, 'prov', at, text, act)
+const ecclesiastes = (id, at, text, act) => verse(id, 'eccl', at, text, act)
 const tao = (id, n, text, act) => quote(id, 'tradition', gutenberg(216), ['Tao Te Ching', 'Tao Te Ching'], [`Capítulo ${n}; atribuido por la tradición a Lao-Tse; ${own} James Legge`, `Chapter ${n}; traditionally attributed to Lao-Tzu; translated by James Legge`], text, act)
 const confucius = (id, at, text, act) => quote(id, 'tradition', gutenberg(3330), ['Confucio', 'Confucius'], [`Analectas, ${at}; ${own} James Legge`, `Analects, ${at}; translated by James Legge`], text, act)
 const aristotle = (id, at, text, act) => quote(id, 'classic', gutenberg(8438), ['Aristóteles', 'Aristotle'], [`Ética a Nicómaco, ${at}; ${own} D. P. Chase`, `Nicomachean Ethics, ${at}; translated by D. P. Chase`], text, act)
@@ -64,6 +73,17 @@ const james = (id, text, act) => quote(id, 'modern', gutenberg(16287), ['William
 const nietzsche = (id, n, at, by, text, act) => quote(id, 'modern', gutenberg(n), ['Friedrich Nietzsche', 'Friedrich Nietzsche'], [`${at[0]}; ${own} ${by}`, `${at[1]}; translated by ${by}`], text, act)
 const dostoevsky = (id, n, at, text, act) => quote(id, 'modern', gutenberg(n), ['Fiódor Dostoyevski', 'Fyodor Dostoevsky'], [`${at[0]}; ${own} Constance Garnett`, `${at[1]}; translated by Constance Garnett`], text, act)
 const tolstoy = (id, n, at, text, act) => quote(id, 'modern', gutenberg(n), ['León Tolstói', 'Leo Tolstoy'], [`${at[0]}; ${own} Louise y Aylmer Maude`, `${at[1]}; translated by Louise and Aylmer Maude`], text, act)
+// En español, el original; el inglés de Cervantes se comprobó en gutenberg.org/ebooks/996.
+const cervantes = (id, at, text, act) => quote(id, 'modern', gutenberg(2000), ['Miguel de Cervantes', 'Miguel de Cervantes'], [`Don Quijote de la Mancha, ${at[0]}; texto original en español`, `Don Quixote, ${at[1]}; translated by John Ormsby`], text, act)
+const gracian = (id, n, page, text, act) => quote(id, 'modern', `https://es.wikisource.org/wiki/Oráculo_manual_y_arte_de_prudencia/Aforismos_(${page})`, ['Baltasar Gracián', 'Baltasar Gracián'], [`Oráculo manual y arte de prudencia, ${n}; texto original en español`, `The Art of Worldly Wisdom, ${n}; our own translation of the Spanish original`], text, act)
+const montaigne = (id, at, text, act) => quote(id, 'modern', gutenberg(3600), ['Michel de Montaigne', 'Michel de Montaigne'], [`Ensayos, ${at[0]}; ${own} Charles Cotton`, `Essays, ${at[1]}; translated by Charles Cotton`], text, act)
+const pascal = (id, n, text, act) => quote(id, 'modern', gutenberg(18269), ['Blaise Pascal', 'Blaise Pascal'], [`Pensamientos, ${n}; ${own} W. F. Trotter`, `Pensées, ${n}; translated by W. F. Trotter`], text, act)
+const bacon = (id, at, text, act) => quote(id, 'modern', gutenberg(575), ['Francis Bacon', 'Francis Bacon'], [`Ensayos, ${at[0]}; ${ownEn}`, `Essays, ${at[1]}; original English text`], text, act)
+const washington = (id, at, text, act) => quote(id, 'modern', gutenberg(2376), ['Booker T. Washington', 'Booker T. Washington'], [`De esclavo a catedrático, ${at}; ${ownEn}`, `Up from Slavery, ${at}; original English text`], text, act)
+const franklin = (id, at, text, act) => quote(id, 'modern', gutenberg(20203), ['Benjamin Franklin', 'Benjamin Franklin'], [`Autobiografía${at[0]}; ${ownEn}`, `Autobiography${at[1]}; original English text`], text, act)
+const goethe = (id, n, text, act) => quote(id, 'modern', gutenberg(33670), ['Johann Wolfgang von Goethe', 'Johann Wolfgang von Goethe'], [`Máximas y reflexiones, «Vida y carácter», ${n}; ${own} T. Bailey Saunders`, `Maxims and Reflections, “Life and Character”, ${n}; translated by T. Bailey Saunders`], text, act)
+const leonardo = (id, n, text, act) => quote(id, 'modern', gutenberg(5000), ['Leonardo da Vinci', 'Leonardo da Vinci'], [`Cuadernos, ${n} (ed. Richter); ${own} Jean Paul Richter`, `Notebooks, ${n} (Richter edition); translated by Jean Paul Richter`], text, act)
+const eliot = (id, at, text, act) => quote(id, 'modern', gutenberg(145), ['George Eliot', 'George Eliot'], [`Middlemarch, ${at[0]}; ${ownEn}`, `Middlemarch, ${at[1]}; original English text`], text, act)
 
 /** @type {Omit<WisdomEntry, 'tags' | 'avoid' | 'needs'>[]} */
 const ENTRIES = [
@@ -169,6 +189,43 @@ const ENTRIES = [
     ['Que tu próxima comida sea sentado y sin pantalla.', 'Have your next meal sitting down, without a screen.']),
   ecclesiastes('ecclesiastes-might', '9:10', ['Todo lo que te viniere á la mano para hacer, hazlo según tus fuerzas …', 'Whatsoever thy hand findeth to do, do it with thy might …'],
     ['Según tus fuerzas de hoy, no las de tu mejor día.', 'With today’s strength, not that of your best day.']),
+  proverb('proverbs-iron', '27:17', ['Hierro con hierro se aguza; y el hombre aguza el rostro de su amigo.', 'Iron sharpeneth iron; so a man sharpeneth the countenance of his friend.'],
+    ['¿Con quién mejoras? Escríbele hoy.', 'Who makes you better? Write to them today.']),
+  proverb('proverbs-soft-answer', '15:1', ['La blanda respuesta quita la ira: mas la palabra áspera hace subir el furor.', 'A soft answer turneth away wrath: but grievous words stir up anger.']),
+  proverb('proverbs-honeycomb', '16:24', ['Panal de miel son los dichos suaves: suavidad al alma y medicina á los huesos.', 'Pleasant words are as an honeycomb, sweet to the soul, and health to the bones.'],
+    ['Dile a alguien algo bueno que pienses de él.', 'Tell someone something good you think about them.']),
+  proverb('proverbs-good-word', '12:25', ['El cuidado congojoso en el corazón del hombre, lo abate; mas la buena palabra lo alegra.', 'Heaviness in the heart of man maketh it stoop: but a good word maketh it glad.']),
+  proverb('proverbs-counsel', '19:20', ['Escucha el consejo, y recibe la corrección, para que seas sabio en tu vejez.', 'Hear counsel, and receive instruction, that thou mayest be wise in thy latter end.'],
+    ['Pide hoy una opinión y escúchala entera.', 'Ask for one opinion today, and hear it out.']),
+  ecclesiastes('ecclesiastes-two', '4:9', ['Mejores son dos que uno; porque tienen mejor paga de su trabajo.', 'Two are better than one; because they have a good reward for their labour.'],
+    ['¿Qué puedes hacer hoy acompañado?', 'What can you do in company today?']),
+  ecclesiastes('ecclesiastes-wind', '11:4', ['El que al viento mira, no sembrará; y el que mira á las nubes, no segará.', 'He that observeth the wind shall not sow; and he that regardeth the clouds shall not reap.'],
+    ['Empieza con lo que hay, durante diez minutos.', 'Start with what you have, for ten minutes.']),
+  ecclesiastes('ecclesiastes-seed', '11:6', ['Por la mañana siembra tu simiente, y á la tarde no dejes reposar tu mano …', 'In the morning sow thy seed, and in the evening withhold not thine hand …']),
+  verse('psalms-morning-joy', 'ps', '30:5', ['… por la tarde durará el lloro, y á la mañana vendrá la alegría.', '… weeping may endure for a night, but joy cometh in the morning.']),
+  verse('psalms-days', 'ps', '90:12', ['Enséñanos de tal modo á contar nuestros días, que traigamos al corazón sabiduría.', 'So teach us to number our days, that we may apply our hearts unto wisdom.'],
+    ['¿Qué hizo que el día de hoy contara?', 'What made today count?']),
+  verse('psalms-this-day', 'ps', '118:24', ['Este es el día que hizo Jehová: nos gozaremos y alegraremos en él.', 'This is the day which the Lord hath made; we will rejoice and be glad in it.']),
+  verse('psalms-tears', 'ps', '126:5', ['Los que sembraron con lágrimas, con regocijo segarán.', 'They that sow in tears shall reap in joy.']),
+  verse('isaiah-eagles', 'isa', '40:31', ['Mas los que esperan á Jehová tendrán nuevas fuerzas; levantarán las alas como águilas; correrán, y no se cansarán; caminarán, y no se fatigarán.', 'But they that wait upon the Lord shall renew their strength; they shall mount up with wings as eagles; they shall run, and not be weary; and they shall walk, and not faint.']),
+  verse('joshua-courage', 'josh', '1:9', ['Mira que te mando que te esfuerces y seas valiente: no temas ni desmayes …', '… Be strong and of a good courage; be not afraid, neither be thou dismayed …']),
+  verse('matthew-morrow', 'matt', '6:34', ['… el día de mañana traerá su fatiga: basta al día su afán.', '… the morrow shall take thought for the things of itself. Sufficient unto the day is the evil thereof.'],
+    ['Deja escrito lo de mañana y vuelve a lo de hoy.', 'Write tomorrow’s things down and come back to today’s.']),
+  verse('matthew-rest', 'matt', '11:28', ['Venid á mí todos los que estáis trabajados y cargados, que yo os haré descansar.', 'Come unto me, all ye that labour and are heavy laden, and I will give you rest.']),
+  verse('luke-tower', 'luke', '14:28', ['Porque ¿cuál de vosotros, queriendo edificar una torre, no cuenta primero sentado los gastos, si tiene lo que necesita para acabarla?', 'For which of you, intending to build a tower, sitteth not down first, and counteth the cost, whether he have sufficient to finish it?'],
+    ['Antes de empezar algo grande, calcula qué pide cada semana.', 'Before starting something big, work out what it asks each week.']),
+  verse('luke-least', 'luke', '16:10', ['El que es fiel en lo muy poco, también en lo más es fiel …', 'He that is faithful in that which is least is faithful also in much …'],
+    ['¿Qué es hoy «lo muy poco»?', 'What is “that which is least” today?']),
+  verse('romans-good', 'rom', '12:21', ['No seas vencido de lo malo; mas vence con el bien el mal.', 'Be not overcome of evil, but overcome evil with good.']),
+  verse('galatians-weary', 'gal', '6:9', ['No nos cansemos, pues, de hacer bien; que á su tiempo segaremos, si no hubiéremos desmayado.', 'And let us not be weary in well doing: for in due season we shall reap, if we faint not.']),
+  verse('philippians-ahead', 'phil', '3:13', ['… olvidando ciertamente lo que queda atrás, y extendiéndome á lo que está delante …', '… forgetting those things which are behind, and reaching forth unto those things which are before …'],
+    ['Nombra lo que dejas atrás y lo que tienes delante, en una línea.', 'Name what you leave behind and what lies ahead, in one line.']),
+  verse('philippians-strength', 'phil', '4:13', ['Todo lo puedo en Cristo que me fortalece.', 'I can do all things through Christ which strengtheneth me.']),
+  verse('thessalonians-examine', 'thess', '5:21', ['Examinadlo todo; retened lo bueno.', 'Prove all things; hold fast that which is good.'],
+    ['De tu semana, ¿qué vale la pena conservar?', 'Of your week, what is worth keeping?']),
+  verse('timothy-spirit', 'tim', '1:7', ['Porque no nos ha dado Dios el espíritu de temor, sino el de fortaleza, y de amor, y de templanza.', 'For God hath not given us the spirit of fear; but of power, and of love, and of a sound mind.']),
+  verse('james-swift', 'jas', '1:19', ['… todo hombre sea pronto para oir, tardío para hablar, tardío para airarse …', '… let every man be swift to hear, slow to speak, slow to wrath …'],
+    ['En la próxima conversación, pregunta antes de responder.', 'In your next conversation, ask before you answer.']),
   tao('tao-step', 64, ['… el viaje de mil li comenzó con un solo paso.', '… the journey of a thousand li commenced with a single step.'],
     ['¿Cuál es el paso que cabe en los próximos cinco minutos?', 'Which step fits in the next five minutes?']),
   tao('tao-still', 15, ['¿Quién puede aclarar el agua turbia? Dejadla quieta, y poco a poco se aclarará.', 'Who can (make) the muddy water (clear)? Let it be still, and it will gradually become clear.'],
@@ -225,6 +282,52 @@ const ENTRIES = [
     ['Haz algo pequeño solo porque cuesta un poco.', 'Do something small just because it takes a little effort.']),
   james('james-automatic', ['Cuantos más detalles de nuestra vida diaria podamos entregar a la custodia sin esfuerzo del automatismo, más quedarán libres nuestras facultades superiores para su propio trabajo.', 'The more of the details of our daily life we can hand over to the effortless custody of automatism, the more our higher powers of mind will be set free for their own proper work.'],
     ['¿Qué decisión diaria puedes dejar resuelta de una vez?', 'Which daily decision can you settle once and for all?']),
+  cervantes('cervantes-diligence', ['II, 43 (habla don Quijote)', 'II, 43 (Don Quixote speaking)'], ['… la diligencia es madre de la buena ventura …', '… diligence is the mother of good fortune …'],
+    ['Adelanta hoy cinco minutos de algo que toca mañana.', 'Get five minutes ahead today on something due tomorrow.']),
+  cervantes('cervantes-door', ['I, 21 (don Quijote cita un refrán)', 'I, 21 (Don Quixote quoting a proverb)'], ['Donde una puerta se cierra, otra se abre.', 'Where one door shuts, another opens.']),
+  cervantes('cervantes-self', ['II, 42 (habla don Quijote)', 'II, 42 (Don Quixote speaking)'], ['… has de poner los ojos en quien eres, procurando conocerte a ti mismo, que es el más difícil conocimiento que puede imaginarse.', '… thou must keep in view what thou art, striving to know thyself, the most difficult thing to know that the mind can imagine.']),
+  gracian('gracian-first-step', 155, '151-175', ['El primer paso del apasionarse es advertir que se apasiona …', 'The first step in growing heated is to notice that you are growing heated …'],
+    ['Ponle nombre a lo que sientes. Solo eso.', 'Put a name to what you feel. Just that.']),
+  gracian('gracian-time', 247, '226-250', ['Más vale el buen ocio que el negocio. No tenemos cosa nuestra sino el tiempo.', 'Good leisure is worth more than business. We have nothing that is ours but time.'],
+    ['Reserva un rato de hoy que no sirva para nada.', 'Set aside a while today that serves no purpose.']),
+  gracian('gracian-practical', 232, '226-250', ['¿De qué sirve el saber, si no es práctico? Y el saber vivir es hoy el verdadero saber.', 'What use is knowledge if it is not practical? And knowing how to live is today the true knowledge.'],
+    ['Aplica hoy una sola cosa de lo último que aprendiste.', 'Apply just one thing today from the last thing you learned.']),
+  gracian('gracian-wait', 55, '51-75', ['Nunca apresurarse ni apasionarse. Sea uno primero señor de sí, y lo será después de los otros.', 'Never hurry, never grow heated. Be first master of yourself, and you will then be master of others.']),
+  montaigne('montaigne-fear', ['III, 13', 'III, 13'], ['Quien teme que sufrirá, ya sufre lo que teme.', 'He who fears he shall suffer, already suffers what he fears.'],
+    ['¿Qué parte de lo que temes está pasando ahora mismo?', 'Which part of what you fear is happening right now?']),
+  montaigne('montaigne-own', ['I, 38, «De la soledad»', 'I, 38, “Of Solitude”'], ['La cosa más grande del mundo es que un hombre sepa que se pertenece.', 'The greatest thing in the world is for a man to know that he is his own.']),
+  pascal('pascal-present', 172, ['El presente nunca es nuestro fin. El pasado y el presente son nuestros medios; solo el futuro es nuestro fin. Así nunca vivimos, sino que esperamos vivir …', 'The present is never our end. The past and the present are our means; the future alone is our end. So we never live, but we hope to live …'],
+    ['Mira a tu alrededor y nombra tres cosas que ya están bien.', 'Look around and name three things that are already fine.']),
+  pascal('pascal-room', 139, ['… toda la infelicidad de los hombres nace de un solo hecho: que no pueden quedarse tranquilos en su propia habitación.', '… all the unhappiness of men arises from one single fact, that they cannot stay quietly in their own chamber.'],
+    ['Cinco minutos sin pantalla y sin hacer nada.', 'Five minutes with no screen and nothing to do.']),
+  bacon('bacon-remedies', ['«De las innovaciones»', '“Of Innovations”'], ['… quien no quiera aplicar remedios nuevos, debe esperar males nuevos; porque el tiempo es el mayor innovador …', '… he that will not apply new remedies, must expect new evils; for time is the greatest innovator …']),
+  bacon('bacon-opportunities', ['«De las ceremonias y los respetos»', '“Of Ceremonies, and Respects”'], ['Un hombre sabio creará más oportunidades de las que encuentra.', 'A wise man will make more opportunities, than he finds.'],
+    ['¿Qué puerta puedes tocar tú hoy?', 'Which door can you knock on today?']),
+  quote('rochefoucauld-reason', 'modern', gutenberg(9105), ['François de La Rochefoucauld', 'François de La Rochefoucauld'], [`Máximas, 42; ${own} J. W. Willis Bund y J. Hain Friswell`, 'Maxims, 42; translated by J. W. Willis Bund and J. Hain Friswell'],
+    ['No tenemos fuerza suficiente para seguir toda nuestra razón.', 'We have not enough strength to follow all our reason.'],
+    ['Entonces, que el entorno ayude: deja a mano lo que quieres hacer.', 'So let your surroundings help: leave what you want to do within reach.']),
+  quote('darwin-hour', 'modern', gutenberg(2087), ['Charles Darwin', 'Charles Darwin'], [`Carta a su hermana Susan, 4 de agosto de 1836; ${ownEn}`, 'Letter to his sister Susan, 4 August 1836; original English text'],
+    ['… un hombre que se atreve a malgastar una hora de tiempo no ha descubierto el valor de la vida.', '… a man who dares to waste one hour of time has not discovered the value of life.']),
+  washington('washington-obstacles', 'II', ['… el éxito no se mide tanto por la posición que uno ha alcanzado en la vida como por los obstáculos que ha superado al intentar tener éxito.', '… success is to be measured not so much by the position that one has reached in life as by the obstacles which he has overcome while trying to succeed.'],
+    ['¿Qué obstáculo superaste este mes que no has reconocido?', 'Which obstacle did you overcome this month without giving yourself credit?']),
+  washington('washington-happiest', 'XIV', ['… las personas más felices son las que hacen más por los demás …', '… the happiest people are those who do the most for others …'],
+    ['Un favor pequeño, hoy, sin que te lo pidan.', 'One small favour today, without being asked.']),
+  franklin('franklin-felicity', ['', ''], ['La felicidad humana se produce no tanto por grandes golpes de buena fortuna, que rara vez ocurren, como por pequeñas ventajas que se dan cada día.', 'Human felicity is produced not so much by great pieces of good fortune that seldom happen, as by little advantages that occur every day.'],
+    ['¿Qué pequeña ventaja tuvo el día de hoy?', 'What little advantage did today bring?']),
+  franklin('franklin-resolve', [', «Resolución»', ', “Resolution”'], ['Resuélvete a hacer lo que debes; haz sin falta lo que resuelvas.', 'Resolve to perform what you ought; perform without fail what you resolve.'],
+    ['Resuelve una sola cosa para hoy, y que quepa en el día.', 'Resolve just one thing for today, and let it fit in the day.']),
+  goethe('goethe-apply', 324, ['No basta con saber, también hay que aplicar; no basta con querer, también hay que hacer.', 'It is not enough to know, we must also apply; it is not enough to will, we must also do.']),
+  goethe('goethe-day', 3, ['Pero ¿cuál es tu deber? Lo que pide el día.', 'But what is your duty? The claims of the day.'],
+    ['¿Qué pide hoy, y nada más que hoy?', 'What does today ask for, and nothing beyond today?']),
+  leonardo('leonardo-iron', 1177, ['Igual que el hierro se oxida si no se usa, y el agua se pudre o, con el frío, se vuelve hielo, así nuestro intelecto se estropea si no se mantiene en uso.', 'Just as iron rusts unless it is used, and water putrifies or, in cold, turns to ice, so our intellect spoils unless it is kept in use.'],
+    ['Lee dos páginas de algo que no domines.', 'Read two pages of something you have not mastered.']),
+  leonardo('leonardo-day', 1173, ['Como un día bien empleado procura un sueño feliz, así una vida bien empleada procura una muerte feliz.', 'As a day well spent procures a happy sleep, so a life well employed procures a happy death.']),
+  eliot('eliot-easier', ['72 (habla Dorothea)', '72 (Dorothea speaking)'], ['¿Para qué vivimos, si no es para hacernos la vida menos difícil unos a otros?', 'What do we live for, if it is not to make life less difficult to each other?'],
+    ['¿A quién puedes facilitarle algo hoy?', 'For whom can you make something easier today?']),
+  eliot('eliot-unhistoric', ['final', 'Finale'], ['… el bien creciente del mundo depende en parte de actos que no son históricos …', '… the growing good of the world is partly dependent on unhistoric acts …'],
+    ['Nadie verá lo pequeño que hagas hoy. También cuenta.', 'No one will see the small thing you do today. It counts too.']),
+  quote('alcott-storms', 'modern', gutenberg(514), ['Louisa May Alcott', 'Louisa May Alcott'], [`Mujercitas, 44 (habla Amy); ${ownEn}`, 'Little Women, 44 (Amy speaking); original English text'],
+    ['… no me asustan las tormentas, porque estoy aprendiendo a gobernar mi barco.', '… I’m not afraid of storms, for I’m learning how to sail my ship.']),
 
   // ---------- Psicología cognitiva, hábitos y neuroplasticidad ----------
   principle('mind-comfort', 'both', ['Preferencia por el menor esfuerzo: Kool y otros, 2010', 'Preference for less effort: Kool et al., 2010'],
@@ -371,6 +474,57 @@ const TAGS = Object.fromEntries(Object.entries({
   'emerson-enthusiasm': 'enfocado_operativo morning',
   'james-effort': 'piloto_automatico enfocado_operativo streak',
   'james-automatic': 'piloto_automatico enfocado_operativo onplan streak',
+  'proverbs-iron': 'enfocado_operativo streak',
+  'proverbs-soft-answer': 'reactivo_tenso',
+  'proverbs-honeycomb': 'reactivo_tenso piloto_automatico afternoon',
+  'proverbs-good-word': 'reactivo_tenso restart',
+  'proverbs-counsel': 'reflexivo_revision piloto_automatico',
+  'ecclesiastes-two': 'enfocado_operativo base',
+  'ecclesiastes-wind': 'enfocado_operativo base',
+  'ecclesiastes-seed': 'enfocado_operativo morning streak',
+  'psalms-morning-joy': 'reactivo_tenso restart night',
+  'psalms-days': 'piloto_automatico reflexivo_revision night',
+  'psalms-this-day': 'piloto_automatico reactivo_tenso morning',
+  'psalms-tears': 'reactivo_tenso restart base',
+  'isaiah-eagles': 'reactivo_tenso enfocado_operativo restart',
+  'joshua-courage': 'enfocado_operativo reactivo_tenso restart morning',
+  'matthew-morrow': 'reactivo_tenso over night',
+  'matthew-rest': 'reactivo_tenso night',
+  'luke-tower': 'reflexivo_revision enfocado_operativo onplan',
+  'luke-least': 'enfocado_operativo base streak onplan',
+  'romans-good': 'reactivo_tenso reflexivo_revision',
+  'galatians-weary': 'enfocado_operativo streak base afternoon',
+  'philippians-ahead': 'enfocado_operativo reflexivo_revision restart',
+  'philippians-strength': 'enfocado_operativo restart',
+  'thessalonians-examine': 'reflexivo_revision onplan night',
+  'timothy-spirit': 'reactivo_tenso enfocado_operativo',
+  'james-swift': 'reflexivo_revision piloto_automatico',
+  'cervantes-diligence': 'enfocado_operativo streak morning',
+  'cervantes-door': 'reactivo_tenso restart over',
+  'cervantes-self': 'reflexivo_revision piloto_automatico night',
+  'gracian-first-step': 'reactivo_tenso piloto_automatico',
+  'gracian-time': 'piloto_automatico reflexivo_revision baseDone',
+  'gracian-practical': 'enfocado_operativo reflexivo_revision',
+  'gracian-wait': 'reactivo_tenso reflexivo_revision',
+  'montaigne-fear': 'reactivo_tenso reflexivo_revision over night',
+  'montaigne-own': 'piloto_automatico reflexivo_revision',
+  'pascal-present': 'piloto_automatico reflexivo_revision afternoon',
+  'pascal-room': 'piloto_automatico reactivo_tenso night',
+  'bacon-remedies': 'reflexivo_revision enfocado_operativo',
+  'bacon-opportunities': 'enfocado_operativo onplan morning',
+  'rochefoucauld-reason': 'reflexivo_revision reactivo_tenso restart',
+  'darwin-hour': 'enfocado_operativo',
+  'washington-obstacles': 'reflexivo_revision enfocado_operativo restart streak',
+  'washington-happiest': 'reflexivo_revision baseDone',
+  'franklin-felicity': 'reflexivo_revision reactivo_tenso onplan night',
+  'franklin-resolve': 'enfocado_operativo morning streak',
+  'goethe-apply': 'enfocado_operativo base',
+  'goethe-day': 'enfocado_operativo reactivo_tenso morning',
+  'leonardo-iron': 'piloto_automatico enfocado_operativo',
+  'leonardo-day': 'reflexivo_revision streak night',
+  'eliot-easier': 'reflexivo_revision reactivo_tenso baseDone',
+  'eliot-unhistoric': 'reflexivo_revision base streak',
+  'alcott-storms': 'reactivo_tenso restart over',
   'mind-comfort': 'reactivo_tenso restart proteinLeft',
   'mind-dopamine': 'reflexivo_revision',
   'mind-phone': 'piloto_automatico reflexivo_revision enfocado_operativo',
@@ -393,11 +547,11 @@ const TAGS = Object.fromEntries(Object.entries({
 // Temas de los detonantes (tags en src/awareness/triggers.js): con uno elegido, salen antes estas.
 /** @type {Record<import('../awareness/triggers.js').Theme, string[]>} */
 export const THEMES = {
-  pausa: ['epictetus-wait', 'tao-still', 'mind-breath', 'aurelius-retreat', 'seneca-linger', 'seneca-keep', 'ecclesiastes-season', 'ecclesiastes-handful', 'tolstoy-patience'],
-  respuesta: ['epictetus-opinions', 'epictetus-power', 'epictetus-flow', 'frankl-attitude', 'aurelius-hindrance', 'dhammapada-tamed', 'dhammapada-rock', 'mind-breath'],
-  paso: ['tao-step', 'tao-easy', 'aurelius-whole-life', 'aristotle-half', 'confucius-basket', 'seneca-imagination', 'dhammapada-drops', 'mind-if-then', 'mind-comfort', 'camus-effort'],
-  humildad: ['seneca-learn', 'seneca-friend', 'seneca-review', 'confucius-thought', 'tao-self', 'aristotle-doing', 'frankl-question', 'mind-kindness', 'nietzsche-oneself'],
-  criterio: ['epictetus-power', 'seneca-harbour', 'seneca-account', 'nietzsche-wherefore', 'confucius-thought', 'proverbs-path', 'thoreau-cost', 'aurelius-right', 'mind-monitor'],
+  pausa: ['epictetus-wait', 'tao-still', 'mind-breath', 'aurelius-retreat', 'seneca-linger', 'seneca-keep', 'ecclesiastes-season', 'ecclesiastes-handful', 'tolstoy-patience', 'pascal-room'],
+  respuesta: ['epictetus-opinions', 'epictetus-power', 'epictetus-flow', 'frankl-attitude', 'aurelius-hindrance', 'dhammapada-tamed', 'dhammapada-rock', 'mind-breath', 'proverbs-soft-answer', 'gracian-first-step', 'romans-good'],
+  paso: ['tao-step', 'tao-easy', 'aurelius-whole-life', 'aristotle-half', 'confucius-basket', 'seneca-imagination', 'dhammapada-drops', 'mind-if-then', 'mind-comfort', 'camus-effort', 'montaigne-fear', 'alcott-storms', 'matthew-morrow', 'joshua-courage', 'timothy-spirit', 'goethe-day'],
+  humildad: ['seneca-learn', 'seneca-friend', 'seneca-review', 'confucius-thought', 'tao-self', 'aristotle-doing', 'frankl-question', 'mind-kindness', 'nietzsche-oneself', 'proverbs-counsel', 'james-swift', 'cervantes-self'],
+  criterio: ['epictetus-power', 'seneca-harbour', 'seneca-account', 'nietzsche-wherefore', 'confucius-thought', 'proverbs-path', 'thoreau-cost', 'aurelius-right', 'mind-monitor', 'thessalonians-examine', 'gracian-practical'],
 }
 
 // Señales, modos y detonantes con los que una entrada sonaría a reproche: entonces no sale.
@@ -409,6 +563,8 @@ const AVOID = {
   'seneca-postponing': ['restart', 'piloto_automatico', 'miedo_evasion'], 'epictetus-circumstances': ['over', 'restart', 'reactivo_tenso', 'miedo_evasion'], 'seneca-confidence': ['restart', 'miedo_evasion'],
   'mind-dopamine': ['proteinLeft', 'proteinMet', 'deseo_impulso'], 'seneca-start': ['proteinLeft', 'proteinMet', 'reactivo_tenso', 'deseo_impulso', 'ira_friccion'],
   'proverbs-spirit': ['reactivo_tenso', 'ira_friccion'], 'dhammapada-conquer': ['deseo_impulso', 'ira_friccion'], 'dhammapada-hatred': ['ira_friccion'], 'socrates-examined': ['piloto_automatico'],
+  'darwin-hour': ['restart', 'piloto_automatico', 'reactivo_tenso', 'miedo_evasion'], 'goethe-apply': ['restart', 'miedo_evasion'], 'ecclesiastes-wind': ['restart', 'miedo_evasion'], 'franklin-resolve': ['restart', 'miedo_evasion'], 'cervantes-diligence': ['restart', 'miedo_evasion'],
+  'luke-tower': ['over', 'base', 'deseo_impulso'], 'james-swift': ['reactivo_tenso', 'ira_friccion'], 'gracian-wait': ['ira_friccion'], 'pascal-room': ['miedo_evasion'], 'bacon-remedies': ['over', 'restart'], 'galatians-weary': ['restart'],
 }
 // Solo con meta de proteína: así no aparece en modo solo registro ni con menores.
 /** @type {Record<string, WisdomTag[]>} */

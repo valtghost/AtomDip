@@ -4,7 +4,7 @@ import { createPref } from './pref.js'
 
 export const uiSoundPref = createPref(UI_SOUND_KEY, cleanUiSound)
 const player = createUiSounds({ prefs: uiSoundPref.get })
-// Para lo que no es un simple toque: askSound('confirm') al guardar, 'nav' al cambiar de apartado, 'alert' con un aviso.
+// Para lo que no es un simple toque: askSound('confirm') al guardar, 'alert' con un aviso.
 export const askSound = player.ask
 
 // Un solo escuchador para toda la app: ningún botón tiene que saber que suena.

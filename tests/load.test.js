@@ -8,8 +8,8 @@ import assert from 'node:assert/strict'
 import { build } from 'vite'
 import { entryOf } from '../src/lib/version.js'
 
-// Tope en kB comprimidos. Está algo por encima de lo que pesa hoy (265 y 16). Si salta, antes de subirlo mira si lo nuevo puede ir en components/later.jsx.
-const MAX = { js: 285, css: 19 }
+// Tope en kB comprimidos. Está algo por encima de lo que pesa hoy (247 y 17). Si salta, antes de subirlo mira si lo nuevo puede ir en components/later.jsx.
+const MAX = { js: 265, css: 19 }
 const src = (f) => readFileSync(new URL(`../${f}`, import.meta.url), 'utf8')
 
 let out
@@ -30,10 +30,10 @@ test('presupuesto: lo que hace falta para ver Hoy no crece sin querer', () => {
   assert.ok(css > 5 && css <= MAX.css, `CSS inicial: ${css.toFixed(1)} kB comprimidos (tope ${MAX.css})`)
 })
 
-test('aparte: proveedores de IA, reglas del modo Local, vistas y Supabase no van en lo inicial', () => {
+test('aparte: proveedores de IA, reglas del modo Local, vistas, Supabase y el banco de frases no van en lo inicial', () => {
   const first = firstOf('.js').map(read).join('\n')
   const rest = readdirSync(join(out, 'assets')).filter((f) => f.endsWith('.js') && !firstOf('.js').includes(`assets/${f}`)).map((f) => read(`assets/${f}`)).join('\n')
-  for (const only of ['generativelanguage.googleapis.com/v1', 'propose_food_profile', 'GoTrueClient', 'calendar-scroll']) {
+  for (const only of ['generativelanguage.googleapis.com/v1', 'propose_food_profile', 'GoTrueClient', 'card calendar-scroll', 'proverbs-diligent']) {
     assert.ok(!first.includes(only), `${only} está en lo inicial`)
     assert.ok(rest.includes(only), `${only} no está en ninguna parte`)
   }

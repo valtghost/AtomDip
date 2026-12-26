@@ -2,7 +2,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
-import { cleanCursor, CURSORS, effectiveCursor, mountCursor, NATIVE, QUERIES, whySystem } from '../src/lib/cursor.js'
+import { chooseCursor, cleanCursor, CURSORS, DENSE, effectiveCursor, mountCursor, NATIVE, QUERIES, toggleCursor, whySystem } from '../src/lib/cursor.js'
 
 const MOUSE = { fine: true, reduced: false, forced: false }
 
@@ -19,6 +19,16 @@ test('táctil, movimiento reducido y contraste forzado: el del sistema, y se dic
     for (const style of CURSORS) assert.equal(effectiveCursor(style, { ...MOUSE, ...env }), 'system')
   }
   assert.equal(whySystem(MOUSE), '')
+})
+
+test('opción rápida: del propio al del sistema y de vuelta al mismo, también tras guardar y desde Ajustes', () => {
+  const save = (x) => cleanCursor(JSON.parse(JSON.stringify(x)))
+  const off = save(toggleCursor({ style: 'reticle' }))
+  assert.deepEqual(off, { style: 'system', last: 'reticle' })
+  assert.deepEqual(save(toggleCursor(off)), { style: 'reticle' })
+  assert.deepEqual(save(toggleCursor({ style: 'system' })), { style: 'ring' })
+  assert.deepEqual(save(chooseCursor(chooseCursor({ style: 'dot-halo' }, 'system'), 'system')), { style: 'system', last: 'dot-halo' })
+  assert.deepEqual(cleanCursor({ style: 'system', last: 'x' }), { style: 'system' })
 })
 
 // ---------- Seguimiento, con una ventana simulada ----------
@@ -84,6 +94,30 @@ test('sobre campos de texto y demás cursores útiles el propio se quita, y vuel
   s.move(3, 3, el(['button']))
   s.frame()
   assert.deepEqual([s.root.attrs.has('data-on'), s.root.attrs.has('data-over')], [true, true])
+})
+
+test('sobre texto suelto y en zonas densas se encoge; en un botón aislado, no', () => {
+  const s = stage('ring')
+  const small = (over) => { s.move(1, 1, over); s.frame(); return s.root.attrs.has('data-small') }
+  const text = Object.assign(el(), { childNodes: [{ nodeType: 3, data: ' Leer ' }] })
+  assert.deepEqual([small(text), small(Object.assign(el(), { childNodes: [{ nodeType: 3, data: '  ' }] })), small(el(['button'])), small(el(['.habit-list'])), small(el())], [true, false, false, true, false])
+  for (const c of ['.rows', '.habit-list', '.calendar-scroll', '.icon-btn', '[data-menu]', '[role="listbox"]']) assert.ok(DENSE.includes(c), c)
+})
+
+test('al seleccionar texto manda el del sistema hasta soltar; arrastrar desde un botón no es seleccionar', () => {
+  const s = stage('ring')
+  const fire = (type, over, buttons) => s.doc.on.get(type)({ type, clientX: 5, clientY: 5, target: over, pointerType: 'mouse', button: 0, buttons })
+  const run = (from) => { fire('pointerdown', from, 1); s.frame(); fire('pointermove', el(), 1); s.frame(); return s.hidden() }
+  assert.equal(run(el()), false)
+  fire('pointerup', el(), 0)
+  s.move(6, 6)
+  s.frame()
+  assert.equal(s.hidden(), true)
+  assert.equal(run(el(['native'])), false) // empieza en un campo y sigue fuera de él
+  s.move(7, 7) // el botón se soltó fuera de la ventana: no llegó el pointerup
+  s.frame()
+  assert.equal(s.hidden(), true)
+  assert.equal(run(el(['button'])), true)
 })
 
 test('el anillo con retardo alcanza el punto y se para; el magnético mide el botón una sola vez', () => {

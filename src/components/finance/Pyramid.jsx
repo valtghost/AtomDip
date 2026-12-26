@@ -68,14 +68,42 @@ export function Drawing({ p, active, onPick }) {
 
 // ---------- Tarjeta ----------
 
+const SHORT = { get base() { return tr('Base') }, get goals() { return tr('Metas') }, get growth() { return tr('Inversión') } }
+// Lo mismo en una tira, arriba del Resumen: los tres pisos de un vistazo. Tocar uno abre su panel sin bajar; el enlace lleva a la pirámide entera.
+export function PyramidPeek({ p, onPick }) {
+  const see = () => {
+    const title = document.getElementById('pyramid-title')
+    title?.closest('section').scrollIntoView({ block: 'start' })
+    title?.focus({ preventScroll: true })
+  }
+  return (
+    <section aria-labelledby="pyramid-peek" className="card px-4 pb-3 pt-1.5">
+      <div className="flex min-h-9 items-center justify-between gap-3">
+        <h2 id="pyramid-peek" className="min-w-0 truncate text-sm font-medium">{tr('Pirámide de resiliencia')}</h2>
+        <button type="button" className={`${linkBtn} min-h-9 shrink-0`} onClick={see}>{tr('Ver completa')}</button>
+      </div>
+      <div className="-mx-1 grid grid-cols-3 gap-1">
+        {FLOORS.map((f) => (
+          <button key={f} type="button" aria-haspopup="dialog" onClick={() => onPick(f)} className="min-h-11 min-w-0 rounded-lg px-1.5 py-1.5 text-left hover:bg-slate-100 dark:hover:bg-ink-800">
+            <span className="flex items-baseline justify-between gap-1 text-xs"><span className="truncate muted">{SHORT[f]}</span><span className="font-medium tabular-nums">{p[f].pct == null ? '—' : pct(p[f].pct)}</span></span>
+            <span aria-hidden="true" className="mt-1.5 block h-1.5 overflow-hidden rounded-full bg-slate-200 dark:bg-ink-700"><Fill pct={p[f].pct || 0} color={`rgb(var(${HUE[f]}))`} /></span>
+          </button>
+        ))}
+      </div>
+    </section>
+  )
+}
+
 // Pirámide de Resiliencia Financiera, en Finanzas › Resumen. Los cálculos y sus reglas: lib/pyramid.js. No depende del periodo que se mira.
 //   profile: lo guardado del perfil · locked(fecha): borrado o archivado, no se puede editar · onContribute(preset) · onAsk(texto)
-export default function Pyramid({ finance, investments, debts, goals, today, profile, locked, onSettings, onContribute, onAssign, onIncome, onDebts, onAsk }) {
-  const [open, setOpen] = useState('')
+//   given: la pirámide ya calculada (la comparte con PyramidPeek) · floor, onFloor: el piso abierto, si lo lleva quien la usa
+export default function Pyramid({ given, floor, onFloor, finance, investments, debts, goals, today, profile, locked, onSettings, onContribute, onAssign, onIncome, onDebts, onAsk }) {
+  const [mine, setMine] = useState('')
+  const [open, setOpen] = onFloor ? [floor, onFloor] : [mine, setMine]
   const [hover, setHover] = useState('')
   const [medal, setMedal] = useState(false)
   const day = profile.reset?.day || ''
-  const p = useMemo(() => pyramid({ finance, investments, goals, debts, today, day }), [finance, investments, goals, debts, today, day, langOf()])
+  const p = useMemo(() => given || pyramid({ finance, investments, goals, debts, today, day }), [given, finance, investments, goals, debts, today, day, langOf()])
   const badge = useMemo(() => {
     const on = profile.badges.bedrock < today ? profile.badges.bedrock : ''
     const x = bedrock(moneySince({ finance, investments, goals, stats: {}, today }, day))
@@ -84,9 +112,9 @@ export default function Pyramid({ finance, investments, debts, goals, today, pro
   const money = (c) => formatMoney(c, finance.currency)
   const go = (fn) => (...a) => { setOpen(''); fn(...a) }
   return (
-    <section className="card space-y-4 px-5 py-4" aria-labelledby="pyramid-title">
+    <section className="card scroll-mt-4 space-y-4 px-5 py-4" aria-labelledby="pyramid-title">
       <div>
-        <h2 id="pyramid-title" className="section-title">{tr('Pirámide de resiliencia')}</h2>
+        <h2 id="pyramid-title" tabIndex={-1} className="section-title focus:outline-none">{tr('Pirámide de resiliencia')}</h2>
         <p className="mt-1 text-xs muted">{tr('Qué tan firme está tu dinero, piso a piso. Es una guía, no asesoría financiera.')}</p>
       </div>
       <Drawing p={p} active={hover || open} onPick={setOpen} />
